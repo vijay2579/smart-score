@@ -1,14 +1,14 @@
-import { useState } from "react";
 import SubjectPicker from "../components/core/SubjectPicker";
 import ModelPapersSection from "../components/core/ModelPapersSection";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
 export default function PredictedQuestionsPage() {
-  const [subject, setSubject] = useState(null);
+  const { subject } = useSelectedSubject();
 
   return (
     <div className={PAGE_CONTAINER}>
-      <SubjectPicker onChange={setSubject} />
+      <SubjectPicker />
 
       {subject ? (
         <ModelPapersSection subjectId={subject.id} className="mt-6" />

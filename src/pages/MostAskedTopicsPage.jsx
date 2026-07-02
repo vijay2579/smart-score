@@ -1,9 +1,18 @@
 import { useState } from "react";
 import AccordionRow from "../components/core/AccordionRow";
+import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPicker from "../components/core/SubjectPicker";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
-import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
+
+// Tighter horizontal padding than the shared PAGE_CONTAINER/CARD —
+// applied at every breakpoint (not just mobile), since the rank
+// badges/progress bars/question cards here all benefit from the
+// extra width regardless of screen size.
+const PAGE_CONTAINER_TIGHT = "mx-auto max-w-5xl px-3 py-6 lg:px-4 lg:py-8";
+const CARD_TIGHT = "rounded-2xl border border-slate-200 bg-white px-3 py-5 shadow-sm";
 
 // One accordion row: the header (topic, appearances, distinct question
 // count) is always visible; expanding it loads and shows every
@@ -25,7 +34,7 @@ function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle }) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      {isFetching && <p className="py-3 text-sm text-slate-500">Loading questions…</p>}
+      {isFetching && <Loader label="Loading questions…" className="py-3" />}
       {!isFetching && questions.length === 0 && (
         <div className={EMPTY_STATE}>No questions found for this topic yet.</div>
       )}
@@ -39,7 +48,7 @@ function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle }) {
 }
 
 export default function MostAskedTopicsPage() {
-  const [subject, setSubject] = useState(null);
+  const { subject } = useSelectedSubject();
   const [expandedTopicId, setExpandedTopicId] = useState(null);
   const { data: topics = [], isFetching } = useGetMostAskedTopicsQuery(subject?.id, {
     skip: !subject?.id,
@@ -48,25 +57,21 @@ export default function MostAskedTopicsPage() {
   const maxAppearances = topics[0]?.totalAppearances || 1;
 
   return (
-    // max-sm: overrides only shrink horizontal padding on phones — the
-    // rank badges/chevron/progress bar inside already need every pixel
-    // of width they can get once nested under an expanded accordion row.
-    <div className={`${PAGE_CONTAINER} max-sm:px-3`}>
-      <SubjectPicker
-        onChange={(value) => {
-          setSubject(value);
-          setExpandedTopicId(null);
-        }}
-      />
+    <div className={PAGE_CONTAINER_TIGHT}>
+      <SubjectPicker onChange={() => setExpandedTopicId(null)} />
 
       <div className="mt-6">
         {!subject && <div className={EMPTY_STATE}>Select a subject to see its highest-yield topics.</div>}
-        {subject && isFetching && <div className={EMPTY_STATE}>Loading topics…</div>}
+        {subject && isFetching && (
+          <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+            <Loader label="Loading topics…" />
+          </div>
+        )}
         {subject && !isFetching && topics.length === 0 && (
           <div className={EMPTY_STATE}>No topics found for this subject yet.</div>
         )}
         {subject && !isFetching && topics.length > 0 && (
-          <div className={`${CARD} max-sm:px-2`}>
+          <div className={CARD_TIGHT}>
             {topics.map((topic, index) => (
               <TopicRow
                 key={topic.id}

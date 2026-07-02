@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import BookmarkButton from "./BookmarkButton";
+import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
@@ -44,7 +45,7 @@ function ChevronIcon({ open }) {
 function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
   return (
     <>
-      {isFetching && <p className="text-xs text-slate-500">Loading exam history…</p>}
+      {isFetching && <Loader size="sm" label="Loading exam history…" />}
       {!isFetching && appearances.length === 0 && (
         <p className="text-xs text-slate-500">No paper-level history recorded yet.</p>
       )}

@@ -1,4 +1,5 @@
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
+import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
 import { CARD, EMPTY_STATE } from "../../styles/ui";
 
@@ -9,7 +10,13 @@ export default function PaperViewer({ paperId }) {
     skip: !paperId,
   });
 
-  if (loadingQuestions) return <div className={EMPTY_STATE}>Loading paper…</div>;
+  if (loadingQuestions) {
+    return (
+      <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+        <Loader label="Loading paper…" />
+      </div>
+    );
+  }
   if (appearances.length === 0) return <div className={EMPTY_STATE}>No questions recorded for this paper yet.</div>;
 
   return (

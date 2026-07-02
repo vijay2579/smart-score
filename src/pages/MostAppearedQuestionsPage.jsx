@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import Loader from "../components/core/Loader";
 import MultiSelectFilter from "../components/core/MultiSelectFilter";
 import SubjectPicker from "../components/core/SubjectPicker";
 import QuestionCard from "../components/core/QuestionCard";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
 import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
@@ -60,7 +62,7 @@ function FilterChip({ label, onRemove }) {
 }
 
 export default function MostAppearedQuestionsPage() {
-  const [subject, setSubject] = useState(null);
+  const { subject } = useSelectedSubject();
 
   const [selectedMarks, setSelectedMarks] = useState([]);
   const [selectedTopics, setSelectedTopics] = useState([]);
@@ -144,7 +146,7 @@ export default function MostAppearedQuestionsPage() {
 
   return (
     <div className={PAGE_CONTAINER}>
-      <SubjectPicker onChange={setSubject} />
+      <SubjectPicker />
 
       {subject && (
         <div className="mt-4 space-y-3">
@@ -201,7 +203,11 @@ export default function MostAppearedQuestionsPage() {
         {!subject && (
           <div className={EMPTY_STATE}>Select a subject to see its most repeated questions.</div>
         )}
-        {subject && isFetching && <div className={EMPTY_STATE}>Loading questions…</div>}
+        {subject && isFetching && (
+          <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+            <Loader label="Loading questions…" />
+          </div>
+        )}
         {subject && !isFetching && questions.length > 0 && filteredQuestions.length === 0 && (
           <div className={EMPTY_STATE}>No questions match the selected filters.</div>
         )}

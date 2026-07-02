@@ -4,6 +4,7 @@ import { supabase } from "../utils/supabase";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { ROUTES } from "../routes/paths";
+import Loader from "./core/Loader";
 import SearchableSelect from "./core/SearchableSelect";
 import { BANNER_ERROR, BANNER_WARNING, BTN_PRIMARY, FORM_INPUT, FORM_LABEL } from "../styles/ui";
 import "../styles/component/DetailsForm.scss";
@@ -271,8 +272,8 @@ export default function DetailsForm() {
 
   if (loadingCatalog) {
     return (
-      <div className="flex min-h-[12rem] items-center justify-center text-slate-500">
-        Loading…
+      <div className="flex min-h-[12rem] items-center justify-center">
+        <Loader size="lg" />
       </div>
     );
   }

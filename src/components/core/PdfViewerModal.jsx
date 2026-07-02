@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import Loader from "./Loader";
 import "../../styles/core/PdfViewerModal.scss";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
@@ -160,10 +161,13 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
 
           <div className="min-h-0 flex-1 select-none overflow-y-auto bg-slate-100 p-4">
             {status === "loading" && (
-              <p className="py-10 text-center text-sm text-slate-500">
-                Loading paper…
-                {pageProgress.total > 0 && ` (${pageProgress.loaded}/${pageProgress.total} pages)`}
-              </p>
+              <div className="flex flex-col items-center justify-center gap-2 py-10">
+                <Loader
+                  label={`Loading paper…${
+                    pageProgress.total > 0 ? ` (${pageProgress.loaded}/${pageProgress.total} pages)` : ""
+                  }`}
+                />
+              </div>
             )}
             {status === "error" && (
               <p className="py-10 text-center text-sm text-red-600">

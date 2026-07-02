@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
+import { useSelectedSubject } from "../../hooks/useSelectedSubject";
 import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
@@ -15,10 +16,15 @@ function subjectDescription(subject) {
 // Shared subject-selection control used at the top of every analytics
 // page: a searchable dropdown over every subject in the student's
 // branch (questions/topics are tracked at the subject level, so no
-// semester/scheme scoping is needed here).
+// semester/scheme scoping is needed here). The selection itself lives
+// in SelectedSubjectContext rather than local state, so picking a
+// subject on one page persists when navigating to any other page that
+// renders this picker. `onChange` is optional — only pages that need
+// to reset their own local state (e.g. an expanded accordion row) when
+// the subject changes have to pass it.
 export default function SubjectPicker({ onChange, className = "" }) {
   const { profile } = useAuth();
-  const [selectedLabel, setSelectedLabel] = useState("");
+  const { subject, setSubject } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
@@ -47,13 +53,13 @@ export default function SubjectPicker({ onChange, className = "" }) {
       <label className={`${FORM_LABEL} block`}>
         Subject
         <SearchableSelect
-          displayValue={selectedLabel}
-          onChange={(subject) => {
-            setSelectedLabel(subject ? subjectLabel(subject) : "");
-            onChange(subject ?? null);
+          displayValue={subjectLabel(subject)}
+          onChange={(nextSubject) => {
+            setSubject(nextSubject ?? null);
+            onChange?.(nextSubject ?? null);
           }}
           fetchOptions={fetchOptions}
-          getOptionKey={(subject) => subject.id}
+          getOptionKey={(option) => option.id}
           getOptionLabel={subjectLabel}
           getOptionDescription={subjectDescription}
           placeholder="Search subjects by name"

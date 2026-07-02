@@ -12,10 +12,18 @@ import {
   ZAxis,
 } from "recharts";
 import AccordionRow from "../components/core/AccordionRow";
+import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPicker from "../components/core/SubjectPicker";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
-import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
+
+// Tighter horizontal padding than the shared PAGE_CONTAINER/CARD —
+// applied at every breakpoint (not just mobile), so the accordion
+// rows and both charts get the extra width regardless of screen size.
+const PAGE_CONTAINER_TIGHT = "mx-auto max-w-5xl px-3 py-6 lg:px-4 lg:py-8";
+const CARD_TIGHT = "rounded-2xl border border-slate-200 bg-white px-3 py-5 shadow-sm";
 
 // A handful of hues cycled by rank so the bubble chart reads as
 // distinct clusters rather than one undifferentiated blob of blue.
@@ -99,7 +107,7 @@ function KeywordRow({ subjectId, keyword, rank, maxAppearances, isOpen, onToggle
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      {isFetching && <p className="py-3 text-sm text-slate-500">Loading questions…</p>}
+      {isFetching && <Loader label="Loading questions…" className="py-3" />}
       {!isFetching && questions.length === 0 && (
         <div className={EMPTY_STATE}>No questions found for this keyword.</div>
       )}
@@ -113,7 +121,7 @@ function KeywordRow({ subjectId, keyword, rank, maxAppearances, isOpen, onToggle
 }
 
 export default function MostAskedKeywordsPage() {
-  const [subject, setSubject] = useState(null);
+  const { subject } = useSelectedSubject();
   const [expandedKeyword, setExpandedKeyword] = useState(null);
   const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(subject?.id, {
     skip: !subject?.id,
@@ -135,27 +143,23 @@ export default function MostAskedKeywordsPage() {
   const barChartHeight = Math.max(280, barData.length * 34);
 
   return (
-    // max-sm: overrides only shrink horizontal padding on phones — the
-    // rank badges/chevron/progress bar inside already need every pixel
-    // of width they can get once nested under an expanded accordion row.
-    <div className={`${PAGE_CONTAINER} max-sm:px-3`}>
-      <SubjectPicker
-        onChange={(value) => {
-          setSubject(value);
-          setExpandedKeyword(null);
-        }}
-      />
+    <div className={PAGE_CONTAINER_TIGHT}>
+      <SubjectPicker onChange={() => setExpandedKeyword(null)} />
 
       <div className="mt-6 space-y-6">
         {!subject && <div className={EMPTY_STATE}>Select a subject to see its most recurring keywords.</div>}
-        {subject && isFetching && <div className={EMPTY_STATE}>Loading keywords…</div>}
+        {subject && isFetching && (
+          <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+            <Loader label="Loading keywords…" />
+          </div>
+        )}
         {subject && !isFetching && keywords.length === 0 && (
           <div className={EMPTY_STATE}>No keywords recorded for this subject yet.</div>
         )}
 
         {subject && !isFetching && keywords.length > 0 && (
           <>
-            <div className={`${CARD} max-sm:px-2`}>
+            <div className={CARD_TIGHT}>
               {keywords.map((keyword, index) => (
                 <KeywordRow
                   key={keyword.keyword}
@@ -172,7 +176,7 @@ export default function MostAskedKeywordsPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className={`${CARD} max-sm:px-2`}>
+              <div className={CARD_TIGHT}>
                 <p className="text-sm font-semibold text-slate-900">Top keywords by total appearances</p>
                 <div className="mt-4" style={{ height: barChartHeight }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -193,7 +197,7 @@ export default function MostAskedKeywordsPage() {
                 </div>
               </div>
 
-              <div className={`${CARD} max-sm:px-2`}>
+              <div className={CARD_TIGHT}>
                 <p className="text-sm font-semibold text-slate-900">Breadth vs. repetition</p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Further right = more distinct questions. Higher = recurs more often. Bigger = both.

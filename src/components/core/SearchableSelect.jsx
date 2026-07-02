@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Loader from "./Loader";
 import { FORM_INPUT } from "../../styles/ui";
 
 // A minimal debounced, click-outside-aware searchable dropdown.
@@ -96,7 +97,11 @@ export default function SearchableSelect({
 
       {open && !disabled && (
         <div className="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-          {loading && <p className="px-3.5 py-2 text-sm text-slate-500">Searching…</p>}
+          {loading && (
+            <div className="px-3.5 py-2">
+              <Loader size="sm" label="Searching…" />
+            </div>
+          )}
           {!loading && options.length === 0 && (
             <p className="px-3.5 py-2 text-sm text-slate-500">
               {query ? "No matches found." : "Start typing to search…"}

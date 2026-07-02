@@ -1,0 +1,23 @@
+@use "../variables" as v;
+
+// Four dots that wave left to right — each one bounces/brightens in
+// sequence via a staggered `animation-delay` set inline per dot, so a
+// single keyframe definition here drives every size and dot count.
+.loader-dots__dot {
+  border-radius: 999px;
+  background: v.$color-primary;
+  animation: loader-dots-wave 1s ease-in-out infinite;
+}
+
+@keyframes loader-dots-wave {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(0.75);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-40%) scale(1.15);
+    opacity: 1;
+  }
+}

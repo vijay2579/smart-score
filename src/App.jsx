@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { SelectedSubjectProvider } from "./context/SelectedSubjectContext";
 import { ToastProvider } from "./context/ToastContext";
 import { useAuth } from "./hooks/useAuth";
 import AppLayout from "./layouts/AppLayout";
@@ -115,7 +116,9 @@ function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <AppRoutes />
+        <SelectedSubjectProvider>
+          <AppRoutes />
+        </SelectedSubjectProvider>
       </AuthProvider>
     </ToastProvider>
   );

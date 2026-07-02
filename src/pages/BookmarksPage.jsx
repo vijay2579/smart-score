@@ -1,4 +1,5 @@
 import { useAuth } from "../hooks/useAuth";
+import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import { useGetBookmarksQuery } from "../store/contentApi";
 import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
@@ -10,7 +11,11 @@ export default function BookmarksPage() {
   return (
     <div className={PAGE_CONTAINER}>
       <div className="mt-6">
-        {isFetching && <div className={EMPTY_STATE}>Loading bookmarks…</div>}
+        {isFetching && (
+          <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+            <Loader label="Loading bookmarks…" />
+          </div>
+        )}
         {!isFetching && bookmarks.length === 0 && (
           <div className={EMPTY_STATE}>
             Nothing saved yet — tap the star on any question to keep it here for later.

@@ -3,6 +3,7 @@ import PaperPicker from "../components/core/PaperPicker";
 import PaperViewer from "../components/core/PaperViewer";
 import SubjectPicker from "../components/core/SubjectPicker";
 import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
 function paperLabel(paper) {
@@ -10,19 +11,13 @@ function paperLabel(paper) {
 }
 
 export default function PaperViewerPage() {
-  const [subject, setSubject] = useState(null);
+  const { subject } = useSelectedSubject();
   const [paper, setPaper] = useState(null);
 
   return (
     <div className={PAGE_CONTAINER}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <SubjectPicker
-          onChange={(value) => {
-            setSubject(value);
-            setPaper(null);
-          }}
-          className="flex-1"
-        />
+        <SubjectPicker onChange={() => setPaper(null)} className="flex-1" />
         <PaperPicker subjectId={subject?.id} onChange={setPaper} className="flex-1" />
       </div>
 
