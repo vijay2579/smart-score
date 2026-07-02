@@ -1,0 +1,33 @@
+@use "../variables" as v;
+
+// GitHub-style left accent bar on the active nav item — a pseudo-element
+// offset isn't cleanly expressible as a single Tailwind utility.
+.sidebar-link {
+  position: relative;
+
+  &--active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.35rem;
+    bottom: 0.35rem;
+    width: 3px;
+    border-radius: 999px;
+    background: v.$color-primary;
+  }
+}
+
+// Slim, unobtrusive scrollbar for the nav list when it overflows.
+.sidebar__nav {
+  scrollbar-width: thin;
+  scrollbar-color: v.$color-border transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: v.$color-border;
+    border-radius: 999px;
+  }
+}

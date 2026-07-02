@@ -28,7 +28,7 @@ export default function LoginForm() {
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Welcome back</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Sign in to continue to Smart Score
+          Sign in with Google to unlock your personalized exam prep.
         </p>
       </div>
 

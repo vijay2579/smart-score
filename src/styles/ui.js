@@ -28,3 +28,6 @@ export const BANNER_ERROR =
 
 export const BANNER_SUCCESS =
   "rounded-xl border border-green-200 bg-green-50 px-3.5 py-3 text-sm text-green-700";
+
+export const BANNER_WARNING =
+  "rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800";

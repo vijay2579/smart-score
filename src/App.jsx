@@ -1,11 +1,12 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { useAuth } from "./hooks/useAuth";
+import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import Dashboard from "./components/Dashboard";
-import LoadingScreen from "./components/LoadingScreen";
+import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireCompleteDetails from "./routes/RequireCompleteDetails";
@@ -35,12 +36,12 @@ function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<AuthLayout />}>
+        <Route element={<AppLayout />}>
           <Route path={ROUTES.details} element={<DetailsPage />} />
-        </Route>
 
-        <Route element={<RequireCompleteDetails />}>
-          <Route path={ROUTES.dashboard} element={<Dashboard />} />
+          <Route element={<RequireCompleteDetails />}>
+            <Route path={ROUTES.dashboard} element={<Dashboard />} />
+          </Route>
         </Route>
       </Route>
 
