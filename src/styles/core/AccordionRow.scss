@@ -1,0 +1,18 @@
+@use "../variables" as v;
+
+// Slim, unobtrusive scrollbar for the expanded question list, echoing
+// the sidebar nav's — keeps a capped-height list from feeling like a
+// plain clipped overflow.
+.accordion-row__scroll {
+  scrollbar-width: thin;
+  scrollbar-color: v.$color-border transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: v.$color-border;
+    border-radius: 999px;
+  }
+}

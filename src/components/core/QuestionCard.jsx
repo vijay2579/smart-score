@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import BookmarkButton from "./BookmarkButton";
 import PdfViewerModal from "./PdfViewerModal";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
@@ -16,6 +17,9 @@ function paperLabel(paper) {
   if (!paper) return null;
   return [paper.session, paper.year].filter(Boolean).join(" ");
 }
+
+const POPOVER_WIDTH = 512; // matches w-[32rem] below
+const POPOVER_GAP = 12;
 
 function ChevronIcon({ open }) {
   return (
@@ -91,8 +95,10 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
 export default function QuestionCard({ question, rank, extraBadges, showBookmark = true }) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [hovering, setHovering] = useState(false);
+  const [popoverPosition, setPopoverPosition] = useState(null);
   const [viewingPaper, setViewingPaper] = useState(null);
   const closeTimeoutRef = useRef(null);
+  const triggerRef = useRef(null);
 
   // RTK Query caches by question id, so hovering back and forth (desktop)
   // or re-tapping (mobile) after the first load never re-fetches.
@@ -100,10 +106,23 @@ export default function QuestionCard({ question, rank, extraBadges, showBookmark
     skip: !mobileExpanded && !hovering,
   });
 
+  // Portaled to <body> (see below) rather than positioned absolute
+  // within the trigger, so a clipping ancestor — e.g. the scrollable
+  // accordion question lists — can't cut it off. That means its
+  // position has to be computed from the trigger's real screen
+  // position instead of relying on CSS.
   function openPopover() {
     if (closeTimeoutRef.current) {
       clearTimeout(closeTimeoutRef.current);
       closeTimeoutRef.current = null;
+    }
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const fitsRight = rect.right + POPOVER_GAP + POPOVER_WIDTH <= window.innerWidth - 16;
+      setPopoverPosition({
+        top: rect.top + rect.height / 2,
+        left: fitsRight ? rect.right + POPOVER_GAP : Math.max(16, rect.left - POPOVER_WIDTH - POPOVER_GAP),
+      });
     }
     setHovering(true);
   }
@@ -154,7 +173,8 @@ export default function QuestionCard({ question, rank, extraBadges, showBookmark
 
           {/* Desktop: hover trigger, popover opens to the right */}
           <div
-            className="relative mt-2.5 hidden md:inline-block"
+            ref={triggerRef}
+            className="mt-2.5 hidden md:inline-block"
             onMouseEnter={openPopover}
             onMouseLeave={scheduleClosePopover}
           >
@@ -163,16 +183,24 @@ export default function QuestionCard({ question, rank, extraBadges, showBookmark
               <ChevronIcon open={hovering} />
             </span>
 
-            {hovering && (
-              <div className="absolute left-full top-1/2 z-20 ml-3 w-[32rem] max-w-[38rem] -translate-y-1/2 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-                <AppearanceHistory
-                  question={question}
-                  appearances={appearances}
-                  isFetching={isFetching}
-                  onViewPaper={setViewingPaper}
-                />
-              </div>
-            )}
+            {hovering &&
+              popoverPosition &&
+              createPortal(
+                <div
+                  className="fixed z-40 w-[32rem] max-w-[38rem] -translate-y-1/2 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+                  style={{ top: popoverPosition.top, left: popoverPosition.left }}
+                  onMouseEnter={openPopover}
+                  onMouseLeave={scheduleClosePopover}
+                >
+                  <AppearanceHistory
+                    question={question}
+                    appearances={appearances}
+                    isFetching={isFetching}
+                    onViewPaper={setViewingPaper}
+                  />
+                </div>,
+                document.body,
+              )}
           </div>
 
           {/* Mobile: tap to expand inline */}

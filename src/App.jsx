@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -7,17 +8,22 @@ import AuthLayout from "./layouts/AuthLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import Dashboard from "./components/Dashboard";
-import MostAppearedQuestionsPage from "./pages/MostAppearedQuestionsPage";
-import MostAskedTopicsPage from "./pages/MostAskedTopicsPage";
-import MostAskedKeywordsPage from "./pages/MostAskedKeywordsPage";
-import PredictedQuestionsPage from "./pages/PredictedQuestionsPage";
-import PaperViewerPage from "./pages/PaperViewerPage";
-import BookmarksPage from "./pages/BookmarksPage";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireCompleteDetails from "./routes/RequireCompleteDetails";
 import { ROUTES } from "./routes/paths";
+
+// Lazily loaded: each of these pulls in a chunky library on top of its
+// own code (recharts for keywords, pdf.js for the paper viewer), so
+// keeping them out of the main bundle means signing in/browsing the
+// dashboard doesn't pay for charts or PDF rendering it never uses.
+const MostAppearedQuestionsPage = lazy(() => import("./pages/MostAppearedQuestionsPage"));
+const MostAskedTopicsPage = lazy(() => import("./pages/MostAskedTopicsPage"));
+const MostAskedKeywordsPage = lazy(() => import("./pages/MostAskedKeywordsPage"));
+const PredictedQuestionsPage = lazy(() => import("./pages/PredictedQuestionsPage"));
+const PaperViewerPage = lazy(() => import("./pages/PaperViewerPage"));
+const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -48,12 +54,54 @@ function AppRoutes() {
 
           <Route element={<RequireCompleteDetails />}>
             <Route path={ROUTES.dashboard} element={<Dashboard />} />
-            <Route path={ROUTES.mostAppeared} element={<MostAppearedQuestionsPage />} />
-            <Route path={ROUTES.mostTopics} element={<MostAskedTopicsPage />} />
-            <Route path={ROUTES.mostKeywords} element={<MostAskedKeywordsPage />} />
-            <Route path={ROUTES.predicted} element={<PredictedQuestionsPage />} />
-            <Route path={ROUTES.browsePaper} element={<PaperViewerPage />} />
-            <Route path={ROUTES.bookmarks} element={<BookmarksPage />} />
+            <Route
+              path={ROUTES.mostAppeared}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <MostAppearedQuestionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.mostTopics}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <MostAskedTopicsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.mostKeywords}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <MostAskedKeywordsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.predicted}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <PredictedQuestionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.browsePaper}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <PaperViewerPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.bookmarks}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <BookmarksPage />
+                </Suspense>
+              }
+            />
           </Route>
         </Route>
       </Route>

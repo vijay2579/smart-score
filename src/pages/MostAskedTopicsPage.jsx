@@ -1,10 +1,46 @@
 import { useState } from "react";
+import AccordionRow from "../components/core/AccordionRow";
+import QuestionCard from "../components/core/QuestionCard";
 import SubjectPicker from "../components/core/SubjectPicker";
-import { useGetMostAskedTopicsQuery } from "../store/contentApi";
-import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
+import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+
+// One accordion row: the header (topic, appearances, distinct question
+// count) is always visible; expanding it loads and shows every
+// question under that topic, rendered with the exact same
+// `QuestionCard` used on Most Appeared Questions.
+function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle }) {
+  const { data: questions = [], isFetching } = useGetQuestionsByTopicQuery(
+    { topicId: topic.id, topicName: topic.name },
+    { skip: !isOpen },
+  );
+
+  return (
+    <AccordionRow
+      rank={rank}
+      title={topic.name}
+      badgeText={`${topic.totalAppearances} appearances`}
+      progressRatio={topic.totalAppearances / maxAppearances}
+      subtitle={`${topic.questionCount} distinct questions`}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      {isFetching && <p className="py-3 text-sm text-slate-500">Loading questions…</p>}
+      {!isFetching && questions.length === 0 && (
+        <div className={EMPTY_STATE}>No questions found for this topic yet.</div>
+      )}
+      {!isFetching &&
+        questions.length > 0 &&
+        questions.map((question, index) => (
+          <QuestionCard key={question.id} question={question} rank={index + 1} />
+        ))}
+    </AccordionRow>
+  );
+}
 
 export default function MostAskedTopicsPage() {
   const [subject, setSubject] = useState(null);
+  const [expandedTopicId, setExpandedTopicId] = useState(null);
   const { data: topics = [], isFetching } = useGetMostAskedTopicsQuery(subject?.id, {
     skip: !subject?.id,
   });
@@ -13,7 +49,12 @@ export default function MostAskedTopicsPage() {
 
   return (
     <div className={PAGE_CONTAINER}>
-      <SubjectPicker onChange={setSubject} />
+      <SubjectPicker
+        onChange={(value) => {
+          setSubject(value);
+          setExpandedTopicId(null);
+        }}
+      />
 
       <div className="mt-6">
         {!subject && <div className={EMPTY_STATE}>Pick a subject above to see its most asked topics.</div>}
@@ -22,28 +63,16 @@ export default function MostAskedTopicsPage() {
           <div className={EMPTY_STATE}>No topics found for this subject yet.</div>
         )}
         {subject && !isFetching && topics.length > 0 && (
-          <div className={`${CARD} space-y-4`}>
+          <div className={CARD}>
             {topics.map((topic, index) => (
-              <div key={topic.id} className="flex items-center gap-4">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-medium text-slate-900">{topic.name}</p>
-                    <span className={`${BADGE} ${BADGE_VARIANTS.blue} shrink-0`}>
-                      {topic.totalAppearances} appearances
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-blue-500"
-                      style={{ width: `${Math.max(4, (topic.totalAppearances / maxAppearances) * 100)}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">{topic.questionCount} distinct questions</p>
-                </div>
-              </div>
+              <TopicRow
+                key={topic.id}
+                topic={topic}
+                rank={index + 1}
+                maxAppearances={maxAppearances}
+                isOpen={expandedTopicId === topic.id}
+                onToggle={() => setExpandedTopicId((current) => (current === topic.id ? null : topic.id))}
+              />
             ))}
           </div>
         )}

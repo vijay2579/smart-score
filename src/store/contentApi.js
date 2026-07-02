@@ -155,6 +155,29 @@ export const contentApi = createApi({
       },
     }),
 
+    // Every question under a single topic, for the Most Asked Topics
+    // accordion's expanded rows — shaped like `getMostAppearedQuestions`
+    // (minus the topic-list roundtrip, since the caller already knows
+    // which topic and its name) so it renders with the same
+    // `QuestionCard`.
+    getQuestionsByTopic: builder.query({
+      async queryFn({ topicId, topicName }) {
+        if (!topicId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("question")
+          .select(
+            "id, question_text, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
+          )
+          .eq("topic_id", topicId)
+          .eq("is_active", true)
+          .order("occurrence_count", { ascending: false });
+
+        if (error) return { error };
+        return { data: (data ?? []).map((q) => ({ ...q, topic_name: topicName ?? "" })) };
+      },
+    }),
+
     // ── Most Asked Keywords ──────────────────────────────────────
     getMostAskedKeywords: builder.query({
       async queryFn(subjectId) {
@@ -195,6 +218,47 @@ export const contentApi = createApi({
           .slice(0, 40);
 
         return { data: ranked };
+      },
+    }),
+
+    // Every question whose `keywords` array contains a given keyword,
+    // for the keyword chart's hover-to-preview panel — shaped exactly
+    // like `getMostAppearedQuestions`'s rows so it can be rendered with
+    // the same `QuestionCard`. Matching is done client-side (rather
+    // than a `.contains()` filter) so it stays case/whitespace-
+    // insensitive, same as how these keywords were counted in the
+    // first place.
+    getQuestionsByKeyword: builder.query({
+      async queryFn({ subjectId, keyword }) {
+        if (!subjectId || !keyword) return { data: [] };
+
+        const { data: topics, error: topicError } = await supabase
+          .from("topic")
+          .select("id, name")
+          .eq("subject_id", subjectId);
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: [] };
+
+        const { data: questions, error: questionError } = await supabase
+          .from("question")
+          .select(
+            "id, question_text, marks, question_type, difficulty, keywords, occurrence_count, topic_id",
+          )
+          .in("topic_id", topicIds)
+          .eq("is_active", true)
+          .not("keywords", "is", null)
+          .order("occurrence_count", { ascending: false });
+        if (questionError) return { error: questionError };
+
+        const topicById = new Map((topics ?? []).map((t) => [t.id, t.name]));
+        const target = keyword.trim().toLowerCase();
+        const matches = (questions ?? [])
+          .filter((q) => (q.keywords ?? []).some((k) => k.trim().toLowerCase() === target))
+          .map((q) => ({ ...q, topic_name: topicById.get(q.topic_id) ?? "" }));
+
+        return { data: matches };
       },
     }),
 
@@ -380,7 +444,9 @@ export const {
   useGetMostAppearedQuestionsQuery,
   useGetQuestionAppearancesQuery,
   useGetMostAskedTopicsQuery,
+  useGetQuestionsByTopicQuery,
   useGetMostAskedKeywordsQuery,
+  useGetQuestionsByKeywordQuery,
   useGetPredictedQuestionsQuery,
   useGetBookmarksQuery,
   useAddBookmarkMutation,
