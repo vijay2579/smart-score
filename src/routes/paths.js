@@ -7,5 +7,6 @@ export const ROUTES = {
   mostTopics: "/questions/most-asked-topics",
   mostKeywords: "/questions/most-asked-keywords",
   predicted: "/questions/predicted",
+  browsePaper: "/questions/browse-paper",
   bookmarks: "/bookmarks",
 };

@@ -50,7 +50,7 @@ export const contentApi = createApi({
     // ingestion pipeline's semantic-dedup RPC, so this is a plain
     // ORDER BY — no aggregation needed here.
     getMostAppearedQuestions: builder.query({
-      async queryFn({ subjectId, marks, search = "" }) {
+      async queryFn({ subjectId, search = "" }) {
         if (!subjectId) return { data: [] };
 
         const { data: topics, error: topicError } = await supabase
@@ -72,8 +72,6 @@ export const contentApi = createApi({
           .order("occurrence_count", { ascending: false })
           .limit(100);
 
-        if (marks) request = request.eq("marks", marks);
-
         const trimmed = search.trim();
         if (trimmed) {
           const escaped = trimmed.replace(/[%_,]/g, "\\$&");
@@ -93,19 +91,24 @@ export const contentApi = createApi({
     }),
 
     // Every as-extracted wording a (possibly-duplicate) question has
-    // appeared under, via the question_with_appearances view.
+    // appeared under, with the year/session of the paper it came from —
+    // joined straight off question_appearance -> question_paper rather
+    // than the question_with_appearances view, since the view doesn't
+    // carry year/session.
     getQuestionAppearances: builder.query({
       async queryFn(questionId) {
-        if (!questionId) return { data: null };
+        if (!questionId) return { data: [] };
 
         const { data, error } = await supabase
-          .from("question_with_appearances")
-          .select("question_id, canonical_text, occurrence_count, appearances")
+          .from("question_appearance")
+          .select(
+            "id, question_number, question_text, similarity_score, question_paper:question_paper_id ( id, year, session, pdf_url )",
+          )
           .eq("question_id", questionId)
-          .maybeSingle();
+          .order("created_at", { ascending: true });
 
         if (error) return { error };
-        return { data };
+        return { data: data ?? [] };
       },
     }),
 

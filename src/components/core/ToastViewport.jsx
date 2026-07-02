@@ -22,7 +22,7 @@ export default function ToastViewport({ toasts, onDismiss }) {
           <button
             type="button"
             onClick={() => onDismiss(toast.id)}
-            className="shrink-0 text-white/70 transition-colors hover:text-white"
+            className="shrink-0 cursor-pointer text-white/70 transition-colors hover:text-white"
             aria-label="Dismiss notification"
           >
             ×

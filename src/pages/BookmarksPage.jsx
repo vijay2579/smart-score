@@ -1,7 +1,7 @@
 import { useAuth } from "../hooks/useAuth";
 import QuestionCard from "../components/core/QuestionCard";
 import { useGetBookmarksQuery } from "../store/contentApi";
-import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER, PAGE_SUBTITLE, PAGE_TITLE } from "../styles/ui";
+import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
 export default function BookmarksPage() {
   const { user } = useAuth();
@@ -9,9 +9,6 @@ export default function BookmarksPage() {
 
   return (
     <div className={PAGE_CONTAINER}>
-      <h1 className={PAGE_TITLE}>Bookmarks</h1>
-      <p className={PAGE_SUBTITLE}>Questions you&apos;ve saved for focused revision, across every subject.</p>
-
       <div className="mt-6">
         {isFetching && <div className={EMPTY_STATE}>Loading bookmarks…</div>}
         {!isFetching && bookmarks.length === 0 && (

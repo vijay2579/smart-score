@@ -33,7 +33,7 @@ export default function Header({ onToggleSidebar }) {
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
+          className="cursor-pointer rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
           aria-label="Toggle sidebar"
         >
           <MenuIcon className="h-5 w-5" />
@@ -44,7 +44,7 @@ export default function Header({ onToggleSidebar }) {
       <button
         type="button"
         onClick={() => navigate(ROUTES.details)}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
         aria-label="My details"
         title="My details"
       >

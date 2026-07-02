@@ -11,6 +11,7 @@ import MostAppearedQuestionsPage from "./pages/MostAppearedQuestionsPage";
 import MostAskedTopicsPage from "./pages/MostAskedTopicsPage";
 import MostAskedKeywordsPage from "./pages/MostAskedKeywordsPage";
 import PredictedQuestionsPage from "./pages/PredictedQuestionsPage";
+import PaperViewerPage from "./pages/PaperViewerPage";
 import BookmarksPage from "./pages/BookmarksPage";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
@@ -51,6 +52,7 @@ function AppRoutes() {
             <Route path={ROUTES.mostTopics} element={<MostAskedTopicsPage />} />
             <Route path={ROUTES.mostKeywords} element={<MostAskedKeywordsPage />} />
             <Route path={ROUTES.predicted} element={<PredictedQuestionsPage />} />
+            <Route path={ROUTES.browsePaper} element={<PaperViewerPage />} />
             <Route path={ROUTES.bookmarks} element={<BookmarksPage />} />
           </Route>
         </Route>

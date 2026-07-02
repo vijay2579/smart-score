@@ -1,7 +1,7 @@
 import { useState } from "react";
 import SubjectPicker from "../components/core/SubjectPicker";
 import { useGetMostAskedKeywordsQuery } from "../store/contentApi";
-import { CARD, EMPTY_STATE, PAGE_CONTAINER, PAGE_SUBTITLE, PAGE_TITLE } from "../styles/ui";
+import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
 function sizeClass(rank) {
   if (rank < 5) return "text-lg font-bold";
@@ -17,13 +17,7 @@ export default function MostAskedKeywordsPage() {
 
   return (
     <div className={PAGE_CONTAINER}>
-      <h1 className={PAGE_TITLE}>Most Asked Keywords</h1>
-      <p className={PAGE_SUBTITLE}>
-        The concepts and terms that show up most often across this subject's question bank. Larger text means
-        more total appearances.
-      </p>
-
-      <SubjectPicker onChange={setSubject} className="mt-6" />
+      <SubjectPicker onChange={setSubject} />
 
       <div className="mt-6">
         {!subject && <div className={EMPTY_STATE}>Pick a subject above to see its most asked keywords.</div>}

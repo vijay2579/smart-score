@@ -1,0 +1,31 @@
+// Tiled "preview only" watermark drawn straight into the page canvas
+// area — a repeating rotated-text SVG background isn't expressible as
+// a Tailwind utility class.
+.pdf-modal__watermark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.09;
+  background-repeat: repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='170' viewBox='0 0 340 170'%3E%3Ctext x='-10' y='95' font-size='22' font-family='sans-serif' font-weight='600' fill='%230f172a' transform='rotate(-28 170 85)'%3ESmart Score %E2%80%A2 Preview Only%3C/text%3E%3C/svg%3E");
+}
+
+// Rendered PDF pages are plain <canvas> elements; block the usual
+// "save image as" / drag-out escape hatches a right-click or drag
+// would otherwise offer.
+.pdf-modal__page canvas {
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+// If a student still triggers Print (menu, shortcut, or trackpad
+// gesture) while a paper preview is open, blank the physical output
+// instead of letting the browser rasterize the on-screen canvases.
+// (`.pdf-modal-print-block`'s own print-only appearance is handled by
+// its Tailwind classes — this just hides everything else.)
+@media print {
+  body.pdf-modal-open > *:not(.pdf-modal-print-block) {
+    visibility: hidden !important;
+  }
+}

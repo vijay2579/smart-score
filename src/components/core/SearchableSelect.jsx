@@ -109,7 +109,7 @@ export default function SearchableSelect({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSelect(option)}
-                className="block w-full px-3.5 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
+                className="block w-full cursor-pointer px-3.5 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
               >
                 <span className="font-medium">{getOptionLabel(option)}</span>
                 {getOptionDescription && (

@@ -109,6 +109,25 @@ function PredictIcon(props) {
   );
 }
 
+function PaperIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M9 13h6" />
+      <path d="M9 17h6" />
+    </svg>
+  );
+}
+
 function BookmarkIcon(props) {
   return (
     <svg
@@ -133,6 +152,7 @@ const NAV_ITEMS = [
   { to: ROUTES.mostTopics, label: "Most Asked Topics", icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: "Most Asked Keywords", icon: KeywordIcon },
   { to: ROUTES.predicted, label: "Predicted Questions", icon: PredictIcon },
+  { to: ROUTES.browsePaper, label: "Browse a Paper", icon: PaperIcon },
   { to: ROUTES.bookmarks, label: "Bookmarks", icon: BookmarkIcon },
 ];
 
@@ -154,7 +174,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-20 bg-slate-900/40 md:hidden"
+          className="fixed inset-0 z-20 cursor-pointer bg-slate-900/40 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -190,7 +210,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
           <button
             type="button"
             onClick={handleSignOut}
-            className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            className="mt-2 flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
           >
             <LogoutIcon className="h-4 w-4 shrink-0" />
             Sign out

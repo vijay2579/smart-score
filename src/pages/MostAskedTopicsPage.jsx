@@ -1,7 +1,7 @@
 import { useState } from "react";
 import SubjectPicker from "../components/core/SubjectPicker";
 import { useGetMostAskedTopicsQuery } from "../store/contentApi";
-import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER, PAGE_SUBTITLE, PAGE_TITLE } from "../styles/ui";
+import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
 export default function MostAskedTopicsPage() {
   const [subject, setSubject] = useState(null);
@@ -13,12 +13,7 @@ export default function MostAskedTopicsPage() {
 
   return (
     <div className={PAGE_CONTAINER}>
-      <h1 className={PAGE_TITLE}>Most Asked Topics</h1>
-      <p className={PAGE_SUBTITLE}>
-        Topics ranked by total question appearances across every paper processed for this subject.
-      </p>
-
-      <SubjectPicker onChange={setSubject} className="mt-6" />
+      <SubjectPicker onChange={setSubject} />
 
       <div className="mt-6">
         {!subject && <div className={EMPTY_STATE}>Pick a subject above to see its most asked topics.</div>}
