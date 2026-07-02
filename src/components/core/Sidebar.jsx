@@ -145,15 +145,17 @@ function BookmarkIcon(props) {
 }
 
 // "My details" lives behind the header's profile avatar now, so the
-// nav rail only needs to list actual app sections.
+// nav rail only needs to list actual app sections. Labels are kept
+// short and outcome-led (matching the Dashboard's feature cards)
+// rather than literal descriptions of each query.
 const NAV_ITEMS = [
-  { to: ROUTES.dashboard, label: "Dashboard", icon: DashboardIcon },
-  { to: ROUTES.mostAppeared, label: "Most Appeared Questions", icon: RepeatIcon },
-  { to: ROUTES.mostTopics, label: "Most Asked Topics", icon: TopicIcon },
-  { to: ROUTES.mostKeywords, label: "Most Asked Keywords", icon: KeywordIcon },
-  { to: ROUTES.predicted, label: "Predicted Questions", icon: PredictIcon },
-  { to: ROUTES.browsePaper, label: "Browse a Paper", icon: PaperIcon },
-  { to: ROUTES.bookmarks, label: "Bookmarks", icon: BookmarkIcon },
+  { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon },
+  { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
+  { to: ROUTES.mostTopics, label: "Key Topics", icon: TopicIcon },
+  { to: ROUTES.mostKeywords, label: "Keyword Trends", icon: KeywordIcon },
+  { to: ROUTES.predicted, label: "Model Papers", icon: PredictIcon },
+  { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
+  { to: ROUTES.bookmarks, label: "Saved", icon: BookmarkIcon },
 ];
 
 // A left-hand app-shell navigation rail, modeled after GitHub's settings

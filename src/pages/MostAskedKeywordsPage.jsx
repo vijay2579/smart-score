@@ -135,7 +135,10 @@ export default function MostAskedKeywordsPage() {
   const barChartHeight = Math.max(280, barData.length * 34);
 
   return (
-    <div className={PAGE_CONTAINER}>
+    // max-sm: overrides only shrink horizontal padding on phones — the
+    // rank badges/chevron/progress bar inside already need every pixel
+    // of width they can get once nested under an expanded accordion row.
+    <div className={`${PAGE_CONTAINER} max-sm:px-3`}>
       <SubjectPicker
         onChange={(value) => {
           setSubject(value);
@@ -144,7 +147,7 @@ export default function MostAskedKeywordsPage() {
       />
 
       <div className="mt-6 space-y-6">
-        {!subject && <div className={EMPTY_STATE}>Pick a subject above to see its most asked keywords.</div>}
+        {!subject && <div className={EMPTY_STATE}>Select a subject to see its most recurring keywords.</div>}
         {subject && isFetching && <div className={EMPTY_STATE}>Loading keywords…</div>}
         {subject && !isFetching && keywords.length === 0 && (
           <div className={EMPTY_STATE}>No keywords recorded for this subject yet.</div>
@@ -152,7 +155,7 @@ export default function MostAskedKeywordsPage() {
 
         {subject && !isFetching && keywords.length > 0 && (
           <>
-            <div className={CARD}>
+            <div className={`${CARD} max-sm:px-2`}>
               {keywords.map((keyword, index) => (
                 <KeywordRow
                   key={keyword.keyword}
@@ -169,7 +172,7 @@ export default function MostAskedKeywordsPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className={CARD}>
+              <div className={`${CARD} max-sm:px-2`}>
                 <p className="text-sm font-semibold text-slate-900">Top keywords by total appearances</p>
                 <div className="mt-4" style={{ height: barChartHeight }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -190,7 +193,7 @@ export default function MostAskedKeywordsPage() {
                 </div>
               </div>
 
-              <div className={CARD}>
+              <div className={`${CARD} max-sm:px-2`}>
                 <p className="text-sm font-semibold text-slate-900">Breadth vs. repetition</p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Further right = more distinct questions. Higher = recurs more often. Bigger = both.

@@ -199,7 +199,7 @@ export default function MostAppearedQuestionsPage() {
 
       <div className="mt-6">
         {!subject && (
-          <div className={EMPTY_STATE}>Pick a subject above to see its most appeared questions.</div>
+          <div className={EMPTY_STATE}>Select a subject to see its most repeated questions.</div>
         )}
         {subject && isFetching && <div className={EMPTY_STATE}>Loading questions…</div>}
         {subject && !isFetching && questions.length > 0 && filteredQuestions.length === 0 && (

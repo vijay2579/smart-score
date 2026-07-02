@@ -28,7 +28,7 @@ export default function AccordionRow({ rank, title, badgeText, progressRatio, su
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full cursor-pointer items-center gap-4 py-4 text-left"
+        className="flex w-full cursor-pointer items-center gap-3 py-4 text-left sm:gap-4"
       >
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">
           {rank}
@@ -50,8 +50,12 @@ export default function AccordionRow({ rank, title, badgeText, progressRatio, su
       </button>
 
       {isOpen && (
-        <div className="pb-3 pl-11">
-          <div className="accordion-row__scroll max-h-[21rem] overflow-y-auto pr-2">{children}</div>
+        // The left indent lines the expanded content up under the title
+        // on larger screens; on mobile it's dropped so the (already
+        // narrow) question cards inside get the full screen width
+        // instead of losing ~44px to alignment padding.
+        <div className="pb-3 max-sm:pl-0 sm:pl-11">
+          <div className="accordion-row__scroll max-h-[21rem] overflow-y-auto pr-2 max-sm:pr-0">{children}</div>
         </div>
       )}
     </div>

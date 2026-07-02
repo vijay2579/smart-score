@@ -7,28 +7,33 @@ import "../styles/component/Dashboard.scss";
 const FEATURES = [
   {
     to: ROUTES.mostAppeared,
-    title: "Most Appeared Questions",
-    description: "See which questions keep coming back across every paper, ranked by how often they repeat.",
+    title: "Top Questions",
+    description: "The questions that keep resurfacing, ranked by exactly how often they've repeated.",
   },
   {
     to: ROUTES.mostTopics,
-    title: "Most Asked Topics",
-    description: "Know exactly which topics deserve the most study time before your next exam.",
+    title: "Key Topics",
+    description: "See which topics carry the most exam weight before you decide where to start.",
   },
   {
     to: ROUTES.mostKeywords,
-    title: "Most Asked Keywords",
-    description: "Spot the concepts and terms examiners keep circling back to.",
+    title: "Keyword Trends",
+    description: "The terms and concepts examiners circle back to most, visualised at a glance.",
   },
   {
     to: ROUTES.predicted,
-    title: "Predicted Questions",
-    description: "AI-ranked, high-probability questions to prioritise for your next exam.",
+    title: "Model Papers",
+    description: "Full mock papers, built from years of exam patterns for your subject — ready when you are.",
+  },
+  {
+    to: ROUTES.browsePaper,
+    title: "Paper Archive",
+    description: "Every past paper for your subject, organised by year and session and ready to search.",
   },
   {
     to: ROUTES.bookmarks,
-    title: "Bookmarks",
-    description: "Jump back into the questions you've saved for focused revision.",
+    title: "Saved",
+    description: "Every question you've flagged, kept in one place for focused, last-minute revision.",
   },
 ];
 
@@ -40,7 +45,7 @@ export default function Dashboard() {
     <div className={`dashboard-screen ${PAGE_CONTAINER}`}>
       <h1 className={PAGE_TITLE}>{firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}</h1>
       <p className={PAGE_SUBTITLE}>
-        Here&apos;s where your exam prep starts — pick a tool below to dig into your subjects.
+        Your exam prep starts here — every tool below is built from real past papers for your subjects.
       </p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">

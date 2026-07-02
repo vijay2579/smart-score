@@ -11,11 +11,11 @@ function statusMeta(status) {
     case "ready":
       return { label: "Ready", variant: "green" };
     case "generating":
-      return { label: "Generating…", variant: "amber" };
+      return { label: "Preparing…", variant: "amber" };
     case "failed":
-      return { label: "Couldn't generate", variant: "red" };
+      return { label: "Failed", variant: "red" };
     default:
-      return { label: "Not generated yet", variant: "neutral" };
+      return { label: "Not started", variant: "neutral" };
   }
 }
 
@@ -74,7 +74,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   return (
     <div className={className}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-900">AI-generated model papers</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Model papers</h2>
         {currentError && (
           <button
             type="button"
@@ -100,7 +100,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
                 <span className={`${BADGE} ${BADGE_VARIANTS[meta.variant]} shrink-0`}>{meta.label}</span>
               </div>
               <p className="text-xs text-slate-500">
-                Built from the highest-yield questions across previous papers for this subject, in VTU format.
+                Assembled from the highest-yield questions in past papers, formatted exactly like the real thing.
               </p>
               <button
                 type="button"
@@ -108,7 +108,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
                 onClick={() => setViewingPaper(paper)}
                 className={`${BTN_PRIMARY} mt-auto py-2 text-sm`}
               >
-                {paper?.status === "ready" ? "View paper" : "Preparing…"}
+                {paper?.status === "ready" ? "View paper" : meta.label}
               </button>
             </div>
           );

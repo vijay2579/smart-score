@@ -48,7 +48,10 @@ export default function MostAskedTopicsPage() {
   const maxAppearances = topics[0]?.totalAppearances || 1;
 
   return (
-    <div className={PAGE_CONTAINER}>
+    // max-sm: overrides only shrink horizontal padding on phones — the
+    // rank badges/chevron/progress bar inside already need every pixel
+    // of width they can get once nested under an expanded accordion row.
+    <div className={`${PAGE_CONTAINER} max-sm:px-3`}>
       <SubjectPicker
         onChange={(value) => {
           setSubject(value);
@@ -57,13 +60,13 @@ export default function MostAskedTopicsPage() {
       />
 
       <div className="mt-6">
-        {!subject && <div className={EMPTY_STATE}>Pick a subject above to see its most asked topics.</div>}
+        {!subject && <div className={EMPTY_STATE}>Select a subject to see its highest-yield topics.</div>}
         {subject && isFetching && <div className={EMPTY_STATE}>Loading topics…</div>}
         {subject && !isFetching && topics.length === 0 && (
           <div className={EMPTY_STATE}>No topics found for this subject yet.</div>
         )}
         {subject && !isFetching && topics.length > 0 && (
-          <div className={CARD}>
+          <div className={`${CARD} max-sm:px-2`}>
             {topics.map((topic, index) => (
               <TopicRow
                 key={topic.id}

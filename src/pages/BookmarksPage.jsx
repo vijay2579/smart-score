@@ -13,7 +13,7 @@ export default function BookmarksPage() {
         {isFetching && <div className={EMPTY_STATE}>Loading bookmarks…</div>}
         {!isFetching && bookmarks.length === 0 && (
           <div className={EMPTY_STATE}>
-            You haven&apos;t bookmarked anything yet. Tap the star on any question to save it here.
+            Nothing saved yet — tap the star on any question to keep it here for later.
           </div>
         )}
         {!isFetching && bookmarks.length > 0 && (

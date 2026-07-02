@@ -13,7 +13,7 @@ export default function PredictedQuestionsPage() {
       {subject ? (
         <ModelPapersSection subjectId={subject.id} className="mt-6" />
       ) : (
-        <div className={`${EMPTY_STATE} mt-6`}>Pick a subject above to see its AI-generated model papers.</div>
+        <div className={`${EMPTY_STATE} mt-6`}>Select a subject to generate its model papers.</div>
       )}
     </div>
   );

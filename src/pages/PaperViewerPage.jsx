@@ -27,8 +27,8 @@ export default function PaperViewerPage() {
       </div>
 
       <div className="mt-6">
-        {!subject && <div className={EMPTY_STATE}>Pick a subject above to browse its papers.</div>}
-        {subject && !paper && <div className={EMPTY_STATE}>Pick a paper above to view its questions.</div>}
+        {!subject && <div className={EMPTY_STATE}>Select a subject to browse its papers.</div>}
+        {subject && !paper && <div className={EMPTY_STATE}>Select a paper to view its questions.</div>}
         {subject && paper && (
           <>
             {paper.pdf_url && (
