@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../utils/supabase";
 import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
 import { ROUTES } from "../routes/paths";
 import SearchableSelect from "./core/SearchableSelect";
 import { BANNER_ERROR, BANNER_WARNING, BTN_PRIMARY, FORM_INPUT, FORM_LABEL } from "../styles/ui";
@@ -19,6 +20,19 @@ function collegeDescription(college) {
     .join(" • ");
 }
 
+// Client-side search over an already-loaded catalog list (university/
+// program/branch are small, bounded lists, unlike the nationwide
+// college table, so there's no need to hit the network per keystroke).
+function filterByQuery(list, query, fields) {
+  const q = query.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((item) =>
+    fields.some((field) => String(item[field] ?? "").toLowerCase().includes(q)),
+  );
+}
+
+const SEMESTER_OPTIONS = SEMESTERS.map((sem) => ({ value: sem, label: `Semester ${sem}` }));
+
 // A persistent, revisitable "My details" page — collects onboarding
 // info the first time (University -> Program -> Branch cascade,
 // matching the FK hierarchy, plus Semester/Phone) and doubles as an
@@ -26,6 +40,7 @@ function collegeDescription(college) {
 export default function DetailsForm() {
   const navigate = useNavigate();
   const { profile, saveStudentDetails, error, clearError } = useAuth();
+  const { showToast } = useToast();
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -38,8 +53,11 @@ export default function DetailsForm() {
   const [branches, setBranches] = useState([]);
 
   const [universityId, setUniversityId] = useState("");
+  const [universityDisplay, setUniversityDisplay] = useState("");
   const [programId, setProgramId] = useState("");
+  const [programDisplay, setProgramDisplay] = useState("");
   const [branchId, setBranchId] = useState("");
+  const [branchDisplay, setBranchDisplay] = useState("");
   const [currentSem, setCurrentSem] = useState("");
   const [phone, setPhone] = useState("");
 
@@ -61,8 +79,11 @@ export default function DetailsForm() {
     setCollegeId(profile.college_id ?? "");
     setCollegeDisplay(collegeLabel(profile.college));
     setUniversityId(profile.university_id ?? "");
+    setUniversityDisplay(profile.university?.name ?? "");
     setProgramId(profile.program_id ?? "");
+    setProgramDisplay(profile.program?.name ?? "");
     setBranchId(profile.branch_id ?? "");
+    setBranchDisplay(profile.branch?.name ?? "");
     setCurrentSem(profile.current_sem ? String(profile.current_sem) : "");
     setPhone(profile.phone ?? "");
   }, [profile]);
@@ -117,18 +138,52 @@ export default function DetailsForm() {
     return data ?? [];
   }, []);
 
-  function handleUniversityChange(nextUniversityId) {
-    setUniversityId(nextUniversityId);
+  const fetchUniversityOptions = useCallback(
+    async (query) => filterByQuery(universities, query, ["name", "short_name"]),
+    [universities],
+  );
+
+  const fetchProgramOptions = useCallback(
+    async (query) => filterByQuery(programs, query, ["name", "code"]),
+    [programs],
+  );
+
+  const fetchBranchOptions = useCallback(
+    async (query) => filterByQuery(branches, query, ["name", "code"]),
+    [branches],
+  );
+
+  const fetchSemesterOptions = useCallback(
+    async (query) => filterByQuery(SEMESTER_OPTIONS, query, ["label"]),
+    [],
+  );
+
+  function handleUniversityChange(university) {
+    setUniversityId(university?.id ?? "");
+    setUniversityDisplay(university?.name ?? "");
     setProgramId("");
+    setProgramDisplay("");
     setPrograms([]);
     setBranchId("");
+    setBranchDisplay("");
     setBranches([]);
   }
 
-  function handleProgramChange(nextProgramId) {
-    setProgramId(nextProgramId);
+  function handleProgramChange(program) {
+    setProgramId(program?.id ?? "");
+    setProgramDisplay(program?.name ?? "");
     setBranchId("");
+    setBranchDisplay("");
     setBranches([]);
+  }
+
+  function handleBranchChange(branch) {
+    setBranchId(branch?.id ?? "");
+    setBranchDisplay(branch?.name ?? "");
+  }
+
+  function handleSemesterChange(semester) {
+    setCurrentSem(semester ? String(semester.value) : "");
   }
 
   useEffect(() => {
@@ -179,6 +234,7 @@ export default function DetailsForm() {
     if (
       !firstName.trim() ||
       !lastName.trim() ||
+      !collegeId ||
       !universityId ||
       !programId ||
       !branchId ||
@@ -201,9 +257,11 @@ export default function DetailsForm() {
         currentSem: Number(currentSem),
         phone: phone.trim(),
       });
+      showToast("Your details have been saved.");
       navigate(ROUTES.dashboard, { replace: true });
     } catch (err) {
       setLocalError(err.message);
+      showToast("Couldn't save your details. Please try again.", { type: "error" });
     } finally {
       setSubmitting(false);
     }
@@ -262,7 +320,7 @@ export default function DetailsForm() {
 
               <div className="sm:col-span-2">
                 <label htmlFor="college-input" className={FORM_LABEL}>
-                  College
+                  College <span className="text-red-500">*</span>
                 </label>
 
                 <div className="relative mt-1.5">
@@ -291,87 +349,83 @@ export default function DetailsForm() {
                     getOptionLabel={collegeLabel}
                     getOptionDescription={collegeDescription}
                     placeholder="Search by college name, short name, city or KEA code"
+                    required
                   />
                 </div>
               </div>
 
-              <label className={FORM_LABEL}>
-                University <span className="text-red-500">*</span>
-                <select
-                  value={universityId}
-                  onChange={(e) => handleUniversityChange(e.target.value)}
+              <div>
+                <label htmlFor="university-input" className={FORM_LABEL}>
+                  University <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  id="university-input"
+                  displayValue={universityDisplay}
+                  onChange={handleUniversityChange}
+                  fetchOptions={fetchUniversityOptions}
+                  getOptionKey={(u) => u.id}
+                  getOptionLabel={(u) => u.name}
+                  getOptionDescription={(u) => u.short_name}
+                  placeholder="Search universities"
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
-                >
-                  <option value="" disabled>
-                    Select university
-                  </option>
-                  {universities.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  className="mt-1.5"
+                />
+              </div>
 
-              <label className={FORM_LABEL}>
-                Program <span className="text-red-500">*</span>
-                <select
-                  value={programId}
-                  onChange={(e) => handleProgramChange(e.target.value)}
+              <div>
+                <label htmlFor="program-input" className={FORM_LABEL}>
+                  Program <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  id="program-input"
+                  displayValue={programDisplay}
+                  onChange={handleProgramChange}
+                  fetchOptions={fetchProgramOptions}
+                  getOptionKey={(p) => p.id}
+                  getOptionLabel={(p) => p.name}
+                  getOptionDescription={(p) => p.code}
+                  placeholder={universityId ? "Search programs" : "Select a university first"}
                   disabled={!universityId}
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
-                >
-                  <option value="" disabled>
-                    Select program
-                  </option>
-                  {programs.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  className="mt-1.5"
+                />
+              </div>
 
-              <label className={FORM_LABEL}>
-                Branch <span className="text-red-500">*</span>
-                <select
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
+              <div>
+                <label htmlFor="branch-input" className={FORM_LABEL}>
+                  Branch <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  id="branch-input"
+                  displayValue={branchDisplay}
+                  onChange={handleBranchChange}
+                  fetchOptions={fetchBranchOptions}
+                  getOptionKey={(b) => b.id}
+                  getOptionLabel={(b) => b.name}
+                  getOptionDescription={(b) => b.code}
+                  placeholder={programId ? "Search branches" : "Select a program first"}
                   disabled={!programId}
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
-                >
-                  <option value="" disabled>
-                    Select branch
-                  </option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  className="mt-1.5"
+                />
+              </div>
 
-              <label className={FORM_LABEL}>
-                Current semester <span className="text-red-500">*</span>
-                <select
-                  value={currentSem}
-                  onChange={(e) => setCurrentSem(e.target.value)}
+              <div>
+                <label htmlFor="semester-input" className={FORM_LABEL}>
+                  Current semester <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  id="semester-input"
+                  displayValue={currentSem ? `Semester ${currentSem}` : ""}
+                  onChange={handleSemesterChange}
+                  fetchOptions={fetchSemesterOptions}
+                  getOptionKey={(s) => s.value}
+                  getOptionLabel={(s) => s.label}
+                  placeholder="Search semesters"
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
-                >
-                  <option value="" disabled>
-                    Select semester
-                  </option>
-                  {SEMESTERS.map((sem) => (
-                    <option key={sem} value={sem}>
-                      Semester {sem}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  className="mt-1.5"
+                />
+              </div>
 
               <label className={`${FORM_LABEL} sm:col-span-2`}>
                 Phone number <span className="text-red-500">*</span>

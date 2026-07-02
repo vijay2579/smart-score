@@ -16,6 +16,8 @@ export default function SearchableSelect({
   getOptionLabel,
   getOptionDescription,
   placeholder,
+  disabled = false,
+  required = false,
   className = "",
 }) {
   const [query, setQuery] = useState(displayValue ?? "");
@@ -77,6 +79,8 @@ export default function SearchableSelect({
         value={query}
         placeholder={placeholder}
         autoComplete="off"
+        disabled={disabled}
+        required={required}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);
@@ -90,7 +94,7 @@ export default function SearchableSelect({
         className={`${FORM_INPUT} ${className}`}
       />
 
-      {open && (
+      {open && !disabled && (
         <div className="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
           {loading && <p className="px-3.5 py-2 text-sm text-slate-500">Searching…</p>}
           {!loading && options.length === 0 && (

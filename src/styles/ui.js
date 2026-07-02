@@ -31,3 +31,10 @@ export const BANNER_SUCCESS =
 
 export const BANNER_WARNING =
   "rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800";
+
+export const TOAST_BASE = "flex items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium shadow-lg";
+
+export const TOAST_VARIANTS = {
+  success: "bg-slate-900 text-white",
+  error: "bg-red-600 text-white",
+};

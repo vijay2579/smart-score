@@ -1,0 +1,7 @@
+@use "../mixins" as m;
+
+// Slide/fade entrance — not cleanly expressible as a single Tailwind
+// utility, so it stays as real CSS.
+.toast {
+  @include m.fade-in-up(0.25s);
+}
