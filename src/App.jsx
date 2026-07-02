@@ -7,6 +7,11 @@ import AuthLayout from "./layouts/AuthLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import Dashboard from "./components/Dashboard";
+import MostAppearedQuestionsPage from "./pages/MostAppearedQuestionsPage";
+import MostAskedTopicsPage from "./pages/MostAskedTopicsPage";
+import MostAskedKeywordsPage from "./pages/MostAskedKeywordsPage";
+import PredictedQuestionsPage from "./pages/PredictedQuestionsPage";
+import BookmarksPage from "./pages/BookmarksPage";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -42,6 +47,11 @@ function AppRoutes() {
 
           <Route element={<RequireCompleteDetails />}>
             <Route path={ROUTES.dashboard} element={<Dashboard />} />
+            <Route path={ROUTES.mostAppeared} element={<MostAppearedQuestionsPage />} />
+            <Route path={ROUTES.mostTopics} element={<MostAskedTopicsPage />} />
+            <Route path={ROUTES.mostKeywords} element={<MostAskedKeywordsPage />} />
+            <Route path={ROUTES.predicted} element={<PredictedQuestionsPage />} />
+            <Route path={ROUTES.bookmarks} element={<BookmarksPage />} />
           </Route>
         </Route>
       </Route>

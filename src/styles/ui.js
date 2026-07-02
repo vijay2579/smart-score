@@ -38,3 +38,23 @@ export const TOAST_VARIANTS = {
   success: "bg-slate-900 text-white",
   error: "bg-red-600 text-white",
 };
+
+export const PAGE_CONTAINER = "mx-auto max-w-5xl p-6 lg:p-8";
+
+export const PAGE_TITLE = "text-2xl font-bold text-slate-900";
+
+export const PAGE_SUBTITLE = "mt-1 text-sm text-slate-500";
+
+export const CARD = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+
+export const BADGE = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold";
+
+export const BADGE_VARIANTS = {
+  neutral: "bg-slate-100 text-slate-700",
+  blue: "bg-blue-50 text-blue-700",
+  green: "bg-green-50 text-green-700",
+  amber: "bg-amber-50 text-amber-800",
+  red: "bg-red-50 text-red-700",
+};
+
+export const EMPTY_STATE = "rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500";

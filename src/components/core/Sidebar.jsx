@@ -40,9 +40,101 @@ function LogoutIcon(props) {
   );
 }
 
+function RepeatIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M17 2l4 4-4 4" />
+      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+      <path d="M7 22l-4-4 4-4" />
+      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+    </svg>
+  );
+}
+
+function TopicIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  );
+}
+
+function KeywordIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M20.6 12.5l-8.4 8.4a2 2 0 0 1-2.8 0l-6.4-6.4a2 2 0 0 1 0-2.8L11.4 3.3a2 2 0 0 1 1.4-.6H19a2 2 0 0 1 2 2v6.4a2 2 0 0 1-.4 1.4z" />
+      <circle cx="15.5" cy="7.5" r="1.5" />
+    </svg>
+  );
+}
+
+function PredictIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
+    </svg>
+  );
+}
+
+function BookmarkIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
 // "My details" lives behind the header's profile avatar now, so the
 // nav rail only needs to list actual app sections.
-const NAV_ITEMS = [{ to: ROUTES.dashboard, label: "Dashboard", icon: DashboardIcon }];
+const NAV_ITEMS = [
+  { to: ROUTES.dashboard, label: "Dashboard", icon: DashboardIcon },
+  { to: ROUTES.mostAppeared, label: "Most Appeared Questions", icon: RepeatIcon },
+  { to: ROUTES.mostTopics, label: "Most Asked Topics", icon: TopicIcon },
+  { to: ROUTES.mostKeywords, label: "Most Asked Keywords", icon: KeywordIcon },
+  { to: ROUTES.predicted, label: "Predicted Questions", icon: PredictIcon },
+  { to: ROUTES.bookmarks, label: "Bookmarks", icon: BookmarkIcon },
+];
 
 // A left-hand app-shell navigation rail, modeled after GitHub's settings
 // sidebar: a slim vertical list of links with a soft highlighted +

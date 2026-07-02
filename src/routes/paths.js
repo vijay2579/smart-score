@@ -3,4 +3,9 @@ export const ROUTES = {
   signIn: "/signin",
   details: "/details",
   dashboard: "/dashboard",
+  mostAppeared: "/questions/most-appeared",
+  mostTopics: "/questions/most-asked-topics",
+  mostKeywords: "/questions/most-asked-keywords",
+  predicted: "/questions/predicted",
+  bookmarks: "/bookmarks",
 };

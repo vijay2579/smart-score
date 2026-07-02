@@ -1,0 +1,387 @@
+import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
+import { supabase } from "../utils/supabase";
+
+// All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
+// than a shared `query` + `baseQuery`, since each one is a distinct
+// supabase-js call — a Firebase/Supabase-style RTK Query setup doesn't
+// benefit from the usual fetch-based baseQuery abstraction. RLS/auth
+// continues to flow through the existing `supabase` client as-is.
+export const contentApi = createApi({
+  reducerPath: "contentApi",
+  baseQuery: fakeBaseQuery(),
+  tagTypes: ["Bookmark"],
+  endpoints: (builder) => ({
+    // ── Subject picker options ───────────────────────────────────
+    // Subjects are searched directly off the canonical `subject` table,
+    // scoped to the student's branch — no scheme/semester resolution
+    // needed here, since questions/topics are tracked at the subject
+    // level regardless of which scheme or semester a paper came from.
+    getSubjectOptions: builder.query({
+      async queryFn({ branchId, search = "" }) {
+        if (!branchId) return { data: [] };
+
+        // Note: only one `.or()` can safely be chained per request — repeated
+        // `.or()` calls append duplicate `or` query params that don't
+        // reliably AND-combine in PostgREST. `is_active` is always
+        // explicitly set on real rows, so a plain `.eq()` covers it and
+        // leaves the single `.or()` free for the canonical/full name search.
+        let request = supabase
+          .from("subject")
+          .select("id, canonical_name, full_name, branch_id")
+          .eq("branch_id", branchId)
+          .eq("is_active", true)
+          .order("canonical_name", { ascending: true })
+          .limit(50);
+
+        const trimmed = search.trim();
+        if (trimmed) {
+          const escaped = trimmed.replace(/[%_,]/g, "\\$&");
+          request = request.or(`canonical_name.ilike.%${escaped}%,full_name.ilike.%${escaped}%`);
+        }
+
+        const { data, error } = await request;
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
+    // ── Most Appeared Questions ──────────────────────────────────
+    // `occurrence_count` is already maintained on `question` by the
+    // ingestion pipeline's semantic-dedup RPC, so this is a plain
+    // ORDER BY — no aggregation needed here.
+    getMostAppearedQuestions: builder.query({
+      async queryFn({ subjectId, marks, search = "" }) {
+        if (!subjectId) return { data: [] };
+
+        const { data: topics, error: topicError } = await supabase
+          .from("topic")
+          .select("id, name")
+          .eq("subject_id", subjectId);
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: [] };
+
+        let request = supabase
+          .from("question")
+          .select(
+            "id, question_text, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
+          )
+          .in("topic_id", topicIds)
+          .eq("is_active", true)
+          .order("occurrence_count", { ascending: false })
+          .limit(100);
+
+        if (marks) request = request.eq("marks", marks);
+
+        const trimmed = search.trim();
+        if (trimmed) {
+          const escaped = trimmed.replace(/[%_,]/g, "\\$&");
+          request = request.ilike("question_text", `%${escaped}%`);
+        }
+
+        const { data, error } = await request;
+        if (error) return { error };
+
+        const topicById = new Map((topics ?? []).map((t) => [t.id, t.name]));
+        const questions = (data ?? []).map((q) => ({
+          ...q,
+          topic_name: topicById.get(q.topic_id) ?? "",
+        }));
+        return { data: questions };
+      },
+    }),
+
+    // Every as-extracted wording a (possibly-duplicate) question has
+    // appeared under, via the question_with_appearances view.
+    getQuestionAppearances: builder.query({
+      async queryFn(questionId) {
+        if (!questionId) return { data: null };
+
+        const { data, error } = await supabase
+          .from("question_with_appearances")
+          .select("question_id, canonical_text, occurrence_count, appearances")
+          .eq("question_id", questionId)
+          .maybeSingle();
+
+        if (error) return { error };
+        return { data };
+      },
+    }),
+
+    // ── Most Asked Topics ────────────────────────────────────────
+    getMostAskedTopics: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: [] };
+
+        const { data: topics, error: topicError } = await supabase
+          .from("topic")
+          .select("id, name, unit_number")
+          .eq("subject_id", subjectId)
+          .eq("is_active", true);
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: [] };
+
+        const { data: questions, error: questionError } = await supabase
+          .from("question")
+          .select("topic_id, occurrence_count")
+          .in("topic_id", topicIds)
+          .eq("is_active", true);
+        if (questionError) return { error: questionError };
+
+        const stats = new Map();
+        for (const q of questions ?? []) {
+          const entry = stats.get(q.topic_id) ?? { questionCount: 0, totalAppearances: 0 };
+          entry.questionCount += 1;
+          entry.totalAppearances += q.occurrence_count ?? 0;
+          stats.set(q.topic_id, entry);
+        }
+
+        const ranked = topics
+          .map((t) => ({
+            ...t,
+            questionCount: stats.get(t.id)?.questionCount ?? 0,
+            totalAppearances: stats.get(t.id)?.totalAppearances ?? 0,
+          }))
+          .filter((t) => t.questionCount > 0)
+          .sort((a, b) => b.totalAppearances - a.totalAppearances);
+
+        return { data: ranked };
+      },
+    }),
+
+    // ── Most Asked Keywords ──────────────────────────────────────
+    getMostAskedKeywords: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: [] };
+
+        const { data: topics, error: topicError } = await supabase
+          .from("topic")
+          .select("id")
+          .eq("subject_id", subjectId);
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: [] };
+
+        const { data: questions, error: questionError } = await supabase
+          .from("question")
+          .select("keywords, occurrence_count")
+          .in("topic_id", topicIds)
+          .eq("is_active", true)
+          .not("keywords", "is", null);
+        if (questionError) return { error: questionError };
+
+        const counts = new Map();
+        for (const q of questions ?? []) {
+          for (const rawKeyword of q.keywords ?? []) {
+            const keyword = rawKeyword.trim();
+            if (!keyword) continue;
+            const key = keyword.toLowerCase();
+            const entry = counts.get(key) ?? { keyword, questionCount: 0, totalAppearances: 0 };
+            entry.questionCount += 1;
+            entry.totalAppearances += q.occurrence_count ?? 0;
+            counts.set(key, entry);
+          }
+        }
+
+        const ranked = Array.from(counts.values())
+          .sort((a, b) => b.totalAppearances - a.totalAppearances)
+          .slice(0, 40);
+
+        return { data: ranked };
+      },
+    }),
+
+    // ── Predicted High-Probability Questions ─────────────────────
+    // Blends the AI pipeline's own importance score with an in-app
+    // "due to repeat" heuristic: questions that have appeared more
+    // than once but weren't in the most recent year's paper get a
+    // bonus, since a pattern of repetition that skipped only the
+    // latest exam is a classic signal it's due again.
+    getPredictedQuestions: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: { latestYear: null, questions: [] } };
+
+        const { data: topics, error: topicError } = await supabase
+          .from("topic")
+          .select("id, name")
+          .eq("subject_id", subjectId);
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: { latestYear: null, questions: [] } };
+        const topicById = new Map(topics.map((t) => [t.id, t.name]));
+
+        const { data: aliases, error: aliasError } = await supabase
+          .from("subject_alias")
+          .select("id")
+          .eq("subject_id", subjectId);
+        if (aliasError) return { error: aliasError };
+        const aliasIds = (aliases ?? []).map((a) => a.id);
+
+        let latestYear = null;
+        let latestYearQuestionIds = new Set();
+
+        if (aliasIds.length > 0) {
+          const { data: papers, error: paperError } = await supabase
+            .from("question_paper")
+            .select("id, year")
+            .in("subject_alias_id", aliasIds);
+          if (paperError) return { error: paperError };
+
+          latestYear = (papers ?? []).reduce((max, p) => (p.year > max ? p.year : max), 0) || null;
+          const latestPaperIds = (papers ?? [])
+            .filter((p) => p.year === latestYear)
+            .map((p) => p.id);
+
+          if (latestPaperIds.length > 0) {
+            const { data: appearances, error: appearanceError } = await supabase
+              .from("question_appearance")
+              .select("question_id")
+              .in("question_paper_id", latestPaperIds);
+            if (appearanceError) return { error: appearanceError };
+            latestYearQuestionIds = new Set((appearances ?? []).map((a) => a.question_id));
+          }
+        }
+
+        const { data: questions, error: questionError } = await supabase
+          .from("question")
+          .select("id, question_text, marks, topic_id, occurrence_count, ai_importance_score")
+          .in("topic_id", topicIds)
+          .eq("is_active", true);
+        if (questionError) return { error: questionError };
+
+        const DUE_BONUS = 20;
+        const ranked = (questions ?? [])
+          .map((q) => {
+            const appearedRecently = latestYearQuestionIds.has(q.id);
+            const isDue = (q.occurrence_count ?? 0) >= 2 && !appearedRecently;
+            const predictionScore = Number(q.ai_importance_score ?? 0) + (isDue ? DUE_BONUS : 0);
+            return {
+              ...q,
+              topic_name: topicById.get(q.topic_id) ?? "",
+              isDue,
+              predictionScore,
+            };
+          })
+          .sort((a, b) => b.predictionScore - a.predictionScore)
+          .slice(0, 50);
+
+        return { data: { latestYear, questions: ranked } };
+      },
+    }),
+
+    // ── Bookmarks ─────────────────────────────────────────────────
+    getBookmarks: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("user_bookmark")
+          .select(
+            `id, note, created_at,
+             question:question_id (
+               id, question_text, marks, difficulty, occurrence_count,
+               topic:topic_id ( id, name, subject:subject_id ( id, canonical_name, full_name ) )
+             )`,
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+      providesTags: ["Bookmark"],
+    }),
+
+    addBookmark: builder.mutation({
+      async queryFn({ userId, questionId, note }) {
+        const { data, error } = await supabase
+          .from("user_bookmark")
+          .insert({ user_id: userId, question_id: questionId, note: note ?? null })
+          .select()
+          .single();
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: ["Bookmark"],
+    }),
+
+    removeBookmark: builder.mutation({
+      async queryFn({ userId, questionId }) {
+        const { error } = await supabase
+          .from("user_bookmark")
+          .delete()
+          .eq("user_id", userId)
+          .eq("question_id", questionId);
+
+        if (error) return { error };
+        return { data: true };
+      },
+      invalidatesTags: ["Bookmark"],
+    }),
+
+    // ── Paper viewer ──────────────────────────────────────────────
+    getPapersForSubject: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: [] };
+
+        const { data: aliases, error: aliasError } = await supabase
+          .from("subject_alias")
+          .select("id")
+          .eq("subject_id", subjectId);
+        if (aliasError) return { error: aliasError };
+
+        const aliasIds = (aliases ?? []).map((a) => a.id);
+        if (aliasIds.length === 0) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("question_paper")
+          .select("id, year, session, pdf_url, total_questions, processing_status")
+          .in("subject_alias_id", aliasIds)
+          .eq("processing_status", "completed")
+          .order("year", { ascending: false })
+          .order("session", { ascending: true });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
+    getPaperQuestions: builder.query({
+      async queryFn(paperId) {
+        if (!paperId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("question_appearance")
+          .select(
+            `id, question_number, question_text, similarity_score,
+             question:question_id ( id, marks, question_type, difficulty, topic:topic_id ( id, name ) )`,
+          )
+          .eq("question_paper_id", paperId)
+          .order("question_number", { ascending: true });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+  }),
+});
+
+export const {
+  useLazyGetSubjectOptionsQuery,
+  useGetMostAppearedQuestionsQuery,
+  useGetQuestionAppearancesQuery,
+  useGetMostAskedTopicsQuery,
+  useGetMostAskedKeywordsQuery,
+  useGetPredictedQuestionsQuery,
+  useGetBookmarksQuery,
+  useAddBookmarkMutation,
+  useRemoveBookmarkMutation,
+  useGetPapersForSubjectQuery,
+  useGetPaperQuestionsQuery,
+} = contentApi;

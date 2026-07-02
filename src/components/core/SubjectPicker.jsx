@@ -1,0 +1,72 @@
+import { useCallback, useState } from "react";
+import { useAuth } from "../../hooks/useAuth";
+import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import SearchableSelect from "./SearchableSelect";
+import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
+
+function subjectLabel(subject) {
+  return subject?.canonical_name ?? "";
+}
+
+function subjectDescription(subject) {
+  return subject?.full_name ?? "";
+}
+
+// Shared subject-selection control used at the top of every analytics
+// page: a searchable dropdown over every subject in the student's
+// branch (questions/topics are tracked at the subject level, so no
+// semester/scheme scoping is needed here).
+export default function SubjectPicker({ onChange, className = "" }) {
+  const { profile } = useAuth();
+  const [selectedLabel, setSelectedLabel] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
+
+  const fetchOptions = useCallback(
+    async (search) => {
+      if (!profile?.branch_id) return [];
+      try {
+        const results = await fetchSubjectOptions({ branchId: profile.branch_id, search }).unwrap();
+        setLoadError("");
+        return results;
+      } catch (err) {
+        // Surface the real reason (e.g. a permission error) instead of
+        // silently showing an empty list — that's indistinguishable
+        // from "no subjects exist" otherwise.
+        console.error("Failed to load subjects", err);
+        setLoadError(err?.message || "Couldn't load subjects. Please try again.");
+        return [];
+      }
+    },
+    [fetchSubjectOptions, profile],
+  );
+
+  return (
+    <div className={className}>
+      <label className={`${FORM_LABEL} block`}>
+        Subject
+        <SearchableSelect
+          displayValue={selectedLabel}
+          onChange={(subject) => {
+            setSelectedLabel(subject ? subjectLabel(subject) : "");
+            onChange(subject ?? null);
+          }}
+          fetchOptions={fetchOptions}
+          getOptionKey={(subject) => subject.id}
+          getOptionLabel={subjectLabel}
+          getOptionDescription={subjectDescription}
+          placeholder="Search subjects by name"
+          className="mt-1.5"
+        />
+      </label>
+
+      {!profile?.branch_id && (
+        <p className={`${BANNER_ERROR} mt-2`}>
+          Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
+        </p>
+      )}
+      {profile?.branch_id && loadError && <p className={`${BANNER_ERROR} mt-2`}>{loadError}</p>}
+    </div>
+  );
+}
