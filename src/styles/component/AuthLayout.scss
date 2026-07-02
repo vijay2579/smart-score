@@ -1,0 +1,7 @@
+@use "../mixins" as m;
+
+// Layered radial-gradient backdrop — not cleanly expressible as a
+// single Tailwind utility, so it stays as real CSS.
+.auth-backdrop {
+  @include m.gradient-backdrop;
+}

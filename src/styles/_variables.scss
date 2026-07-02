@@ -1,0 +1,12 @@
+// Shared Sass values for the handful of things Tailwind utility classes
+// can't cleanly express (layered gradients, keyframe timing). Anything
+// expressible as a Tailwind utility (spacing, most colors, radii)
+// should be a class in JSX instead of a variable here — Tailwind's
+// default palette already matches this app's brand colors 1:1
+// (blue-600/700/800, slate-50..900).
+$gradient-blue-tint: #dbeafe; // Tailwind blue-100
+$gradient-indigo-tint: #e0e7ff; // Tailwind indigo-100
+$gradient-base: #f8fafc; // Tailwind slate-50
+
+$anim-fast: 0.3s;
+$anim-base: 0.4s;

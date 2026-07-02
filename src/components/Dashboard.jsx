@@ -1,10 +1,12 @@
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { ROUTES } from "../routes/paths";
+import { BTN_SECONDARY } from "../styles/ui";
+import "../styles/component/Dashboard.scss";
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { student, signOut } = useAuth();
+  const { signOut } = useAuth();
 
   async function handleSignOut() {
     await signOut();
@@ -12,42 +14,11 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="dashboard">
-      <header className="dashboard-header">
-        <div>
-          <Link className="dashboard-brand" to={ROUTES.dashboard}>
-            <h1>Smart Score</h1>
-          </Link>
-          <p>Welcome, {student?.full_name || student?.username}</p>
-        </div>
-        <button type="button" className="btn-secondary" onClick={handleSignOut}>
-          Sign out
-        </button>
-      </header>
-
-      <main className="dashboard-main">
-        <section className="dashboard-card">
-          <h2>Your profile</h2>
-          <dl className="profile-list">
-            <div>
-              <dt>Username</dt>
-              <dd>{student?.username ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Email</dt>
-              <dd>{student?.email ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>College</dt>
-              <dd>{student?.college_name ?? "Not set"}</dd>
-            </div>
-            <div>
-              <dt>Semester</dt>
-              <dd>{student?.semester ?? "Not set"}</dd>
-            </div>
-          </dl>
-        </section>
-      </main>
+    <div className="dashboard-screen flex min-h-screen flex-col items-center justify-center gap-6">
+      <h1 className="text-3xl font-bold text-blue-700">Dashboard</h1>
+      <button type="button" className={BTN_SECONDARY} onClick={handleSignOut}>
+        Sign out
+      </button>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
+import LoadingScreen from "../components/LoadingScreen";
 import { useAuth } from "../hooks/useAuth";
 import { ROUTES } from "./paths";
 
@@ -6,7 +7,7 @@ export default function GuestRoute() {
   const { session, loading } = useAuth();
 
   if (loading) {
-    return <div className="loading-screen">Loading…</div>;
+    return <LoadingScreen />;
   }
 
   if (session) {

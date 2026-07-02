@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../utils/supabase";
 import {
-  ensureStudentProfile,
-  fetchStudentProfile,
+  ensureAppUserProfile,
+  saveStudentDetails,
   signInWithGoogle,
-  signInWithPassword,
   signOut,
-  signUp,
 } from "../lib/auth";
 import { AuthContext } from "../hooks/useAuth";
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
-  const [student, setStudent] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  async function loadProfile(user) {
+    try {
+      const nextProfile = await ensureAppUserProfile(user);
+      setProfile(nextProfile);
+    } catch (err) {
+      setError(err.message);
+      setProfile(null);
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -25,7 +33,7 @@ export function AuthProvider({ children }) {
 
       setSession(data.session);
       if (data.session?.user) {
-        await loadStudent(data.session.user);
+        await loadProfile(data.session.user);
       }
       setLoading(false);
     }
@@ -39,9 +47,9 @@ export function AuthProvider({ children }) {
       setError(null);
 
       if (nextSession?.user) {
-        await loadStudent(nextSession.user);
+        await loadProfile(nextSession.user);
       } else {
-        setStudent(null);
+        setProfile(null);
       }
 
       setLoading(false);
@@ -53,45 +61,14 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  async function loadStudent(user) {
-    try {
-      let profile = await fetchStudentProfile(user.id);
-      if (!profile) {
-        profile = await ensureStudentProfile(user);
-      }
-      setStudent(profile);
-    } catch (err) {
-      setError(err.message);
-      setStudent(null);
-    }
-  }
-
   const value = useMemo(
     () => ({
       session,
-      student,
+      profile,
       user: session?.user ?? null,
       loading,
       error,
       clearError: () => setError(null),
-      signIn: async (identifier, password) => {
-        setError(null);
-        const { session: nextSession } = await signInWithPassword(
-          identifier,
-          password,
-        );
-        if (nextSession?.user) {
-          await loadStudent(nextSession.user);
-        }
-      },
-      signUp: async (payload) => {
-        setError(null);
-        const data = await signUp(payload);
-        if (data.session?.user) {
-          await loadStudent(data.session.user);
-        }
-        return data;
-      },
       signInWithGoogle: async () => {
         setError(null);
         await signInWithGoogle();
@@ -99,10 +76,16 @@ export function AuthProvider({ children }) {
       signOut: async () => {
         setError(null);
         await signOut();
-        setStudent(null);
+        setProfile(null);
+      },
+      saveStudentDetails: async (payload) => {
+        setError(null);
+        const nextProfile = await saveStudentDetails(payload);
+        setProfile(nextProfile);
+        return nextProfile;
       },
     }),
-    [session, student, loading, error],
+    [session, profile, loading, error],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

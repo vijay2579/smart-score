@@ -1,0 +1,5 @@
+@use "../mixins" as m;
+
+.details-form {
+  @include m.fade-in-up;
+}

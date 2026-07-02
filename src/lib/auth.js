@@ -1,48 +1,11 @@
 import { supabase } from "../utils/supabase";
 
-export async function resolveLoginEmail(identifier) {
-  const { data, error } = await supabase.rpc("get_login_email", {
-    login_identifier: identifier.trim(),
-  });
-
-  if (error) throw error;
-  return data;
-}
-
-export async function signInWithPassword(identifier, password) {
-  const email = await resolveLoginEmail(identifier);
-
-  if (!email) {
-    throw new Error("Invalid username/email or password.");
-  }
-
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-
-  if (error) throw error;
-  return data;
-}
-
-export async function signUp({ username, email, password, fullName }) {
-  const normalizedEmail = email.trim().toLowerCase();
-  const normalizedUsername = username.trim().toLowerCase();
-
-  const { data, error } = await supabase.auth.signUp({
-    email: normalizedEmail,
-    password,
-    options: {
-      data: {
-        full_name: fullName?.trim() || null,
-        username: normalizedUsername,
-      },
-    },
-  });
-
-  if (error) throw error;
-  return data;
-}
+const PROFILE_SELECT = `
+  *,
+  university:university_id ( id, name, short_name ),
+  program:program_id ( id, name, code ),
+  branch:branch_id ( id, name, code )
+`;
 
 export async function signInWithGoogle() {
   const { data, error } = await supabase.auth.signInWithOAuth({
@@ -61,60 +24,75 @@ export async function signOut() {
   if (error) throw error;
 }
 
-export async function fetchStudentProfile(userId) {
+export async function fetchAppUserProfile(userId) {
   const { data, error } = await supabase
-    .from("students")
-    .select("*")
-    .eq("user_id", userId)
+    .from("app_user")
+    .select(PROFILE_SELECT)
+    .eq("id", userId)
     .maybeSingle();
 
   if (error) throw error;
   return data;
 }
 
-export async function ensureStudentProfile(user, overrides = {}) {
-  const existing = await fetchStudentProfile(user.id);
+export async function ensureAppUserProfile(user) {
+  const existing = await fetchAppUserProfile(user.id);
   if (existing) return existing;
 
   const metadata = user.user_metadata ?? {};
-  const email = overrides.email ?? user.email;
-  const fullName =
-    overrides.fullName ?? metadata.full_name ?? metadata.name ?? null;
-
-  let username =
-    overrides.username ?? metadata.username ?? null;
-
-  if (!username && email) {
-    username = email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "_");
-  }
-
   const { data, error } = await supabase
-    .from("students")
+    .from("app_user")
     .insert({
-      user_id: user.id,
-      username,
-      email,
-      full_name: fullName,
+      id: user.id,
+      full_name: metadata.full_name ?? null,
     })
-    .select()
+    .select(PROFILE_SELECT)
     .single();
 
-  if (error?.code === "23505" && username) {
-    const retryUsername = `${username.slice(0, 45)}_${crypto.randomUUID().slice(0, 6)}`;
-    const { data: retryData, error: retryError } = await supabase
-      .from("students")
-      .insert({
-        user_id: user.id,
-        username: retryUsername,
-        email,
-        full_name: fullName,
-      })
-      .select()
-      .single();
+  if (error) throw error;
+  return data;
+}
 
-    if (retryError) throw retryError;
-    return retryData;
-  }
+// A profile is "complete" once the student has picked their University,
+// Program, Branch, current semester, and given a phone number.
+export function isDetailsComplete(profile) {
+  return Boolean(
+    profile?.university_id &&
+      profile?.program_id &&
+      profile?.branch_id &&
+      profile?.current_sem &&
+      profile?.phone,
+  );
+}
+
+// Saved once, right after login/signup. The phone number entered here is
+// unverified until a future OTP step confirms it, so is_verified is
+// always (re)set to false whenever these details are saved.
+export async function saveStudentDetails({
+  universityId,
+  programId,
+  branchId,
+  currentSem,
+  phone,
+}) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not signed in.");
+
+  const { data, error } = await supabase
+    .from("app_user")
+    .update({
+      university_id: universityId,
+      program_id: programId,
+      branch_id: branchId,
+      current_sem: currentSem,
+      phone,
+      is_verified: false,
+    })
+    .eq("id", user.id)
+    .select(PROFILE_SELECT)
+    .single();
 
   if (error) throw error;
   return data;

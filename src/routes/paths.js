@@ -1,6 +1,6 @@
 export const ROUTES = {
   home: "/",
   signIn: "/signin",
-  signUp: "/signup",
+  details: "/details",
   dashboard: "/dashboard",
 };

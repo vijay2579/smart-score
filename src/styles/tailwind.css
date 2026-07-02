@@ -1,0 +1,13 @@
+/* Tailwind v4 entry point. Kept as plain .css (not .scss) on purpose —
+   Tailwind's engine can't parse Sass syntax, so this file must never be
+   @use'd/@import'ed from an .scss file. Per-page .scss files (custom
+   bits Tailwind utilities can't express, e.g. layered gradients or
+   keyframe animations) are imported separately, side by side with this
+   file, in main.jsx. */
+@import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+  }
+}

@@ -1,0 +1,26 @@
+@use "variables" as v;
+
+// Soft decorative backdrop for full-page auth/onboarding screens —
+// layered radial gradients aren't expressible as a single Tailwind
+// utility class, so this stays as real CSS.
+@mixin gradient-backdrop {
+  background:
+    radial-gradient(circle at top left, v.$gradient-blue-tint, transparent 40%),
+    radial-gradient(circle at bottom right, v.$gradient-indigo-tint, transparent 35%),
+    v.$gradient-base;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@mixin fade-in-up($duration: v.$anim-base) {
+  animation: fade-in-up $duration ease both;
+}
