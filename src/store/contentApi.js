@@ -520,6 +520,32 @@ export const contentApi = createApi({
       providesTags: (result, error, { subjectId }) => [{ type: "Subscription", id: subjectId }],
     }),
 
+    // Every subject the signed-in student currently has active, paid
+    // access to — powers the "Your unlocked subjects" list on the
+    // Overview page. Filters expiry server-side rather than trusting
+    // `status` alone, matching the same "active AND unexpired" check
+    // `getSubjectAccess` does per-subject.
+    getMyUnlockedSubjects: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("subscription")
+          .select("subject_id, activated_at, expires_at, subject:subject_id ( id, canonical_name, full_name )")
+          .eq("user_id", userId)
+          .eq("status", "active")
+          .gt("expires_at", new Date().toISOString())
+          .order("expires_at", { ascending: true });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+      providesTags: (result) => [
+        ...(result ?? []).map((row) => ({ type: "Subscription", id: row.subject_id })),
+        { type: "Subscription", id: "LIST" },
+      ],
+    }),
+
     // Kicks off a Razorpay order for a subject unlock — see
     // create-payment-order for the pricing/order-creation logic.
     createPaymentOrder: builder.mutation({
@@ -545,7 +571,10 @@ export const contentApi = createApi({
         if (error) return { error };
         return { data };
       },
-      invalidatesTags: (result, error, { subjectId }) => [{ type: "Subscription", id: subjectId }],
+      invalidatesTags: (result, error, { subjectId }) => [
+        { type: "Subscription", id: subjectId },
+        { type: "Subscription", id: "LIST" },
+      ],
     }),
   }),
 });
@@ -568,6 +597,7 @@ export const {
   useGenerateModelPapersMutation,
   useGetSubjectPricingQuery,
   useGetSubjectAccessQuery,
+  useGetMyUnlockedSubjectsQuery,
   useCreatePaymentOrderMutation,
   useVerifyPaymentMutation,
 } = contentApi;

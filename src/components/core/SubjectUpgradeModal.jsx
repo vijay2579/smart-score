@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useRazorpayCheckout } from "../../hooks/useRazorpayCheckout";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import { useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { formatCurrency } from "../../utils/currency";
 import { BADGE, BADGE_VARIANTS, BTN_PRIMARY, EMPTY_STATE, FORM_LABEL } from "../../styles/ui";
@@ -149,6 +149,7 @@ function CartLineItem({ subject, onRemove, onStatusChange, purchaseStatus, disab
 export default function SubjectUpgradeModal({ initialSubject = null, onClose }) {
   const { profile } = useAuth();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
+  const { data: unlockedSubjects = [] } = useGetMyUnlockedSubjectsQuery(profile?.id, { skip: !profile?.id });
   const [selectedSubjects, setSelectedSubjects] = useState(() => (initialSubject ? [initialSubject] : []));
   const [priceMap, setPriceMap] = useState({});
   const [purchaseStatus, setPurchaseStatus] = useState({});
@@ -161,13 +162,14 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
       try {
         const results = await fetchSubjectOptions({ branchId: profile.branch_id, search }).unwrap();
         const alreadyAdded = new Set(selectedSubjects.map((s) => s.id));
-        return results.filter((option) => !alreadyAdded.has(option.id));
+        const alreadyUnlocked = new Set(unlockedSubjects.map((u) => u.subject_id));
+        return results.filter((option) => !alreadyAdded.has(option.id) && !alreadyUnlocked.has(option.id));
       } catch (err) {
         console.error("Failed to load subjects", err);
         return [];
       }
     },
-    [fetchSubjectOptions, profile, selectedSubjects],
+    [fetchSubjectOptions, profile, selectedSubjects, unlockedSubjects],
   );
 
   const handlePriceInfo = useCallback((subjectId, info) => {

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import UnlockedSubjectsSection from "./core/UnlockedSubjectsSection";
 import { useAuth } from "../hooks/useAuth";
 import { ROUTES } from "../routes/paths";
 import { CARD, PAGE_CONTAINER, PAGE_SUBTITLE, PAGE_TITLE } from "../styles/ui";
@@ -47,6 +48,8 @@ export default function Dashboard() {
       <p className={PAGE_SUBTITLE}>
         Your exam prep starts here — every tool below is built from real past papers for your subjects.
       </p>
+
+      <UnlockedSubjectsSection />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {FEATURES.map((feature) => (

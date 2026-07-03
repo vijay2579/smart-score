@@ -1,10 +1,6 @@
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
+import { formatDate } from "../../utils/date";
 import { BADGE, BADGE_VARIANTS } from "../../styles/ui";
-
-function formatDate(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-}
 
 // Small "you're unlocked until X" indicator for a paid subject —
 // renders nothing for free subjects or while access hasn't been
