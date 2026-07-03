@@ -9,7 +9,7 @@ import { supabase } from "../utils/supabase";
 export const contentApi = createApi({
   reducerPath: "contentApi",
   baseQuery: fakeBaseQuery(),
-  tagTypes: ["Bookmark", "ModelPapers"],
+  tagTypes: ["Bookmark", "ModelPapers", "Subscription"],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
     // Subjects are searched directly off the canonical `subject` table,
@@ -474,6 +474,79 @@ export const contentApi = createApi({
       },
       invalidatesTags: (result, error, subjectId) => [{ type: "ModelPapers", id: subjectId }],
     }),
+
+    // ── Subject paywall (Razorpay) ───────────────────────────────
+    // Publicly readable so pricing can be *displayed* to every
+    // student browsing a subject, even before they've paid for it.
+    // A subject with no `subject_pricing` row is treated as free —
+    // see `useSubjectAccess`, which is what actually decides whether
+    // to gate anything.
+    getSubjectPricing: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: null };
+
+        const { data, error } = await supabase
+          .from("subject_pricing")
+          .select("base_amount, discount_amount, currency")
+          .eq("subject_id", subjectId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (error) return { error };
+        return { data: data ?? null };
+      },
+    }),
+
+    // Whether the signed-in student currently has a paid, unexpired
+    // unlock for this subject. `subscription` rows are only ever
+    // written by the create-payment-order/verify-payment/razorpay-
+    // webhook Edge Functions (service role) — this is read-only.
+    getSubjectAccess: builder.query({
+      async queryFn({ subjectId, userId }) {
+        if (!subjectId || !userId) return { data: { active: false, expiresAt: null } };
+
+        const { data, error } = await supabase
+          .from("subscription")
+          .select("status, expires_at")
+          .eq("user_id", userId)
+          .eq("subject_id", subjectId)
+          .eq("status", "active")
+          .maybeSingle();
+
+        if (error) return { error };
+        const active = Boolean(data) && new Date(data.expires_at) > new Date();
+        return { data: { active, expiresAt: data?.expires_at ?? null } };
+      },
+      providesTags: (result, error, { subjectId }) => [{ type: "Subscription", id: subjectId }],
+    }),
+
+    // Kicks off a Razorpay order for a subject unlock — see
+    // create-payment-order for the pricing/order-creation logic.
+    createPaymentOrder: builder.mutation({
+      async queryFn(subjectId) {
+        if (!subjectId) return { error: { message: "subjectId is required" } };
+
+        const { data, error } = await supabase.functions.invoke("create-payment-order", {
+          body: { subjectId },
+        });
+        if (error) return { error };
+        return { data };
+      },
+    }),
+
+    // Confirms a completed Razorpay checkout and activates the
+    // subscription — see verify-payment for the signature check.
+    verifyPayment: builder.mutation({
+      // `subjectId` rides along only for `invalidatesTags` below — the
+      // Edge Function itself resolves the real subject from the order
+      // row, so sending the extra field is harmless.
+      async queryFn(payload) {
+        const { data, error } = await supabase.functions.invoke("verify-payment", { body: payload });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: (result, error, { subjectId }) => [{ type: "Subscription", id: subjectId }],
+    }),
   }),
 });
 
@@ -493,4 +566,8 @@ export const {
   useGetPaperQuestionsQuery,
   useGetCachedModelPapersQuery,
   useGenerateModelPapersMutation,
+  useGetSubjectPricingQuery,
+  useGetSubjectAccessQuery,
+  useCreatePaymentOrderMutation,
+  useVerifyPaymentMutation,
 } = contentApi;

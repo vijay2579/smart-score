@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
 import Loader from "../components/core/Loader";
 import MultiSelectFilter from "../components/core/MultiSelectFilter";
+import SubjectAccessBadge from "../components/core/SubjectAccessBadge";
+import SubjectPaywall from "../components/core/SubjectPaywall";
 import SubjectPicker from "../components/core/SubjectPicker";
 import QuestionCard from "../components/core/QuestionCard";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
 import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 
@@ -63,6 +66,7 @@ function FilterChip({ label, onRemove }) {
 
 export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
+  const { hasAccess, isPaidSubject, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
 
   const [selectedMarks, setSelectedMarks] = useState([]);
   const [selectedTopics, setSelectedTopics] = useState([]);
@@ -74,45 +78,59 @@ export default function MostAppearedQuestionsPage() {
     { skip: !subject?.id },
   );
 
+  const isLocked = isPaidSubject && !hasAccess;
+
+  // The free preview has to be a FIXED set of questions, not "whatever
+  // the current filter selection happens to match" — otherwise a
+  // locked student can see far more than `FREE_QUESTION_LIMIT`
+  // questions total just by trying different filter combinations,
+  // each one surfacing a different slice of up to 10. Pinning the
+  // free set to the first N questions in the unfiltered (rank) order,
+  // and filtering *within* that fixed set, closes that loophole while
+  // filters still degrade gracefully — a filter with no matches among
+  // the free 10 just shows the empty state instead of reaching into
+  // the rest of the (still locked) bank.
+  const workingQuestions = isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions;
+
   // Each dropdown's own options are computed against every *other*
   // active filter (but not itself), so picking a Marks value narrows
   // what Topic/Type/Appearance show, and vice versa — only combinations
   // that still have at least one matching question are offered.
   const marksOptions = useMemo(() => {
-    const relevant = questions.filter((q) =>
+    const relevant = workingQuestions.filter((q) =>
       questionMatches(q, { marks: [], topics: selectedTopics, types: selectedTypes, appearances: selectedAppearances }),
     );
     return uniqueSorted(relevant.map((q) => q.marks)).map((value) => ({ value, label: `${value} marks` }));
-  }, [questions, selectedTopics, selectedTypes, selectedAppearances]);
+  }, [workingQuestions, selectedTopics, selectedTypes, selectedAppearances]);
 
   const topicOptions = useMemo(() => {
-    const relevant = questions.filter((q) =>
+    const relevant = workingQuestions.filter((q) =>
       questionMatches(q, { marks: selectedMarks, topics: [], types: selectedTypes, appearances: selectedAppearances }),
     );
     return uniqueSorted(relevant.map((q) => q.topic_name)).map((value) => ({ value, label: value }));
-  }, [questions, selectedMarks, selectedTypes, selectedAppearances]);
+  }, [workingQuestions, selectedMarks, selectedTypes, selectedAppearances]);
 
   const typeOptions = useMemo(() => {
-    const relevant = questions.filter((q) =>
+    const relevant = workingQuestions.filter((q) =>
       questionMatches(q, { marks: selectedMarks, topics: selectedTopics, types: [], appearances: selectedAppearances }),
     );
     return uniqueSorted(relevant.map((q) => q.question_type)).map((value) => ({
       value,
       label: capitalize(value),
     }));
-  }, [questions, selectedMarks, selectedTopics, selectedAppearances]);
+  }, [workingQuestions, selectedMarks, selectedTopics, selectedAppearances]);
 
   const appearanceOptions = useMemo(() => {
-    const relevant = questions.filter((q) =>
+    const relevant = workingQuestions.filter((q) =>
       questionMatches(q, { marks: selectedMarks, topics: selectedTopics, types: selectedTypes, appearances: [] }),
     );
     return uniqueSorted(relevant.map((q) => q.occurrence_count)).map((value) => ({
       value,
       label: `Appeared ${value}×`,
     }));
-  }, [questions, selectedMarks, selectedTopics, selectedTypes]);
+  }, [workingQuestions, selectedMarks, selectedTopics, selectedTypes]);
 
-  const filteredQuestions = questions.filter((q) =>
+  const filteredQuestions = workingQuestions.filter((q) =>
     questionMatches(q, {
       marks: selectedMarks,
       topics: selectedTopics,
@@ -144,9 +162,16 @@ export default function MostAppearedQuestionsPage() {
     })),
   ];
 
+  const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
+
   return (
     <div className={PAGE_CONTAINER}>
       <SubjectPicker />
+      {subject && (
+        <div className="mt-2">
+          <SubjectAccessBadge subjectId={subject.id} />
+        </div>
+      )}
 
       {subject && (
         <div className="mt-4 space-y-3">
@@ -156,25 +181,32 @@ export default function MostAppearedQuestionsPage() {
               options={marksOptions}
               selected={selectedMarks}
               onChange={setSelectedMarks}
+              disabled={isLocked}
             />
             <MultiSelectFilter
               label="Topic"
               options={topicOptions}
               selected={selectedTopics}
               onChange={setSelectedTopics}
+              disabled={isLocked}
             />
             <MultiSelectFilter
               label="Type"
               options={typeOptions}
               selected={selectedTypes}
               onChange={setSelectedTypes}
+              disabled={isLocked}
             />
             <MultiSelectFilter
               label="Appearance"
               options={appearanceOptions}
               selected={selectedAppearances}
               onChange={setSelectedAppearances}
+              disabled={isLocked}
             />
+            {isLocked && (
+              <span className="text-xs font-medium text-slate-400">Unlock this subject to use filters</span>
+            )}
           </div>
 
           {chips.length > 0 && (
@@ -221,6 +253,7 @@ export default function MostAppearedQuestionsPage() {
             ))}
           </div>
         )}
+        {showPaywall && !accessLoading && <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" />}
       </div>
     </div>
   );

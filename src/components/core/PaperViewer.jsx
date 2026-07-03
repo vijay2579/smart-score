@@ -1,8 +1,10 @@
 import { useAuth } from "../../hooks/useAuth";
+import { FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
 import { groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
+import SubjectPaywall from "./SubjectPaywall";
 import { EMPTY_STATE } from "../../styles/ui";
 
 function paperLabel(paper) {
@@ -18,6 +20,7 @@ function paperLabel(paper) {
 // than a plain dashboard-style list.
 export default function PaperViewer({ paperId, paper, subject }) {
   const { profile } = useAuth();
+  const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { data: appearances = [], isFetching: loadingQuestions } = useGetPaperQuestionsQuery(paperId, {
     skip: !paperId,
   });
@@ -34,6 +37,9 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const programLine = [profile?.program?.name, profile?.branch?.name].filter(Boolean).join(" — ");
   const universityName = profile?.university?.short_name || profile?.university?.name;
   const groups = groupPaperQuestions(appearances);
+  const allItems = groups.flatMap((group) => group.items);
+  const visibleItems = hasAccess ? allItems : allItems.slice(0, FREE_QUESTIONS_PER_SECTION);
+  const showPaywall = isPaidSubject && !hasAccess && allItems.length > FREE_QUESTIONS_PER_SECTION;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -56,27 +62,27 @@ export default function PaperViewer({ paperId, paper, subject }) {
       </div>
 
       <div className="px-6 pb-2">
-        {groups.flatMap((group) =>
-          group.items.map(({ appearance, rank, groupLabel, subLabel, hideDivider }) => (
-            <QuestionCard
-              key={appearance.id}
-              paperStyle
-              rank={rank}
-              groupLabel={groupLabel}
-              subLabel={subLabel}
-              hideDivider={hideDivider}
-              question={{
-                id: appearance.question?.id,
-                question_text: appearance.question_text || appearance.question?.question_text || "—",
-                content: appearance.question?.content,
-                marks: appearance.question?.marks,
-                difficulty: appearance.question?.difficulty,
-                topic_name: appearance.question?.topic?.name,
-              }}
-              showBookmark={Boolean(appearance.question?.id)}
-            />
-          )),
-        )}
+        {visibleItems.map(({ appearance, rank, groupLabel, subLabel, hideDivider }) => (
+          <QuestionCard
+            key={appearance.id}
+            paperStyle
+            rank={rank}
+            groupLabel={groupLabel}
+            subLabel={subLabel}
+            hideDivider={hideDivider}
+            question={{
+              id: appearance.question?.id,
+              question_text: appearance.question_text || appearance.question?.question_text || "—",
+              content: appearance.question?.content,
+              marks: appearance.question?.marks,
+              difficulty: appearance.question?.difficulty,
+              topic_name: appearance.question?.topic?.name,
+            }}
+            showBookmark={Boolean(appearance.question?.id)}
+          />
+        ))}
+
+        {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-4" />}
       </div>
     </div>
   );

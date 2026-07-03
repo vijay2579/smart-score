@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { useUpgradeModal } from "../../hooks/useUpgradeModal";
 import { ROUTES } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 
@@ -144,6 +145,23 @@ function BookmarkIcon(props) {
   );
 }
 
+function UpgradeIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </svg>
+  );
+}
+
 // "My details" lives behind the header's profile avatar now, so the
 // nav rail only needs to list actual app sections. Labels are kept
 // short and outcome-led (matching the Dashboard's feature cards)
@@ -166,6 +184,7 @@ const NAV_ITEMS = [
 export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const { openUpgradeModal } = useUpgradeModal();
 
   async function handleSignOut() {
     await signOut();
@@ -206,6 +225,17 @@ export default function Sidebar({ isOpen = false, onClose }) {
             </NavLink>
           ))}
         </nav>
+
+        <div className="px-3 pb-1">
+          <button
+            type="button"
+            onClick={() => openUpgradeModal()}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition-colors hover:bg-blue-50"
+          >
+            <UpgradeIcon className="h-4 w-4 shrink-0" />
+            Upgrade
+          </button>
+        </div>
 
         <div className="border-t border-slate-200 px-3 py-4">
           <p className="truncate px-3 text-xs text-slate-500">{user?.email}</p>

@@ -1,0 +1,30 @@
+import { useSelectedSubject } from "../../hooks/useSelectedSubject";
+import { useSubjectAccess } from "../../hooks/useSubjectAccess";
+import { useUpgradeModal } from "../../hooks/useUpgradeModal";
+
+// A drop-in CTA for anywhere a locked subject's limits show through —
+// the paper archive's truncated picker, the header — so students are
+// never more than a click from checkout no matter where they hit a
+// wall. Reads the globally selected subject (see
+// SelectedSubjectContext) instead of taking one as a prop, so it can
+// be dropped into layout chrome like Header with zero plumbing.
+// Clicking it opens the single shared SubjectUpgradeModal (see
+// UpgradeModalProvider) with this subject pre-added to the cart, so
+// checkout always looks and behaves the same no matter where it was
+// triggered from. Renders nothing once there's no subject selected,
+// or that subject isn't actually paid-and-locked (including whenever
+// `paymentsEnabled` is off, since every subject reads as unlocked then).
+export default function UnlockSubjectButton({ className = "", children = "Unlock" }) {
+  const { subject } = useSelectedSubject();
+  const { isPaidSubject, hasAccess, isLoading } = useSubjectAccess(subject?.id);
+  const { openUpgradeModal } = useUpgradeModal();
+
+  const isLocked = isPaidSubject && !hasAccess;
+  if (!subject || isLoading || !isLocked) return null;
+
+  return (
+    <button type="button" onClick={() => openUpgradeModal(subject)} className={className}>
+      {children}
+    </button>
+  );
+}

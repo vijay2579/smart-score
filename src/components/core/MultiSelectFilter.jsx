@@ -21,7 +21,7 @@ function ChevronIcon({ open }) {
 // bars (marks / topic / type / appearance count, etc). `options` is an
 // array of `{ value, label }`; `selected` is the array of currently
 // checked `value`s.
-export default function MultiSelectFilter({ label, options, selected, onChange }) {
+export default function MultiSelectFilter({ label, options, selected, onChange, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
@@ -51,7 +51,7 @@ export default function MultiSelectFilter({ label, options, selected, onChange }
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        disabled={options.length === 0}
+        disabled={disabled || options.length === 0}
         className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
           selected.length > 0
             ? "border-blue-300 bg-blue-50 text-blue-700"

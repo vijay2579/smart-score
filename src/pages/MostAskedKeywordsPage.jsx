@@ -14,8 +14,11 @@ import {
 import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
+import SubjectAccessBadge from "../components/core/SubjectAccessBadge";
+import SubjectPaywall from "../components/core/SubjectPaywall";
 import SubjectPicker from "../components/core/SubjectPicker";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { FREE_KEYWORDS_COUNT, FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
 import { EMPTY_STATE } from "../styles/ui";
 
@@ -91,11 +94,25 @@ function KeywordBubble({ cx, cy, payload, minValue, maxValue, color }) {
 // question count) is always visible; expanding it loads and shows
 // every question containing that keyword, rendered with the exact
 // same `QuestionCard` used on Most Appeared Questions.
-function KeywordRow({ subjectId, keyword, rank, maxAppearances, isOpen, onToggle }) {
+function KeywordRow({
+  subjectId,
+  keyword,
+  rank,
+  maxAppearances,
+  isOpen,
+  onToggle,
+  subject,
+  hasAccess,
+  isPaidSubject,
+  pricing,
+}) {
   const { data: questions = [], isFetching } = useGetQuestionsByKeywordQuery(
     { subjectId, keyword: keyword.keyword },
     { skip: !isOpen },
   );
+
+  const visibleQuestions = hasAccess ? questions : questions.slice(0, FREE_QUESTIONS_PER_SECTION);
+  const showPaywall = isPaidSubject && !hasAccess && questions.length > FREE_QUESTIONS_PER_SECTION;
 
   return (
     <AccordionRow
@@ -113,21 +130,30 @@ function KeywordRow({ subjectId, keyword, rank, maxAppearances, isOpen, onToggle
       )}
       {!isFetching &&
         questions.length > 0 &&
-        questions.map((question, index) => (
+        visibleQuestions.map((question, index) => (
           <QuestionCard key={question.id} question={question} rank={index + 1} />
         ))}
+      {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-3" />}
     </AccordionRow>
   );
 }
 
 export default function MostAskedKeywordsPage() {
   const { subject } = useSelectedSubject();
+  const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
+  const isLocked = isPaidSubject && !hasAccess;
   const [expandedKeyword, setExpandedKeyword] = useState(null);
   const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(subject?.id, {
     skip: !subject?.id,
   });
 
   const maxAppearances = keywords[0]?.totalAppearances || 1;
+  // The accordion itself only ever lists the top FREE_KEYWORDS_COUNT
+  // keywords for a locked subject — the rest aren't rendered at all.
+  // The charts below still summarize every keyword, since they only
+  // ever show aggregate counts, never individual question content.
+  const visibleKeywords = isLocked ? keywords.slice(0, FREE_KEYWORDS_COUNT) : keywords;
+  const showListPaywall = isLocked && keywords.length > FREE_KEYWORDS_COUNT;
 
   const barData = useMemo(
     () => [...keywords].slice(0, BAR_TOP_N).sort((a, b) => a.totalAppearances - b.totalAppearances),
@@ -145,6 +171,11 @@ export default function MostAskedKeywordsPage() {
   return (
     <div className={PAGE_CONTAINER_TIGHT}>
       <SubjectPicker onChange={() => setExpandedKeyword(null)} />
+      {subject && (
+        <div className="mt-2">
+          <SubjectAccessBadge subjectId={subject.id} />
+        </div>
+      )}
 
       <div className="mt-6 space-y-6">
         {!subject && <div className={EMPTY_STATE}>Select a subject to see its most recurring keywords.</div>}
@@ -160,7 +191,7 @@ export default function MostAskedKeywordsPage() {
         {subject && !isFetching && keywords.length > 0 && (
           <>
             <div className={CARD_TIGHT}>
-              {keywords.map((keyword, index) => (
+              {visibleKeywords.map((keyword, index) => (
                 <KeywordRow
                   key={keyword.keyword}
                   subjectId={subject.id}
@@ -171,9 +202,14 @@ export default function MostAskedKeywordsPage() {
                   onToggle={() =>
                     setExpandedKeyword((current) => (current === keyword.keyword ? null : keyword.keyword))
                   }
+                  subject={subject}
+                  hasAccess={hasAccess}
+                  isPaidSubject={isPaidSubject}
+                  pricing={pricing}
                 />
               ))}
             </div>
+            {showListPaywall && <SubjectPaywall subject={subject} pricing={pricing} />}
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <div className={CARD_TIGHT}>

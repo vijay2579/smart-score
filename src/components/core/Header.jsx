@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROUTES } from "../../routes/paths";
+import UnlockSubjectButton from "./UnlockSubjectButton";
 
 function MenuIcon(props) {
   return (
@@ -41,15 +42,21 @@ export default function Header({ onToggleSidebar }) {
         <span className="text-base font-bold text-blue-700">Smart Score</span>
       </div>
 
-      <button
-        type="button"
-        onClick={() => navigate(ROUTES.details)}
-        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-        aria-label="My details"
-        title="My details"
-      >
-        {initial}
-      </button>
+      <div className="flex items-center gap-3">
+        <UnlockSubjectButton className="cursor-pointer rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+          Upgrade
+        </UnlockSubjectButton>
+
+        <button
+          type="button"
+          onClick={() => navigate(ROUTES.details)}
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          aria-label="My details"
+          title="My details"
+        >
+          {initial}
+        </button>
+      </div>
     </header>
   );
 }

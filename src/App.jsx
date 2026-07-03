@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { SelectedSubjectProvider } from "./context/SelectedSubjectContext";
 import { ToastProvider } from "./context/ToastContext";
+import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { useAuth } from "./hooks/useAuth";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
@@ -117,7 +118,9 @@ function App() {
     <ToastProvider>
       <AuthProvider>
         <SelectedSubjectProvider>
-          <AppRoutes />
+          <UpgradeModalProvider>
+            <AppRoutes />
+          </UpgradeModalProvider>
         </SelectedSubjectProvider>
       </AuthProvider>
     </ToastProvider>

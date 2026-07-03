@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { useGetPapersForSubjectQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
-import { FORM_LABEL } from "../../styles/ui";
+import UnlockSubjectButton from "./UnlockSubjectButton";
+import { FORM_LABEL, LINK_BUTTON } from "../../styles/ui";
 
 function paperLabel(paper) {
   return `${paper.session} ${paper.year}`;
@@ -13,13 +14,19 @@ function paperDescription(paper) {
 
 // Searchable dropdown over every processed paper for a subject. Papers
 // are few enough per subject to load upfront, so "searching" here is
-// just a client-side filter over the already-loaded list.
-export default function PaperPicker({ subjectId, onChange, className = "" }) {
+// just a client-side filter over the already-loaded list. When `limit`
+// is set (a locked subject's free preview), only the `limit` most
+// recent papers are searchable at all — older papers don't show up in
+// results even if their year/session matches the query.
+export default function PaperPicker({ subjectId, onChange, limit, className = "" }) {
   const [selectedLabel, setSelectedLabel] = useState("");
 
-  const { data: papers = [], isFetching: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
+  const { data: allPapers = [], isFetching: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId,
   });
+
+  const papers = limit ? allPapers.slice(0, limit) : allPapers;
+  const isLimited = limit && allPapers.length > limit;
 
   const fetchPaperOptions = useCallback(
     async (search) => {
@@ -50,8 +57,16 @@ export default function PaperPicker({ subjectId, onChange, className = "" }) {
         />
       </label>
 
-      {subjectId && !loadingPapers && papers.length === 0 && (
+      {subjectId && !loadingPapers && allPapers.length === 0 && (
         <p className="mt-2 text-sm text-slate-500">No processed papers found for this subject yet.</p>
+      )}
+      {isLimited && (
+        <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+          <span>Showing the {limit} most recent papers.</span>
+          <UnlockSubjectButton className={`${LINK_BUTTON} text-xs disabled:cursor-not-allowed disabled:opacity-60`}>
+            Unlock the full archive
+          </UnlockSubjectButton>
+        </p>
       )}
     </div>
   );
