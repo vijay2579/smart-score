@@ -1,11 +1,23 @@
+import { useAuth } from "../../hooks/useAuth";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
+import { groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
-import { CARD, EMPTY_STATE } from "../../styles/ui";
+import { EMPTY_STATE } from "../../styles/ui";
 
-// Renders every question extracted from a specific paper, in original
-// paper order, once a paper has been picked via `PaperPicker`.
-export default function PaperViewer({ paperId }) {
+function paperLabel(paper) {
+  if (!paper) return "";
+  return [paper.session, paper.year].filter(Boolean).join(" ");
+}
+
+// Renders every question extracted from a specific paper, laid out to
+// read like the real thing it was pulled from: a centered header
+// (university/program/branch, subject, the session it's from) above
+// each full question under its real, as-extracted number — lettered
+// sub-parts (1a, 1b, ...) collapsed back under one heading — rather
+// than a plain dashboard-style list.
+export default function PaperViewer({ paperId, paper, subject }) {
+  const { profile } = useAuth();
   const { data: appearances = [], isFetching: loadingQuestions } = useGetPaperQuestionsQuery(paperId, {
     skip: !paperId,
   });
@@ -19,22 +31,53 @@ export default function PaperViewer({ paperId }) {
   }
   if (appearances.length === 0) return <div className={EMPTY_STATE}>No questions recorded for this paper yet.</div>;
 
+  const programLine = [profile?.program?.name, profile?.branch?.name].filter(Boolean).join(" — ");
+  const universityName = profile?.university?.short_name || profile?.university?.name;
+  const groups = groupPaperQuestions(appearances);
+
   return (
-    <div className={CARD}>
-      {appearances.map((appearance) => (
-        <QuestionCard
-          key={appearance.id}
-          question={{
-            id: appearance.question?.id,
-            question_text: appearance.question_text || appearance.question?.question_text || "—",
-            content: appearance.question?.content,
-            marks: appearance.question?.marks,
-            difficulty: appearance.question?.difficulty,
-            topic_name: appearance.question?.topic?.name,
-          }}
-          showBookmark={Boolean(appearance.question?.id)}
-        />
-      ))}
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-5 font-serif">
+        <div className="text-center">
+          {universityName && (
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{universityName}</p>
+          )}
+          <h2 className="mt-1 text-lg font-bold text-slate-900">
+            {subject?.full_name || subject?.canonical_name}
+          </h2>
+          {programLine && <p className="mt-0.5 text-xs text-slate-500">{programLine}</p>}
+          {paperLabel(paper) && <p className="mt-0.5 text-xs text-slate-500">{paperLabel(paper)}</p>}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-600">
+          <span>Time: 3 Hrs</span>
+          <span>Max. Marks: 100</span>
+        </div>
+      </div>
+
+      <div className="px-6 pb-2">
+        {groups.flatMap((group) =>
+          group.items.map(({ appearance, rank, groupLabel, subLabel, hideDivider }) => (
+            <QuestionCard
+              key={appearance.id}
+              paperStyle
+              rank={rank}
+              groupLabel={groupLabel}
+              subLabel={subLabel}
+              hideDivider={hideDivider}
+              question={{
+                id: appearance.question?.id,
+                question_text: appearance.question_text || appearance.question?.question_text || "—",
+                content: appearance.question?.content,
+                marks: appearance.question?.marks,
+                difficulty: appearance.question?.difficulty,
+                topic_name: appearance.question?.topic?.name,
+              }}
+              showBookmark={Boolean(appearance.question?.id)}
+            />
+          )),
+        )}
+      </div>
     </div>
   );
 }

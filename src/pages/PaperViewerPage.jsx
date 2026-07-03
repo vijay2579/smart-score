@@ -29,7 +29,7 @@ export default function PaperViewerPage() {
             {paper.pdf_url && (
               <ViewOriginalPaperLink pdfUrl={paper.pdf_url} title={paperLabel(paper)} className="mb-3" />
             )}
-            <PaperViewer paperId={paper.id} />
+            <PaperViewer paperId={paper.id} paper={paper} subject={subject} />
           </>
         )}
       </div>
