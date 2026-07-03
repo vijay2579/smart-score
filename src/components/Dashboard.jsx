@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import UnlockedSubjectsSection from "./core/UnlockedSubjectsSection";
+import AiPredictionNotice from "./core/AiPredictionNotice";
 import { useAuth } from "../hooks/useAuth";
 import { ROUTES } from "../routes/paths";
 import { PAGE_SHELL } from "../styles/ui";
@@ -157,6 +158,8 @@ export default function Dashboard() {
 
   return (
     <div className={`dashboard-screen ${PAGE_SHELL} dashboard-screen--compact`}>
+      <AiPredictionNotice />
+
       <section className="dashboard-hero" aria-label="Welcome">
         <span className="dashboard-hero__badge">
           <SparkleIcon className="dashboard-hero__sparkle" />

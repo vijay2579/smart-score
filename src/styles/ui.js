@@ -10,18 +10,15 @@ export const FORM_INPUT =
   "disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
 export const BTN_PRIMARY =
-  "w-full cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition " +
-  "hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "app-btn app-btn--primary w-full";
 
 export const BTN_SECONDARY =
-  "cursor-pointer rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-900 transition " +
-  "hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-60";
+  "app-btn app-btn--secondary";
 
 export const BTN_GOOGLE =
-  "w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 " +
-  "transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60";
+  "app-btn app-btn--outline w-full";
 
-export const LINK_BUTTON = "cursor-pointer font-semibold text-blue-600 hover:underline";
+export const LINK_BUTTON = "app-btn app-btn--link";
 
 export const BANNER_ERROR =
   "rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700";

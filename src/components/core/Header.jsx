@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROUTES } from "../../routes/paths";
+import SmartScoreLogo from "./SmartScoreLogo";
 import "../../styles/core/Header.scss";
+import "../../styles/core/SmartScoreLogo.scss";
 
 function MenuIcon(props) {
   return (
@@ -106,7 +108,9 @@ export default function Header({ onToggleSidebar }) {
         >
           <MenuIcon className="h-5 w-5" />
         </button>
-        <span className="app-header__brand">Smart Score</span>
+        <Link to={ROUTES.dashboard} className="app-header__brand-link" aria-label="Smart Score home">
+          <SmartScoreLogo markSize={30} />
+        </Link>
       </div>
 
       <div className="app-header__profile" ref={profileRef}>

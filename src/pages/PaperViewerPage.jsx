@@ -1,8 +1,9 @@
+import PageShell from "../components/core/PageShell";
 import { usePaperArchive } from "../hooks/usePaperArchive";
 import PaperViewer from "../components/core/PaperViewer";
 import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
-import { EMPTY_STATE, PAGE_SHELL } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
 
 function paperLabel(paper) {
   return `${paper.session} ${paper.year}`;
@@ -13,7 +14,7 @@ export default function PaperViewerPage() {
   const { paper } = usePaperArchive();
 
   return (
-    <div className={PAGE_SHELL}>
+    <PageShell>
       {!subject && <div className={EMPTY_STATE}>Select a subject to browse its papers.</div>}
       {subject && !paper && <div className={EMPTY_STATE}>Select a paper to view its questions.</div>}
       {subject && paper && (
@@ -24,6 +25,6 @@ export default function PaperViewerPage() {
           <PaperViewer paperId={paper.id} paper={paper} subject={subject} />
         </>
       )}
-    </div>
+    </PageShell>
   );
 }

@@ -7,7 +7,8 @@ import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubj
 import SearchableSelect from "./SearchableSelect";
 import { formatCurrency } from "../../utils/currency";
 import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing";
-import { BADGE, BADGE_VARIANTS, BTN_PRIMARY, EMPTY_STATE, FORM_LABEL } from "../../styles/ui";
+import { BTN_PRIMARY, FORM_INPUT } from "../../styles/ui";
+import "../../styles/core/SubjectUpgradeModal.scss";
 
 function subjectLabel(subject) {
   return subject?.canonical_name ?? "";
@@ -19,15 +20,7 @@ function subjectDescription(subject) {
 
 function CloseIcon(props) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.25}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" {...props}>
       <path d="M18 6L6 18M6 6l12 12" />
     </svg>
   );
@@ -35,15 +28,7 @@ function CloseIcon(props) {
 
 function CheckIcon(props) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" {...props}>
       <path d="M20 6L9 17l-5-5" />
     </svg>
   );
@@ -51,30 +36,32 @@ function CheckIcon(props) {
 
 function LockIcon(props) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
       <rect x="4" y="10" width="16" height="10" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
     </svg>
   );
 }
 
-// One line item in the cart: resolves its own price/access
-// independently (the same `useSubjectAccess` every paywall uses) and
-// reports its flat, undiscounted amount up to the parent's
-// `priceMap` — the multi-subject discount is a property of the whole
-// cart (how many different subjects are in it), not any one line
-// item, so it's computed once in the parent and shown in the order
-// summary rather than here. `paymentStatus` is the single combined
-// checkout's status (there's no more per-item processing/paid state —
-// one payment now covers every payable item at once).
+function ShieldIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  );
+}
+
+function SparkleIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
+    </svg>
+  );
+}
+
+const PERKS = ["All top questions", "Model papers", "Full paper archive"];
+
 function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabled }) {
   const { isPaidSubject, hasAccess, pricing, isLoading } = useSubjectAccess(subject.id);
 
@@ -91,65 +78,67 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
   const showPaid = needsPayment && paymentStatus === "paid";
   const showProcessing = needsPayment && paymentStatus === "processing";
 
+  let statusClass = "checkout-cart-item__status--muted";
+  let statusContent = null;
+
+  if (showProcessing) {
+    statusClass = "checkout-cart-item__status--processing";
+    statusContent = "Waiting for payment…";
+  } else if (showPaid) {
+    statusClass = "checkout-cart-item__status--paid";
+    statusContent = (
+      <>
+        <CheckIcon className="h-3 w-3" /> Paid
+      </>
+    );
+  } else if (isLoading) {
+    statusContent = "Checking access…";
+  } else if (alreadyUnlocked) {
+    statusClass = "checkout-cart-item__status--paid";
+    statusContent = "Already unlocked";
+  } else if (isFree) {
+    statusClass = "checkout-cart-item__status--free";
+    statusContent = "Free subject";
+  }
+
   return (
-    <li className="flex items-start justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-slate-900">{subject.canonical_name}</p>
-        <p className="truncate text-xs text-slate-500">{subject.full_name}</p>
-        <div className="mt-1">
-          {showProcessing && <span className="text-xs font-medium text-blue-600">Waiting for payment…</span>}
-          {showPaid && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-green-600">
-              <CheckIcon className="h-3 w-3" /> Paid
-            </span>
-          )}
-          {!showProcessing && !showPaid && isLoading && <span className="text-xs text-slate-400">Checking access…</span>}
-          {!showProcessing && !showPaid && !isLoading && alreadyUnlocked && (
-            <span className="text-xs font-medium text-green-600">Already unlocked</span>
-          )}
-          {!showProcessing && !showPaid && !isLoading && isFree && <span className="text-xs text-slate-400">Free subject</span>}
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-3">
-        {!isLoading && needsPayment && amount != null && (
-          <div className="text-right">
-            <p className="text-sm font-bold text-slate-900">{formatCurrency(amount, currency)}</p>
-            {formatValidity(pricing.validity_days) && (
-              <p className="text-[11px] text-slate-400">{formatValidity(pricing.validity_days)}</p>
-            )}
+    <li className="checkout-cart-item">
+      <div className="checkout-cart-item__main">
+        <div className="checkout-cart-item__head">
+          <div className="checkout-cart-item__identity">
+            <span className="checkout-cart-item__code">{subject.canonical_name}</span>
+            <p className="checkout-cart-item__full-name">{subject.full_name}</p>
           </div>
-        )}
-        {!isLoading && needsPayment && amount == null && <span className="text-xs text-slate-400">TBD</span>}
+          {!isLoading && needsPayment && amount != null && (
+            <p className="checkout-cart-item__amount">{formatCurrency(amount, currency)}</p>
+          )}
+          {!isLoading && needsPayment && amount == null && (
+            <span className="checkout-cart-item__status checkout-cart-item__status--muted">TBD</span>
+          )}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => onRemove(subject.id)}
-          disabled={disabled}
-          aria-label={`Remove ${subject.canonical_name}`}
-          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <CloseIcon className="h-3.5 w-3.5" />
-        </button>
+        {!isLoading && needsPayment && formatValidity(pricing?.validity_days) && (
+          <p className="checkout-modal__callout checkout-modal__callout--access">
+            {formatValidity(pricing.validity_days)}
+          </p>
+        )}
+
+        {statusContent && <div className={`checkout-cart-item__status ${statusClass}`}>{statusContent}</div>}
       </div>
+
+      <button
+        type="button"
+        onClick={() => onRemove(subject.id)}
+        disabled={disabled}
+        aria-label={`Remove ${subject.canonical_name}`}
+        className="checkout-cart-item__remove"
+      >
+        <CloseIcon className="h-3.5 w-3.5" />
+      </button>
     </li>
   );
 }
 
-// The single, shared checkout surface for unlocking subjects —
-// mounted once by UpgradeModalProvider and opened via
-// `useUpgradeModal().openUpgradeModal(subject)` from anywhere
-// (Sidebar's generic "Upgrade", Header/PaperPicker's contextual
-// "Unlock", SubjectPaywall's paywall cards, ...) so the actual
-// payment experience always looks and behaves identically no matter
-// where a student triggers it. `initialSubject`, when given, is added
-// to the cart up front — the search box is still there to add more.
-//
-// One combined Razorpay popup now covers the ENTIRE cart's discounted
-// total in a single payment — this modal's job is giving the student
-// one clear, consistent view of everything they're about to pay for
-// (and its total) up front, then a single "Processing…"/"Paid" state
-// for the whole checkout rather than per-subject progress.
 export default function SubjectUpgradeModal({ initialSubject = null, onClose }) {
   const { profile } = useAuth();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
@@ -157,9 +146,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   const { data: tiers = [] } = useGetDiscountTiersQuery();
   const [selectedSubjects, setSelectedSubjects] = useState(() => (initialSubject ? [initialSubject] : []));
   const [priceMap, setPriceMap] = useState({});
-  // Single combined-checkout status — one popup, one outcome, applies
-  // to every payable item in the cart at once.
-  const [paymentStatus, setPaymentStatus] = useState("idle"); // idle | processing | paid
+  const [paymentStatus, setPaymentStatus] = useState("idle");
   const { unlockSubjects, error, clearError } = useRazorpayCheckout();
   const isProcessing = paymentStatus === "processing";
 
@@ -211,11 +198,6 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   const currency = priceMap[payableSubjects[0]?.id]?.currency ?? "INR";
   const subtotal = payableSubjects.reduce((sum, s) => sum + (priceMap[s.id]?.amount ?? 0), 0);
   const allPaid = payableSubjects.length > 0 && paymentStatus === "paid";
-
-  // The multi-subject discount is keyed off how many DIFFERENT
-  // subjects are in this cart together — never a property of any one
-  // subject (a subject like DBMS having 8 papers doesn't change its
-  // own price or discount).
   const discountPercent = tierPercentFor(payableSubjects.length, tiers);
   const discountAmount = Math.round(((subtotal * discountPercent) / 100) * 100) / 100;
   const totalAmount = Math.max(subtotal - discountAmount, 0);
@@ -230,66 +212,81 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
         succeeded = true;
       },
     });
-    setPaymentStatus(succeeded ? "paid" : "idle");
+    if (succeeded) {
+      onClose();
+      return;
+    }
+    setPaymentStatus("idle");
   }
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
+      className="checkout-modal"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !isProcessing) onClose();
       }}
     >
-      <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[95vh] md:max-h-[90vh]">
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white">
-              <LockIcon className="h-4.5 w-4.5" />
+      <div className="checkout-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+        <header className="checkout-modal__header">
+          <div className="checkout-modal__header-left">
+            <div className="checkout-modal__header-icon">
+              <LockIcon className="checkout-modal__header-icon-svg" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Unlock subjects</h2>
-              <p className="text-xs text-slate-500">Inclusive of GST — no hidden fees.</p>
+            <div className="checkout-modal__header-copy">
+              <div className="checkout-modal__header-top">
+                <span className="checkout-modal__badge">
+                  <SparkleIcon className="h-2.5 w-2.5" />
+                  Secure checkout
+                </span>
+              </div>
+              <h2 id="checkout-title" className="checkout-modal__title">
+                Unlock your subjects
+              </h2>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isProcessing}
-            aria-label="Close"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <CloseIcon className="h-4.5 w-4.5" />
+          <button type="button" onClick={onClose} disabled={isProcessing} aria-label="Close" className="checkout-modal__close">
+            <CloseIcon className="h-4 w-4" />
           </button>
-        </div>
+        </header>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
-          <div className="min-h-0 flex-1 p-4 sm:p-6 md:basis-3/5 md:overflow-y-auto">
-            <label className={`${FORM_LABEL} block`}>
-              Add a subject
-              <SearchableSelect
-                key={selectedSubjects.length}
-                displayValue=""
-                onChange={handleAdd}
-                fetchOptions={fetchOptions}
-                getOptionKey={(option) => option.id}
-                getOptionLabel={subjectLabel}
-                getOptionDescription={subjectDescription}
-                placeholder="Search subjects by name"
-                disabled={isProcessing}
-                className="mt-1.5"
-              />
+        <div className="checkout-modal__body">
+          <div className="checkout-modal__cart">
+            <div className="checkout-modal__perks">
+              {PERKS.map((perk) => (
+                <span key={perk} className="checkout-modal__perk">
+                  {perk}
+                </span>
+              ))}
+            </div>
+
+            <label className="checkout-modal__search-label">
+              Add subjects to your cart
+              <div className="checkout-modal__search-wrap">
+                <SearchableSelect
+                  key={selectedSubjects.length}
+                  displayValue=""
+                  onChange={handleAdd}
+                  fetchOptions={fetchOptions}
+                  getOptionKey={(option) => option.id}
+                  getOptionLabel={subjectLabel}
+                  getOptionDescription={subjectDescription}
+                  placeholder="Search by subject name…"
+                  disabled={isProcessing}
+                  className={`${FORM_INPUT} checkout-modal__search-input`}
+                />
+              </div>
             </label>
 
             {!profile?.branch_id && (
-              <p className="mt-3 text-xs text-slate-500">
-                Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
+              <p className="checkout-modal__hint">
+                Your branch isn&apos;t set yet — update it from Profile to see your subjects.
               </p>
             )}
 
             {selectedSubjects.length === 0 ? (
-              <div className={`${EMPTY_STATE} mt-5`}>Search above and add every subject you want to unlock.</div>
+              <div className="checkout-modal__empty">Search above and add every subject you want to unlock.</div>
             ) : (
-              <ul className="mt-2 divide-y divide-slate-100">
+              <ul className="checkout-modal__cart-list">
                 {selectedSubjects.map((subject) => (
                   <CartLineItem
                     key={subject.id}
@@ -304,88 +301,116 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
             )}
           </div>
 
-          <div className="shrink-0 border-t border-slate-200 bg-slate-50 p-4 sm:p-6 md:w-2/5 md:basis-2/5 md:overflow-y-auto md:border-l md:border-t-0">
-            <h3 className="text-sm font-semibold text-slate-900">Order summary</h3>
+          <aside className="checkout-modal__summary">
+            <div className="checkout-modal__summary-glow" aria-hidden="true" />
+            <div className="checkout-modal__summary-inner">
+              <div className="checkout-modal__summary-banner">
+                <h3 className="checkout-modal__summary-title">Order summary</h3>
+                {payableSubjects.length > 0 && (
+                  <span className="checkout-modal__summary-count">
+                    {payableSubjects.length} item{payableSubjects.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
 
             {selectedSubjects.length === 0 ? (
-              <p className="mt-3 text-xs text-slate-500">Your total will show up here once you add a subject.</p>
+              <p className="checkout-modal__summary-empty">Your total appears here once you add a subject.</p>
             ) : (
               <>
-                <ul className="mt-3 space-y-1.5">
-                  {payableSubjects.map((subject) => (
-                    <li key={subject.id} className="flex items-center justify-between gap-2 text-xs text-slate-600">
-                      <span className="truncate">{subject.canonical_name}</span>
-                      <span className="shrink-0 font-medium text-slate-900">
-                        {priceMap[subject.id]?.amount != null
-                          ? formatCurrency(priceMap[subject.id].amount, priceMap[subject.id].currency)
-                          : "—"}
-                      </span>
-                    </li>
-                  ))}
-                  {selectedSubjects.length > payableSubjects.length && (
-                    <li className="text-xs text-slate-400">
-                      {selectedSubjects.length - payableSubjects.length} subject
-                      {selectedSubjects.length - payableSubjects.length > 1 ? "s" : ""} already free or unlocked.
-                    </li>
+                <div className="checkout-modal__summary-card">
+                  <ul className="checkout-modal__line-items">
+                    {payableSubjects.map((subject) => {
+                      const validity = formatValidity(priceMap[subject.id]?.validityDays);
+                      return (
+                        <li key={subject.id} className="checkout-modal__line-item">
+                          <div className="checkout-modal__line-item-main">
+                            <div className="checkout-modal__line-item-head">
+                              <span className="checkout-modal__line-item-code">{subject.canonical_name}</span>
+                              <span className="checkout-modal__line-item-name">{subject.full_name}</span>
+                            </div>
+                            {validity && (
+                              <p className="checkout-modal__callout checkout-modal__callout--access">{validity}</p>
+                            )}
+                          </div>
+                          <span className="checkout-modal__line-item-price">
+                            {priceMap[subject.id]?.amount != null
+                              ? formatCurrency(priceMap[subject.id].amount, priceMap[subject.id].currency)
+                              : "—"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {selectedSubjects.length > payableSubjects.length && (
+                      <li className="checkout-modal__line-note">
+                        {selectedSubjects.length - payableSubjects.length} subject
+                        {selectedSubjects.length - payableSubjects.length > 1 ? "s" : ""} already free or unlocked.
+                      </li>
+                    )}
+                  </ul>
+
+                  {discountPercent > 0 && (
+                    <div className="checkout-modal__discount-block">
+                      <div className="checkout-modal__discount-row">
+                        <span>Subtotal</span>
+                        <span>{formatCurrency(subtotal, currency)}</span>
+                      </div>
+                      <div className="checkout-modal__discount-row checkout-modal__discount-row--savings">
+                        <span>Bundle discount ({discountPercent}%)</span>
+                        <span>−{formatCurrency(discountAmount, currency)}</span>
+                      </div>
+                    </div>
                   )}
-                </ul>
-
-                {discountPercent > 0 && (
-                  <div className="mt-3 space-y-1 border-t border-slate-200 pt-3">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Subtotal</span>
-                      <span>{formatCurrency(subtotal, currency)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs font-medium text-green-600">
-                      <span>Multi-subject discount ({discountPercent}%)</span>
-                      <span>−{formatCurrency(discountAmount, currency)}</span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
-                  <span className="text-sm font-semibold text-slate-900">Total</span>
-                  <span className="text-2xl font-extrabold text-slate-900">
-                    {anyLoading ? "…" : formatCurrency(totalAmount, currency)}
-                  </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">Inclusive of GST — no hidden fees.</p>
+
+                <div className="checkout-modal__total-box">
+                  <div className="checkout-modal__total-row">
+                    <span className="checkout-modal__total-label">Total due</span>
+                    <span className="checkout-modal__total-amount">{anyLoading ? "…" : formatCurrency(totalAmount, currency)}</span>
+                  </div>
+                  <p className="checkout-modal__gst-note">Inclusive of GST — no hidden fees.</p>
+                </div>
 
                 {upsellTier && (
-                  <p className={`${BADGE} ${BADGE_VARIANTS.violet} mt-3 w-full justify-center py-1.5 text-center text-xs`}>
+                  <p className="checkout-modal__callout checkout-modal__callout--upsell">
                     Add {upsellTier.minSubjects - payableSubjects.length} more subject
                     {upsellTier.minSubjects - payableSubjects.length > 1 ? "s" : ""} to save {upsellTier.discountPercent}%
                   </p>
                 )}
 
-                {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+                {error && <p className="checkout-modal__error">{error}</p>}
 
                 {allPaid ? (
-                  <div className={`${BADGE} ${BADGE_VARIANTS.green} mt-4 w-full justify-center py-2 text-sm`}>
-                    <CheckIcon className="h-3.5 w-3.5" /> All set — you&apos;re unlocked.
+                  <div className="checkout-modal__paid">
+                    <CheckIcon className="h-4 w-4" />
+                    All set — you&apos;re unlocked.
                   </div>
                 ) : (
                   <button
                     type="button"
                     disabled={payableSubjects.length === 0 || anyLoading || isProcessing}
                     onClick={handleCheckoutAll}
-                    className={`${BTN_PRIMARY} mt-4`}
+                    className={`${BTN_PRIMARY} checkout-modal__pay-btn`}
                   >
                     {isProcessing
                       ? "Processing…"
                       : payableSubjects.length === 0
-                        ? "Nothing to pay for yet"
+                        ? "Add subjects to continue"
                         : `Pay ${formatCurrency(totalAmount, currency)}`}
                   </button>
                 )}
+
                 {!allPaid && payableSubjects.length > 1 && (
-                  <p className="mt-2 text-center text-[11px] text-slate-400">
-                    One payment unlocks all {payableSubjects.length} subjects together.
-                  </p>
+                  <p className="checkout-modal__pay-note">One payment unlocks all {payableSubjects.length} subjects together.</p>
                 )}
+
+                <p className="checkout-modal__secure">
+                  <ShieldIcon className="checkout-modal__secure-icon" />
+                  Secured by Razorpay
+                </p>
               </>
             )}
-          </div>
+            </div>
+          </aside>
         </div>
       </div>
     </div>,

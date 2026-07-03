@@ -1,3 +1,4 @@
+@use "../buttons" as btn;
 @use "../variables" as v;
 
 .model-papers-section {
@@ -99,30 +100,20 @@
 
   &__action {
     flex-shrink: 0;
-    cursor: pointer;
-    border-radius: 0.5rem;
-    border: none;
-    padding: 0.375rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 700;
     white-space: nowrap;
-    transition:
-      background-color v.$anim-fast ease,
-      opacity v.$anim-fast ease;
 
     &--ready {
-      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-      color: #fff;
-
-      &:hover {
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-      }
+      @include btn.btn-primary;
+      padding: 0.375rem 0.75rem;
+      font-size: 0.8125rem;
+      border-radius: 0.5rem;
     }
 
     &--disabled {
-      cursor: not-allowed;
-      background: #e2e8f0;
-      color: #64748b;
+      @include btn.btn-secondary;
+      padding: 0.375rem 0.75rem;
+      font-size: 0.8125rem;
+      border-radius: 0.5rem;
       opacity: 0.85;
     }
   }

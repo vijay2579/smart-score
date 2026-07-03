@@ -27,7 +27,7 @@ export default function UnlockSubjectButton({ className = "", children = "Unlock
   if (!subject || isLoading || !isLocked || profile?.is_admin) return null;
 
   return (
-    <button type="button" onClick={() => openUpgradeModal(subject)} className={className}>
+    <button type="button" onClick={() => openUpgradeModal(subject)} className={`app-btn app-btn--primary app-btn--xs ${className}`.trim()}>
       {children}
     </button>
   );

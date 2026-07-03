@@ -1,0 +1,20 @@
+.smart-score-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+
+  &__mark {
+    flex-shrink: 0;
+    filter: drop-shadow(0 4px 10px rgba(59, 130, 246, 0.28));
+  }
+
+  &__text {
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #1d4ed8 0%, #4f46e5 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}

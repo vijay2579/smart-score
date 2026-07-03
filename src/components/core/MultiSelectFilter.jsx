@@ -80,21 +80,17 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
         className={
           fill
             ? `global-filter-bar__filter-btn${isActive ? " global-filter-bar__filter-btn--active" : ""}`
-            : `flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                isActive
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`
+            : `app-btn app-btn--filter${isActive ? " app-btn--filter-active" : ""} min-w-0`
         }
       >
-        <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate"}>{label}</span>
+        <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate flex-1 text-left"}>{label}</span>
         <span className={fill ? "global-filter-bar__filter-btn__trail" : "ml-auto flex shrink-0 items-center gap-1"}>
           {selected.length > 0 && (
             <span
               className={
                 fill
                   ? "global-filter-bar__filter-btn__count"
-                  : "flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white"
+                  : "global-filter-bar__filter-btn__count"
               }
             >
               {selected.length}

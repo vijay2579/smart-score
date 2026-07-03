@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import PageShell from "../components/core/PageShell";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPaywall from "../components/core/SubjectPaywall";
@@ -6,7 +7,7 @@ import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
-import { CONTENT_CARD, EMPTY_STATE, PAGE_SHELL } from "../styles/ui";
+import { CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
 
 export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
@@ -28,7 +29,7 @@ export default function MostAppearedQuestionsPage() {
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
 
   return (
-    <div className={PAGE_SHELL}>
+    <PageShell>
       {!subject && (
         <div className={EMPTY_STATE}>Select a subject to see its most repeated questions.</div>
       )}
@@ -51,6 +52,6 @@ export default function MostAppearedQuestionsPage() {
         </div>
       )}
       {showPaywall && !accessLoading && <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" />}
-    </div>
+    </PageShell>
   );
 }

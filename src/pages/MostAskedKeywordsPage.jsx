@@ -1,3 +1,4 @@
+import PageShell from "../components/core/PageShell";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -18,7 +19,7 @@ import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { FREE_KEYWORDS_COUNT, FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
-import { EMPTY_STATE, PAGE_SHELL, CONTENT_CARD } from "../styles/ui";
+import { EMPTY_STATE, CONTENT_CARD } from "../styles/ui";
 
 // A handful of hues cycled by rank so the bubble chart reads as
 // distinct clusters rather than one undifferentiated blob of blue.
@@ -161,7 +162,7 @@ export default function MostAskedKeywordsPage() {
   const barChartHeight = Math.max(280, barData.length * 34);
 
   return (
-    <div className={PAGE_SHELL}>
+    <PageShell>
       <div className="space-y-4">
         {!subject && <div className={EMPTY_STATE}>Select a subject to see its most recurring keywords.</div>}
         {subject && isFetching && (
@@ -268,6 +269,6 @@ export default function MostAskedKeywordsPage() {
           </>
         )}
       </div>
-    </div>
+    </PageShell>
   );
 }

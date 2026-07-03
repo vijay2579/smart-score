@@ -46,14 +46,14 @@
     }
   }
 
-  &__brand {
-    font-size: 1rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    background: linear-gradient(90deg, #1d4ed8 0%, #4f46e5 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  &__brand-link {
+    display: inline-flex;
+    text-decoration: none;
+    transition: opacity 0.2s ease;
+
+    &:hover {
+      opacity: 0.92;
+    }
   }
 
   &__profile {
@@ -141,9 +141,11 @@
       color: #1d4ed8;
     }
 
-    &--danger:hover {
-      background: #fef2f2;
-      color: #b91c1c;
+    &--danger {
+      &:hover {
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+        color: #b91c1c;
+      }
     }
   }
 

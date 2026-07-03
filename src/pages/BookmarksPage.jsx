@@ -1,3 +1,4 @@
+import PageShell from "../components/core/PageShell";
 import { useMemo } from "react";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
@@ -6,7 +7,7 @@ import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useGetBookmarksQuery } from "../store/contentApi";
 import { normalizeBookmarkQuestion } from "../utils/bookmarks";
-import { BADGE, BADGE_VARIANTS, CONTENT_CARD, EMPTY_STATE, PAGE_SHELL } from "../styles/ui";
+import { BADGE, BADGE_VARIANTS, CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
 
 export default function BookmarksPage() {
   const { user } = useAuth();
@@ -37,7 +38,7 @@ export default function BookmarksPage() {
   );
 
   return (
-    <div className={PAGE_SHELL}>
+    <PageShell>
       {!subject && (
         <div className={EMPTY_STATE}>Select a subject to browse your saved questions.</div>
       )}
@@ -75,6 +76,6 @@ export default function BookmarksPage() {
           })}
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

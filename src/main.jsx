@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { store } from "./store/store.js";
 import "./styles/tailwind.css";
+import "./styles/_buttons.scss";
 
 createRoot(document.getElementById("root")).render(
   <Provider store={store}>

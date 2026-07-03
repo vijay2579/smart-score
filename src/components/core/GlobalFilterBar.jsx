@@ -191,7 +191,7 @@ export default function GlobalFilterBar() {
             {filtersLocked && (
               <p className="global-filter-bar__unlock">
                 Unlock this subject to use filters.{" "}
-                <UnlockSubjectButton className="global-filter-bar__upgrade-link">Upgrade</UnlockSubjectButton>
+                <UnlockSubjectButton>Upgrade</UnlockSubjectButton>
               </p>
             )}
           </div>
@@ -209,7 +209,7 @@ export default function GlobalFilterBar() {
             {chips.map((chip) => (
               <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
             ))}
-            <button type="button" onClick={clearAll} className="global-filter-bar__clear">
+            <button type="button" onClick={clearAll} className="app-btn app-btn--secondary app-btn--xs global-filter-bar__clear">
               Clear all
             </button>
           </div>

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useGetPapersForSubjectQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import UnlockSubjectButton from "./UnlockSubjectButton";
-import { FORM_LABEL, LINK_BUTTON } from "../../styles/ui";
+import { FORM_LABEL } from "../../styles/ui";
 
 function paperLabel(paper) {
   return `${paper.session} ${paper.year}`;
@@ -87,7 +87,7 @@ export default function PaperPicker({ subjectId, onChange, limit, className = ""
       {isLimited && (
         <p className={`mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-400 ${compact ? "" : ""}`}>
           <span>Showing the {limit} most recent papers.</span>
-          <UnlockSubjectButton className={`${LINK_BUTTON} text-xs disabled:cursor-not-allowed disabled:opacity-60`}>
+          <UnlockSubjectButton className="app-btn--sm">
             Unlock the full archive
           </UnlockSubjectButton>
         </p>
