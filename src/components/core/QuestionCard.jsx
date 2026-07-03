@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import BookmarkButton from "./BookmarkButton";
 import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
+import QuestionText from "./QuestionText";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import { BADGE, BADGE_VARIANTS } from "../../styles/ui";
@@ -80,9 +81,13 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                 />
               )}
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              {appearance.question_text || question.question_text}
-            </p>
+            <QuestionText
+              text={appearance.question_text || question.question_text}
+              content={question.content}
+              marks={question.marks}
+              size="xs"
+              className="mt-1.5"
+            />
           </div>
         ))}
     </>
@@ -152,7 +157,7 @@ export default function QuestionCard({ question, rank, extraBadges, showBookmark
         )}
 
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-slate-900">{question.question_text}</p>
+          <QuestionText text={question.question_text} content={question.content} marks={question.marks} />
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {question.topic_name && (

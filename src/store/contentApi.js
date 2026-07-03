@@ -65,7 +65,7 @@ export const contentApi = createApi({
         let request = supabase
           .from("question")
           .select(
-            "id, question_text, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
+            "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
           )
           .in("topic_id", topicIds)
           .eq("is_active", true)
@@ -167,7 +167,7 @@ export const contentApi = createApi({
         const { data, error } = await supabase
           .from("question")
           .select(
-            "id, question_text, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
+            "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
           )
           .eq("topic_id", topicId)
           .eq("is_active", true)
@@ -244,7 +244,7 @@ export const contentApi = createApi({
         const { data: questions, error: questionError } = await supabase
           .from("question")
           .select(
-            "id, question_text, marks, question_type, difficulty, keywords, occurrence_count, topic_id",
+            "id, question_text, content, marks, question_type, difficulty, keywords, occurrence_count, topic_id",
           )
           .in("topic_id", topicIds)
           .eq("is_active", true)
@@ -316,7 +316,7 @@ export const contentApi = createApi({
 
         const { data: questions, error: questionError } = await supabase
           .from("question")
-          .select("id, question_text, marks, topic_id, occurrence_count, ai_importance_score")
+          .select("id, question_text, content, marks, topic_id, occurrence_count, ai_importance_score")
           .in("topic_id", topicIds)
           .eq("is_active", true);
         if (questionError) return { error: questionError };
@@ -351,7 +351,7 @@ export const contentApi = createApi({
           .select(
             `id, note, created_at,
              question:question_id (
-               id, question_text, marks, difficulty, occurrence_count,
+               id, question_text, content, marks, difficulty, occurrence_count,
                topic:topic_id ( id, name, subject:subject_id ( id, canonical_name, full_name ) )
              )`,
           )
@@ -427,7 +427,7 @@ export const contentApi = createApi({
           .from("question_appearance")
           .select(
             `id, question_number, question_text, similarity_score,
-             question:question_id ( id, marks, question_type, difficulty, topic:topic_id ( id, name ) )`,
+             question:question_id ( id, content, marks, question_type, difficulty, topic:topic_id ( id, name ) )`,
           )
           .eq("question_paper_id", paperId)
           .order("question_number", { ascending: true });

@@ -27,6 +27,7 @@ export default function PaperViewer({ paperId }) {
           question={{
             id: appearance.question?.id,
             question_text: appearance.question_text || appearance.question?.question_text || "—",
+            content: appearance.question?.content,
             marks: appearance.question?.marks,
             difficulty: appearance.question?.difficulty,
             topic_name: appearance.question?.topic?.name,
