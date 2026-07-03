@@ -102,7 +102,7 @@ export default function AdminPaymentsPage() {
             value={search}
             onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
             placeholder="Search by buyer name or phone…"
-            className={`${FORM_INPUT} py-2 pl-9 text-sm`}
+            className={`${FORM_INPUT} pl-9 text-sm`}
           />
         </div>
 
@@ -124,7 +124,7 @@ export default function AdminPaymentsPage() {
             type="date"
             value={dateFrom}
             onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
-            className={`${FORM_INPUT} w-40 py-2 text-sm`}
+            className={`${FORM_INPUT} w-40 text-sm`}
           />
         </label>
         <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -133,7 +133,7 @@ export default function AdminPaymentsPage() {
             type="date"
             value={dateTo}
             onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
-            className={`${FORM_INPUT} w-40 py-2 text-sm`}
+            className={`${FORM_INPUT} w-40 text-sm`}
           />
         </label>
       </div>

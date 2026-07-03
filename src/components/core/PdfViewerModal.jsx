@@ -33,6 +33,7 @@ function CloseIcon(props) {
 // client can fully prevent.
 export default function PdfViewerModal({ pdfUrl, title, onClose }) {
   const containerRef = useRef(null);
+  const scrollRef = useRef(null);
   const [status, setStatus] = useState("loading");
   const [pageProgress, setPageProgress] = useState({ loaded: 0, total: 0 });
 
@@ -90,12 +91,20 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
         // Cap the render scale so very high-DPI screens don't blow up
         // canvas memory/render time on long papers.
         const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        const measuredWidth = scrollRef.current?.clientWidth ?? 0;
+        const maxDisplayWidth =
+          measuredWidth > 0 ? measuredWidth : Math.min(window.innerWidth - 48, 1152);
 
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
           if (cancelled) return;
 
           const page = await pdf.getPage(pageNumber);
-          const viewport = page.getViewport({ scale: 1.4 * pixelRatio });
+          const baseViewport = page.getViewport({ scale: 1 });
+          // Fit each page to the scroll area width; cap upscale so we
+          // don't rasterize wider than ~1.4× on large viewports.
+          const fitScale = maxDisplayWidth / baseViewport.width;
+          const displayScale = Math.min(1.4, fitScale);
+          const viewport = page.getViewport({ scale: displayScale * pixelRatio });
 
           const canvas = document.createElement("canvas");
           canvas.width = viewport.width;
@@ -143,7 +152,7 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5">
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-slate-900">{title || "Original paper"}</h2>
@@ -159,7 +168,10 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 select-none overflow-y-auto bg-slate-100 p-4">
+          <div
+            ref={scrollRef}
+            className="min-h-0 flex-1 select-none overflow-x-hidden overflow-y-auto bg-slate-100 p-4"
+          >
             {status === "loading" && (
               <div className="flex flex-col items-center justify-center gap-2 py-10">
                 <Loader

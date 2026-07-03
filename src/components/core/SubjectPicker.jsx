@@ -13,6 +13,15 @@ function subjectDescription(subject) {
   return subject?.full_name ?? "";
 }
 
+function BookIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+    </svg>
+  );
+}
+
 // Shared subject-selection control used at the top of every analytics
 // page: a searchable dropdown over every subject in the student's
 // branch (questions/topics are tracked at the subject level, so no
@@ -23,10 +32,10 @@ function subjectDescription(subject) {
 // to reset their own local state (e.g. an expanded accordion row) when
 // the subject changes have to pass it. `compact` drops the "Subject"
 // label-above layout in favor of a shorter, bare input suitable for
-// sitting inline in a single-line filter bar next to other dropdowns
-// (e.g. Most Appeared Questions) — every other caller keeps the
-// default, labeled rendering.
-export default function SubjectPicker({ onChange, className = "", compact = false }) {
+// sitting inline in a single-line filter bar next to other dropdowns.
+// `bar` is the global filter strip: labelled card at 40% width with
+// premium styling (see GlobalFilterBar.scss).
+export default function SubjectPicker({ onChange, className = "", compact = false, bar = false }) {
   const { profile } = useAuth();
   const { subject, setSubject } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
@@ -59,7 +68,26 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
 
   return (
     <div className={className}>
-      {compact ? (
+      {bar ? (
+        <div className="global-filter-bar__subject-card">
+          <span className="global-filter-bar__subject-label">
+            <span className="global-filter-bar__subject-icon">
+              <BookIcon />
+            </span>
+            Subject
+          </span>
+          <SearchableSelect
+            displayValue={subjectLabel(subject)}
+            onChange={handleChange}
+            fetchOptions={fetchOptions}
+            getOptionKey={(option) => option.id}
+            getOptionLabel={subjectLabel}
+            getOptionDescription={subjectDescription}
+            placeholder="Search or pick a subject…"
+            className={bar ? "global-filter-bar__subject-input" : compact ? "" : "mt-1"}
+          />
+        </div>
+      ) : compact ? (
         <SearchableSelect
           displayValue={subjectLabel(subject)}
           onChange={handleChange}
@@ -68,7 +96,6 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
           getOptionLabel={subjectLabel}
           getOptionDescription={subjectDescription}
           placeholder="Search subjects"
-          className="!py-1.5 text-sm"
         />
       ) : (
         <label className={`${FORM_LABEL} block`}>
@@ -81,7 +108,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             getOptionLabel={subjectLabel}
             getOptionDescription={subjectDescription}
             placeholder="Search subjects by name"
-            className="mt-1.5"
+            className="mt-1"
           />
         </label>
       )}

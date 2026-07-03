@@ -21,10 +21,8 @@ function ChevronIcon({ open }) {
 // A searchable, checkbox-based multi-select dropdown used for filter
 // bars (marks / topic / type / appearance count, etc). `options` is an
 // array of `{ value, label }`; `selected` is the array of currently
-// checked `value`s. Sized to sit inline in a single-line filter bar —
-// currently only used on Most Appeared Questions, so its default
-// padding is kept compact rather than gated behind an opt-in prop.
-export default function MultiSelectFilter({ label, options, selected, onChange, disabled = false }) {
+// checked `value`s. `fill` stretches the trigger to share a row evenly.
+export default function MultiSelectFilter({ label, options, selected, onChange, disabled = false, fill = false }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [popupPosition, setPopupPosition] = useState(null);
@@ -71,25 +69,39 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
   }
 
+  const isActive = selected.length > 0;
+
   return (
-    <div className="relative shrink-0" ref={containerRef}>
+    <div className={`relative min-w-0 ${fill ? "flex-1" : "shrink-0"}`} ref={containerRef}>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         disabled={disabled || options.length === 0}
-        className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-          selected.length > 0
-            ? "border-blue-300 bg-blue-50 text-blue-700"
-            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-        }`}
+        className={
+          fill
+            ? `global-filter-bar__filter-btn${isActive ? " global-filter-bar__filter-btn--active" : ""}`
+            : `flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                isActive
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`
+        }
       >
-        {label}
-        {selected.length > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white">
-            {selected.length}
-          </span>
-        )}
-        <ChevronIcon open={open} />
+        <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate"}>{label}</span>
+        <span className={fill ? "global-filter-bar__filter-btn__trail" : "ml-auto flex shrink-0 items-center gap-1"}>
+          {selected.length > 0 && (
+            <span
+              className={
+                fill
+                  ? "global-filter-bar__filter-btn__count"
+                  : "flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white"
+              }
+            >
+              {selected.length}
+            </span>
+          )}
+          <ChevronIcon open={open} />
+        </span>
       </button>
 
       {open &&
@@ -107,7 +119,7 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${label.toLowerCase()}…`}
                 autoFocus
-                className={`${FORM_INPUT} mb-2 px-3 py-1.5 text-sm`}
+                className={`${FORM_INPUT} mb-2 text-sm`}
               />
             )}
 

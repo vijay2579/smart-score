@@ -1,47 +1,172 @@
 @use "../variables" as v;
 
-// GitHub-style left accent bar on the active nav item — a pseudo-element
-// offset isn't cleanly expressible as a single Tailwind utility.
-.sidebar-link {
+.sidebar {
   position: relative;
+  overflow: hidden;
+  border-right: 1px solid rgba(148, 163, 184, 0.35);
+  background:
+    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 50% at 100% 100%, rgba(224, 231, 255, 0.75) 0%, transparent 52%),
+    linear-gradient(180deg, #ffffff 0%, v.$gradient-base 100%);
+  box-shadow: 4px 0 28px -14px rgba(37, 99, 235, 0.16);
 
-  &--active::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0.35rem;
-    bottom: 0.35rem;
-    width: 3px;
-    border-radius: 999px;
-    background: v.$color-primary;
+  &__nav {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.6) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.55);
+      border-radius: 999px;
+    }
   }
 
-  // Admin section links get their own violet accent bar (rather than
-  // reusing the student nav's blue $color-primary) so the two groups
-  // stay visually distinguishable even in the active state.
-  &--admin-active::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0.35rem;
-    bottom: 0.35rem;
-    width: 3px;
-    border-radius: 999px;
-    background: #7c3aed; // Tailwind violet-600
+  &__section-label {
+    padding: 0 0.75rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7c3aed;
+  }
+
+  &__admin-divider {
+    margin-top: 1rem;
+    border-top: 1px solid rgba(226, 232, 240, 0.95);
+    padding-top: 1rem;
+  }
+
+  &__upgrade-wrap {
+    padding: 0 0.75rem 0.25rem;
+  }
+
+  &__footer {
+    border-top: 1px solid rgba(226, 232, 240, 0.95);
+    padding: 1rem 0.75rem;
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: blur(6px);
+  }
+
+  &__email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+    color: #64748b;
   }
 }
 
-// Slim, unobtrusive scrollbar for the nav list when it overflows.
-.sidebar__nav {
-  scrollbar-width: thin;
-  scrollbar-color: v.$color-border transparent;
+.sidebar-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #475569;
+  transition:
+    background-color v.$anim-fast ease,
+    border-color v.$anim-fast ease,
+    color v.$anim-fast ease,
+    box-shadow v.$anim-fast ease;
 
-  &::-webkit-scrollbar {
-    width: 6px;
+  &:hover {
+    background: rgba(239, 246, 255, 0.85);
+    color: #1e40af;
   }
 
-  &::-webkit-scrollbar-thumb {
-    background: v.$color-border;
-    border-radius: 999px;
+  &--active {
+    border-color: rgba(147, 197, 253, 0.75);
+    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+    color: #1d4ed8;
+    box-shadow:
+      0 1px 2px rgba(37, 99, 235, 0.08),
+      0 0 0 1px rgba(59, 130, 246, 0.06) inset;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.35rem;
+      bottom: 0.35rem;
+      width: 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      box-shadow: 0 0 8px rgba(37, 99, 235, 0.35);
+    }
+  }
+
+  &--admin-active {
+    border-color: rgba(196, 181, 253, 0.85);
+    background: linear-gradient(180deg, #f5f3ff 0%, #ede9fe 100%);
+    color: #6d28d9;
+    box-shadow: 0 1px 2px rgba(124, 58, 237, 0.1);
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.35rem;
+      bottom: 0.35rem;
+      width: 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+    }
+  }
+
+  &--admin:not(&--admin-active):hover {
+    background: rgba(245, 243, 255, 0.9);
+    color: #6d28d9;
+  }
+}
+
+.sidebar-upgrade {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.55);
+  transition:
+    transform v.$anim-fast ease,
+    box-shadow v.$anim-fast ease;
+
+  &:hover {
+    box-shadow: 0 6px 18px -4px rgba(37, 99, 235, 0.65);
+  }
+}
+
+.sidebar-signout {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #64748b;
+  transition: background-color v.$anim-fast ease, color v.$anim-fast ease;
+
+  &:hover {
+    background: rgba(239, 246, 255, 0.85);
+    color: #1e293b;
   }
 }

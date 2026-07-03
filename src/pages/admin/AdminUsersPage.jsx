@@ -144,7 +144,7 @@ export default function AdminUsersPage() {
             value={search}
             onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
             placeholder="Search by name or phone…"
-            className={`${FORM_INPUT} py-2 pl-9 text-sm`}
+            className={`${FORM_INPUT} pl-9 text-sm`}
           />
         </div>
 

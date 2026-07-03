@@ -1,48 +1,80 @@
-import { useAuth } from "../hooks/useAuth";
+import { useMemo } from "react";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
+import { useAuth } from "../hooks/useAuth";
+import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useGetBookmarksQuery } from "../store/contentApi";
-import { BADGE, BADGE_VARIANTS, CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+import { normalizeBookmarkQuestion } from "../utils/bookmarks";
+import { BADGE, BADGE_VARIANTS, CONTENT_CARD, EMPTY_STATE, PAGE_SHELL } from "../styles/ui";
 
 export default function BookmarksPage() {
   const { user } = useAuth();
+  const { subject } = useSelectedSubject();
   const { data: bookmarks = [], isFetching } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
 
+  const subjectQuestions = useMemo(() => {
+    if (!subject) return [];
+    return bookmarks
+      .map((bookmark) => normalizeBookmarkQuestion(bookmark.question))
+      .filter((question) => question?.subject_id === subject.id);
+  }, [bookmarks, subject]);
+
+  const { filteredQuestions } = useFacetedQuestionFilters(subjectQuestions);
+
+  const filteredBookmarkIds = useMemo(
+    () => new Set(filteredQuestions.map((question) => question.id)),
+    [filteredQuestions],
+  );
+
+  const visibleBookmarks = useMemo(
+    () =>
+      bookmarks.filter((bookmark) => {
+        const question = normalizeBookmarkQuestion(bookmark.question);
+        return question?.subject_id === subject?.id && filteredBookmarkIds.has(question.id);
+      }),
+    [bookmarks, subject, filteredBookmarkIds],
+  );
+
   return (
-    <div className={PAGE_CONTAINER}>
-      <div className="mt-6">
-        {isFetching && (
-          <div className={`${EMPTY_STATE} flex items-center justify-center`}>
-            <Loader label="Loading bookmarks…" />
-          </div>
-        )}
-        {!isFetching && bookmarks.length === 0 && (
-          <div className={EMPTY_STATE}>
-            Nothing saved yet — tap the star on any question to keep it here for later.
-          </div>
-        )}
-        {!isFetching && bookmarks.length > 0 && (
-          <div className={CARD}>
-            {bookmarks.map((bookmark) => {
-              const question = bookmark.question;
-              if (!question) return null;
-              return (
-                <QuestionCard
-                  key={bookmark.id}
-                  question={{ ...question, topic_name: question.topic?.name }}
-                  extraBadges={
-                    question.topic?.subject?.canonical_name ? (
-                      <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>
-                        {question.topic.subject.canonical_name}
-                      </span>
-                    ) : null
-                  }
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
+    <div className={PAGE_SHELL}>
+      {!subject && (
+        <div className={EMPTY_STATE}>Select a subject to browse your saved questions.</div>
+      )}
+      {subject && isFetching && (
+        <div className={`${EMPTY_STATE} flex items-center justify-center`}>
+          <Loader label="Loading bookmarks…" />
+        </div>
+      )}
+      {subject && !isFetching && subjectQuestions.length === 0 && (
+        <div className={EMPTY_STATE}>
+          Nothing saved for this subject yet — tap the star on any question to keep it here.
+        </div>
+      )}
+      {subject && !isFetching && subjectQuestions.length > 0 && visibleBookmarks.length === 0 && (
+        <div className={EMPTY_STATE}>No saved questions match the selected filters.</div>
+      )}
+      {subject && !isFetching && visibleBookmarks.length > 0 && (
+        <div className={CONTENT_CARD}>
+          {visibleBookmarks.map((bookmark) => {
+            const question = normalizeBookmarkQuestion(bookmark.question);
+            if (!question) return null;
+            return (
+              <QuestionCard
+                key={bookmark.id}
+                question={question}
+                extraBadges={
+                  question.topic?.subject?.canonical_name ? (
+                    <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>
+                      {question.topic.subject.canonical_name}
+                    </span>
+                  ) : null
+                }
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

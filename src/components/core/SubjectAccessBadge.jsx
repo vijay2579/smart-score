@@ -1,8 +1,8 @@
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { formatDate } from "../../utils/date";
+import { subjectAccessBadge } from "../../utils/date";
 import { BADGE, BADGE_VARIANTS } from "../../styles/ui";
 
-// Small "you're unlocked until X" indicator for a paid subject —
+// Small access indicator for a paid subject in the global filter bar —
 // renders nothing for free subjects or while access hasn't been
 // confirmed yet, so it never flashes a misleading state.
 export default function SubjectAccessBadge({ subjectId, className = "" }) {
@@ -10,7 +10,7 @@ export default function SubjectAccessBadge({ subjectId, className = "" }) {
 
   if (!subjectId || isLoading || !isPaidSubject || !hasAccess) return null;
 
-  return (
-    <span className={`${BADGE} ${BADGE_VARIANTS.green} ${className}`}>Unlocked · valid till {formatDate(expiresAt)}</span>
-  );
+  const { text, variant } = subjectAccessBadge({ expiresAt });
+
+  return <span className={`${BADGE} ${BADGE_VARIANTS[variant]} ${className}`}>{text}</span>;
 }

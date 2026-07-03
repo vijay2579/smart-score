@@ -1,24 +1,94 @@
-@use "../mixins" as m;
+@use "../variables" as v;
 
-// Entrance + a subtle "look at me" pulse on the sparkle, plus an
-// animated gradient sweeping through the credit text — none of this
-// is cleanly expressible as plain Tailwind utilities, so it stays as
-// real CSS rather than a pile of arbitrary-value classes.
+// 60s loop: slide up + fade in, hold 10s, slide down + fade out, hide 50s.
+$cycle: 60s;
+$visible-end: 16.67%; // 10s / 60s
+$fade-in-end: 1.5%;
+$fade-out-end: 18%;
+
+.ai-credit-badge-shell {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 30;
+  pointer-events: none;
+  animation: ai-credit-cycle $cycle ease-in-out infinite;
+
+  @media (min-width: 640px) {
+    right: 1rem;
+    bottom: 1rem;
+  }
+}
+
 .ai-credit-badge {
-  @include m.fade-in-up(0.4s);
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(191, 219, 254, 0.35);
+  background: linear-gradient(135deg, #1e3a8a 0%, #4338ca 55%, #5b21b6 100%);
+  padding: 0.4375rem 0.75rem;
+  box-shadow:
+    0 8px 24px -8px rgba(37, 99, 235, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  pointer-events: auto;
 }
 
 .ai-credit-badge__sparkle {
+  height: 0.875rem;
+  width: 0.875rem;
+  flex-shrink: 0;
+  color: #c4b5fd;
   animation: ai-credit-sparkle 2.4s ease-in-out infinite;
 }
 
+.ai-credit-badge__label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
 .ai-credit-badge__shimmer {
-  background: linear-gradient(90deg, #93c5fd, #c4b5fd, #f9a8d4, #93c5fd);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  background: linear-gradient(90deg, #bfdbfe, #e9d5ff, #fbcfe8, #bfdbfe);
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: ai-credit-shimmer 5s linear infinite;
+}
+
+@keyframes ai-credit-cycle {
+  0% {
+    opacity: 0;
+    transform: translateY(1.25rem);
+    visibility: hidden;
+  }
+
+  #{$fade-in-end} {
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+  }
+
+  #{$visible-end} {
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+  }
+
+  #{$fade-out-end} {
+    opacity: 0;
+    transform: translateY(1.25rem);
+    visibility: hidden;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(1.25rem);
+    visibility: hidden;
+  }
 }
 
 @keyframes ai-credit-sparkle {
@@ -27,6 +97,7 @@
     transform: scale(1) rotate(0deg);
     opacity: 0.85;
   }
+
   50% {
     transform: scale(1.25) rotate(15deg);
     opacity: 1;
@@ -37,6 +108,7 @@
   0% {
     background-position: 0% 50%;
   }
+
   100% {
     background-position: 300% 50%;
   }

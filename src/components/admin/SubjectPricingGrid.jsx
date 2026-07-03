@@ -143,13 +143,13 @@ export default function SubjectPricingGrid({ subjects, currency, onSaveOne, savi
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search subjects…"
-            className={`${FORM_INPUT} py-2 pl-9 text-sm`}
+            className={`${FORM_INPUT} pl-9 text-sm`}
           />
         </div>
         <select
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value)}
-          className={`${FORM_INPUT} max-w-[12rem] py-2 text-sm`}
+          className={`${FORM_INPUT} max-w-[12rem] text-sm`}
         >
           <option value="all">All branches</option>
           {branches.map((b) => (

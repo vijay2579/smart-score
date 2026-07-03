@@ -1,0 +1,40 @@
+@use "../model-papers-box" as box;
+
+.model-papers-panel {
+  @include box.model-papers-box;
+  margin-bottom: 0.625rem;
+
+  &__ai-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    border: 1px dashed rgba(147, 197, 253, 0.75);
+    background: rgba(239, 246, 255, 0.65);
+    padding: 0.5rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: #1e40af;
+  }
+
+  &__ai-sparkle {
+    height: 0.75rem;
+    width: 0.75rem;
+    flex-shrink: 0;
+    color: #7c3aed;
+  }
+
+  &__ai-models {
+    font-weight: 800;
+    background: linear-gradient(90deg, #2563eb 0%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  &__body {
+    margin-top: 0.75rem;
+  }
+}

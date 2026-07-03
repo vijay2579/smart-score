@@ -260,15 +260,15 @@ export default function Sidebar({ isOpen = false, onClose }) {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-20 cursor-pointer bg-slate-900/40 md:hidden"
+          className="fixed inset-0 top-14 z-20 cursor-pointer bg-slate-900/40 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`sidebar fixed inset-y-0 left-0 z-30 flex h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white transition-transform duration-200 md:static md:h-full md:translate-x-0 ${
-          isOpen ? "translate-x-0" : "-translate-x-full"
+        className={`sidebar fixed inset-y-0 left-0 z-30 flex h-full w-64 max-w-[85vw] flex-col transition-transform duration-200 max-md:top-14 max-md:h-[calc(100%-3.5rem)] md:static md:h-full md:max-w-none md:translate-x-0 ${
+          isOpen ? "translate-x-0" : "-translate-x-full max-md:pointer-events-none"
         }`}
       >
         <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
@@ -278,11 +278,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
               to={to}
               onClick={onClose}
               className={({ isActive }) =>
-                `sidebar-link flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  isActive
-                    ? "sidebar-link--active bg-slate-100 text-slate-900"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`
+                `sidebar-link ${isActive ? "sidebar-link--active" : ""}`
               }
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -291,8 +287,8 @@ export default function Sidebar({ isOpen = false, onClose }) {
           ))}
 
           {profile?.is_admin && (
-            <div className="mt-4 border-t border-slate-200 pt-4">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-violet-500">Admin</p>
+            <div className="sidebar__admin-divider">
+              <p className="sidebar__section-label">Admin</p>
               <div className="mt-1.5 space-y-0.5">
                 {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
                   <NavLink
@@ -300,11 +296,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
                     to={to}
                     onClick={onClose}
                     className={({ isActive }) =>
-                      `sidebar-link flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                        isActive
-                          ? "sidebar-link--admin-active bg-violet-50 text-violet-700"
-                          : "text-slate-600 hover:bg-violet-50/60 hover:text-violet-700"
-                      }`
+                      `sidebar-link sidebar-link--admin ${isActive ? "sidebar-link--admin-active" : ""}`
                     }
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -317,25 +309,17 @@ export default function Sidebar({ isOpen = false, onClose }) {
         </nav>
 
         {!profile?.is_admin && (
-          <div className="px-3 pb-1">
-            <button
-              type="button"
-              onClick={() => openUpgradeModal()}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition-colors hover:bg-blue-50"
-            >
+          <div className="sidebar__upgrade-wrap">
+            <button type="button" onClick={() => openUpgradeModal()} className="sidebar-upgrade">
               <UpgradeIcon className="h-4 w-4 shrink-0" />
               Upgrade
             </button>
           </div>
         )}
 
-        <div className="border-t border-slate-200 px-3 py-4">
-          <p className="truncate px-3 text-xs text-slate-500">{user?.email}</p>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="mt-2 flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-          >
+        <div className="sidebar__footer">
+          <p className="sidebar__email">{user?.email}</p>
+          <button type="button" onClick={handleSignOut} className="sidebar-signout">
             <LogoutIcon className="h-4 w-4 shrink-0" />
             Sign out
           </button>

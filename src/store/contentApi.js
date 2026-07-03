@@ -351,7 +351,7 @@ export const contentApi = createApi({
           .select(
             `id, note, created_at,
              question:question_id (
-               id, question_text, content, marks, difficulty, occurrence_count,
+               id, question_text, content, marks, difficulty, question_type, occurrence_count,
                topic:topic_id ( id, name, subject:subject_id ( id, canonical_name, full_name ) )
              )`,
           )

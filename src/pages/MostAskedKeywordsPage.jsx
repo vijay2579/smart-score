@@ -14,19 +14,11 @@ import {
 import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
-import SubjectAccessBadge from "../components/core/SubjectAccessBadge";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import SubjectPicker from "../components/core/SubjectPicker";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { FREE_KEYWORDS_COUNT, FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
-import { EMPTY_STATE } from "../styles/ui";
-
-// Tighter horizontal padding than the shared PAGE_CONTAINER/CARD —
-// applied at every breakpoint (not just mobile), so the accordion
-// rows and both charts get the extra width regardless of screen size.
-const PAGE_CONTAINER_TIGHT = "mx-auto max-w-5xl px-3 py-6 lg:px-4 lg:py-8";
-const CARD_TIGHT = "rounded-2xl border border-slate-200 bg-white px-3 py-5 shadow-sm";
+import { EMPTY_STATE, PAGE_SHELL, CONTENT_CARD } from "../styles/ui";
 
 // A handful of hues cycled by rank so the bubble chart reads as
 // distinct clusters rather than one undifferentiated blob of blue.
@@ -142,7 +134,7 @@ export default function MostAskedKeywordsPage() {
   const { subject } = useSelectedSubject();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const isLocked = isPaidSubject && !hasAccess;
-  const [expandedKeyword, setExpandedKeyword] = useState(null);
+  const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
   const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(subject?.id, {
     skip: !subject?.id,
   });
@@ -169,15 +161,8 @@ export default function MostAskedKeywordsPage() {
   const barChartHeight = Math.max(280, barData.length * 34);
 
   return (
-    <div className={PAGE_CONTAINER_TIGHT}>
-      <SubjectPicker onChange={() => setExpandedKeyword(null)} />
-      {subject && (
-        <div className="mt-2">
-          <SubjectAccessBadge subjectId={subject.id} />
-        </div>
-      )}
-
-      <div className="mt-6 space-y-6">
+    <div className={PAGE_SHELL}>
+      <div className="space-y-4">
         {!subject && <div className={EMPTY_STATE}>Select a subject to see its most recurring keywords.</div>}
         {subject && isFetching && (
           <div className={`${EMPTY_STATE} flex items-center justify-center`}>
@@ -190,7 +175,7 @@ export default function MostAskedKeywordsPage() {
 
         {subject && !isFetching && keywords.length > 0 && (
           <>
-            <div className={CARD_TIGHT}>
+            <div className={CONTENT_CARD}>
               {visibleKeywords.map((keyword, index) => (
                 <KeywordRow
                   key={keyword.keyword}
@@ -198,9 +183,13 @@ export default function MostAskedKeywordsPage() {
                   keyword={keyword}
                   rank={index + 1}
                   maxAppearances={maxAppearances}
-                  isOpen={expandedKeyword === keyword.keyword}
+                  isOpen={expansion.subjectId === subject?.id && expansion.keyword === keyword.keyword}
                   onToggle={() =>
-                    setExpandedKeyword((current) => (current === keyword.keyword ? null : keyword.keyword))
+                    setExpansion((current) =>
+                      current.subjectId === subject?.id && current.keyword === keyword.keyword
+                        ? { subjectId: subject?.id ?? null, keyword: null }
+                        : { subjectId: subject?.id ?? null, keyword: keyword.keyword },
+                    )
                   }
                   subject={subject}
                   hasAccess={hasAccess}
@@ -211,8 +200,8 @@ export default function MostAskedKeywordsPage() {
             </div>
             {showListPaywall && <SubjectPaywall subject={subject} pricing={pricing} />}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className={CARD_TIGHT}>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className={CONTENT_CARD}>
                 <p className="text-sm font-semibold text-slate-900">Top keywords by total appearances</p>
                 <div className="mt-4" style={{ height: barChartHeight }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -233,7 +222,7 @@ export default function MostAskedKeywordsPage() {
                 </div>
               </div>
 
-              <div className={CARD_TIGHT}>
+              <div className={CONTENT_CARD}>
                 <p className="text-sm font-semibold text-slate-900">Breadth vs. repetition</p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Further right = more distinct questions. Higher = recurs more often. Bigger = both.

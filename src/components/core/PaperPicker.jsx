@@ -17,8 +17,9 @@ function paperDescription(paper) {
 // just a client-side filter over the already-loaded list. When `limit`
 // is set (a locked subject's free preview), only the `limit` most
 // recent papers are searchable at all — older papers don't show up in
-// results even if their year/session matches the query.
-export default function PaperPicker({ subjectId, onChange, limit, className = "" }) {
+// results even if their year/session matches the query. `compact` drops
+// the label for a shorter inline input (filter bars).
+export default function PaperPicker({ subjectId, onChange, limit, className = "", compact = false, bar = false }) {
   const [selectedLabel, setSelectedLabel] = useState("");
 
   const { data: allPapers = [], isFetching: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
@@ -39,8 +40,7 @@ export default function PaperPicker({ subjectId, onChange, limit, className = ""
 
   return (
     <div className={className}>
-      <label className={`${FORM_LABEL} block`}>
-        Paper
+      {compact || bar ? (
         <SearchableSelect
           displayValue={selectedLabel}
           onChange={(paper) => {
@@ -51,17 +51,41 @@ export default function PaperPicker({ subjectId, onChange, limit, className = ""
           getOptionKey={(paper) => paper.id}
           getOptionLabel={paperLabel}
           getOptionDescription={paperDescription}
-          placeholder={!subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session"}
+          placeholder={
+            !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session"
+          }
           disabled={!subjectId || loadingPapers || papers.length === 0}
-          className="mt-1.5"
+          className={bar ? "global-filter-bar__paper-input" : "!py-1.5 text-sm"}
         />
-      </label>
+      ) : (
+        <label className={`${FORM_LABEL} block`}>
+          Paper
+          <SearchableSelect
+            displayValue={selectedLabel}
+            onChange={(paper) => {
+              setSelectedLabel(paper ? paperLabel(paper) : "");
+              onChange(paper ?? null);
+            }}
+            fetchOptions={fetchPaperOptions}
+            getOptionKey={(paper) => paper.id}
+            getOptionLabel={paperLabel}
+            getOptionDescription={paperDescription}
+            placeholder={
+              !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session"
+            }
+            disabled={!subjectId || loadingPapers || papers.length === 0}
+            className="mt-1.5"
+          />
+        </label>
+      )}
 
       {subjectId && !loadingPapers && allPapers.length === 0 && (
-        <p className="mt-2 text-sm text-slate-500">No processed papers found for this subject yet.</p>
+        <p className={`mt-2 text-sm text-slate-500 ${compact ? "text-xs" : ""}`}>
+          No processed papers found for this subject yet.
+        </p>
       )}
       {isLimited && (
-        <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+        <p className={`mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-400 ${compact ? "" : ""}`}>
           <span>Showing the {limit} most recent papers.</span>
           <UnlockSubjectButton className={`${LINK_BUTTON} text-xs disabled:cursor-not-allowed disabled:opacity-60`}>
             Unlock the full archive

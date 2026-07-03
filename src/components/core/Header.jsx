@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROUTES } from "../../routes/paths";
-import UnlockSubjectButton from "./UnlockSubjectButton";
+import "../../styles/core/Header.scss";
 
 function MenuIcon(props) {
   return (
@@ -19,43 +20,125 @@ function MenuIcon(props) {
   );
 }
 
-// Full-width top bar shown above the sidebar on every authenticated
-// page. The profile avatar on the right is the sole entry point into
-// "My details" now that it's been removed from the sidebar nav.
+function UserIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+    </svg>
+  );
+}
+
+function LogoutIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="M16 17l5-5-5-5" />
+      <path d="M21 12H9" />
+    </svg>
+  );
+}
+
 export default function Header({ onToggleSidebar }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const profileRef = useRef(null);
 
   const initial = (user?.email?.[0] || "?").toUpperCase();
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    function handleClickOutside(event) {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [menuOpen]);
+
+  async function handleSignOut() {
+    setMenuOpen(false);
+    await signOut();
+    navigate(ROUTES.signIn, { replace: true });
+  }
+
+  function goToProfile() {
+    setMenuOpen(false);
+    navigate(ROUTES.details);
+  }
+
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
-      <div className="flex items-center gap-3">
+    <header className="app-header">
+      <div className="app-header__left">
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="cursor-pointer rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
+          className="app-header__menu-btn"
           aria-label="Toggle sidebar"
         >
           <MenuIcon className="h-5 w-5" />
         </button>
-        <span className="text-base font-bold text-blue-700">Smart Score</span>
+        <span className="app-header__brand">Smart Score</span>
       </div>
 
-      <div className="flex items-center gap-3">
-        <UnlockSubjectButton className="cursor-pointer rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-          Upgrade
-        </UnlockSubjectButton>
-
+      <div className="app-header__profile" ref={profileRef}>
         <button
           type="button"
-          onClick={() => navigate(ROUTES.details)}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-          aria-label="My details"
-          title="My details"
+          onClick={() => setMenuOpen((open) => !open)}
+          className={`app-header__avatar${menuOpen ? " app-header__avatar--open" : ""}`}
+          aria-label="Account menu"
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
         >
           {initial}
         </button>
+
+        {menuOpen && (
+          <div className="app-header__menu" role="menu">
+            {user?.email && <p className="app-header__menu-email">{user.email}</p>}
+            <button type="button" role="menuitem" onClick={goToProfile} className="app-header__menu-item">
+              <UserIcon className="app-header__menu-icon" />
+              Profile
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              className="app-header__menu-item app-header__menu-item--danger"
+            >
+              <LogoutIcon className="app-header__menu-icon" />
+              Sign out
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

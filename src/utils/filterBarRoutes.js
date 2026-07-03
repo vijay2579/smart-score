@@ -1,0 +1,14 @@
+import { ROUTES } from "../routes/paths";
+
+export const FILTER_BAR_ROUTES = new Set([
+  ROUTES.mostAppeared,
+  ROUTES.mostTopics,
+  ROUTES.mostKeywords,
+  ROUTES.predicted,
+  ROUTES.browsePaper,
+  ROUTES.bookmarks,
+]);
+
+export function showsGlobalFilterBar(pathname) {
+  return FILTER_BAR_ROUTES.has(pathname);
+}

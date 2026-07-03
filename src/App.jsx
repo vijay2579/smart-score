@@ -2,6 +2,8 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { SelectedSubjectProvider } from "./context/SelectedSubjectContext";
+import { QuestionFiltersProvider } from "./context/QuestionFiltersContext";
+import { PaperArchiveProvider } from "./context/PaperArchiveContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { useAuth } from "./hooks/useAuth";
@@ -154,9 +156,13 @@ function App() {
     <ToastProvider>
       <AuthProvider>
         <SelectedSubjectProvider>
-          <UpgradeModalProvider>
-            <AppRoutes />
-          </UpgradeModalProvider>
+          <QuestionFiltersProvider>
+            <PaperArchiveProvider>
+              <UpgradeModalProvider>
+                <AppRoutes />
+              </UpgradeModalProvider>
+            </PaperArchiveProvider>
+          </QuestionFiltersProvider>
         </SelectedSubjectProvider>
       </AuthProvider>
       <AiCreditBadge />

@@ -21,9 +21,6 @@ function collegeDescription(college) {
     .join(" • ");
 }
 
-// Client-side search over an already-loaded catalog list (university/
-// program/branch are small, bounded lists, unlike the nationwide
-// college table, so there's no need to hit the network per keystroke).
 function filterByQuery(list, query, fields) {
   const q = query.trim().toLowerCase();
   if (!q) return list;
@@ -34,10 +31,6 @@ function filterByQuery(list, query, fields) {
 
 const SEMESTER_OPTIONS = SEMESTERS.map((sem) => ({ value: sem, label: `Semester ${sem}` }));
 
-// A persistent, revisitable "My details" page — collects onboarding
-// info the first time (University -> Program -> Branch cascade,
-// matching the FK hierarchy, plus Semester/Phone) and doubles as an
-// editable profile page afterwards (First/Last name, College).
 export default function DetailsForm() {
   const navigate = useNavigate();
   const { profile, saveStudentDetails, error, clearError } = useAuth();
@@ -66,10 +59,6 @@ export default function DetailsForm() {
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
 
-  // Pre-fill the form from the existing profile exactly once (so the
-  // page works both for first-time onboarding and later edits) without
-  // clobbering in-progress typing if `profile` is later replaced by a
-  // fresh object after a save.
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current || !profile) return;
@@ -114,8 +103,6 @@ export default function DetailsForm() {
     };
   }, []);
 
-  // Colleges are searched on demand (rather than loaded upfront) since
-  // the nationwide engineering_colleges catalog can be very large.
   const fetchColleges = useCallback(async (query) => {
     let request = supabase
       .from("engineering_colleges")
@@ -272,27 +259,27 @@ export default function DetailsForm() {
 
   if (loadingCatalog) {
     return (
-      <div className="flex min-h-[12rem] items-center justify-center">
+      <div className="details-form-page flex min-h-[10rem] items-center justify-center">
         <Loader size="lg" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col p-4 sm:p-8">
-      <div className="details-form mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <form className="flex flex-1 flex-col overflow-hidden" onSubmit={handleSubmit}>
-          <div className="flex-1 space-y-5 overflow-y-auto p-6 sm:p-8">
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900">My details</h2>
-              <p className="mt-1 text-sm text-slate-500">
+    <div className="details-form-page">
+      <div className="details-form mx-auto w-full max-w-5xl">
+        <form className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden" onSubmit={handleSubmit}>
+          <div className="details-form__scroll">
+            <div className="details-form__header">
+              <h2 className="details-form__title">My details</h2>
+              <p className="details-form__subtitle">
                 This helps us show the right question papers for your course.
               </p>
             </div>
 
-            {displayError && <div className={BANNER_ERROR}>{displayError}</div>}
+            {displayError && <div className={`${BANNER_ERROR} mb-3`}>{displayError}</div>}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="details-form__grid">
               <label className={FORM_LABEL}>
                 First name <span className="text-red-500">*</span>
                 <input
@@ -302,7 +289,7 @@ export default function DetailsForm() {
                   placeholder="Jane"
                   autoComplete="given-name"
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
+                  className={`${FORM_INPUT} mt-1`}
                 />
               </label>
 
@@ -315,44 +302,57 @@ export default function DetailsForm() {
                   placeholder="Doe"
                   autoComplete="family-name"
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
+                  className={`${FORM_INPUT} mt-1`}
                 />
               </label>
 
-              <div className="sm:col-span-2">
+              <label className={FORM_LABEL}>
+                Current semester <span className="text-red-500">*</span>
+                <SearchableSelect
+                  id="semester-input"
+                  displayValue={currentSem ? `Semester ${currentSem}` : ""}
+                  onChange={handleSemesterChange}
+                  fetchOptions={fetchSemesterOptions}
+                  getOptionKey={(s) => s.value}
+                  getOptionLabel={(s) => s.label}
+                  placeholder="Search semesters"
+                  required
+                  className="mt-1"
+                />
+              </label>
+
+              <div className="details-form__field--full details-form__college-wrap">
                 <label htmlFor="college-input" className={FORM_LABEL}>
                   College <span className="text-red-500">*</span>
                 </label>
 
-                <div className="relative mt-1.5">
-                  {collegeFocused && (
-                    <div className="absolute bottom-full left-0 z-20 mb-2.5 w-full">
-                      <div className={`${BANNER_WARNING} relative shadow-lg`}>
-                        Your college name is key here — we analyze college-wise
-                        internal question papers too, so choose carefully to
-                        help you score higher on your internals.
-                        <span className="absolute left-6 top-full -mt-1.5 h-3 w-3 rotate-45 border-b border-r border-amber-200 bg-amber-50" />
-                      </div>
+                {collegeFocused && (
+                  <div className="details-form__college-tip">
+                    <div className={`${BANNER_WARNING} relative shadow-lg`}>
+                      Your college name is key here — we analyze college-wise internal question papers too,
+                      so choose carefully to help you score higher on your internals.
+                      <span className="absolute left-6 top-full -mt-1.5 h-3 w-3 rotate-45 border-b border-r border-amber-200 bg-amber-50" />
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  <SearchableSelect
-                    id="college-input"
-                    displayValue={collegeDisplay}
-                    onChange={(college) => {
-                      setCollegeId(college?.id ?? "");
-                      if (college) setCollegeDisplay(collegeLabel(college));
-                    }}
-                    onFocus={() => setCollegeFocused(true)}
-                    onBlur={() => setCollegeFocused(false)}
-                    fetchOptions={fetchColleges}
-                    getOptionKey={(c) => c.id}
-                    getOptionLabel={collegeLabel}
-                    getOptionDescription={collegeDescription}
-                    placeholder="Search by college name, short name, city or KEA code"
-                    required
-                  />
-                </div>
+                <SearchableSelect
+                  id="college-input"
+                  displayValue={collegeDisplay}
+                  onChange={(college) => {
+                    setCollegeId(college?.id ?? "");
+                    if (college) setCollegeDisplay(collegeLabel(college));
+                  }}
+                  onFocus={() => setCollegeFocused(true)}
+                  onBlur={() => setCollegeFocused(false)}
+                  fetchOptions={fetchColleges}
+                  getOptionKey={(c) => c.id}
+                  getOptionLabel={collegeLabel}
+                  getOptionDescription={collegeDescription}
+                  placeholder="Search by college name, short name, city or KEA code"
+                  required
+                  className="mt-1"
+                />
               </div>
 
               <div>
@@ -369,7 +369,7 @@ export default function DetailsForm() {
                   getOptionDescription={(u) => u.short_name}
                   placeholder="Search universities"
                   required
-                  className="mt-1.5"
+                  className="mt-1"
                 />
               </div>
 
@@ -388,7 +388,7 @@ export default function DetailsForm() {
                   placeholder={universityId ? "Search programs" : "Select a university first"}
                   disabled={!universityId}
                   required
-                  className="mt-1.5"
+                  className="mt-1"
                 />
               </div>
 
@@ -407,28 +407,11 @@ export default function DetailsForm() {
                   placeholder={programId ? "Search branches" : "Select a program first"}
                   disabled={!programId}
                   required
-                  className="mt-1.5"
+                  className="mt-1"
                 />
               </div>
 
-              <div>
-                <label htmlFor="semester-input" className={FORM_LABEL}>
-                  Current semester <span className="text-red-500">*</span>
-                </label>
-                <SearchableSelect
-                  id="semester-input"
-                  displayValue={currentSem ? `Semester ${currentSem}` : ""}
-                  onChange={handleSemesterChange}
-                  fetchOptions={fetchSemesterOptions}
-                  getOptionKey={(s) => s.value}
-                  getOptionLabel={(s) => s.label}
-                  placeholder="Search semesters"
-                  required
-                  className="mt-1.5"
-                />
-              </div>
-
-              <label className={`${FORM_LABEL} sm:col-span-2`}>
+              <label className={`${FORM_LABEL} details-form__field--full`}>
                 Phone number <span className="text-red-500">*</span>
                 <input
                   type="tel"
@@ -439,13 +422,13 @@ export default function DetailsForm() {
                   pattern="[0-9]{10}"
                   title="10-digit phone number"
                   required
-                  className={`${FORM_INPUT} mt-1.5`}
+                  className={`${FORM_INPUT} mt-1`}
                 />
               </label>
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-slate-200 bg-white px-6 py-4 sm:px-8">
+          <div className="details-form__footer">
             <button type="submit" className={BTN_PRIMARY} disabled={submitting}>
               {submitting ? "Updating…" : "Update"}
             </button>

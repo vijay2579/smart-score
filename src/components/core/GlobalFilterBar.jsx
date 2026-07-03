@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useRef } from "react";
+import { useLocation } from "react-router-dom";
+import MultiSelectFilter from "./MultiSelectFilter";
+import PaperPicker from "./PaperPicker";
+import SubjectAccessBadge from "./SubjectAccessBadge";
+import SubjectPicker from "./SubjectPicker";
+import UnlockSubjectButton from "./UnlockSubjectButton";
+import { useQuestionFilterSelections } from "../../hooks/useQuestionFilters";
+import { usePaperArchive } from "../../hooks/usePaperArchive";
+import { useAuth } from "../../hooks/useAuth";
+import useFacetedQuestionFilters from "../../hooks/useFacetedQuestionFilters";
+import { useSelectedSubject } from "../../hooks/useSelectedSubject";
+import { FREE_PAPERS_COUNT, FREE_QUESTION_LIMIT, useSubjectAccess } from "../../hooks/useSubjectAccess";
+import { useGetBookmarksQuery, useGetMostAppearedQuestionsQuery } from "../../store/contentApi";
+import { ROUTES } from "../../routes/paths";
+import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
+import "../../styles/core/GlobalFilterBar.scss";
+
+function XIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.25}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+function FilterChip({ label, onRemove }) {
+  return (
+    <span className="global-filter-bar__chip">
+      {label}
+      <button type="button" onClick={onRemove} aria-label={`Remove ${label} filter`}>
+        <XIcon className="h-3 w-3" />
+      </button>
+    </span>
+  );
+}
+
+// Sticky subject + question filters shown below the header on every
+// analytics page. Filter selections live in QuestionFiltersContext so
+// they persist while navigating between Top Questions, Saved, etc.
+export default function GlobalFilterBar() {
+  const { pathname } = useLocation();
+  const { user } = useAuth();
+  const { subject } = useSelectedSubject();
+  const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
+  const {
+    selectedMarks,
+    setSelectedMarks,
+    selectedTopics,
+    setSelectedTopics,
+    selectedTypes,
+    setSelectedTypes,
+    selectedAppearances,
+    setSelectedAppearances,
+    clearAll,
+  } = useQuestionFilterSelections();
+  const { setPaper } = usePaperArchive();
+  const prevSubjectId = useRef(subject?.id);
+
+  const isBookmarksPage = pathname === ROUTES.bookmarks;
+  const isPaperArchivePage = pathname === ROUTES.browsePaper;
+  const isModelPapersPage = pathname === ROUTES.predicted;
+  const isSubjectOnlyBar = isModelPapersPage || isPaperArchivePage;
+  const isLocked = isPaidSubject && !hasAccess;
+
+  useEffect(() => {
+    if (prevSubjectId.current !== subject?.id) {
+      clearAll();
+      prevSubjectId.current = subject?.id;
+    }
+  }, [subject?.id, clearAll]);
+
+  const { data: questions = [] } = useGetMostAppearedQuestionsQuery(
+    { subjectId: subject?.id },
+    { skip: !subject?.id || isBookmarksPage || isSubjectOnlyBar },
+  );
+
+  const { data: bookmarks = [] } = useGetBookmarksQuery(user?.id, {
+    skip: !user?.id || !isBookmarksPage,
+  });
+
+  const filterPool = useMemo(() => {
+    if (isSubjectOnlyBar) return [];
+
+    if (isBookmarksPage) {
+      if (!subject) return [];
+      return bookmarks
+        .map((bookmark) => normalizeBookmarkQuestion(bookmark.question))
+        .filter((question) => question?.subject_id === subject.id);
+    }
+
+    if (!subject) return [];
+    return isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions;
+  }, [isBookmarksPage, isSubjectOnlyBar, subject, bookmarks, questions, isLocked]);
+
+  const { marksOptions, topicOptions, typeOptions, appearanceOptions, chips } =
+    useFacetedQuestionFilters(filterPool);
+
+  const filtersLocked = isLocked && !isBookmarksPage && !isSubjectOnlyBar;
+  const showFilters = Boolean(subject) && !isSubjectOnlyBar;
+
+  return (
+    <section
+      className={`global-filter-bar shrink-0${
+        isModelPapersPage ? " global-filter-bar--subject-only" : ""
+      }${isPaperArchivePage ? " global-filter-bar--paper-archive" : ""}`}
+      aria-label="Subject and question filters"
+    >
+      <div className="global-filter-bar__inner">
+        <div className="global-filter-bar__row">
+          <div className="global-filter-bar__subject">
+            <SubjectPicker bar className="h-full w-full" />
+          </div>
+
+          {isPaperArchivePage && (
+            <div className="global-filter-bar__paper-slot">
+              <div className="global-filter-bar__picker-card">
+                <span className="global-filter-bar__picker-label">Session</span>
+                <PaperPicker
+                  key={subject?.id ?? "none"}
+                  bar
+                  subjectId={subject?.id}
+                  onChange={setPaper}
+                  limit={isLocked ? FREE_PAPERS_COUNT : undefined}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          )}
+
+          {!isSubjectOnlyBar && (
+            <div className="global-filter-bar__filters-col">
+            <div className="global-filter-bar__filters">
+              {showFilters && (
+                <>
+                  <div className="global-filter-bar__filter-item">
+                    <MultiSelectFilter
+                      label="Marks"
+                      options={marksOptions}
+                      selected={selectedMarks}
+                      onChange={setSelectedMarks}
+                      disabled={filtersLocked}
+                      fill
+                    />
+                  </div>
+                  <div className="global-filter-bar__filter-item">
+                    <MultiSelectFilter
+                      label="Topic"
+                      options={topicOptions}
+                      selected={selectedTopics}
+                      onChange={setSelectedTopics}
+                      disabled={filtersLocked}
+                      fill
+                    />
+                  </div>
+                  <div className="global-filter-bar__filter-item">
+                    <MultiSelectFilter
+                      label="Type"
+                      options={typeOptions}
+                      selected={selectedTypes}
+                      onChange={setSelectedTypes}
+                      disabled={filtersLocked}
+                      fill
+                    />
+                  </div>
+                  <div className="global-filter-bar__filter-item">
+                    <MultiSelectFilter
+                      label="Appearance"
+                      options={appearanceOptions}
+                      selected={selectedAppearances}
+                      onChange={setSelectedAppearances}
+                      disabled={filtersLocked}
+                      fill
+                    />
+                  </div>
+                </>
+              )}
+              {!showFilters && (
+                <p className="col-span-full px-2 text-sm font-medium text-slate-400">Pick a subject to unlock filters</p>
+              )}
+            </div>
+
+            {filtersLocked && (
+              <p className="global-filter-bar__unlock">
+                Unlock this subject to use filters.{" "}
+                <UnlockSubjectButton className="global-filter-bar__upgrade-link">Upgrade</UnlockSubjectButton>
+              </p>
+            )}
+          </div>
+          )}
+        </div>
+
+        {subject && isPaidSubject && hasAccess && (
+          <div className="global-filter-bar__meta">
+            <SubjectAccessBadge subjectId={subject.id} />
+          </div>
+        )}
+
+        {showFilters && chips.length > 0 && (
+          <div className="global-filter-bar__chips">
+            {chips.map((chip) => (
+              <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+            ))}
+            <button type="button" onClick={clearAll} className="global-filter-bar__clear">
+              Clear all
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

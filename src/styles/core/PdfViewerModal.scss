@@ -10,10 +10,19 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='170' viewBox='0 0 340 170'%3E%3Ctext x='-10' y='95' font-size='22' font-family='sans-serif' font-weight='600' fill='%230f172a' transform='rotate(-28 170 85)'%3ESmart Score %E2%80%A2 Preview Only%3C/text%3E%3C/svg%3E");
 }
 
+// Each page wrapper centres the canvas and clips any sub-pixel overflow.
+.pdf-modal__page {
+  max-width: 100%;
+  overflow: hidden;
+}
+
 // Rendered PDF pages are plain <canvas> elements; block the usual
 // "save image as" / drag-out escape hatches a right-click or drag
 // would otherwise offer.
 .pdf-modal__page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
   -webkit-user-drag: none;
   user-select: none;
   pointer-events: none;
