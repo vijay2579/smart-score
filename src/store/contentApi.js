@@ -9,7 +9,7 @@ import { supabase } from "../utils/supabase";
 export const contentApi = createApi({
   reducerPath: "contentApi",
   baseQuery: fakeBaseQuery(),
-  tagTypes: ["Bookmark", "ModelPapers", "Subscription"],
+  tagTypes: ["Bookmark", "ModelPapers", "Subscription", "SubjectPricing", "PricingConfig"],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
     // Subjects are searched directly off the canonical `subject` table,
@@ -487,7 +487,7 @@ export const contentApi = createApi({
 
         const { data, error } = await supabase
           .from("subject_pricing")
-          .select("base_amount, discount_amount, currency")
+          .select("base_amount, currency, validity_days")
           .eq("subject_id", subjectId)
           .eq("is_active", true)
           .maybeSingle();
@@ -495,6 +495,7 @@ export const contentApi = createApi({
         if (error) return { error };
         return { data: data ?? null };
       },
+      providesTags: (result, error, subjectId) => [{ type: "SubjectPricing", id: subjectId }],
     }),
 
     // Whether the signed-in student currently has a paid, unexpired
@@ -546,34 +547,182 @@ export const contentApi = createApi({
       ],
     }),
 
-    // Kicks off a Razorpay order for a subject unlock — see
-    // create-payment-order for the pricing/order-creation logic.
+    // Kicks off a single Razorpay order covering every subject in
+    // `subjectIds` at once — see create-payment-order for the
+    // pricing/discount-tier/order-creation logic. One combined popup
+    // opens for the whole batch rather than one per subject.
     createPaymentOrder: builder.mutation({
-      async queryFn(subjectId) {
-        if (!subjectId) return { error: { message: "subjectId is required" } };
+      async queryFn({ subjectIds }) {
+        if (!Array.isArray(subjectIds) || subjectIds.length === 0) {
+          return { error: { message: "subjectIds is required" } };
+        }
 
         const { data, error } = await supabase.functions.invoke("create-payment-order", {
-          body: { subjectId },
+          body: { subjectIds },
         });
         if (error) return { error };
         return { data };
       },
     }),
 
-    // Confirms a completed Razorpay checkout and activates the
-    // subscription — see verify-payment for the signature check.
+    // Confirms a completed Razorpay checkout and activates every
+    // subject's subscription in that order — see verify-payment for
+    // the signature check. `subjectIds` rides along only for
+    // `invalidatesTags` below — the Edge Function itself resolves the
+    // real subjects from the order's payment_order_item rows, so
+    // sending the extra field is harmless.
     verifyPayment: builder.mutation({
-      // `subjectId` rides along only for `invalidatesTags` below — the
-      // Edge Function itself resolves the real subject from the order
-      // row, so sending the extra field is harmless.
       async queryFn(payload) {
         const { data, error } = await supabase.functions.invoke("verify-payment", { body: payload });
         if (error) return { error };
         return { data };
       },
-      invalidatesTags: (result, error, { subjectId }) => [
-        { type: "Subscription", id: subjectId },
+      invalidatesTags: (result, error, { subjectIds }) => [
+        ...(subjectIds ?? []).map((subjectId) => ({ type: "Subscription", id: subjectId })),
         { type: "Subscription", id: "LIST" },
+      ],
+    }),
+
+    // ── Multi-subject checkout discount ladder ───────────────────
+    // "Buy N different subjects together, save X%" — readable by
+    // every signed-in student (the checkout modal previews the
+    // discount live as subjects are added to the cart), writable only
+    // by admins from /admin/pricing (enforced server-side by the
+    // `is_admin_user()` RLS policies, not just this client).
+    getDiscountTiers: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("pricing_discount_tier")
+          .select("id, min_subjects, discount_percent")
+          .order("min_subjects", { ascending: true });
+
+        if (error) return { error };
+        return {
+          data: (data ?? []).map((t) => ({
+            id: t.id,
+            minSubjects: t.min_subjects,
+            discountPercent: Number(t.discount_percent),
+          })),
+        };
+      },
+      providesTags: ["PricingConfig"],
+    }),
+
+    // Replaces the whole tier ladder rather than diffing it — this is
+    // an infrequent admin action edited as one form, so a delete-all +
+    // insert-all is simpler than reconciling adds/edits/removes.
+    saveDiscountTiers: builder.mutation({
+      async queryFn(tiers) {
+        const { error: deleteError } = await supabase.from("pricing_discount_tier").delete().gte("min_subjects", 0);
+        if (deleteError) return { error: deleteError };
+
+        const rows = (tiers ?? []).map((t) => ({ min_subjects: t.minSubjects, discount_percent: t.discountPercent }));
+        if (rows.length > 0) {
+          const { error: insertError } = await supabase.from("pricing_discount_tier").insert(rows);
+          if (insertError) return { error: insertError };
+        }
+
+        return { data: true };
+      },
+      invalidatesTags: ["PricingConfig"],
+    }),
+
+    // Every branch-scoped subject, its live paper count (shown for
+    // context only — a subject's price never scales with it), and its
+    // currently-saved `subject_pricing` row (if any).
+    getAdminSubjectsPricing: builder.query({
+      async queryFn() {
+        const [subjectsRes, aliasesRes, papersRes, pricingRes] = await Promise.all([
+          supabase
+            .from("subject")
+            .select("id, canonical_name, full_name, branch_id, branch:branch_id ( id, name )")
+            .order("canonical_name", { ascending: true }),
+          supabase.from("subject_alias").select("id, subject_id"),
+          supabase.from("question_paper").select("id, subject_alias_id").eq("processing_status", "completed"),
+          supabase.from("subject_pricing").select("subject_id, base_amount, currency, validity_days, is_active"),
+        ]);
+
+        if (subjectsRes.error) return { error: subjectsRes.error };
+        if (aliasesRes.error) return { error: aliasesRes.error };
+        if (papersRes.error) return { error: papersRes.error };
+        if (pricingRes.error) return { error: pricingRes.error };
+
+        const subjectIdByAliasId = new Map((aliasesRes.data ?? []).map((a) => [a.id, a.subject_id]));
+        const paperCountBySubjectId = new Map();
+        for (const paper of papersRes.data ?? []) {
+          const subjectId = subjectIdByAliasId.get(paper.subject_alias_id);
+          if (!subjectId) continue;
+          paperCountBySubjectId.set(subjectId, (paperCountBySubjectId.get(subjectId) ?? 0) + 1);
+        }
+
+        const pricingBySubjectId = new Map((pricingRes.data ?? []).map((p) => [p.subject_id, p]));
+
+        const data = (subjectsRes.data ?? []).map((subject) => ({
+          id: subject.id,
+          canonicalName: subject.canonical_name,
+          fullName: subject.full_name,
+          branchId: subject.branch_id,
+          branchName: subject.branch?.name ?? "—",
+          paperCount: paperCountBySubjectId.get(subject.id) ?? 0,
+          pricing: pricingBySubjectId.get(subject.id) ?? null,
+        }));
+
+        return { data };
+      },
+      providesTags: (result) => [
+        ...(result ?? []).map((s) => ({ type: "SubjectPricing", id: s.id })),
+        { type: "SubjectPricing", id: "ADMIN_LIST" },
+      ],
+    }),
+
+    // Upserts a single subject's flat amount + validity window — both
+    // admin-typed directly, with no per-subject discount (the
+    // multi-subject discount lives entirely in pricing_discount_tier
+    // above and is computed at checkout time, not stored here).
+    saveSubjectPricing: builder.mutation({
+      async queryFn({ subjectId, baseAmount, validityDays, currency = "INR" }) {
+        const { error } = await supabase.from("subject_pricing").upsert(
+          {
+            subject_id: subjectId,
+            base_amount: baseAmount,
+            validity_days: validityDays,
+            currency,
+            is_active: true,
+          },
+          { onConflict: "subject_id" },
+        );
+        if (error) return { error };
+        return { data: true };
+      },
+      invalidatesTags: (result, error, { subjectId }) => [
+        { type: "SubjectPricing", id: subjectId },
+        { type: "SubjectPricing", id: "ADMIN_LIST" },
+      ],
+    }),
+
+    // "Set default pricing for all subjects" — one round trip that
+    // stamps the same flat amount + validity window onto every
+    // `subjectId` given (the caller decides whether that's every
+    // subject or just the not-yet-priced ones), instead of an admin
+    // clicking Save on each subject card one at a time.
+    applyDefaultSubjectPricing: builder.mutation({
+      async queryFn({ subjectIds, baseAmount, validityDays, currency = "INR" }) {
+        const rows = (subjectIds ?? []).map((subjectId) => ({
+          subject_id: subjectId,
+          base_amount: baseAmount,
+          validity_days: validityDays,
+          currency,
+          is_active: true,
+        }));
+        if (rows.length === 0) return { data: true };
+
+        const { error } = await supabase.from("subject_pricing").upsert(rows, { onConflict: "subject_id" });
+        if (error) return { error };
+        return { data: true };
+      },
+      invalidatesTags: (result, error, { subjectIds }) => [
+        ...(subjectIds ?? []).map((id) => ({ type: "SubjectPricing", id })),
+        { type: "SubjectPricing", id: "ADMIN_LIST" },
       ],
     }),
   }),
@@ -600,4 +749,9 @@ export const {
   useGetMyUnlockedSubjectsQuery,
   useCreatePaymentOrderMutation,
   useVerifyPaymentMutation,
+  useGetDiscountTiersQuery,
+  useSaveDiscountTiersMutation,
+  useGetAdminSubjectsPricingQuery,
+  useSaveSubjectPricingMutation,
+  useApplyDefaultSubjectPricingMutation,
 } = contentApi;

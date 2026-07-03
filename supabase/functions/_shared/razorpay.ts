@@ -25,46 +25,76 @@ export async function hmacHex(secret: string, payload: string): Promise<string> 
 }
 
 // A subject unlock is a one-time payment good for a fixed window, not
-// a recurring subscription — 6 months comfortably covers a full
-// semester's exam-prep burst without needing renewal/cancellation
-// billing logic.
-export const SUBSCRIPTION_DURATION_DAYS = 180;
+// a recurring subscription. How many days that window lasts is set
+// per subject by an admin (subject_pricing.validity_days, see
+// /admin/pricing) rather than a single fixed constant — this default
+// is only used as a last resort if a payment_order somehow doesn't
+// carry its own snapshotted value.
+export const DEFAULT_VALIDITY_DAYS = 180;
 
-export function computeExpiry(from: Date = new Date()): string {
+export function computeExpiry(validityDays: number, from: Date = new Date()): string {
   const expires = new Date(from);
-  expires.setUTCDate(expires.getUTCDate() + SUBSCRIPTION_DURATION_DAYS);
+  expires.setUTCDate(expires.getUTCDate() + (validityDays || DEFAULT_VALIDITY_DAYS));
   return expires.toISOString();
 }
 
-// Marks a payment_order completed and (re)activates the matching
-// subscription row. Idempotent-ish: safe to call twice for the same
-// order (e.g. the browser's verify-payment call *and* the webhook
-// both firing for one payment) since it always upserts on
-// (user_id, subject_id) rather than inserting a fresh row.
-export async function activateSubscription(
+// Marks a payment_order completed. Runs ONCE per order regardless of
+// how many subjects it covers (see activateSubjectSubscription below
+// for the per-subject side) — split out from the combined "mark order
+// + activate subscription" helper this used to be, since one order
+// can now unlock several subjects at once and we don't want to
+// re-write the same order row once per subject. Idempotent-ish: safe
+// to call twice for the same order (e.g. the browser's verify-payment
+// call *and* the webhook both firing for one payment) since it's just
+// a plain update keyed on order id.
+export async function markOrderPaid(
+  // deno-lint-ignore no-explicit-any
+  db: any,
+  {
+    orderId,
+    amountPaid,
+    gatewayPaymentId,
+  }: {
+    orderId: string;
+    amountPaid: number;
+    gatewayPaymentId: string;
+  },
+) {
+  const updatedAt = new Date().toISOString();
+  const { error: orderError } = await db
+    .from("payment_order")
+    .update({
+      status: "completed",
+      amount_paid: amountPaid,
+      gateway_payment_id: gatewayPaymentId,
+      updated_at: updatedAt,
+    })
+    .eq("id", orderId);
+  if (orderError) throw new Error(`Failed to update payment_order: ${orderError.message}`);
+}
+
+// (Re)activates one subject's subscription for the order. Called once
+// per payment_order_item — an order covering N subjects calls this N
+// times, all against the same orderId. Idempotent-ish: safe to call
+// twice for the same (userId, subjectId) since it always upserts on
+// that pair rather than inserting a fresh row.
+export async function activateSubjectSubscription(
   // deno-lint-ignore no-explicit-any
   db: any,
   {
     userId,
     subjectId,
     orderId,
-    gatewayPaymentId,
-    amountTotal,
-  }: { userId: string; subjectId: string; orderId: string; gatewayPaymentId: string; amountTotal: number },
+    validityDays,
+  }: {
+    userId: string;
+    subjectId: string;
+    orderId: string;
+    validityDays: number;
+  },
 ) {
   const activatedAt = new Date().toISOString();
-  const expiresAt = computeExpiry();
-
-  const { error: orderError } = await db
-    .from("payment_order")
-    .update({
-      status: "completed",
-      amount_paid: amountTotal,
-      gateway_payment_id: gatewayPaymentId,
-      updated_at: activatedAt,
-    })
-    .eq("id", orderId);
-  if (orderError) throw new Error(`Failed to update payment_order: ${orderError.message}`);
+  const expiresAt = computeExpiry(validityDays);
 
   const { error: subscriptionError } = await db.from("subscription").upsert(
     {

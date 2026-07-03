@@ -1,5 +1,6 @@
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
 import { formatCurrency } from "../../utils/currency";
+import { formatValidity } from "../../utils/pricing";
 import { BADGE, BADGE_VARIANTS, BTN_PRIMARY } from "../../styles/ui";
 
 function LockIcon(props) {
@@ -34,8 +35,11 @@ function LockIcon(props) {
 export default function SubjectPaywall({ subject, pricing, fullLock = false, className = "" }) {
   const { openUpgradeModal } = useUpgradeModal();
 
-  const amount = pricing ? Math.max(Number(pricing.base_amount) - Number(pricing.discount_amount || 0), 0) : null;
-  const hasDiscount = pricing && Number(pricing.discount_amount) > 0;
+  // Flat, undiscounted price — unlocking multiple subjects together
+  // in one checkout can bring this down (see SubjectUpgradeModal),
+  // but that only ever becomes known once the cart has more than one
+  // subject in it, so this standalone card always shows the solo price.
+  const amount = pricing ? Number(pricing.base_amount) : null;
   const subjectLabel = subject?.canonical_name || subject?.full_name || "this subject";
 
   return (
@@ -58,14 +62,13 @@ export default function SubjectPaywall({ subject, pricing, fullLock = false, cla
           <>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span className="text-lg font-bold text-slate-900">{formatCurrency(amount, pricing.currency)}</span>
-              {hasDiscount && (
-                <span className="text-xs font-medium text-slate-400 line-through">
-                  {formatCurrency(pricing.base_amount, pricing.currency)}
-                </span>
+              {formatValidity(pricing.validity_days) && (
+                <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>{formatValidity(pricing.validity_days)}</span>
               )}
-              <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>6 months access</span>
             </div>
-            <p className="text-[11px] text-slate-400">Inclusive of GST — no hidden fees.</p>
+            <p className="text-[11px] text-slate-400">
+              Inclusive of GST — unlock more subjects together at checkout to save more.
+            </p>
           </>
         ) : (
           <span className="text-xs text-slate-400">Pricing coming soon for this subject.</span>

@@ -9,4 +9,5 @@ export const ROUTES = {
   predicted: "/questions/predicted",
   browsePaper: "/questions/browse-paper",
   bookmarks: "/bookmarks",
+  adminPricing: "/admin/pricing",
 };

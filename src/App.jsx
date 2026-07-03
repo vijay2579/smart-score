@@ -13,6 +13,7 @@ import Dashboard from "./components/Dashboard";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
+import RequireAdmin from "./routes/RequireAdmin";
 import RequireCompleteDetails from "./routes/RequireCompleteDetails";
 import { ROUTES } from "./routes/paths";
 
@@ -26,6 +27,7 @@ const MostAskedKeywordsPage = lazy(() => import("./pages/MostAskedKeywordsPage")
 const PredictedQuestionsPage = lazy(() => import("./pages/PredictedQuestionsPage"));
 const PaperViewerPage = lazy(() => import("./pages/PaperViewerPage"));
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
+const AdminPricingPage = lazy(() => import("./pages/admin/AdminPricingPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -101,6 +103,21 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <BookmarksPage />
+                </Suspense>
+              }
+            />
+          </Route>
+
+          <Route element={<RequireAdmin />}>
+            {/* /admin alone is easy to type/guess — alias it to the
+                actual admin page instead of falling through to the
+                catch-all route below (which would bounce to /dashboard). */}
+            <Route path="/admin" element={<Navigate to={ROUTES.adminPricing} replace />} />
+            <Route
+              path={ROUTES.adminPricing}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminPricingPage />
                 </Suspense>
               }
             />

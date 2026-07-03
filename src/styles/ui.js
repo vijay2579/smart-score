@@ -55,6 +55,7 @@ export const BADGE_VARIANTS = {
   green: "bg-green-50 text-green-700",
   amber: "bg-amber-50 text-amber-800",
   red: "bg-red-50 text-red-700",
+  violet: "bg-violet-50 text-violet-700",
 };
 
 export const EMPTY_STATE = "rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500";

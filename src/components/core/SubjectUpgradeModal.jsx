@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useRazorpayCheckout } from "../../hooks/useRazorpayCheckout";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { formatCurrency } from "../../utils/currency";
+import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing";
 import { BADGE, BADGE_VARIANTS, BTN_PRIMARY, EMPTY_STATE, FORM_LABEL } from "../../styles/ui";
 
 function subjectLabel(subject) {
@@ -67,22 +68,28 @@ function LockIcon(props) {
 
 // One line item in the cart: resolves its own price/access
 // independently (the same `useSubjectAccess` every paywall uses) and
-// reports the result up to the parent's `priceMap` so the order
-// summary can total every row without the parent having to know how
-// pricing/access work.
-function CartLineItem({ subject, onRemove, onStatusChange, purchaseStatus, disabled }) {
+// reports its flat, undiscounted amount up to the parent's
+// `priceMap` — the multi-subject discount is a property of the whole
+// cart (how many different subjects are in it), not any one line
+// item, so it's computed once in the parent and shown in the order
+// summary rather than here. `paymentStatus` is the single combined
+// checkout's status (there's no more per-item processing/paid state —
+// one payment now covers every payable item at once).
+function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabled }) {
   const { isPaidSubject, hasAccess, pricing, isLoading } = useSubjectAccess(subject.id);
 
-  const amount = pricing ? Math.max(Number(pricing.base_amount) - Number(pricing.discount_amount || 0), 0) : null;
-  const hasDiscount = pricing && Number(pricing.discount_amount) > 0;
+  const amount = pricing ? Number(pricing.base_amount) : null;
   const alreadyUnlocked = isPaidSubject && hasAccess;
   const isFree = !isPaidSubject;
   const needsPayment = isPaidSubject && !hasAccess;
   const currency = pricing?.currency ?? "INR";
 
   useEffect(() => {
-    onStatusChange(subject.id, { isLoading, needsPayment, amount: needsPayment ? amount : 0, currency });
-  }, [subject.id, isLoading, needsPayment, amount, currency, onStatusChange]);
+    onStatusChange(subject.id, { isLoading, needsPayment, amount: needsPayment ? amount : 0, currency, validityDays: pricing?.validity_days ?? null });
+  }, [subject.id, isLoading, needsPayment, amount, currency, pricing, onStatusChange]);
+
+  const showPaid = needsPayment && paymentStatus === "paid";
+  const showProcessing = needsPayment && paymentStatus === "processing";
 
   return (
     <li className="flex items-start justify-between gap-3 py-3">
@@ -90,20 +97,17 @@ function CartLineItem({ subject, onRemove, onStatusChange, purchaseStatus, disab
         <p className="truncate text-sm font-semibold text-slate-900">{subject.canonical_name}</p>
         <p className="truncate text-xs text-slate-500">{subject.full_name}</p>
         <div className="mt-1">
-          {purchaseStatus === "processing" && (
-            <span className="text-xs font-medium text-blue-600">Waiting for payment…</span>
-          )}
-          {purchaseStatus === "paid" && (
+          {showProcessing && <span className="text-xs font-medium text-blue-600">Waiting for payment…</span>}
+          {showPaid && (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-green-600">
               <CheckIcon className="h-3 w-3" /> Paid
             </span>
           )}
-          {purchaseStatus === "cancelled" && <span className="text-xs font-medium text-red-600">Not completed</span>}
-          {!purchaseStatus && isLoading && <span className="text-xs text-slate-400">Checking access…</span>}
-          {!purchaseStatus && !isLoading && alreadyUnlocked && (
+          {!showProcessing && !showPaid && isLoading && <span className="text-xs text-slate-400">Checking access…</span>}
+          {!showProcessing && !showPaid && !isLoading && alreadyUnlocked && (
             <span className="text-xs font-medium text-green-600">Already unlocked</span>
           )}
-          {!purchaseStatus && !isLoading && isFree && <span className="text-xs text-slate-400">Free subject</span>}
+          {!showProcessing && !showPaid && !isLoading && isFree && <span className="text-xs text-slate-400">Free subject</span>}
         </div>
       </div>
 
@@ -111,8 +115,8 @@ function CartLineItem({ subject, onRemove, onStatusChange, purchaseStatus, disab
         {!isLoading && needsPayment && amount != null && (
           <div className="text-right">
             <p className="text-sm font-bold text-slate-900">{formatCurrency(amount, currency)}</p>
-            {hasDiscount && (
-              <p className="text-[11px] text-slate-400 line-through">{formatCurrency(pricing.base_amount, currency)}</p>
+            {formatValidity(pricing.validity_days) && (
+              <p className="text-[11px] text-slate-400">{formatValidity(pricing.validity_days)}</p>
             )}
           </div>
         )}
@@ -141,20 +145,23 @@ function CartLineItem({ subject, onRemove, onStatusChange, purchaseStatus, disab
 // where a student triggers it. `initialSubject`, when given, is added
 // to the cart up front — the search box is still there to add more.
 //
-// Razorpay itself has no notion of a multi-item cart, so "checking
-// out" still opens one Checkout.js popup per paid subject, back to
-// back — this modal's job is giving the student one clear, consistent
-// view of everything they're about to pay for (and its total) up
-// front, with each line item's live status as it works through them.
+// One combined Razorpay popup now covers the ENTIRE cart's discounted
+// total in a single payment — this modal's job is giving the student
+// one clear, consistent view of everything they're about to pay for
+// (and its total) up front, then a single "Processing…"/"Paid" state
+// for the whole checkout rather than per-subject progress.
 export default function SubjectUpgradeModal({ initialSubject = null, onClose }) {
   const { profile } = useAuth();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
   const { data: unlockedSubjects = [] } = useGetMyUnlockedSubjectsQuery(profile?.id, { skip: !profile?.id });
+  const { data: tiers = [] } = useGetDiscountTiersQuery();
   const [selectedSubjects, setSelectedSubjects] = useState(() => (initialSubject ? [initialSubject] : []));
   const [priceMap, setPriceMap] = useState({});
-  const [purchaseStatus, setPurchaseStatus] = useState({});
-  const [isProcessingQueue, setIsProcessingQueue] = useState(false);
-  const { unlockSubject, error, clearError } = useRazorpayCheckout();
+  // Single combined-checkout status — one popup, one outcome, applies
+  // to every payable item in the cart at once.
+  const [paymentStatus, setPaymentStatus] = useState("idle"); // idle | processing | paid
+  const { unlockSubjects, error, clearError } = useRazorpayCheckout();
+  const isProcessing = paymentStatus === "processing";
 
   const fetchOptions = useCallback(
     async (search) => {
@@ -180,7 +187,8 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
         existing.isLoading === info.isLoading &&
         existing.needsPayment === info.needsPayment &&
         existing.amount === info.amount &&
-        existing.currency === info.currency
+        existing.currency === info.currency &&
+        existing.validityDays === info.validityDays
       ) {
         return prev;
       }
@@ -196,38 +204,40 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   function handleRemove(subjectId) {
     setSelectedSubjects((prev) => prev.filter((s) => s.id !== subjectId));
     setPriceMap((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== subjectId)));
-    setPurchaseStatus((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== subjectId)));
   }
 
   const payableSubjects = selectedSubjects.filter((s) => priceMap[s.id]?.needsPayment);
-  const remainingToPay = payableSubjects.filter((s) => purchaseStatus[s.id] !== "paid");
   const anyLoading = selectedSubjects.some((s) => priceMap[s.id]?.isLoading);
   const currency = priceMap[payableSubjects[0]?.id]?.currency ?? "INR";
-  const totalAmount = payableSubjects.reduce((sum, s) => sum + (priceMap[s.id]?.amount ?? 0), 0);
-  const allPaid = payableSubjects.length > 0 && remainingToPay.length === 0;
+  const subtotal = payableSubjects.reduce((sum, s) => sum + (priceMap[s.id]?.amount ?? 0), 0);
+  const allPaid = payableSubjects.length > 0 && paymentStatus === "paid";
+
+  // The multi-subject discount is keyed off how many DIFFERENT
+  // subjects are in this cart together — never a property of any one
+  // subject (a subject like DBMS having 8 papers doesn't change its
+  // own price or discount).
+  const discountPercent = tierPercentFor(payableSubjects.length, tiers);
+  const discountAmount = Math.round(((subtotal * discountPercent) / 100) * 100) / 100;
+  const totalAmount = Math.max(subtotal - discountAmount, 0);
+  const upsellTier = nextTierFor(payableSubjects.length, tiers);
 
   async function handleCheckoutAll() {
-    setIsProcessingQueue(true);
-    for (const subj of remainingToPay) {
-      setPurchaseStatus((prev) => ({ ...prev, [subj.id]: "processing" }));
-      let succeeded = false;
-      clearError();
-      await unlockSubject(subj, {
-        onSuccess: () => {
-          succeeded = true;
-        },
-      });
-      setPurchaseStatus((prev) => ({ ...prev, [subj.id]: succeeded ? "paid" : "cancelled" }));
-      if (!succeeded) break;
-    }
-    setIsProcessingQueue(false);
+    setPaymentStatus("processing");
+    clearError();
+    let succeeded = false;
+    await unlockSubjects(payableSubjects, {
+      onSuccess: () => {
+        succeeded = true;
+      },
+    });
+    setPaymentStatus(succeeded ? "paid" : "idle");
   }
 
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !isProcessingQueue) onClose();
+        if (e.target === e.currentTarget && !isProcessing) onClose();
       }}
     >
       <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[95vh] md:max-h-[90vh]">
@@ -238,13 +248,13 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">Unlock subjects</h2>
-              <p className="text-xs text-slate-500">6 months access per subject, inclusive of GST.</p>
+              <p className="text-xs text-slate-500">Inclusive of GST — no hidden fees.</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            disabled={isProcessingQueue}
+            disabled={isProcessing}
             aria-label="Close"
             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -265,7 +275,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                 getOptionLabel={subjectLabel}
                 getOptionDescription={subjectDescription}
                 placeholder="Search subjects by name"
-                disabled={isProcessingQueue}
+                disabled={isProcessing}
                 className="mt-1.5"
               />
             </label>
@@ -286,8 +296,8 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                     subject={subject}
                     onRemove={handleRemove}
                     onStatusChange={handlePriceInfo}
-                    purchaseStatus={purchaseStatus[subject.id]}
-                    disabled={isProcessingQueue}
+                    paymentStatus={paymentStatus}
+                    disabled={isProcessing}
                   />
                 ))}
               </ul>
@@ -320,6 +330,19 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                   )}
                 </ul>
 
+                {discountPercent > 0 && (
+                  <div className="mt-3 space-y-1 border-t border-slate-200 pt-3">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span>Subtotal</span>
+                      <span>{formatCurrency(subtotal, currency)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs font-medium text-green-600">
+                      <span>Multi-subject discount ({discountPercent}%)</span>
+                      <span>−{formatCurrency(discountAmount, currency)}</span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
                   <span className="text-sm font-semibold text-slate-900">Total</span>
                   <span className="text-2xl font-extrabold text-slate-900">
@@ -327,6 +350,13 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">Inclusive of GST — no hidden fees.</p>
+
+                {upsellTier && (
+                  <p className={`${BADGE} ${BADGE_VARIANTS.violet} mt-3 w-full justify-center py-1.5 text-center text-xs`}>
+                    Add {upsellTier.minSubjects - payableSubjects.length} more subject
+                    {upsellTier.minSubjects - payableSubjects.length > 1 ? "s" : ""} to save {upsellTier.discountPercent}%
+                  </p>
+                )}
 
                 {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
 
@@ -337,11 +367,11 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                 ) : (
                   <button
                     type="button"
-                    disabled={payableSubjects.length === 0 || anyLoading || isProcessingQueue}
+                    disabled={payableSubjects.length === 0 || anyLoading || isProcessing}
                     onClick={handleCheckoutAll}
                     className={`${BTN_PRIMARY} mt-4`}
                   >
-                    {isProcessingQueue
+                    {isProcessing
                       ? "Processing…"
                       : payableSubjects.length === 0
                         ? "Nothing to pay for yet"
@@ -350,7 +380,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                 )}
                 {!allPaid && payableSubjects.length > 1 && (
                   <p className="mt-2 text-center text-[11px] text-slate-400">
-                    You&apos;ll confirm payment for each subject one after another.
+                    One payment unlocks all {payableSubjects.length} subjects together.
                   </p>
                 )}
               </>

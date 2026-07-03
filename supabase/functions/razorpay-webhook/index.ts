@@ -14,7 +14,7 @@
 //   URL: https://<project-ref>.supabase.co/functions/v1/razorpay-webhook
 //   Events: payment.captured, payment.failed
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
-import { activateSubscription, hmacHex } from "../_shared/razorpay.ts";
+import { activateSubjectSubscription, hmacHex, markOrderPaid } from "../_shared/razorpay.ts";
 
 // Webhooks should ack quickly and with 2xx whenever the failure is
 // "nothing to do" rather than "something's actually wrong" — Razorpay
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderError } = await db
       .from("payment_order")
-      .select("id, user_id, subject_id, amount_total, status")
+      .select("id, user_id, amount_total, status")
       .eq("gateway_order_id", paymentEntity.order_id)
       .maybeSingle();
     if (orderError) {
@@ -72,13 +72,34 @@ Deno.serve(async (req) => {
     if (!order) return ackResponse({ ok: true, note: "unknown order, ignored" });
 
     if (event === "payment.captured" && order.status !== "completed") {
-      await activateSubscription(db, {
-        userId: order.user_id,
-        subjectId: order.subject_id,
+      // Per-subject breakdown for this (possibly multi-subject) order.
+      // A legacy single-subject order predating payment_order_item
+      // would have zero rows here — nothing to activate, so this just
+      // marks the order paid and no-ops on the loop rather than
+      // crashing.
+      const { data: items, error: itemsError } = await db
+        .from("payment_order_item")
+        .select("subject_id, validity_days")
+        .eq("payment_order_id", order.id);
+      if (itemsError) {
+        console.error("razorpay-webhook: failed to load order items", itemsError.message);
+        return ackResponse({ ok: true, note: "order items lookup failed, logged" });
+      }
+
+      await markOrderPaid(db, {
         orderId: order.id,
+        amountPaid: order.amount_total,
         gatewayPaymentId: paymentEntity.id,
-        amountTotal: order.amount_total,
       });
+
+      for (const item of items ?? []) {
+        await activateSubjectSubscription(db, {
+          userId: order.user_id,
+          subjectId: item.subject_id,
+          orderId: order.id,
+          validityDays: item.validity_days,
+        });
+      }
     } else if (event === "payment.failed" && order.status === "pending") {
       await db.from("payment_order").update({ status: "failed" }).eq("id", order.id);
     }
