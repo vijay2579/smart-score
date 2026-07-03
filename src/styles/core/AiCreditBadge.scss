@@ -1,0 +1,43 @@
+@use "../mixins" as m;
+
+// Entrance + a subtle "look at me" pulse on the sparkle, plus an
+// animated gradient sweeping through the credit text — none of this
+// is cleanly expressible as plain Tailwind utilities, so it stays as
+// real CSS rather than a pile of arbitrary-value classes.
+.ai-credit-badge {
+  @include m.fade-in-up(0.4s);
+}
+
+.ai-credit-badge__sparkle {
+  animation: ai-credit-sparkle 2.4s ease-in-out infinite;
+}
+
+.ai-credit-badge__shimmer {
+  background: linear-gradient(90deg, #93c5fd, #c4b5fd, #f9a8d4, #93c5fd);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-credit-shimmer 5s linear infinite;
+}
+
+@keyframes ai-credit-sparkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.25) rotate(15deg);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-credit-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 300% 50%;
+  }
+}

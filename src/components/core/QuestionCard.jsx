@@ -58,6 +58,9 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                 {paperLabel(appearance.question_paper) && (
                   <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>{paperLabel(appearance.question_paper)}</span>
                 )}
+                {appearance.question_number && (
+                  <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Q{appearance.question_number}</span>
+                )}
                 {question.marks != null && (
                   <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>{question.marks} marks</span>
                 )}
@@ -165,7 +168,7 @@ export default function QuestionCard({
   );
 
   const isSplitPart = paperStyle && groupLabel != null;
-  const paddingClass = paperStyle ? (hideDivider ? "pt-5 pb-1.5" : "py-5") : "py-4";
+  const paddingClass = paperStyle ? (hideDivider ? "pt-5 pb-1.5" : "py-5") : "py-3";
 
   return (
     <div className={`border-b border-slate-100 ${hideDivider ? "border-b-0" : ""} ${paddingClass} last:border-0`}>

@@ -21,8 +21,12 @@ function subjectDescription(subject) {
 // subject on one page persists when navigating to any other page that
 // renders this picker. `onChange` is optional — only pages that need
 // to reset their own local state (e.g. an expanded accordion row) when
-// the subject changes have to pass it.
-export default function SubjectPicker({ onChange, className = "" }) {
+// the subject changes have to pass it. `compact` drops the "Subject"
+// label-above layout in favor of a shorter, bare input suitable for
+// sitting inline in a single-line filter bar next to other dropdowns
+// (e.g. Most Appeared Questions) — every other caller keeps the
+// default, labeled rendering.
+export default function SubjectPicker({ onChange, className = "", compact = false }) {
   const { profile } = useAuth();
   const { subject, setSubject } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
@@ -48,31 +52,48 @@ export default function SubjectPicker({ onChange, className = "" }) {
     [fetchSubjectOptions, profile],
   );
 
+  function handleChange(nextSubject) {
+    setSubject(nextSubject ?? null);
+    onChange?.(nextSubject ?? null);
+  }
+
   return (
     <div className={className}>
-      <label className={`${FORM_LABEL} block`}>
-        Subject
+      {compact ? (
         <SearchableSelect
           displayValue={subjectLabel(subject)}
-          onChange={(nextSubject) => {
-            setSubject(nextSubject ?? null);
-            onChange?.(nextSubject ?? null);
-          }}
+          onChange={handleChange}
           fetchOptions={fetchOptions}
           getOptionKey={(option) => option.id}
           getOptionLabel={subjectLabel}
           getOptionDescription={subjectDescription}
-          placeholder="Search subjects by name"
-          className="mt-1.5"
+          placeholder="Search subjects"
+          className="!py-1.5 text-sm"
         />
-      </label>
+      ) : (
+        <label className={`${FORM_LABEL} block`}>
+          Subject
+          <SearchableSelect
+            displayValue={subjectLabel(subject)}
+            onChange={handleChange}
+            fetchOptions={fetchOptions}
+            getOptionKey={(option) => option.id}
+            getOptionLabel={subjectLabel}
+            getOptionDescription={subjectDescription}
+            placeholder="Search subjects by name"
+            className="mt-1.5"
+          />
+        </label>
+      )}
 
       {!profile?.branch_id && (
-        <p className={`${BANNER_ERROR} mt-2`}>
+        <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
           Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
         </p>
       )}
-      {profile?.branch_id && loadError && <p className={`${BANNER_ERROR} mt-2`}>{loadError}</p>}
+      {profile?.branch_id && loadError && (
+        <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>{loadError}</p>
+      )}
     </div>
   );
 }

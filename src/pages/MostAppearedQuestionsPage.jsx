@@ -8,7 +8,10 @@ import QuestionCard from "../components/core/QuestionCard";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
-import { CARD, EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
+
+const PAGE_SHELL = "w-full pl-4 pr-4 py-3 sm:py-4";
+const QUESTION_LIST = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
 
 function XIcon(props) {
   return (
@@ -165,17 +168,11 @@ export default function MostAppearedQuestionsPage() {
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
 
   return (
-    <div className={PAGE_CONTAINER}>
-      <SubjectPicker />
-      {subject && (
-        <div className="mt-2">
-          <SubjectAccessBadge subjectId={subject.id} />
-        </div>
-      )}
-
-      {subject && (
-        <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+    <div className={PAGE_SHELL}>
+      <div className="relative z-10 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
+        <SubjectPicker compact className="w-64 shrink-0" />
+        {subject && (
+          <>
             <MultiSelectFilter
               label="Marks"
               options={marksOptions}
@@ -204,34 +201,40 @@ export default function MostAppearedQuestionsPage() {
               onChange={setSelectedAppearances}
               disabled={isLocked}
             />
-            {isLocked && (
-              <span className="text-xs font-medium text-slate-400">Unlock this subject to use filters</span>
-            )}
-          </div>
+          </>
+        )}
+      </div>
 
-          {chips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {chips.map((chip) => (
-                <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedMarks([]);
-                  setSelectedTopics([]);
-                  setSelectedTypes([]);
-                  setSelectedAppearances([]);
-                }}
-                className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
-              >
-                Clear all
-              </button>
-            </div>
+      {subject && isPaidSubject && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <SubjectAccessBadge subjectId={subject.id} />
+          {isLocked && (
+            <span className="text-xs font-medium text-slate-400">Unlock this subject to use filters</span>
           )}
         </div>
       )}
 
-      <div className="mt-6">
+      {subject && chips.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {chips.map((chip) => (
+            <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMarks([]);
+              setSelectedTopics([]);
+              setSelectedTypes([]);
+              setSelectedAppearances([]);
+            }}
+            className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      <div className="mt-4">
         {!subject && (
           <div className={EMPTY_STATE}>Select a subject to see its most repeated questions.</div>
         )}
@@ -247,7 +250,7 @@ export default function MostAppearedQuestionsPage() {
           <div className={EMPTY_STATE}>No questions found for this subject yet.</div>
         )}
         {subject && !isFetching && filteredQuestions.length > 0 && (
-          <div className={CARD}>
+          <div className={QUESTION_LIST}>
             {filteredQuestions.map((question, index) => (
               <QuestionCard key={question.id} question={question} rank={index + 1} />
             ))}

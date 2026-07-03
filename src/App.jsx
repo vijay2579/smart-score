@@ -5,6 +5,7 @@ import { SelectedSubjectProvider } from "./context/SelectedSubjectContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { useAuth } from "./hooks/useAuth";
+import AiCreditBadge from "./components/core/AiCreditBadge";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import SignInPage from "./pages/SignInPage";
@@ -158,6 +159,7 @@ function App() {
           </UpgradeModalProvider>
         </SelectedSubjectProvider>
       </AuthProvider>
+      <AiCreditBadge />
     </ToastProvider>
   );
 }
