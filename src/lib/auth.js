@@ -36,7 +36,27 @@ export async function fetchAppUserProfile(userId) {
   return data;
 }
 
-export async function ensureAppUserProfile(user) {
+// Supabase fires the auth-state-change listener with the initial
+// session at roughly the same time `getSession()` resolves on mount,
+// so `ensureAppUserProfile` can easily get called twice in quick
+// succession for a brand-new user — both calls see "no row yet" and
+// both try to INSERT, and the second one hits `app_user_pkey`. Cache
+// the in-flight promise per user id so concurrent callers share one
+// attempt instead of racing each other.
+const pendingProfileEnsures = new Map();
+
+export function ensureAppUserProfile(user) {
+  const pending = pendingProfileEnsures.get(user.id);
+  if (pending) return pending;
+
+  const promise = ensureAppUserProfileUncached(user).finally(() => {
+    pendingProfileEnsures.delete(user.id);
+  });
+  pendingProfileEnsures.set(user.id, promise);
+  return promise;
+}
+
+async function ensureAppUserProfileUncached(user) {
   const existing = await fetchAppUserProfile(user.id);
   if (existing) return existing;
 
@@ -55,7 +75,16 @@ export async function ensureAppUserProfile(user) {
     .select(PROFILE_SELECT)
     .single();
 
-  if (error) throw error;
+  if (error) {
+    // Belt-and-braces for races the cache above can't catch (e.g. two
+    // tabs signing in at once): if the row now exists because someone
+    // else just won the insert, just read it back instead of failing.
+    if (error.code === "23505") {
+      const nowExisting = await fetchAppUserProfile(user.id);
+      if (nowExisting) return nowExisting;
+    }
+    throw error;
+  }
   return data;
 }
 
