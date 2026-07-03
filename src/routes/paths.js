@@ -10,4 +10,6 @@ export const ROUTES = {
   browsePaper: "/questions/browse-paper",
   bookmarks: "/bookmarks",
   adminPricing: "/admin/pricing",
+  adminUsers: "/admin/users",
+  adminPayments: "/admin/payments",
 };

@@ -3,11 +3,11 @@ import LoadingScreen from "../components/core/LoadingScreen";
 import { EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
 import { useAuth } from "../hooks/useAuth";
 
-// Deliberately not a redirect to sign-in / dashboard: /admin/pricing is
-// an unlisted route (no sidebar link), so a non-admin ending up here is
-// most likely someone who guessed the URL rather than a broken auth
-// state — a plain access-denied message is clearer than bouncing them
-// elsewhere.
+// Deliberately not a redirect to sign-in / dashboard: every /admin/*
+// route is guarded here AND hidden from non-admins in the sidebar, so a
+// non-admin ending up here is most likely someone who guessed the URL
+// rather than a broken auth state — a plain access-denied message is
+// clearer than bouncing them elsewhere.
 export default function RequireAdmin() {
   const { profile, loading } = useAuth();
 

@@ -40,23 +40,27 @@ export const FREE_PAPERS_COUNT = paywallLimits.freePapersCount;
 export function useSubjectAccess(subjectId) {
   const { profile } = useAuth();
   const userId = profile?.id;
+  const isAdmin = Boolean(profile?.is_admin);
 
   const { data: pricing, isFetching: isPricingLoading } = useGetSubjectPricingQuery(subjectId, {
-    skip: !subjectId || !PAYMENTS_ENABLED,
+    skip: !subjectId || !PAYMENTS_ENABLED || isAdmin,
   });
   const isPaidSubject = PAYMENTS_ENABLED && Boolean(pricing);
 
   const { data: access, isFetching: isAccessLoading } = useGetSubjectAccessQuery(
     { subjectId, userId },
-    { skip: !subjectId || !userId || !isPaidSubject },
+    { skip: !subjectId || !userId || !isPaidSubject || isAdmin },
   );
 
   return {
-    hasAccess: !isPaidSubject || Boolean(access?.active),
+    // Admins get full, unrestricted access everywhere — independent of
+    // `paymentsEnabled` and of whether the subject is actually paid —
+    // since they never need to buy anything.
+    hasAccess: isAdmin || !isPaidSubject || Boolean(access?.active),
     isPaidSubject,
     paymentsEnabled: PAYMENTS_ENABLED,
     expiresAt: access?.expiresAt ?? null,
     pricing,
-    isLoading: PAYMENTS_ENABLED && (isPricingLoading || (isPaidSubject && isAccessLoading)),
+    isLoading: !isAdmin && PAYMENTS_ENABLED && (isPricingLoading || (isPaidSubject && isAccessLoading)),
   };
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Loader from "./Loader";
 import { FORM_INPUT } from "../../styles/ui";
 
@@ -26,7 +27,9 @@ export default function SearchableSelect({
   const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [popupPosition, setPopupPosition] = useState(null);
   const containerRef = useRef(null);
+  const popupRef = useRef(null);
 
   // Keep the input's text synced to the (externally-controlled) selected
   // label whenever it changes — done during render, per React's guidance
@@ -55,9 +58,37 @@ export default function SearchableSelect({
     };
   }, [query, open, fetchOptions]);
 
+  // The popup is portaled to <body> (see below) so it's never clipped
+  // by an ancestor's `overflow: hidden`/`auto` — its position is
+  // computed from the input wrapper's viewport rect instead of relying
+  // on normal document flow. `position: fixed` is used (rather than
+  // `absolute`) because it's relative to the viewport and unaffected by
+  // scrollable ancestors; it still needs recomputing on window
+  // scroll/resize so it doesn't visually detach from the input as the
+  // page itself moves.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+
+    function updatePosition() {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPopupPosition({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+    }
+
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open]);
+
   useEffect(() => {
     function handleClickOutside(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      const inContainer = containerRef.current && containerRef.current.contains(event.target);
+      const inPopup = popupRef.current && popupRef.current.contains(event.target);
+      if (!inContainer && !inPopup) {
         setOpen(false);
         setQuery(displayValue ?? "");
       }
@@ -95,37 +126,45 @@ export default function SearchableSelect({
         className={`${FORM_INPUT} ${className}`}
       />
 
-      {open && !disabled && (
-        <div className="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-          {loading && (
-            <div className="px-3.5 py-2">
-              <Loader size="sm" label="Searching…" />
-            </div>
-          )}
-          {!loading && options.length === 0 && (
-            <p className="px-3.5 py-2 text-sm text-slate-500">
-              {query ? "No matches found." : "Start typing to search…"}
-            </p>
-          )}
-          {!loading &&
-            options.map((option) => (
-              <button
-                key={getOptionKey(option)}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleSelect(option)}
-                className="block w-full cursor-pointer px-3.5 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
-              >
-                <span className="font-medium">{getOptionLabel(option)}</span>
-                {getOptionDescription && (
-                  <span className="block text-xs text-slate-500">
-                    {getOptionDescription(option)}
-                  </span>
-                )}
-              </button>
-            ))}
-        </div>
-      )}
+      {open &&
+        !disabled &&
+        popupPosition &&
+        createPortal(
+          <div
+            ref={popupRef}
+            style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width }}
+            className="z-[60] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          >
+            {loading && (
+              <div className="px-3.5 py-2">
+                <Loader size="sm" label="Searching…" />
+              </div>
+            )}
+            {!loading && options.length === 0 && (
+              <p className="px-3.5 py-2 text-sm text-slate-500">
+                {query ? "No matches found." : "Start typing to search…"}
+              </p>
+            )}
+            {!loading &&
+              options.map((option) => (
+                <button
+                  key={getOptionKey(option)}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelect(option)}
+                  className="block w-full cursor-pointer px-3.5 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
+                >
+                  <span className="font-medium">{getOptionLabel(option)}</span>
+                  {getOptionDescription && (
+                    <span className="block text-xs text-slate-500">
+                      {getOptionDescription(option)}
+                    </span>
+                  )}
+                </button>
+              ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

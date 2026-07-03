@@ -88,13 +88,18 @@ function UnlockedSubjectCard({ unlock }) {
 // timing is obvious well before access lapses. Renders nothing for
 // students with no unlocks yet (including whenever `paymentsEnabled`
 // is off, since no real subscriptions ever get created then) rather
-// than showing an empty-state card on every single visit.
+// than showing an empty-state card on every single visit. Also
+// renders nothing for admins — they already have unrestricted access
+// to everything and never purchase subjects, so a "your purchases"
+// strip is never relevant for them.
 export default function UnlockedSubjectsSection() {
   const { profile } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
-  const { data: unlocks = [], isLoading } = useGetMyUnlockedSubjectsQuery(profile?.id, { skip: !profile?.id });
+  const { data: unlocks = [], isLoading } = useGetMyUnlockedSubjectsQuery(profile?.id, {
+    skip: !profile?.id || profile?.is_admin,
+  });
 
-  if (isLoading || unlocks.length === 0) return null;
+  if (profile?.is_admin || isLoading || unlocks.length === 0) return null;
 
   return (
     <div className="mt-8">

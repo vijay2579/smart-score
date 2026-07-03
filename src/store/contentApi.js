@@ -9,7 +9,7 @@ import { supabase } from "../utils/supabase";
 export const contentApi = createApi({
   reducerPath: "contentApi",
   baseQuery: fakeBaseQuery(),
-  tagTypes: ["Bookmark", "ModelPapers", "Subscription", "SubjectPricing", "PricingConfig"],
+  tagTypes: ["Bookmark", "ModelPapers", "Subscription", "SubjectPricing", "PricingConfig", "AdminUsers", "AdminPayments"],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
     // Subjects are searched directly off the canonical `subject` table,
@@ -725,6 +725,100 @@ export const contentApi = createApi({
         { type: "SubjectPricing", id: "ADMIN_LIST" },
       ],
     }),
+
+    // ── Admin: Users console ─────────────────────────────────────
+    // Paginated + filterable read of every student, reachable only
+    // because of the "admin_read_all_users" RLS policy added
+    // alongside "own_profile" in 02_permissions.sql — a non-admin
+    // calling this would just get their own single row back (or an
+    // empty page past page 1). university/program/branch/college are
+    // joined in purely for display; each filter is an optional exact
+    // match, applied only when the caller actually passes it.
+    getAdminUsers: builder.query({
+      async queryFn({ page = 1, pageSize = 15, search = "", universityId, programId, branchId, isVerified, isAdmin } = {}) {
+        let request = supabase
+          .from("app_user")
+          .select(
+            `id, full_name, first_name, last_name, phone, current_sem, is_verified, is_admin, created_at,
+             university:university_id ( id, name ),
+             program:program_id ( id, name ),
+             branch:branch_id ( id, name ),
+             college:college_id ( id, canonical_name )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        const trimmed = search.trim();
+        if (trimmed) {
+          const escaped = trimmed.replace(/[%_,]/g, "\\$&");
+          request = request.or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+        }
+        if (universityId) request = request.eq("university_id", universityId);
+        if (programId) request = request.eq("program_id", programId);
+        if (branchId) request = request.eq("branch_id", branchId);
+        if (isVerified !== undefined && isVerified !== null) request = request.eq("is_verified", isVerified);
+        if (isAdmin !== undefined && isAdmin !== null) request = request.eq("is_admin", isAdmin);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminUsers", id: "LIST" }],
+    }),
+
+    // ── Admin: Payments console ───────────────────────────────────
+    // Paginated + filterable read of every payment_order, reachable
+    // via the "admin_read_all_orders"/"admin_read_all_order_items" RLS
+    // policies added in 02_permissions.sql. Search-by-buyer is done as
+    // a two-step lookup (resolve matching app_user ids first, then
+    // filter payment_order.user_id IN (...)) rather than trying to
+    // filter on a joined column directly — PostgREST can't apply an
+    // ilike/or filter against an embedded resource's own columns in a
+    // single request.
+    getAdminPayments: builder.query({
+      async queryFn({ page = 1, pageSize = 15, status, dateFrom, dateTo, search = "" } = {}) {
+        let matchingUserIds = null;
+        const trimmedSearch = search.trim();
+        if (trimmedSearch) {
+          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
+          const { data: matchedUsers, error: userSearchError } = await supabase
+            .from("app_user")
+            .select("id")
+            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+          if (userSearchError) return { error: userSearchError };
+
+          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
+          if (matchingUserIds.length === 0) {
+            return { data: { rows: [], totalCount: 0 } };
+          }
+        }
+
+        let request = supabase
+          .from("payment_order")
+          .select(
+            `id, amount_total, amount_paid, currency, discount_percent, status,
+             gateway_order_id, gateway_payment_id, created_at,
+             user:user_id ( id, full_name, phone ),
+             payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        if (status) request = request.eq("status", status);
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminPayments", id: "LIST" }],
+    }),
   }),
 });
 
@@ -754,4 +848,6 @@ export const {
   useGetAdminSubjectsPricingQuery,
   useSaveSubjectPricingMutation,
   useApplyDefaultSubjectPricingMutation,
+  useGetAdminUsersQuery,
+  useGetAdminPaymentsQuery,
 } = contentApi;

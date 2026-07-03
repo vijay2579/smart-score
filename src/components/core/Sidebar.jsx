@@ -162,6 +162,61 @@ function UpgradeIcon(props) {
   );
 }
 
+function CoinIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9.5c0-1 1-1.5 2.5-1.5S14 8.5 14 9.5c0 2-4.5 1.5-4.5 3.5 0 1 1.2 1.5 2.5 1.5s2.5-.5 2.5-1.5" />
+      <path d="M12 6.5v11" />
+    </svg>
+  );
+}
+
+function UsersIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+      <path d="M16.5 5.5a3.5 3.5 0 0 1 0 7" />
+      <path d="M21 20c0-2.8-2-5-4.5-5.8" />
+    </svg>
+  );
+}
+
+function PaymentsIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <path d="M2.5 10h19" />
+      <path d="M6 15h4" />
+    </svg>
+  );
+}
+
 // "My details" lives behind the header's profile avatar now, so the
 // nav rail only needs to list actual app sections. Labels are kept
 // short and outcome-led (matching the Dashboard's feature cards)
@@ -176,6 +231,16 @@ const NAV_ITEMS = [
   { to: ROUTES.bookmarks, label: "Saved", icon: BookmarkIcon },
 ];
 
+// Admin-only console links, kept visually distinct (uppercase section
+// label + violet accent) from the student-facing NAV_ITEMS above so
+// it's obvious at a glance this group manages the whole app rather
+// than one student's own content.
+const ADMIN_NAV_ITEMS = [
+  { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
+  { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+  { to: ROUTES.adminPayments, label: "Payments", icon: PaymentsIcon },
+];
+
 // A left-hand app-shell navigation rail, modeled after GitHub's settings
 // sidebar: a slim vertical list of links with a soft highlighted +
 // left-accented active state, plus an account/sign-out footer. Slides
@@ -183,7 +248,7 @@ const NAV_ITEMS = [
 // statically next to the content on md+ screens.
 export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate();
-  const { user, signOut } = useAuth();
+  const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
 
   async function handleSignOut() {
@@ -224,18 +289,45 @@ export default function Sidebar({ isOpen = false, onClose }) {
               {label}
             </NavLink>
           ))}
+
+          {profile?.is_admin && (
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-violet-500">Admin</p>
+              <div className="mt-1.5 space-y-0.5">
+                {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      `sidebar-link flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                        isActive
+                          ? "sidebar-link--admin-active bg-violet-50 text-violet-700"
+                          : "text-slate-600 hover:bg-violet-50/60 hover:text-violet-700"
+                      }`
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )}
         </nav>
 
-        <div className="px-3 pb-1">
-          <button
-            type="button"
-            onClick={() => openUpgradeModal()}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition-colors hover:bg-blue-50"
-          >
-            <UpgradeIcon className="h-4 w-4 shrink-0" />
-            Upgrade
-          </button>
-        </div>
+        {!profile?.is_admin && (
+          <div className="px-3 pb-1">
+            <button
+              type="button"
+              onClick={() => openUpgradeModal()}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition-colors hover:bg-blue-50"
+            >
+              <UpgradeIcon className="h-4 w-4 shrink-0" />
+              Upgrade
+            </button>
+          </div>
+        )}
 
         <div className="border-t border-slate-200 px-3 py-4">
           <p className="truncate px-3 text-xs text-slate-500">{user?.email}</p>

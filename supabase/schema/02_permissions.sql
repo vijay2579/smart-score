@@ -148,9 +148,25 @@ DROP POLICY IF EXISTS "own_profile" ON public.app_user;
 CREATE POLICY "own_profile" ON public.app_user
   FOR ALL USING (auth.uid() = id);
 
+-- Admins need to browse every student for the /admin/users console —
+-- "own_profile" above only ever returns the caller's own row. Postgres
+-- OR's multiple permissive policies for the same command together, so
+-- this simply widens SELECT for admins without touching what a
+-- regular student can read/write via "own_profile".
+DROP POLICY IF EXISTS "admin_read_all_users" ON public.app_user;
+CREATE POLICY "admin_read_all_users" ON public.app_user
+  FOR SELECT USING (public.is_admin_user());
+
 DROP POLICY IF EXISTS "own_orders" ON public.payment_order;
 CREATE POLICY "own_orders" ON public.payment_order
   FOR SELECT USING (auth.uid() = user_id);
+
+-- Admins need every order (not just their own) for the /admin/payments
+-- console — same OR-with-existing-policy reasoning as
+-- "admin_read_all_users" above.
+DROP POLICY IF EXISTS "admin_read_all_orders" ON public.payment_order;
+CREATE POLICY "admin_read_all_orders" ON public.payment_order
+  FOR SELECT USING (public.is_admin_user());
 
 DROP POLICY IF EXISTS "service_writes_orders" ON public.payment_order;
 CREATE POLICY "service_writes_orders" ON public.payment_order
@@ -169,6 +185,13 @@ CREATE POLICY "own_order_items" ON public.payment_order_item
         AND po.user_id = auth.uid()
     )
   );
+
+-- Admins need every order's line items too (so /admin/payments can show
+-- which subjects were in each order), regardless of whose order it is —
+-- same OR-with-existing-policy reasoning as above.
+DROP POLICY IF EXISTS "admin_read_all_order_items" ON public.payment_order_item;
+CREATE POLICY "admin_read_all_order_items" ON public.payment_order_item
+  FOR SELECT USING (public.is_admin_user());
 
 DROP POLICY IF EXISTS "own_subscriptions" ON public.subscription;
 CREATE POLICY "own_subscriptions" ON public.subscription

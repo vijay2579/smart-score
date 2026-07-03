@@ -1,3 +1,4 @@
+import { useAuth } from "../../hooks/useAuth";
 import { useSelectedSubject } from "../../hooks/useSelectedSubject";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
@@ -13,14 +14,17 @@ import { useUpgradeModal } from "../../hooks/useUpgradeModal";
 // checkout always looks and behaves the same no matter where it was
 // triggered from. Renders nothing once there's no subject selected,
 // or that subject isn't actually paid-and-locked (including whenever
-// `paymentsEnabled` is off, since every subject reads as unlocked then).
+// `paymentsEnabled` is off, since every subject reads as unlocked then),
+// or the signed-in user is an admin — admins have unrestricted access
+// everywhere and never need to see a purchase CTA.
 export default function UnlockSubjectButton({ className = "", children = "Unlock" }) {
+  const { profile } = useAuth();
   const { subject } = useSelectedSubject();
   const { isPaidSubject, hasAccess, isLoading } = useSubjectAccess(subject?.id);
   const { openUpgradeModal } = useUpgradeModal();
 
   const isLocked = isPaidSubject && !hasAccess;
-  if (!subject || isLoading || !isLocked) return null;
+  if (!subject || isLoading || !isLocked || profile?.is_admin) return null;
 
   return (
     <button type="button" onClick={() => openUpgradeModal(subject)} className={className}>
