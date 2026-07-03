@@ -1,10 +1,66 @@
 @use "../model-papers-box" as box;
+@use "../mixins" as m;
 @use "../variables" as v;
 
 .ai-prediction-notice {
   @include box.model-papers-box;
+  @include m.fade-in-up;
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
   margin-bottom: 0.75rem;
-  padding: 0.75rem 0.875rem;
+  transition:
+    grid-template-rows v.$anim-base ease,
+    opacity v.$anim-base ease,
+    margin-bottom v.$anim-base ease;
+
+  &--fading {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-bottom: 0;
+    pointer-events: none;
+  }
+
+  &__inner {
+    position: relative;
+    overflow: hidden;
+    padding: 0.75rem 2.25rem 0.75rem 0.875rem;
+    min-height: 0;
+  }
+
+  &__close {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 1;
+    display: flex;
+    height: 1.5rem;
+    width: 1.5rem;
+    flex-shrink: 0;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.75);
+    color: #94a3b8;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    transition:
+      background-color v.$anim-fast ease,
+      color v.$anim-fast ease,
+      box-shadow v.$anim-fast ease;
+
+    &:hover {
+      background: #fff;
+      color: #475569;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+    }
+  }
+
+  &__close-icon {
+    height: 0.75rem;
+    width: 0.75rem;
+  }
 
   &__badge {
     display: inline-flex;

@@ -1,6 +1,16 @@
 import { Link, Outlet } from "react-router-dom";
+import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
+import "../styles/core/SmartScoreLogo.scss";
 import "../styles/component/AuthLayout.scss";
+
+function SparkleIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
+    </svg>
+  );
+}
 
 function TargetIcon(props) {
   return (
@@ -54,8 +64,75 @@ function TrendingUpIcon(props) {
   );
 }
 
-// The pitch shown alongside the sign-in card — kept short and
-// scannable since it's competing with the actual login action.
+function ScanIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M4 7V5a1 1 0 0 1 1-1h2M20 7V5a1 1 0 0 0-1-1h-2M4 17v2a1 1 0 0 0 1 1h2M20 17v2a1 1 0 0 1-1 1h-2" />
+      <path d="M7 12h10" />
+    </svg>
+  );
+}
+
+function LayersIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M12 2 2 7l10 5 10-5-10-5z" />
+      <path d="M2 17l10 5 10-5" />
+      <path d="M2 12l10 5 10-5" />
+    </svg>
+  );
+}
+
+function BoltIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" />
+    </svg>
+  );
+}
+
+function PaperIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M9 13h6M9 17h6" />
+    </svg>
+  );
+}
+
 const HIGHLIGHTS = [
   {
     icon: TargetIcon,
@@ -75,33 +152,86 @@ const HIGHLIGHTS = [
   },
 ];
 
+const AI_ENGINES = [
+  {
+    icon: ScanIcon,
+    label: "Paper scan",
+    detail: "Reads and structures years of past papers.",
+    tone: "blue",
+  },
+  {
+    icon: LayersIcon,
+    label: "Pattern rank",
+    detail: "Scores repeat questions and topics.",
+    tone: "indigo",
+  },
+  {
+    icon: BoltIcon,
+    label: "Predict",
+    detail: "Forecasts what is likely to return.",
+    tone: "violet",
+  },
+  {
+    icon: PaperIcon,
+    label: "Model papers",
+    detail: "Builds full AI mock exams for you.",
+    tone: "sky",
+  },
+];
+
+function AiSpotlight({ compact = false }) {
+  return (
+    <section className={`auth-ai-spotlight${compact ? " auth-ai-spotlight--compact" : ""}`} aria-label="AI-powered platform">
+      <span className="auth-ai-spotlight__badge">
+        <SparkleIcon className="auth-ai-spotlight__sparkle" />
+        4 AIs · one platform
+      </span>
+      <h2 className="auth-ai-spotlight__title">Built with four AI engines working together</h2>
+      <p className="auth-ai-spotlight__message">
+        Smart Score combines four specialised AI systems — each handles a different layer of exam prep, so your
+        rankings, predictions, and model papers are sharper than any single model alone.
+      </p>
+      <ul className="auth-ai-spotlight__grid">
+        {AI_ENGINES.map(({ icon: Icon, label, detail, tone }) => (
+          <li key={label} className={`auth-ai-spotlight__chip auth-ai-spotlight__chip--${tone}`}>
+            <span className="auth-ai-spotlight__chip-icon" aria-hidden="true">
+              <Icon className="h-3.5 w-3.5" />
+            </span>
+            <span className="auth-ai-spotlight__chip-body">
+              <span className="auth-ai-spotlight__chip-label">{label}</span>
+              <span className="auth-ai-spotlight__chip-detail">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function AuthLayout() {
   return (
-    <div className="auth-backdrop relative flex min-h-screen flex-col items-center justify-center gap-10 px-4 py-8 lg:flex-row lg:justify-center lg:gap-20 lg:px-16">
-      <div className="hidden max-w-md lg:block">
-        <Link to={ROUTES.signIn} className="text-inherit no-underline">
-          <h1 className="m-0 text-2xl font-bold text-blue-700 transition-colors hover:text-blue-800">
-            Smart Score
-          </h1>
+    <div className="auth-backdrop relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
+      <div className="hidden w-full max-w-md lg:block">
+        <Link to={ROUTES.signIn} className="auth-brand text-inherit no-underline">
+          <SmartScoreLogo markSize={36} />
         </Link>
 
-        <h2 className="mt-6 text-4xl font-extrabold leading-tight text-slate-900">
-          Ace exams with the questions that actually matter.
-        </h2>
-        <p className="mt-4 text-lg text-slate-600">
-          Smart Score turns years of past question papers into your personal
-          exam cheat sheet — minus the cheating.
+        <h1 className="auth-headline">Ace exams with the questions that actually matter.</h1>
+        <p className="auth-lead">
+          Smart Score turns years of past question papers into your personal exam cheat sheet — minus the cheating.
         </p>
 
-        <ul className="mt-10 space-y-6">
+        <AiSpotlight />
+
+        <ul className="auth-highlights">
           {HIGHLIGHTS.map(({ icon: Icon, title, description }) => (
-            <li key={title} className="flex items-start gap-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+            <li key={title} className="auth-highlights__item">
+              <span className="auth-highlights__icon" aria-hidden="true">
                 <Icon className="h-5 w-5" />
               </span>
               <div>
-                <p className="font-semibold text-slate-900">{title}</p>
-                <p className="mt-0.5 text-sm text-slate-600">{description}</p>
+                <p className="auth-highlights__title">{title}</p>
+                <p className="auth-highlights__desc">{description}</p>
               </div>
             </li>
           ))}
@@ -109,18 +239,16 @@ export default function AuthLayout() {
       </div>
 
       <div className="w-full max-w-md">
-        <div className="mb-6 text-center lg:hidden">
-          <Link to={ROUTES.signIn} className="text-inherit no-underline">
-            <h1 className="m-0 text-2xl font-bold text-blue-700 transition-colors hover:text-blue-800">
-              Smart Score
-            </h1>
+        <div className="mb-5 text-center lg:hidden">
+          <Link to={ROUTES.signIn} className="auth-brand auth-brand--center text-inherit no-underline">
+            <SmartScoreLogo markSize={32} />
           </Link>
-          <p className="mt-1 text-sm text-slate-500">
-            Ace exams with the questions that actually matter.
-          </p>
+          <p className="auth-mobile-tagline">Ace exams with the questions that actually matter.</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-900/5">
+        <AiSpotlight compact />
+
+        <div className="auth-card">
           <Outlet />
         </div>
       </div>

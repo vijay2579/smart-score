@@ -1,5 +1,35 @@
+@use "../buttons" as btn;
 @use "../mixins" as m;
 
 .login-form {
   @include m.fade-in-up;
+
+  &__cta {
+    @include btn.btn-primary;
+    width: 100%;
+    gap: 0.5rem;
+    padding: 0.6875rem 1rem;
+    font-size: 0.9375rem;
+    border-radius: 0.625rem;
+    box-shadow:
+      0 8px 24px -8px rgba(59, 130, 246, 0.65),
+      0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+
+    &:hover:not(:disabled) {
+      box-shadow:
+        0 12px 28px -8px rgba(79, 70, 229, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+      filter: brightness(1.06);
+    }
+  }
+
+  &__cta-icon {
+    height: 1.125rem;
+    width: 1.125rem;
+    flex-shrink: 0;
+    border-radius: 0.125rem;
+    background: #fff;
+    padding: 0.0625rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  }
 }

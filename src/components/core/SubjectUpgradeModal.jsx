@@ -52,14 +52,6 @@ function ShieldIcon(props) {
   );
 }
 
-function SparkleIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
-    </svg>
-  );
-}
-
 const PERKS = ["All top questions", "Model papers", "Full paper archive"];
 
 function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabled }) {
@@ -104,18 +96,7 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
   return (
     <li className="checkout-cart-item">
       <div className="checkout-cart-item__main">
-        <div className="checkout-cart-item__head">
-          <div className="checkout-cart-item__identity">
-            <span className="checkout-cart-item__code">{subject.canonical_name}</span>
-            <p className="checkout-cart-item__full-name">{subject.full_name}</p>
-          </div>
-          {!isLoading && needsPayment && amount != null && (
-            <p className="checkout-cart-item__amount">{formatCurrency(amount, currency)}</p>
-          )}
-          {!isLoading && needsPayment && amount == null && (
-            <span className="checkout-cart-item__status checkout-cart-item__status--muted">TBD</span>
-          )}
-        </div>
+        <p className="checkout-cart-item__full-name">{subject.full_name}</p>
 
         {!isLoading && needsPayment && formatValidity(pricing?.validity_days) && (
           <p className="checkout-modal__callout checkout-modal__callout--access">
@@ -126,15 +107,23 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
         {statusContent && <div className={`checkout-cart-item__status ${statusClass}`}>{statusContent}</div>}
       </div>
 
-      <button
-        type="button"
-        onClick={() => onRemove(subject.id)}
-        disabled={disabled}
-        aria-label={`Remove ${subject.canonical_name}`}
-        className="checkout-cart-item__remove"
-      >
-        <CloseIcon className="h-3.5 w-3.5" />
-      </button>
+      <div className="checkout-cart-item__trailing">
+        {!isLoading && needsPayment && amount != null && (
+          <span className="checkout-cart-item__amount">{formatCurrency(amount, currency)}</span>
+        )}
+        {!isLoading && needsPayment && amount == null && (
+          <span className="checkout-cart-item__status checkout-cart-item__status--muted">TBD</span>
+        )}
+        <button
+          type="button"
+          onClick={() => onRemove(subject.id)}
+          disabled={disabled}
+          aria-label={`Remove ${subject.canonical_name}`}
+          className="checkout-cart-item__remove"
+        >
+          <CloseIcon className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </li>
   );
 }
@@ -228,22 +217,10 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
     >
       <div className="checkout-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
         <header className="checkout-modal__header">
-          <div className="checkout-modal__header-left">
-            <div className="checkout-modal__header-icon">
-              <LockIcon className="checkout-modal__header-icon-svg" />
-            </div>
-            <div className="checkout-modal__header-copy">
-              <div className="checkout-modal__header-top">
-                <span className="checkout-modal__badge">
-                  <SparkleIcon className="h-2.5 w-2.5" />
-                  Secure checkout
-                </span>
-              </div>
-              <h2 id="checkout-title" className="checkout-modal__title">
-                Unlock your subjects
-              </h2>
-            </div>
-          </div>
+          <h2 id="checkout-title" className="checkout-modal__header-title">
+            <LockIcon className="checkout-modal__header-title-icon" />
+            Unlock your subjects
+          </h2>
           <button type="button" onClick={onClose} disabled={isProcessing} aria-label="Close" className="checkout-modal__close">
             <CloseIcon className="h-4 w-4" />
           </button>
@@ -317,50 +294,28 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
               <p className="checkout-modal__summary-empty">Your total appears here once you add a subject.</p>
             ) : (
               <>
-                <div className="checkout-modal__summary-card">
-                  <ul className="checkout-modal__line-items">
-                    {payableSubjects.map((subject) => {
-                      const validity = formatValidity(priceMap[subject.id]?.validityDays);
-                      return (
-                        <li key={subject.id} className="checkout-modal__line-item">
-                          <div className="checkout-modal__line-item-main">
-                            <div className="checkout-modal__line-item-head">
-                              <span className="checkout-modal__line-item-code">{subject.canonical_name}</span>
-                              <span className="checkout-modal__line-item-name">{subject.full_name}</span>
-                            </div>
-                            {validity && (
-                              <p className="checkout-modal__callout checkout-modal__callout--access">{validity}</p>
-                            )}
-                          </div>
-                          <span className="checkout-modal__line-item-price">
-                            {priceMap[subject.id]?.amount != null
-                              ? formatCurrency(priceMap[subject.id].amount, priceMap[subject.id].currency)
-                              : "—"}
-                          </span>
-                        </li>
-                      );
-                    })}
+                {(discountPercent > 0 || selectedSubjects.length > payableSubjects.length) && (
+                  <div className="checkout-modal__summary-card">
+                    {discountPercent > 0 && (
+                      <div className="checkout-modal__discount-block">
+                        <div className="checkout-modal__discount-row">
+                          <span>Subtotal</span>
+                          <span>{formatCurrency(subtotal, currency)}</span>
+                        </div>
+                        <div className="checkout-modal__discount-row checkout-modal__discount-row--savings">
+                          <span>Bundle discount ({discountPercent}%)</span>
+                          <span>−{formatCurrency(discountAmount, currency)}</span>
+                        </div>
+                      </div>
+                    )}
                     {selectedSubjects.length > payableSubjects.length && (
-                      <li className="checkout-modal__line-note">
+                      <p className="checkout-modal__line-note">
                         {selectedSubjects.length - payableSubjects.length} subject
                         {selectedSubjects.length - payableSubjects.length > 1 ? "s" : ""} already free or unlocked.
-                      </li>
+                      </p>
                     )}
-                  </ul>
-
-                  {discountPercent > 0 && (
-                    <div className="checkout-modal__discount-block">
-                      <div className="checkout-modal__discount-row">
-                        <span>Subtotal</span>
-                        <span>{formatCurrency(subtotal, currency)}</span>
-                      </div>
-                      <div className="checkout-modal__discount-row checkout-modal__discount-row--savings">
-                        <span>Bundle discount ({discountPercent}%)</span>
-                        <span>−{formatCurrency(discountAmount, currency)}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 <div className="checkout-modal__total-box">
                   <div className="checkout-modal__total-row">

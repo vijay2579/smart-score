@@ -15,9 +15,9 @@ export default function AppLayout() {
   return (
     <div className="flex h-screen flex-col overflow-x-hidden bg-slate-50">
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
-      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-x-clip overflow-hidden">
         <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
           {showFilterBar && <GlobalFilterBar />}
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <Outlet />

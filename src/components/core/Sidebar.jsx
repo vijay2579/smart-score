@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
 import { ROUTES } from "../../routes/paths";
@@ -246,7 +247,7 @@ const ADMIN_NAV_ITEMS = [
 // left-accented active state, plus an account/sign-out footer. Slides
 // in as an overlay on small screens (controlled by `isOpen`), and sits
 // statically next to the content on md+ screens.
-export default function Sidebar({ isOpen = false, onClose }) {
+function SidebarPanel({ className, onClose, ...rest }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
@@ -257,74 +258,83 @@ export default function Sidebar({ isOpen = false, onClose }) {
   }
 
   return (
-    <>
-      {isOpen && (
-        <div
-          className="fixed inset-0 top-14 z-20 cursor-pointer bg-slate-900/40 md:hidden"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-      )}
+    <aside className={className} {...rest}>
+      <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            onClick={onClose}
+            className={({ isActive }) => `sidebar-link ${isActive ? "sidebar-link--active" : ""}`}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            {label}
+          </NavLink>
+        ))}
 
-      <aside
-        className={`sidebar fixed inset-y-0 left-0 z-30 flex h-full w-64 max-w-[85vw] flex-col transition-transform duration-200 max-md:top-14 max-md:h-[calc(100%-3.5rem)] md:static md:h-full md:max-w-none md:translate-x-0 ${
-          isOpen ? "translate-x-0" : "-translate-x-full max-md:pointer-events-none"
-        }`}
-      >
-        <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `sidebar-link ${isActive ? "sidebar-link--active" : ""}`
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {label}
-            </NavLink>
-          ))}
-
-          {profile?.is_admin && (
-            <div className="sidebar__admin-divider">
-              <p className="sidebar__section-label">Admin</p>
-              <div className="mt-1.5 space-y-0.5">
-                {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    onClick={onClose}
-                    className={({ isActive }) =>
-                      `sidebar-link sidebar-link--admin ${isActive ? "sidebar-link--admin-active" : ""}`
-                    }
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {label}
-                  </NavLink>
-                ))}
-              </div>
+        {profile?.is_admin && (
+          <div className="sidebar__admin-divider">
+            <p className="sidebar__section-label">Admin</p>
+            <div className="mt-1.5 space-y-0.5">
+              {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `sidebar-link sidebar-link--admin ${isActive ? "sidebar-link--admin-active" : ""}`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {label}
+                </NavLink>
+              ))}
             </div>
-          )}
-        </nav>
-
-        {!profile?.is_admin && (
-          <div className="sidebar__upgrade-wrap">
-            <button type="button" onClick={() => openUpgradeModal()} className="sidebar-upgrade">
-              <UpgradeIcon className="h-4 w-4 shrink-0" />
-              Upgrade
-            </button>
           </div>
         )}
+      </nav>
 
-        <div className="sidebar__footer">
-          <p className="sidebar__email">{user?.email}</p>
-          <button type="button" onClick={handleSignOut} className="sidebar-signout">
-            <LogoutIcon className="h-4 w-4 shrink-0" />
-            Sign out
+      {!profile?.is_admin && (
+        <div className="sidebar__upgrade-wrap">
+          <button type="button" onClick={() => openUpgradeModal()} className="sidebar-upgrade">
+            <UpgradeIcon className="h-4 w-4 shrink-0" />
+            Upgrade
           </button>
         </div>
-      </aside>
+      )}
+
+      <div className="sidebar__footer">
+        <p className="sidebar__email">{user?.email}</p>
+        <button type="button" onClick={handleSignOut} className="sidebar-signout">
+          <LogoutIcon className="h-4 w-4 shrink-0" />
+          Sign out
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+export default function Sidebar({ isOpen = false, onClose }) {
+  return (
+    <>
+      {createPortal(
+        <>
+          <div
+            className={`sidebar-overlay${isOpen ? " sidebar-overlay--visible" : ""}`}
+            onClick={onClose}
+            aria-hidden={!isOpen}
+          />
+
+          <SidebarPanel
+            onClose={onClose}
+            className={`sidebar sidebar--mobile${isOpen ? " sidebar--open" : ""}`}
+            aria-hidden={!isOpen}
+          />
+        </>,
+        document.body,
+      )}
+
+      <SidebarPanel onClose={onClose} className="sidebar sidebar--desktop" />
     </>
   );
 }
