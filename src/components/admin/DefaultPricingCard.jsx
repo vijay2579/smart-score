@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { BTN_PRIMARY, FORM_INPUT } from "../../styles/ui";
+import { formatValidity } from "../../utils/pricing";
 
-const DEFAULT_VALIDITY_DAYS = 180;
+const DEFAULT_AMOUNT = 99;
+const DEFAULT_VALIDITY_DAYS = 90;
 
 function WandIcon(props) {
   return (
@@ -12,29 +14,18 @@ function WandIcon(props) {
   );
 }
 
-// A one-shot "stamp this amount + validity onto every subject"
-// action for fast initial setup, so an admin doesn't have to open and
-// save dozens of individual subject cards below just to get every
-// subject priced the same to start. `unpricedCount`/`totalCount` are
-// supplied by the parent so this card doesn't need its own copy of
-// the subject list.
-export default function DefaultPricingCard({ currency, unpricedCount, totalCount, onApply, isApplying }) {
-  const [amount, setAmount] = useState("");
+// Stamps one amount + validity onto every subject. `totalCount` is
+// supplied by the parent so this card can disable Save when there are
+// no subjects to update.
+export default function DefaultPricingCard({ currency, totalCount, onApply, isApplying }) {
+  const [amount, setAmount] = useState(String(DEFAULT_AMOUNT));
   const [days, setDays] = useState(String(DEFAULT_VALIDITY_DAYS));
-  const [overwriteAll, setOverwriteAll] = useState(false);
 
   const isValid = amount !== "" && !Number.isNaN(Number(amount)) && Number(amount) > 0 && days !== "" && Number(days) > 0;
-  const targetCount = overwriteAll ? totalCount : unpricedCount;
 
-  function handleApply() {
-    if (!isValid || targetCount === 0) return;
-    if (overwriteAll) {
-      const confirmed = window.confirm(
-        `This will overwrite the price on ALL ${totalCount} subjects, including ones already priced individually. Continue?`,
-      );
-      if (!confirmed) return;
-    }
-    onApply({ baseAmount: Number(amount), validityDays: Number(days), overwriteAll });
+  function handleSave() {
+    if (!isValid || totalCount === 0) return;
+    onApply({ baseAmount: Number(amount), validityDays: Number(days) });
   }
 
   return (
@@ -46,13 +37,12 @@ export default function DefaultPricingCard({ currency, unpricedCount, totalCount
         <div>
           <h2 className="text-sm font-bold text-slate-900">Default pricing for all subjects</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Quickly stamp one amount and validity window onto every subject — a fast starting point you can still fine-tune
-            per subject below.
+            Set the amount and validity window applied to every subject — defaults to ₹99 for 3 months.
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 px-5 py-4">
+      <div className="flex flex-wrap items-start gap-3 px-5 py-4">
         <div className="w-32">
           <label className="mb-1 block text-[11px] font-semibold text-slate-500">Amount ({currency})</label>
           <input
@@ -61,7 +51,6 @@ export default function DefaultPricingCard({ currency, unpricedCount, totalCount
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="e.g. 199"
             className={`${FORM_INPUT} py-1.5 text-sm`}
           />
         </div>
@@ -74,28 +63,24 @@ export default function DefaultPricingCard({ currency, unpricedCount, totalCount
             onChange={(e) => setDays(e.target.value)}
             className={`${FORM_INPUT} py-1.5 text-sm`}
           />
+          {formatValidity(Number(days)) && (
+            <p className="mt-1 text-[11px] font-medium text-slate-400">{formatValidity(Number(days))}</p>
+          )}
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 pb-1.5 text-xs font-medium text-slate-600">
-          <input
-            type="checkbox"
-            checked={overwriteAll}
-            onChange={(e) => setOverwriteAll(e.target.checked)}
-            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500/40"
-          />
-          Overwrite subjects that already have a price
-        </label>
-
-        <div className="flex-1" />
-
-        <button
-          type="button"
-          onClick={handleApply}
-          disabled={!isValid || targetCount === 0 || isApplying}
-          className={`${BTN_PRIMARY} w-auto px-5 py-2 text-sm`}
-        >
-          {isApplying ? "Applying…" : `Apply to ${targetCount} subject${targetCount === 1 ? "" : "s"}`}
-        </button>
+        <div>
+          <span className="mb-1 block text-[11px] font-semibold text-transparent select-none" aria-hidden="true">
+            Save
+          </span>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!isValid || totalCount === 0 || isApplying}
+            className={`${BTN_PRIMARY} w-auto px-5 py-1.5 text-sm`}
+          >
+            {isApplying ? "Saving…" : "Save"}
+          </button>
+        </div>
       </div>
     </div>
   );

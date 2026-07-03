@@ -1,8 +1,12 @@
-import { useCallback, useState } from "react";
+import { useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
 import Loader from "../../components/core/Loader";
-import SearchableSelect from "../../components/core/SearchableSelect";
-import { useGetAdminPaymentsQuery } from "../../store/contentApi";
+import MultiSelectFilter from "../../components/core/MultiSelectFilter";
+import {
+  useGetAdminPaymentsQuery,
+  useGetAdminSubjectOptionsQuery,
+  useGetDiscountTiersQuery,
+} from "../../store/contentApi";
 import { BADGE, BADGE_VARIANTS, BANNER_ERROR, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatCurrency } from "../../utils/currency";
 
@@ -15,21 +19,12 @@ const STATUS_BADGE = {
   expired: BADGE_VARIANTS.neutral,
 };
 
-const STATUS_OPTIONS = [
-  { value: "", label: "All statuses" },
+const STATUS_FILTER_OPTIONS = [
   { value: "pending", label: "Pending" },
   { value: "completed", label: "Completed" },
   { value: "failed", label: "Failed" },
   { value: "expired", label: "Expired" },
 ];
-
-// Fixed option list shows every status when the query is empty,
-// matching PaperPicker's fetchPaperOptions convention.
-function filterOptionsByLabel(options, query) {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return options;
-  return options.filter((option) => option.label.toLowerCase().includes(trimmed));
-}
 
 function SearchIcon(props) {
   return (
@@ -59,8 +54,9 @@ function subjectsLabel(order) {
 export default function AdminPaymentsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [statusDisplay, setStatusDisplay] = useState(STATUS_OPTIONS[0].label);
+  const [selectedStatuses, setSelectedStatuses] = useState([]);
+  const [selectedDiscounts, setSelectedDiscounts] = useState([]);
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -71,18 +67,34 @@ export default function AdminPaymentsPage() {
     };
   }
 
-  const fetchStatusOptions = useCallback(async (query) => filterOptionsByLabel(STATUS_OPTIONS, query), []);
+  const { data: subjects = [], isLoading: subjectsLoading } = useGetAdminSubjectOptionsQuery();
+  const { data: discountTiers = [] } = useGetDiscountTiersQuery();
 
-  function handleStatusChange(option) {
-    resetToFirstPage(setStatus)(option?.value ?? "");
-    setStatusDisplay(option ? option.label : STATUS_OPTIONS[0].label);
-  }
+  const subjectFilterOptions = useMemo(
+    () =>
+      subjects.map((subject) => ({
+        value: subject.id,
+        label: subject.canonical_name || subject.full_name,
+      })),
+    [subjects],
+  );
+
+  const discountFilterOptions = useMemo(() => {
+    const tierOptions = discountTiers.map((tier) => ({
+      value: String(tier.discountPercent),
+      label: `${tier.discountPercent}%`,
+    }));
+    const uniqueTiers = [...new Map(tierOptions.map((option) => [option.value, option])).values()];
+    return [{ value: "0", label: "No discount (0%)" }, ...uniqueTiers.filter((option) => option.value !== "0")];
+  }, [discountTiers]);
 
   const { data, isLoading, isFetching, isError } = useGetAdminPaymentsQuery({
     page,
     pageSize: PAGE_SIZE,
     search,
-    status: status || undefined,
+    statuses: selectedStatuses.length > 0 ? selectedStatuses : undefined,
+    discountPercents: selectedDiscounts.length > 0 ? selectedDiscounts : undefined,
+    subjectIds: selectedSubjectIds.length > 0 ? selectedSubjectIds : undefined,
     dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
     dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
   });
@@ -106,17 +118,27 @@ export default function AdminPaymentsPage() {
           />
         </div>
 
-        <div className="w-44 shrink-0">
-          <SearchableSelect
-            displayValue={statusDisplay}
-            onChange={handleStatusChange}
-            fetchOptions={fetchStatusOptions}
-            getOptionKey={(o) => o.value}
-            getOptionLabel={(o) => o.label}
-            placeholder="Filter by status"
-            className="py-2 text-sm"
-          />
-        </div>
+        <MultiSelectFilter
+          label="Status"
+          options={STATUS_FILTER_OPTIONS}
+          selected={selectedStatuses}
+          onChange={resetToFirstPage(setSelectedStatuses)}
+        />
+
+        <MultiSelectFilter
+          label="Discount"
+          options={discountFilterOptions}
+          selected={selectedDiscounts}
+          onChange={resetToFirstPage(setSelectedDiscounts)}
+        />
+
+        <MultiSelectFilter
+          label="Subjects"
+          options={subjectFilterOptions}
+          selected={selectedSubjectIds}
+          onChange={resetToFirstPage(setSelectedSubjectIds)}
+          disabled={subjectsLoading}
+        />
 
         <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
           From

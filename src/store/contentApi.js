@@ -777,8 +777,32 @@ export const contentApi = createApi({
     // filter on a joined column directly — PostgREST can't apply an
     // ilike/or filter against an embedded resource's own columns in a
     // single request.
+    // Flat subject list for admin consoles (payments filter, etc.) —
+    // unlike getSubjectOptions this is not branch-scoped.
+    getAdminSubjectOptions: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("subject")
+          .select("id, canonical_name, full_name")
+          .eq("is_active", true)
+          .order("canonical_name", { ascending: true });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
     getAdminPayments: builder.query({
-      async queryFn({ page = 1, pageSize = 15, status, dateFrom, dateTo, search = "" } = {}) {
+      async queryFn({
+        page = 1,
+        pageSize = 15,
+        statuses,
+        discountPercents,
+        subjectIds,
+        dateFrom,
+        dateTo,
+        search = "",
+      } = {}) {
         let matchingUserIds = null;
         const trimmedSearch = search.trim();
         if (trimmedSearch) {
@@ -795,18 +819,28 @@ export const contentApi = createApi({
           }
         }
 
+        const hasSubjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0;
+        const itemRelation = hasSubjectFilter ? "payment_order_item!inner" : "payment_order_item";
+
         let request = supabase
           .from("payment_order")
           .select(
             `id, amount_total, amount_paid, currency, discount_percent, status,
              gateway_order_id, gateway_payment_id, created_at,
              user:user_id ( id, full_name, phone ),
-             payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+             ${itemRelation} ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
             { count: "exact" },
           )
           .order("created_at", { ascending: false });
 
-        if (status) request = request.eq("status", status);
+        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
+        if (Array.isArray(discountPercents) && discountPercents.length > 0) {
+          request = request.in(
+            "discount_percent",
+            discountPercents.map((value) => Number(value)),
+          );
+        }
+        if (hasSubjectFilter) request = request.in("payment_order_item.subject_id", subjectIds);
         if (dateFrom) request = request.gte("created_at", dateFrom);
         if (dateTo) request = request.lte("created_at", dateTo);
         if (matchingUserIds) request = request.in("user_id", matchingUserIds);
@@ -849,5 +883,6 @@ export const {
   useSaveSubjectPricingMutation,
   useApplyDefaultSubjectPricingMutation,
   useGetAdminUsersQuery,
+  useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
 } = contentApi;
