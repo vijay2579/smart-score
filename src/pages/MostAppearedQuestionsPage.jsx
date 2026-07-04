@@ -7,7 +7,7 @@ import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
-import { CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
+import { CONTENT_CARD_QUESTIONS, EMPTY_STATE } from "../styles/ui";
 
 export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
@@ -45,7 +45,7 @@ export default function MostAppearedQuestionsPage() {
         <div className={EMPTY_STATE}>No questions found for this subject yet.</div>
       )}
       {subject && !isFetching && filteredQuestions.length > 0 && (
-        <div className={CONTENT_CARD}>
+        <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
           {filteredQuestions.map((question, index) => (
             <QuestionCard key={question.id} question={question} rank={index + 1} />
           ))}

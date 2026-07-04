@@ -25,7 +25,7 @@ function StarIcon({ filled }) {
 // Reusable bookmark toggle shown on any question card. Reads/writes
 // through RTK Query's cache (`useGetBookmarksQuery`) so every instance
 // of this button across the app stays in sync after a toggle.
-export default function BookmarkButton({ questionId, className = "" }) {
+export default function BookmarkButton({ questionId, className = "", prominent = false }) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const { data: bookmarks = [] } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
@@ -50,6 +50,14 @@ export default function BookmarkButton({ questionId, className = "" }) {
     }
   }
 
+  const stateClass = prominent
+    ? isBookmarked
+      ? "question-card__bookmark question-card__bookmark--active"
+      : "question-card__bookmark"
+    : isBookmarked
+      ? "bg-amber-50 text-amber-500 hover:bg-amber-100"
+      : "text-slate-300 hover:bg-slate-100 hover:text-slate-500";
+
   return (
     <button
       type="button"
@@ -57,11 +65,9 @@ export default function BookmarkButton({ questionId, className = "" }) {
       disabled={busy}
       aria-pressed={isBookmarked}
       aria-label={isBookmarked ? "Remove bookmark" : "Add bookmark"}
-      className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-        isBookmarked
-          ? "bg-amber-50 text-amber-500 hover:bg-amber-100"
-          : "text-slate-300 hover:bg-slate-100 hover:text-slate-500"
-      } ${className}`}
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        prominent ? "" : "h-8 w-8 rounded-full"
+      } ${stateClass} ${className}`}
     >
       <StarIcon filled={isBookmarked} />
     </button>

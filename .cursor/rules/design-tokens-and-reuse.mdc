@@ -1,0 +1,16 @@
+---
+description: Use shared design tokens and reusable patterns; analyze before large UI changes
+alwaysApply: true
+---
+
+# Design tokens and reuse
+
+## Colors and styling
+- Brand blues live in `src/styles/_variables.scss` — use semantic tokens (`$color-link-active`, `$color-accent-surface`, etc.), not new hardcoded hex in component SCSS.
+- Buttons: use `_buttons.scss` mixins / `.app-btn` classes from `src/styles/ui.js`, not one-off gradients.
+- Before adding a new shade, check if an existing token fits; extend `_variables.scss` if a new semantic role is needed.
+
+## Components and planning
+- Prefer extending existing components (`QuestionCard`, `SearchableSelect`, `MultiSelectFilter`, etc.) over duplicating markup/styles.
+- For non-trivial UI work: briefly analyze options (reuse vs new component, token vs local style) and confirm approach with the user when trade-offs matter.
+- Keep changes scoped; do not refactor unrelated files.

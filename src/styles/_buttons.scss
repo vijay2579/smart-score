@@ -39,12 +39,17 @@
 
 @mixin btn-primary {
   @include btn-base;
-  background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 55%, #7c3aed 100%);
+  background: linear-gradient(
+    135deg,
+    v.$color-btn-gradient-start 0%,
+    v.$color-btn-gradient-mid 55%,
+    v.$color-btn-gradient-end 100%
+  );
   color: #fff;
-  box-shadow: 0 4px 14px -4px rgba(59, 130, 246, 0.55);
+  box-shadow: 0 4px 14px -4px rgba(v.$blue-400, 0.5);
 
   &:hover:not(:disabled) {
-    box-shadow: 0 6px 18px -4px rgba(79, 70, 229, 0.5);
+    box-shadow: 0 6px 18px -4px rgba(v.$indigo-600, 0.5);
   }
 }
 
@@ -68,8 +73,8 @@
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 
   &:hover:not(:disabled) {
-    border-color: rgba(147, 197, 253, 0.85);
-    background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+    border-color: rgba(v.$blue-300, 0.85);
+    background: linear-gradient(135deg, #f8fafc 0%, v.$color-accent-surface 100%);
   }
 }
 
@@ -106,11 +111,11 @@
     padding: 0;
     box-shadow: none;
     font-weight: 700;
-    color: #2563eb;
+    color: v.$color-link;
     filter: none;
 
     &:hover:not(:disabled) {
-      color: #4f46e5;
+      color: v.$color-brand-gradient-end;
       text-decoration: underline;
       text-underline-offset: 2px;
       filter: none;
@@ -127,16 +132,16 @@
     border-radius: 0.75rem;
 
     &:hover:not(:disabled) {
-      border-color: rgba(147, 197, 253, 0.8);
-      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+      border-color: rgba(v.$blue-300, 0.8);
+      background: linear-gradient(135deg, #f8fafc 0%, v.$color-accent-surface 100%);
       color: #1e293b;
     }
 
     &-active {
-      border-color: rgba(96, 165, 250, 0.85);
-      background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
-      color: #1d4ed8;
-      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.08) inset;
+      border-color: rgba(v.$blue-500, 0.85);
+      background: linear-gradient(180deg, v.$color-accent-surface 0%, v.$color-accent-surface-strong 100%);
+      color: v.$color-link-active;
+      box-shadow: 0 0 0 1px v.$color-accent-border-subtle inset;
     }
   }
 }

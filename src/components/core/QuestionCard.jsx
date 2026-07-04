@@ -6,13 +6,13 @@ import PdfViewerModal from "./PdfViewerModal";
 import QuestionText from "./QuestionText";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
-import { BADGE, BADGE_VARIANTS } from "../../styles/ui";
+import "../../styles/core/QuestionCard.scss";
 
-function difficultyVariant(difficulty) {
-  if (difficulty === "Easy") return "green";
-  if (difficulty === "Hard") return "red";
-  if (difficulty === "Medium") return "amber";
-  return "neutral";
+function rankModifiers(rank) {
+  if (rank === 1) return { card: "question-card--rank-1", badge: "question-card__rank--gold" };
+  if (rank === 2) return { card: "question-card--rank-2", badge: "question-card__rank--silver" };
+  if (rank === 3) return { card: "question-card--rank-3", badge: "question-card__rank--bronze" };
+  return { card: "", badge: "" };
 }
 
 function paperLabel(paper) {
@@ -22,6 +22,31 @@ function paperLabel(paper) {
 
 const POPOVER_WIDTH = 512; // matches w-[32rem] below
 const POPOVER_GAP = 12;
+
+function HistoryLabel({ open, showChevron = true }) {
+  return (
+    <>
+      Previous appearances
+      {showChevron && <ChevronIcon open={open} />}
+    </>
+  );
+}
+
+function useIsMobile() {
+  const query = "(max-width: 767px)";
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(query).matches : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = (event) => setIsMobile(event.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
 
 function ChevronIcon({ open }) {
   return (
@@ -48,24 +73,24 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
     <>
       {isFetching && <Loader size="sm" label="Loading exam history…" />}
       {!isFetching && appearances.length === 0 && (
-        <p className="text-xs text-slate-500">No paper-level history recorded yet.</p>
+        <p className="question-card__history-empty">No paper-level history recorded yet.</p>
       )}
       {!isFetching &&
         appearances.map((appearance) => (
-          <div key={appearance.id} className="rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-100">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+          <div key={appearance.id} className="question-card__history-item">
+            <div className="question-card__history-meta">
+              <div className="question-card__history-chips">
                 {paperLabel(appearance.question_paper) && (
-                  <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>{paperLabel(appearance.question_paper)}</span>
+                  <span className="question-card__history-chip">{paperLabel(appearance.question_paper)}</span>
                 )}
                 {appearance.question_number && (
-                  <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Q{appearance.question_number}</span>
+                  <span className="question-card__history-chip">Q. {appearance.question_number}</span>
                 )}
                 {question.marks != null && (
-                  <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>{question.marks} marks</span>
+                  <span className="question-card__history-chip">{question.marks} marks</span>
                 )}
                 {appearance.similarity_score != null && (
-                  <span className={`${BADGE} ${BADGE_VARIANTS.amber}`}>
+                  <span className="question-card__history-chip">
                     {Math.round(appearance.similarity_score * 100)}% match
                   </span>
                 )}
@@ -80,7 +105,7 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                       title: paperLabel(appearance.question_paper),
                     })
                   }
-                  className="shrink-0"
+                  className="question-card__paper-link shrink-0"
                 />
               )}
             </div>
@@ -89,7 +114,7 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
               content={question.content}
               marks={question.marks}
               size="xs"
-              className="mt-1.5"
+              className="question-card__history-text"
             />
           </div>
         ))}
@@ -119,25 +144,23 @@ export default function QuestionCard({
   paperStyle = false,
   hideDivider = false,
 }) {
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const isMobile = useIsMobile();
   const [hovering, setHovering] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState(null);
   const [viewingPaper, setViewingPaper] = useState(null);
   const closeTimeoutRef = useRef(null);
   const triggerRef = useRef(null);
 
-  // RTK Query caches by question id, so hovering back and forth (desktop)
-  // or re-tapping (mobile) after the first load never re-fetches.
+  const shouldLoadAppearances = isMobile ? mobileOpen : hovering;
+
   const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(question.id, {
-    skip: !mobileExpanded && !hovering,
+    skip: !question.id || !shouldLoadAppearances,
   });
 
-  // Portaled to <body> (see below) rather than positioned absolute
-  // within the trigger, so a clipping ancestor — e.g. the scrollable
-  // accordion question lists — can't cut it off. That means its
-  // position has to be computed from the trigger's real screen
-  // position instead of relying on CSS.
   function openPopover() {
+    setMobileOpen(false);
+
     if (closeTimeoutRef.current) {
       clearTimeout(closeTimeoutRef.current);
       closeTimeoutRef.current = null;
@@ -160,6 +183,10 @@ export default function QuestionCard({
     closeTimeoutRef.current = setTimeout(() => setHovering(false), 200);
   }
 
+  useEffect(() => {
+    if (!isMobile) setMobileOpen(false);
+  }, [isMobile]);
+
   useEffect(
     () => () => {
       if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
@@ -168,29 +195,20 @@ export default function QuestionCard({
   );
 
   const isSplitPart = paperStyle && groupLabel != null;
-  const paddingClass = paperStyle ? (hideDivider ? "pt-5 pb-1.5" : "py-5") : "py-3";
+  const paddingClass = paperStyle ? (hideDivider ? "pt-5 pb-1.5" : "py-5") : "";
+  const rankStyle = !paperStyle && rank != null ? rankModifiers(rank) : { card: "", badge: "" };
 
-  return (
-    <div className={`border-b border-slate-100 ${hideDivider ? "border-b-0" : ""} ${paddingClass} last:border-0`}>
-      <div className="flex items-start gap-3">
-        {!paperStyle && rank != null && (
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">
-            {rank}
-          </span>
-        )}
+  if (paperStyle) {
+    return (
+      <div className={`border-b border-slate-100 ${hideDivider ? "border-b-0" : ""} ${paddingClass} last:border-0`}>
+        <div className="flex items-start gap-3">
+          {isSplitPart && (
+            <span className="mt-0.5 w-6 shrink-0 text-right font-serif text-[15px] font-bold text-slate-900">
+              {groupLabel}
+            </span>
+          )}
 
-        {/* Reserves a fixed-width gutter for a split question's "1." so
-            every sub-part's label/text — "a)", "b)", ... — lines up at
-            exactly the same x position, whether or not this particular
-            row is the one showing the group number. */}
-        {isSplitPart && (
-          <span className="mt-0.5 w-6 shrink-0 text-right font-serif text-[15px] font-bold text-slate-900">
-            {groupLabel}
-          </span>
-        )}
-
-        <div className="min-w-0 flex-1">
-          {paperStyle && (
+          <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-serif text-[15px] font-bold text-slate-900">{subLabel ?? `${rank ?? "—"}.`}</span>
               {question.marks != null && (
@@ -199,52 +217,83 @@ export default function QuestionCard({
                 </span>
               )}
             </div>
-          )}
 
+            <QuestionText
+              text={question.question_text}
+              content={question.content}
+              className="mt-1 font-serif"
+            />
+          </div>
+
+          {showBookmark && <BookmarkButton questionId={question.id} />}
+        </div>
+
+        {viewingPaper && (
+          <PdfViewerModal
+            pdfUrl={viewingPaper.pdfUrl}
+            title={viewingPaper.title}
+            onClose={() => setViewingPaper(null)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <article className={`question-card ${rankStyle.card}`}>
+      <div className="question-card__row">
+        {rank != null && (
+          <span className={`question-card__rank ${rankStyle.badge}`}>{rank}</span>
+        )}
+
+        <div className="question-card__main">
           <QuestionText
             text={question.question_text}
             content={question.content}
-            marks={paperStyle ? undefined : question.marks}
-            className={paperStyle ? "mt-1 font-serif" : ""}
+            marks={question.marks}
+            className="question-card__text"
           />
 
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="question-card__meta">
             {question.topic_name && (
-              <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>{question.topic_name}</span>
+              <span className="question-card__chip">{question.topic_name}</span>
             )}
-            {!paperStyle && question.marks != null && (
-              <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>{question.marks} marks</span>
+            {question.marks != null && (
+              <span className="question-card__chip">{question.marks} marks</span>
             )}
             {question.difficulty && (
-              <span className={`${BADGE} ${BADGE_VARIANTS[difficultyVariant(question.difficulty)]}`}>
-                {question.difficulty}
-              </span>
+              <span className="question-card__chip">{question.difficulty}</span>
             )}
             {question.occurrence_count != null && (
-              <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>Appeared {question.occurrence_count}×</span>
+              <span className="question-card__chip">Appeared {question.occurrence_count}×</span>
             )}
             {extraBadges}
-          </div>
 
-          {!paperStyle && (
-            <>
-              {/* Desktop: hover trigger, popover opens to the right */}
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={() => setMobileOpen((value) => !value)}
+                aria-expanded={mobileOpen}
+                className="question-card__chip question-card__chip--interactive question-card__chip--history"
+              >
+                <HistoryLabel open={mobileOpen} showChevron={false} />
+              </button>
+            ) : (
               <div
                 ref={triggerRef}
-                className="mt-2.5 hidden md:inline-block"
+                className="question-card__history-trigger-wrap"
                 onMouseEnter={openPopover}
                 onMouseLeave={scheduleClosePopover}
               >
-                <span className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-blue-600 hover:underline">
-                  Previous Appearances
-                  <ChevronIcon open={hovering} />
+                <span className="question-card__chip question-card__chip--interactive question-card__chip--history">
+                  <HistoryLabel open={hovering} />
                 </span>
 
                 {hovering &&
                   popoverPosition &&
                   createPortal(
                     <div
-                      className="fixed z-40 w-[32rem] max-w-[38rem] -translate-y-1/2 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+                      className="question-card__popover"
                       style={{ top: popoverPosition.top, left: popoverPosition.left }}
                       onMouseEnter={openPopover}
                       onMouseLeave={scheduleClosePopover}
@@ -259,27 +308,15 @@ export default function QuestionCard({
                     document.body,
                   )}
               </div>
-
-              {/* Mobile: tap to expand inline */}
-              <button
-                type="button"
-                onClick={() => setMobileExpanded((value) => !value)}
-                className="mt-2.5 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-blue-600 hover:underline md:hidden"
-              >
-                Previous Appearances
-                <ChevronIcon open={mobileExpanded} />
-              </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
-        {showBookmark && <BookmarkButton questionId={question.id} />}
+        {showBookmark && <BookmarkButton questionId={question.id} prominent />}
       </div>
 
-      {/* Full row width on mobile, rather than being squeezed into the
-          middle column next to the rank badge and bookmark button. */}
-      {!paperStyle && mobileExpanded && (
-        <div className="mt-2.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 md:hidden">
+      {isMobile && mobileOpen && (
+        <div className="question-card__mobile-history">
           <AppearanceHistory
             question={question}
             appearances={appearances}
@@ -296,6 +333,6 @@ export default function QuestionCard({
           onClose={() => setViewingPaper(null)}
         />
       )}
-    </div>
+    </article>
   );
 }

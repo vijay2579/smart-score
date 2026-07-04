@@ -1,4 +1,5 @@
 import { BADGE, BADGE_VARIANTS } from "../../styles/ui";
+import "../../styles/core/QuestionCard.scss";
 import "../../styles/core/AccordionRow.scss";
 
 function ChevronIcon({ open }) {
@@ -55,7 +56,7 @@ export default function AccordionRow({ rank, title, badgeText, progressRatio, su
         // screen size for no real benefit, since the question cards
         // inside want as much width as they can get.
         <div className="pb-3">
-          <div className="accordion-row__scroll max-h-[21rem] overflow-y-auto pr-1">{children}</div>
+          <div className="accordion-row__scroll question-list max-h-[21rem] overflow-y-auto pr-1">{children}</div>
         </div>
       )}
     </div>

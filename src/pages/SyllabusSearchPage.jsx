@@ -19,7 +19,7 @@ import "../styles/component/SyllabusSearchPage.scss";
 import {
   BANNER_ERROR,
   BTN_PRIMARY,
-  CONTENT_CARD,
+  CONTENT_CARD_QUESTIONS,
   EMPTY_STATE,
   FORM_INPUT,
 } from "../styles/ui";
@@ -320,7 +320,7 @@ export default function SyllabusSearchPage() {
                   ? ` · ${result.creditsRemaining} credit${result.creditsRemaining === 1 ? "" : "s"} left`
                   : ""}
               </p>
-              <div className={CONTENT_CARD}>
+              <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
                 {filteredQuestions.map((question, index) => (
                   <QuestionCard key={question.id} question={question} rank={index + 1} />
                 ))}

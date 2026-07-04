@@ -7,7 +7,7 @@ import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useGetBookmarksQuery } from "../store/contentApi";
 import { normalizeBookmarkQuestion } from "../utils/bookmarks";
-import { BADGE, BADGE_VARIANTS, CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
+import { BADGE, BADGE_VARIANTS, CONTENT_CARD_QUESTIONS, EMPTY_STATE } from "../styles/ui";
 
 export default function BookmarksPage() {
   const { user } = useAuth();
@@ -56,7 +56,7 @@ export default function BookmarksPage() {
         <div className={EMPTY_STATE}>No saved questions match the selected filters.</div>
       )}
       {subject && !isFetching && visibleBookmarks.length > 0 && (
-        <div className={CONTENT_CARD}>
+        <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
           {visibleBookmarks.map((bookmark) => {
             const question = normalizeBookmarkQuestion(bookmark.question);
             if (!question) return null;

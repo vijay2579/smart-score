@@ -38,6 +38,9 @@ export const PAGE_SHELL = "w-full pl-4 pr-4 py-3 sm:py-4";
 // Primary content card on those pages (question lists, accordions, etc.).
 export const CONTENT_CARD = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
 
+// Softer shell for stacked question cards (inner cards carry the visual weight).
+export const CONTENT_CARD_QUESTIONS = "question-list-shell";
+
 export const PAGE_TITLE = "text-2xl font-bold text-slate-900";
 
 export const PAGE_SUBTITLE = "mt-1 text-sm text-slate-500";

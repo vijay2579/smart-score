@@ -1,15 +1,59 @@
-// Shared Sass values for the handful of things Tailwind utility classes
-// can't cleanly express (layered gradients, keyframe timing). Anything
-// expressible as a Tailwind utility (spacing, most colors, radii)
-// should be a class in JSX instead of a variable here — Tailwind's
-// default palette already matches this app's brand colors 1:1
-// (blue-600/700/800, slate-50..900).
-$gradient-blue-tint: #dbeafe; // Tailwind blue-100
-$gradient-indigo-tint: #e0e7ff; // Tailwind indigo-100
-$gradient-base: #f8fafc; // Tailwind slate-50
+// Shared Sass values — brand palette and semantic tokens.
+// Component SCSS should @use this file and prefer semantic names
+// ($color-link-active, etc.) over raw hex or per-file duplicates.
+// Tailwind utilities in JSX are fine for layout; interactive blues
+// belong here so hover/active/button states stay consistent.
 
-$color-primary: #2563eb; // Tailwind blue-600
-$color-border: #cbd5e1; // Tailwind slate-300
+// Raw palette (Tailwind-aligned)
+$blue-50: #eff6ff;
+$blue-100: #dbeafe;
+$blue-200: #bfdbfe;
+$blue-300: #93c5fd;
+$blue-400: #60a5fa;
+$blue-500: #3b82f6;
+$blue-600: #2563eb;
+$blue-700: #1d4ed8;
+$blue-800: #1e40af;
+$blue-900: #1e3a8a;
+$indigo-500: #6366f1;
+$indigo-600: #4f46e5;
+$violet-600: #7c3aed;
+$violet-700: #6d28d9;
+
+$gradient-blue-tint: $blue-100;
+$gradient-indigo-tint: #e0e7ff;
+$gradient-base: #f8fafc;
+
+// Semantic — use these in components
+$color-primary: $blue-500;
+$color-border: #cbd5e1;
+
+$color-link: $blue-500;
+$color-link-hover: $blue-600;
+$color-link-active: $blue-600;
+
+$color-accent-surface: $blue-50;
+$color-accent-surface-strong: $blue-100;
+$color-accent-surface-hover: rgba($blue-50, 0.92);
+$color-accent-surface-open: rgba($blue-50, 0.82);
+$color-accent-border: rgba($blue-200, 0.95);
+$color-accent-border-subtle: rgba($blue-400, 0.12);
+$color-accent-bar-start: $blue-400;
+$color-accent-bar-end: $blue-500;
+
+$color-brand-gradient-start: $blue-600;
+$color-brand-gradient-end: $indigo-500;
+
+$color-btn-gradient-start: $blue-400;
+$color-btn-gradient-mid: $indigo-500;
+$color-btn-gradient-end: $violet-600;
+
+$color-history-chip-bg: $blue-50;
+$color-history-chip-border: $blue-200;
+$color-history-chip-text: $blue-600;
+$color-history-chip-hover-bg: $blue-100;
+$color-history-chip-hover-border: $blue-300;
+$color-history-chip-hover-text: $blue-700;
 
 $anim-fast: 0.3s;
 $anim-base: 0.4s;

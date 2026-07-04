@@ -1,0 +1,382 @@
+@use "../variables" as v;
+
+// Calm palette for study sessions — full-strength text, no fade on hover.
+.question-card {
+  position: relative;
+  overflow: visible;
+  border-radius: 0.75rem;
+  border: 1px solid #e8edf2;
+  background: #fcfcfd;
+  padding: 0.875rem 0.875rem 0.875rem 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color: #1e293b;
+  transition:
+    border-color v.$anim-fast ease,
+    background-color v.$anim-fast ease;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    left: 0;
+    width: 2px;
+    border-radius: 0 2px 2px 0;
+    background: #e2e8f0;
+  }
+
+  &:hover {
+    border-color: #dfe6ee;
+    background: #fff;
+    color: #1e293b;
+  }
+
+  // Keep question ink solid — beats Tailwind slate utilities on QuestionText children.
+  &__text,
+  &__history-text,
+  &__history-empty,
+  &__history-chip,
+  &__chip,
+  &__bookmark,
+  &__rank,
+  &__paper-link {
+    color: #1e293b;
+  }
+
+  &:hover &__text,
+  &:hover &__history-text,
+  &:hover &__history-empty,
+  &:hover &__history-chip,
+  &:hover &__chip,
+  &:hover &__bookmark,
+  &:hover &__rank,
+  &:hover &__paper-link {
+    color: #1e293b;
+  }
+
+  &__text [class*="text-slate"],
+  &__text [class*="text-blue"],
+  &__history-text [class*="text-slate"],
+  &__history-text [class*="text-blue"],
+  &__history-item [class*="text-slate"],
+  &__history-item [class*="text-blue"],
+  &__meta [class*="text-slate"],
+  &__meta [class*="text-blue"] {
+    color: #1e293b !important;
+  }
+
+  &:hover &__text [class*="text-slate"],
+  &:hover &__text [class*="text-blue"],
+  &:hover &__history-text [class*="text-slate"],
+  &:hover &__history-text [class*="text-blue"],
+  &:hover &__history-item [class*="text-slate"],
+  &:hover &__history-item [class*="text-blue"],
+  &:hover &__meta [class*="text-slate"],
+  &:hover &__meta [class*="text-blue"] {
+    color: #1e293b !important;
+  }
+
+  & + & {
+    margin-top: 0;
+  }
+
+  &--rank-1::before {
+    background: #f5e6c8;
+  }
+
+  &--rank-2::before {
+    background: #e8edf2;
+  }
+
+  &--rank-3::before {
+    background: #f3e4d8;
+  }
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  &__bookmark {
+    align-self: flex-start;
+    margin-top: 0.125rem;
+    height: 1.625rem;
+    width: 1.625rem;
+    border-radius: 0.375rem;
+    border: 1px solid #fcd34d;
+    background: #fffbeb;
+    color: #d97706;
+
+    svg {
+      height: 0.875rem !important;
+      width: 0.875rem !important;
+    }
+
+    &:hover {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    &--active {
+      border-color: #fbbf24;
+      background: #fef3c7;
+      color: #b45309;
+    }
+  }
+
+  &__rank {
+    display: flex;
+    height: 1.75rem;
+    width: 1.75rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    border: 1px solid #e8edf2;
+    background: #f8fafc;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #1e293b;
+
+    &--gold {
+      border-color: #f0e4cc;
+      background: #fdfaf3;
+      color: #1e293b;
+    }
+
+    &--silver {
+      border-color: #e8edf2;
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    &--bronze {
+      border-color: #efe4da;
+      background: #fdf8f4;
+      color: #1e293b;
+    }
+  }
+
+  &__main {
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__text {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    font-weight: 500;
+    color: #1e293b;
+
+    p,
+    ol,
+    li,
+    span {
+      color: #1e293b;
+      font-weight: inherit;
+    }
+  }
+
+  &__meta {
+    margin-top: 0.625rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    box-sizing: border-box;
+    min-height: 0;
+    border-radius: 0.375rem;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.35;
+    border: 1px solid #e8edf2;
+    background: #f3f4f6;
+    color: #1e293b;
+
+    &--history {
+      border-color: v.$color-history-chip-border;
+      background: v.$color-history-chip-bg;
+      color: v.$color-history-chip-text;
+    }
+
+    &--interactive {
+      cursor: pointer;
+      appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      margin: 0;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      line-height: 1.35;
+      font-family: inherit;
+      text-align: left;
+      vertical-align: middle;
+
+      &.question-card__chip--history:hover {
+        border-color: v.$color-history-chip-hover-border;
+        background: v.$color-history-chip-hover-bg;
+        color: v.$color-history-chip-hover-text;
+      }
+
+      svg {
+        width: 0.55rem;
+        height: 0.55rem;
+        flex-shrink: 0;
+        color: currentColor;
+      }
+    }
+  }
+
+  &__history-trigger-wrap {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  &__mobile-history {
+    margin-top: 0.625rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    border: 1px solid #e8edf2;
+    background: #fafbfc;
+    padding: 0.625rem;
+  }
+
+  &__popover {
+    position: fixed;
+    z-index: 40;
+    width: 32rem;
+    max-width: 38rem;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    border: 1px solid #e8edf2;
+    background: #fcfcfd;
+    padding: 0.75rem;
+    box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+    color: #1e293b;
+
+    [class*="text-slate"],
+    [class*="text-blue"] {
+      color: #1e293b !important;
+    }
+
+    .question-card__history-text,
+    .question-card__history-chip,
+    .question-card__history-empty,
+    .question-card__paper-link {
+      color: #1e293b;
+    }
+
+    &:hover {
+      color: #1e293b;
+
+      [class*="text-slate"],
+      [class*="text-blue"],
+      .question-card__history-text,
+      .question-card__history-chip,
+      .question-card__history-empty,
+      .question-card__paper-link {
+        color: #1e293b !important;
+      }
+    }
+  }
+
+  &__history-item {
+    border-radius: 0.5rem;
+    border: 1px solid #eef2f6;
+    background: #fff;
+    padding: 0.625rem 0.75rem;
+  }
+
+  &__history-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__history-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  &__history-chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 0.375rem;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    border: 1px solid #e8edf2;
+    background: #f3f4f6;
+    color: #1e293b;
+  }
+
+  &__history-text {
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.55;
+    color: #1e293b;
+    font-weight: 500;
+
+    p,
+    span,
+    li {
+      color: #1e293b;
+    }
+  }
+
+  &__history-empty {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #1e293b;
+  }
+
+  &__paper-link {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #1e293b !important;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: #1e293b !important;
+      text-decoration: underline;
+    }
+  }
+}
+
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.question-list-shell {
+  border-radius: 0.75rem;
+  border: 1px solid #e8edf2;
+  background: #f8fafc;
+  padding: 0.5rem;
+  box-shadow: none;
+
+  @media (min-width: 640px) {
+    padding: 0.625rem;
+  }
+}

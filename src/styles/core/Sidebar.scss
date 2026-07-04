@@ -5,8 +5,8 @@
   overflow: hidden;
   border-right: 1px solid rgba(148, 163, 184, 0.35);
   background:
-    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 58%),
-    radial-gradient(ellipse 70% 50% at 100% 100%, rgba(224, 231, 255, 0.75) 0%, transparent 52%),
+    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(v.$blue-100, 0.9) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 50% at 100% 100%, rgba(v.$gradient-indigo-tint, 0.75) 0%, transparent 52%),
     linear-gradient(180deg, #ffffff 0%, v.$gradient-base 100%);
 
   &--desktop {
@@ -16,7 +16,7 @@
     width: 16rem;
     flex-shrink: 0;
     flex-direction: column;
-    box-shadow: 4px 0 28px -14px rgba(37, 99, 235, 0.16);
+    box-shadow: 4px 0 28px -14px rgba(v.$blue-600, 0.16);
 
     @media (min-width: 768px) {
       display: flex;
@@ -32,7 +32,7 @@
     display: flex;
     width: min(16rem, 85vw);
     flex-direction: column;
-    box-shadow: 8px 0 32px -12px rgba(37, 99, 235, 0.22);
+    box-shadow: 8px 0 32px -12px rgba(v.$blue-600, 0.22);
     transform: translateX(-100%);
     transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;
@@ -68,7 +68,7 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #7c3aed;
+    color: v.$violet-700;
   }
 
   &__admin-divider {
@@ -143,8 +143,8 @@
 
     &:hover,
     &--open {
-      background: rgba(239, 246, 255, 0.7);
-      color: #1e40af;
+      background: v.$color-accent-surface-open;
+      color: v.$color-link-hover;
     }
   }
 
@@ -163,7 +163,7 @@
 
     &--open {
       transform: rotate(90deg);
-      color: #3b82f6;
+      color: v.$blue-400;
     }
   }
 
@@ -207,17 +207,17 @@
   }
 
   &:hover {
-    background: rgba(239, 246, 255, 0.85);
-    color: #1e40af;
+    background: v.$color-accent-surface-hover;
+    color: v.$color-link-hover;
   }
 
   &--active {
-    border-color: rgba(147, 197, 253, 0.75);
-    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
-    color: #1d4ed8;
+    border-color: v.$color-accent-border;
+    background: linear-gradient(180deg, v.$color-accent-surface 0%, v.$color-accent-surface-strong 100%);
+    color: v.$color-link-active;
     box-shadow:
-      0 1px 2px rgba(37, 99, 235, 0.08),
-      0 0 0 1px rgba(59, 130, 246, 0.06) inset;
+      0 1px 2px rgba(v.$blue-600, 0.08),
+      0 0 0 1px v.$color-accent-border-subtle inset;
 
     &::before {
       content: "";
@@ -227,15 +227,15 @@
       bottom: 0.35rem;
       width: 3px;
       border-radius: 999px;
-      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-      box-shadow: 0 0 8px rgba(37, 99, 235, 0.35);
+      background: linear-gradient(180deg, v.$color-accent-bar-start 0%, v.$color-accent-bar-end 100%);
+      box-shadow: 0 0 8px rgba(v.$blue-600, 0.35);
     }
   }
 
   &--admin-active {
     border-color: rgba(196, 181, 253, 0.85);
     background: linear-gradient(180deg, #f5f3ff 0%, #ede9fe 100%);
-    color: #6d28d9;
+    color: v.$violet-700;
     box-shadow: 0 1px 2px rgba(124, 58, 237, 0.1);
 
     &::before {
@@ -246,13 +246,13 @@
       bottom: 0.35rem;
       width: 3px;
       border-radius: 999px;
-      background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+      background: linear-gradient(180deg, #8b5cf6 0%, v.$violet-700 100%);
     }
   }
 
   &--admin:not(&--admin-active):hover {
     background: rgba(245, 243, 255, 0.9);
-    color: #6d28d9;
+    color: v.$violet-700;
   }
 }
 
