@@ -1,9 +1,9 @@
 // Confirms a credit-pack Razorpay payment and adds credits to the
-// buyer's balance. Idempotent if verify is called twice for the same order.
+// buyer's balance. Uses complete_search_credit_order so mark-paid and
+// balance update are atomic (no completed order with 0 credits).
 //
 // Deploy: supabase functions deploy verify-credit-payment
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
-import { hmacHex } from "../_shared/razorpay.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +22,21 @@ function jsonResponse(body: unknown, status = 200) {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
+}
+
+async function hmacHex(secret: string, payload: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  return Array.from(new Uint8Array(signature))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 Deno.serve(async (req) => {
@@ -68,68 +83,48 @@ Deno.serve(async (req) => {
     if (expected !== razorpaySignature) throw httpError(400, "Invalid payment signature");
 
     const db = createClient(supabaseUrl, serviceRoleKey);
-    const { data: order, error: orderError } = await db
-      .from("search_credit_order")
-      .select("id, user_id, credits, amount_total, status, gateway_order_id")
-      .eq("id", dbOrderId)
-      .maybeSingle();
-    if (orderError) throw httpError(500, orderError.message);
-    if (!order) throw httpError(404, "Order not found");
-    if (order.user_id !== userId) throw httpError(403, "Order does not belong to you");
-    if (order.gateway_order_id !== razorpayOrderId) throw httpError(400, "Order mismatch");
 
-    if (order.status === "completed") {
-      const { data: creditRows } = await userClient.rpc("get_my_search_credits");
-      const creditInfo = Array.isArray(creditRows) ? creditRows[0] : creditRows;
-      return jsonResponse({ ok: true, creditsRemaining: Number(creditInfo?.balance ?? 0) });
+    // Atomic: mark order completed + increment balance in one transaction.
+    const { data: completedRows, error: completeError } = await db.rpc("complete_search_credit_order", {
+      p_order_id: dbOrderId,
+      p_user_id: userId,
+      p_razorpay_order_id: razorpayOrderId,
+      p_razorpay_payment_id: razorpayPaymentId,
+    });
+    if (completeError) throw httpError(500, completeError.message);
+
+    // JSONB object, or legacy array-of-rows shape.
+    let completed: Record<string, unknown> | null = null;
+    if (Array.isArray(completedRows)) {
+      completed = (completedRows[0] as Record<string, unknown>) ?? null;
+    } else if (typeof completedRows === "string") {
+      try {
+        completed = JSON.parse(completedRows);
+      } catch {
+        completed = null;
+      }
+    } else if (completedRows && typeof completedRows === "object") {
+      completed = completedRows as Record<string, unknown>;
     }
 
-    const updatedAt = new Date().toISOString();
-    const { data: markedRows, error: markError } = await db
-      .from("search_credit_order")
-      .update({
-        status: "completed",
-        amount_paid: order.amount_total,
-        gateway_payment_id: razorpayPaymentId,
-        updated_at: updatedAt,
-      })
-      .eq("id", order.id)
-      .eq("status", "pending")
-      .select("id");
-    if (markError) throw httpError(500, markError.message);
+    const creditsAdded = Number(completed?.credits_added ?? 0);
+    let creditsRemaining = Number(completed?.balance ?? 0);
 
-    // Another verify already completed this order — return current balance.
-    if (!markedRows?.length) {
-      const { data: creditRows } = await userClient.rpc("get_my_search_credits");
-      const creditInfo = Array.isArray(creditRows) ? creditRows[0] : creditRows;
-      return jsonResponse({
-        ok: true,
-        creditsRemaining: Number(creditInfo?.balance ?? 0),
-        creditsAdded: 0,
-      });
-    }
-
-    // Ensure the balance row exists, then add purchased credits.
-    await db.from("user_search_credit").upsert(
-      { user_id: userId, balance: 0, included_granted: 0, updated_at: updatedAt },
-      { onConflict: "user_id", ignoreDuplicates: true },
-    );
-
-    const { data: current, error: currentError } = await db
+    // Prefer live balance from the table (source of truth).
+    const { data: creditRow } = await db
       .from("user_search_credit")
       .select("balance")
       .eq("user_id", userId)
-      .single();
-    if (currentError) throw httpError(500, currentError.message);
+      .maybeSingle();
+    if (creditRow?.balance != null) {
+      creditsRemaining = Number(creditRow.balance);
+    }
 
-    const nextBalance = Number(current.balance) + Number(order.credits);
-    const { error: creditError } = await db
-      .from("user_search_credit")
-      .update({ balance: nextBalance, updated_at: updatedAt })
-      .eq("user_id", userId);
-    if (creditError) throw httpError(500, creditError.message);
-
-    return jsonResponse({ ok: true, creditsRemaining: nextBalance, creditsAdded: order.credits });
+    return jsonResponse({
+      ok: true,
+      creditsAdded,
+      creditsRemaining,
+    });
   } catch (err) {
     console.error("verify-credit-payment failed", err);
     const status = (err as { status?: number })?.status ?? 500;

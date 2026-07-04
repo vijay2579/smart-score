@@ -9,6 +9,7 @@ import {
   useGetAdminSearchCreditPacksQuery,
   useGetAdminSubjectsPricingQuery,
   useGetDiscountTiersQuery,
+  useGetSubjectPricingDefaultsQuery,
   useSaveDiscountTiersMutation,
   useSaveSearchCreditPacksMutation,
 } from "../../store/contentApi";
@@ -22,10 +23,18 @@ export default function AdminPricingPage() {
   const { data: tiers = [], isLoading: isTiersLoading, isError: isTiersError } = useGetDiscountTiersQuery();
   const { data: subjects = [], isLoading: isSubjectsLoading, isError: isSubjectsError } = useGetAdminSubjectsPricingQuery();
   const {
-    data: creditPacks = [],
+    data: pricingDefaults,
+    isLoading: isDefaultsLoading,
+    isError: isDefaultsError,
+  } = useGetSubjectPricingDefaultsQuery();
+  const {
+    data: creditConfig,
     isLoading: isPacksLoading,
     isError: isPacksError,
   } = useGetAdminSearchCreditPacksQuery();
+  const creditPacks = creditConfig?.packs ?? [];
+  const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
+  const freeIncludedCredits = creditConfig?.freeIncludedCredits ?? 1;
 
   const [saveDiscountTiers, { isLoading: isSavingTiers }] = useSaveDiscountTiersMutation();
   const [applyDefaultSubjectPricing, { isLoading: isApplyingDefault }] = useApplyDefaultSubjectPricingMutation();
@@ -44,29 +53,32 @@ export default function AdminPricingPage() {
 
   async function handleApplyDefault({ baseAmount, validityDays }) {
     const targetIds = subjects.map((s) => s.id);
-    if (targetIds.length === 0) return;
     try {
       await applyDefaultSubjectPricing({ subjectIds: targetIds, baseAmount, validityDays }).unwrap();
-      showToast("Default pricing saved.");
+      showToast(
+        targetIds.length > 0
+          ? "Default pricing saved for all subjects. New subjects will use it automatically."
+          : "Default pricing saved. New subjects will use it automatically.",
+      );
     } catch {
       showToast("Couldn't save default pricing. Please try again.", { type: "error" });
     }
   }
 
-  async function handleSaveCreditPacks(nextPacks) {
+  async function handleSaveCreditPacks(payload) {
     try {
-      await saveSearchCreditPacks(nextPacks).unwrap();
-      showToast("Search credit packs updated.");
+      await saveSearchCreditPacks(payload).unwrap();
+      showToast("Search credit settings updated.");
     } catch {
-      showToast("Couldn't save credit packs. Please try again.", { type: "error" });
+      showToast("Couldn't save credit settings. Please try again.", { type: "error" });
     }
   }
 
-  const isLoading = isTiersLoading || isSubjectsLoading || isPacksLoading;
+  const isLoading = isTiersLoading || isSubjectsLoading || isPacksLoading || isDefaultsLoading;
 
   return (
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      {(isTiersError || isSubjectsError || isPacksError) && (
+      {(isTiersError || isSubjectsError || isPacksError || isDefaultsError) && (
         <p className={BANNER_ERROR}>Couldn't load pricing data. Please refresh the page.</p>
       )}
 
@@ -80,17 +92,22 @@ export default function AdminPricingPage() {
             <DefaultPricingCard
               currency={CURRENCY}
               totalCount={stats.total}
+              initialAmount={pricingDefaults?.baseAmount}
+              initialValidityDays={pricingDefaults?.validityDays}
               onApply={handleApplyDefault}
               isApplying={isApplyingDefault}
             />
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
             <DiscountTiersCard tiers={tiers} onSave={handleSaveTiers} isSaving={isSavingTiers} />
-          </div>
-
-          <div className="mt-6">
-            <SearchCreditPacksCard packs={creditPacks} onSave={handleSaveCreditPacks} isSaving={isSavingPacks} />
+            <SearchCreditPacksCard
+              packs={creditPacks}
+              creditsPerSubject={creditsPerSubject}
+              freeIncludedCredits={freeIncludedCredits}
+              onSave={handleSaveCreditPacks}
+              isSaving={isSavingPacks}
+            />
           </div>
         </>
       )}

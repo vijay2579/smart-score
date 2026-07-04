@@ -1,21 +1,19 @@
 -- ============================================================
 -- Smart Score — full schema, from scratch (structure only)
 --
--- This is a straight-through "fresh database" script: run this file
--- first, then 02_permissions.sql, against a brand-new Supabase
--- project (or a fully reset one — see the DROP cascade below).
+-- Fresh install / full reset:
+--   1. Run this file (01_schema.sql)
+--   2. Run 02_permissions.sql
+-- against a brand-new Supabase project or a fully reset database.
 --
--- This file is PURE STRUCTURE — extensions, tables, indexes, the
--- search-vector trigger, the ingestion RPCs, the convenience view,
--- and the model-papers cache table + storage bucket. No GRANTs, no
--- RLS, no policies, no is_admin_user() helper — all of that lives in
--- 02_permissions.sql, which must run after this file.
+-- This file is PURE STRUCTURE — extensions, tables, indexes, seeds,
+-- the search-vector trigger, ingestion RPCs, the convenience view,
+-- and the model-papers cache table + storage bucket.
 --
--- This is NOT one of the incremental migrations in
--- supabase/migrations/ (those stay as-is and remain the source of
--- truth for how the live database actually got here); this pair of
--- files is a separate from-scratch/full-reset snapshot of the same
--- end state, kept in sync by hand whenever the schema changes.
+-- No GRANTs, no RLS, no policies, no is_admin_user() / credit RPCs —
+-- those live in 02_permissions.sql.
+--
+-- Keep this file in sync whenever tables or indexes change.
 -- ============================================================
 
 
@@ -26,6 +24,11 @@ DROP VIEW IF EXISTS question_with_appearances CASCADE;
 DROP FUNCTION IF EXISTS process_question_paper(UUID, UUID, UUID, JSONB) CASCADE;
 DROP FUNCTION IF EXISTS claim_question_paper_for_processing(UUID) CASCADE;
 DROP FUNCTION IF EXISTS update_question_search() CASCADE;
+DROP FUNCTION IF EXISTS public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) CASCADE;
+DROP FUNCTION IF EXISTS public.add_search_credits(UUID, INTEGER) CASCADE;
+DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
+DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
+DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
@@ -33,7 +36,9 @@ DROP TABLE IF EXISTS content_report CASCADE;
 DROP TABLE IF EXISTS search_credit_order CASCADE;
 DROP TABLE IF EXISTS user_search_credit CASCADE;
 DROP TABLE IF EXISTS search_credit_pack CASCADE;
+DROP TABLE IF EXISTS search_credit_settings CASCADE;
 DROP TABLE IF EXISTS subject_pricing CASCADE;
+DROP TABLE IF EXISTS subject_pricing_defaults CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
 DROP TABLE IF EXISTS ai_processing_log CASCADE;
 DROP TABLE IF EXISTS user_bookmark CASCADE;
@@ -379,6 +384,56 @@ CREATE TABLE subject_pricing (
     UNIQUE(subject_id)
 );
 
+-- Defaults applied to every NEW subject (trigger below). Admin "Default
+-- pricing for all subjects" also writes here so future subjects match.
+CREATE TABLE subject_pricing_defaults (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    base_amount NUMERIC(8, 2) NOT NULL DEFAULT 99 CHECK (base_amount >= 0),
+    validity_days INTEGER NOT NULL DEFAULT 90 CHECK (validity_days > 0),
+    currency VARCHAR(5) NOT NULL DEFAULT 'INR',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO subject_pricing_defaults (id, base_amount, validity_days, currency)
+VALUES (1, 99, 90, 'INR');
+
+-- Auto-price newly inserted subjects from subject_pricing_defaults.
+CREATE OR REPLACE FUNCTION apply_default_subject_pricing()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_amount NUMERIC(8, 2);
+  v_days INTEGER;
+  v_currency VARCHAR(5);
+BEGIN
+  SELECT d.base_amount, d.validity_days, d.currency
+  INTO v_amount, v_days, v_currency
+  FROM subject_pricing_defaults d
+  WHERE d.id = 1;
+
+  IF v_amount IS NULL THEN
+    v_amount := 99;
+    v_days := 90;
+    v_currency := 'INR';
+  END IF;
+
+  INSERT INTO subject_pricing (subject_id, base_amount, currency, validity_days, is_active)
+  VALUES (NEW.id, v_amount, v_currency, v_days, true)
+  ON CONFLICT (subject_id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS subject_apply_default_pricing ON subject;
+CREATE TRIGGER subject_apply_default_pricing
+  AFTER INSERT ON subject
+  FOR EACH ROW
+  EXECUTE FUNCTION apply_default_subject_pricing();
+
 -- Multi-subject checkout discount ladder: "buy at least `min_subjects`
 -- DIFFERENT subjects together in one checkout" => `discount_percent`
 -- off all of them (e.g. CN + WT together => 5% off both; CN + WT +
@@ -461,9 +516,20 @@ CREATE TABLE subscription (
     UNIQUE(user_id, subject_id)
 );
 
--- Syllabus-search credit packs (admin-editable) and per-user balances.
--- Free users get 1 included credit; paid users (active subscription)
--- get 5. Extra packs are purchased via search_credit_order.
+-- Syllabus-search credits (admin-editable settings + buyable packs).
+-- free_included_credits: granted once per account (default 1).
+-- credits_per_subject: added on each subject unlock (default 5).
+-- Extra packs are purchased via search_credit_order / Razorpay.
+CREATE TABLE search_credit_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    credits_per_subject INTEGER NOT NULL DEFAULT 5 CHECK (credits_per_subject >= 0),
+    free_included_credits INTEGER NOT NULL DEFAULT 1 CHECK (free_included_credits >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO search_credit_settings (id, credits_per_subject, free_included_credits)
+VALUES (1, 5, 1);
+
 CREATE TABLE search_credit_pack (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     credits INTEGER NOT NULL CHECK (credits > 0),
@@ -498,6 +564,8 @@ CREATE TABLE search_credit_order (
     payment_gateway VARCHAR(50),
     gateway_order_id VARCHAR(100) UNIQUE,
     gateway_payment_id VARCHAR(100),
+    -- True only after balance was incremented (prevents completed-but-uncredited orders).
+    credits_applied BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -552,6 +620,7 @@ CREATE INDEX idx_question_topic_id ON question(topic_id);
 CREATE INDEX idx_question_paper_alias_id ON question_paper(subject_alias_id);
 CREATE INDEX idx_extraction_paper ON ai_extraction_result(question_paper_id);
 CREATE INDEX idx_subscription_user_id ON subscription(user_id);
+CREATE INDEX search_credit_order_user_idx ON search_credit_order(user_id, created_at DESC);
 CREATE INDEX payment_order_item_order_idx ON payment_order_item(payment_order_id);
 CREATE INDEX payment_order_item_subject_idx ON payment_order_item(subject_id);
 CREATE INDEX idx_pricing_active ON subject_pricing(subject_id) WHERE is_active = TRUE;

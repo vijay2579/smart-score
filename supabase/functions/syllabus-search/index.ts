@@ -55,6 +55,21 @@ function normalize(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** RPC may return JSONB object or a legacy array of rows. */
+function parseRpcRow(data: unknown): Record<string, unknown> | null {
+  let row: unknown = data;
+  if (Array.isArray(data)) row = data[0];
+  if (typeof row === "string") {
+    try {
+      row = JSON.parse(row);
+    } catch {
+      return null;
+    }
+  }
+  if (row && typeof row === "object") return row as Record<string, unknown>;
+  return null;
+}
+
 function cleanTerms(candidates: unknown) {
   const seen = new Set<string>();
   const terms: string[] = [];
@@ -205,13 +220,20 @@ Deno.serve(async (req) => {
       throw httpError(403, "Subject is not available for your university and branch");
     }
 
-    // Credits: free users get 1 included search, paid users get 5.
-    // Check first so we don't spend Gemini on a blocked user; consume
-    // only after a successful run so failed requests don't burn credits.
+    // Credits: grant free included amount via RPC, then trust balance on
+    // user_search_credit (RPC shape mismatches used to report balance 0).
     const { data: creditRows, error: creditError } = await userClient.rpc("get_my_search_credits");
     if (creditError) throw httpError(500, creditError.message);
-    const creditInfo = Array.isArray(creditRows) ? creditRows[0] : creditRows;
-    if (!creditInfo?.is_admin && Number(creditInfo?.balance ?? 0) <= 0) {
+    const creditInfo = parseRpcRow(creditRows);
+    const { data: creditRow } = await db
+      .from("user_search_credit")
+      .select("balance")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    const creditBalance = Number(
+      creditRow?.balance ?? creditInfo?.balance ?? 0,
+    );
+    if (!creditInfo?.is_admin && creditBalance <= 0) {
       throw httpError(402, "No search credits left. Buy more credits to continue.");
     }
 
@@ -225,7 +247,7 @@ Deno.serve(async (req) => {
     if (searchTerms.length === 0) {
       const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
       if (consumeError) throw httpError(500, consumeError.message);
-      const consumed = Array.isArray(consumedRows) ? consumedRows[0] : consumedRows;
+      const consumed = parseRpcRow(consumedRows);
       if (!consumed?.ok) {
         throw httpError(402, "No search credits left. Buy more credits to continue.");
       }
@@ -252,7 +274,7 @@ Deno.serve(async (req) => {
     if (topicRows.length === 0) {
       const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
       if (consumeError) throw httpError(500, consumeError.message);
-      const consumed = Array.isArray(consumedRows) ? consumedRows[0] : consumedRows;
+      const consumed = parseRpcRow(consumedRows);
       if (!consumed?.ok) {
         throw httpError(402, "No search credits left. Buy more credits to continue.");
       }
@@ -329,7 +351,7 @@ Deno.serve(async (req) => {
 
     const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
     if (consumeError) throw httpError(500, consumeError.message);
-    const consumed = Array.isArray(consumedRows) ? consumedRows[0] : consumedRows;
+    const consumed = parseRpcRow(consumedRows);
     if (!consumed?.ok) {
       throw httpError(402, "No search credits left. Buy more credits to continue.");
     }

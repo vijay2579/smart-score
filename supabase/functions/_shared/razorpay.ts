@@ -47,6 +47,10 @@ export function computeExpiry(validityDays: number, from: Date = new Date()): st
 // to call twice for the same order (e.g. the browser's verify-payment
 // call *and* the webhook both firing for one payment) since it's just
 // a plain update keyed on order id.
+// Marks a payment_order completed. Returns `newlyCompleted: true` only
+// when this call flipped the row from pending → completed, so callers
+// can grant one-time side effects (e.g. search credits) without
+// double-applying if verify-payment and the webhook both fire.
 export async function markOrderPaid(
   // deno-lint-ignore no-explicit-any
   db: any,
@@ -61,7 +65,7 @@ export async function markOrderPaid(
   },
 ) {
   const updatedAt = new Date().toISOString();
-  const { error: orderError } = await db
+  const { data, error: orderError } = await db
     .from("payment_order")
     .update({
       status: "completed",
@@ -69,8 +73,43 @@ export async function markOrderPaid(
       gateway_payment_id: gatewayPaymentId,
       updated_at: updatedAt,
     })
-    .eq("id", orderId);
+    .eq("id", orderId)
+    .eq("status", "pending")
+    .select("id");
   if (orderError) throw new Error(`Failed to update payment_order: ${orderError.message}`);
+  return { newlyCompleted: Boolean(data?.length) };
+}
+
+// Adds syllabus-search credits per subject purchased. The per-subject
+// amount is read from search_credit_settings (admin /pricing). Safe to
+// call only when the order was newly completed (see markOrderPaid).
+export async function grantSearchCreditsForSubjects(
+  // deno-lint-ignore no-explicit-any
+  db: any,
+  {
+    userId,
+    subjectCount,
+  }: {
+    userId: string;
+    subjectCount: number;
+  },
+) {
+  const { data: settings } = await db
+    .from("search_credit_settings")
+    .select("credits_per_subject")
+    .eq("id", 1)
+    .maybeSingle();
+  const perSubject = Math.max(0, Number(settings?.credits_per_subject ?? 5));
+  const credits = Math.max(0, Math.floor(subjectCount)) * perSubject;
+  if (credits <= 0) return 0;
+
+  const { error: creditError } = await db.rpc("add_search_credits", {
+    p_user_id: userId,
+    p_credits: credits,
+  });
+  if (creditError) throw new Error(`Failed to grant search credits: ${creditError.message}`);
+
+  return credits;
 }
 
 // (Re)activates one subject's subscription for the order. Called once

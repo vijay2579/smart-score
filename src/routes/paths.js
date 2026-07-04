@@ -13,4 +13,5 @@ export const ROUTES = {
   adminPricing: "/admin/pricing",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
+  adminCreditPayments: "/admin/credit-payments",
 };

@@ -1,0 +1,204 @@
+// Razorpay webhook fallback for verify-payment (payment.captured / payment.failed).
+import { createClient } from "npm:@supabase/supabase-js@2.108.1";
+
+const DEFAULT_VALIDITY_DAYS = 180;
+
+function ackResponse(body: Record<string, unknown> = { ok: true }) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+async function hmacHex(secret: string, payload: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  return Array.from(new Uint8Array(signature))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function computeExpiry(validityDays: number, from: Date = new Date()): string {
+  const expires = new Date(from);
+  expires.setUTCDate(expires.getUTCDate() + (validityDays || DEFAULT_VALIDITY_DAYS));
+  return expires.toISOString();
+}
+
+async function markOrderPaid(
+  db: any,
+  {
+    orderId,
+    amountPaid,
+    gatewayPaymentId,
+  }: { orderId: string; amountPaid: number; gatewayPaymentId: string },
+) {
+  const updatedAt = new Date().toISOString();
+  const { data, error: orderError } = await db
+    .from("payment_order")
+    .update({
+      status: "completed",
+      amount_paid: amountPaid,
+      gateway_payment_id: gatewayPaymentId,
+      updated_at: updatedAt,
+    })
+    .eq("id", orderId)
+    .eq("status", "pending")
+    .select("id");
+  if (orderError) throw new Error(`Failed to update payment_order: ${orderError.message}`);
+  return { newlyCompleted: Boolean(data?.length) };
+}
+
+async function grantSearchCreditsForSubjects(
+  db: any,
+  { userId, subjectCount }: { userId: string; subjectCount: number },
+) {
+  const { data: settings } = await db
+    .from("search_credit_settings")
+    .select("credits_per_subject")
+    .eq("id", 1)
+    .maybeSingle();
+  const perSubject = Math.max(0, Number(settings?.credits_per_subject ?? 5));
+  const credits = Math.max(0, Math.floor(subjectCount)) * perSubject;
+  if (credits <= 0) return 0;
+
+  const updatedAt = new Date().toISOString();
+  await db.from("user_search_credit").upsert(
+    { user_id: userId, balance: 0, included_granted: 0, updated_at: updatedAt },
+    { onConflict: "user_id", ignoreDuplicates: true },
+  );
+
+  const { data: current, error: currentError } = await db
+    .from("user_search_credit")
+    .select("balance")
+    .eq("user_id", userId)
+    .single();
+  if (currentError) throw new Error(`Failed to load search credits: ${currentError.message}`);
+
+  const nextBalance = Number(current.balance) + credits;
+  const { error: creditError } = await db
+    .from("user_search_credit")
+    .update({ balance: nextBalance, updated_at: updatedAt })
+    .eq("user_id", userId);
+  if (creditError) throw new Error(`Failed to grant search credits: ${creditError.message}`);
+
+  return credits;
+}
+
+async function activateSubjectSubscription(
+  db: any,
+  {
+    userId,
+    subjectId,
+    orderId,
+    validityDays,
+  }: { userId: string; subjectId: string; orderId: string; validityDays: number },
+) {
+  const activatedAt = new Date().toISOString();
+  const expiresAt = computeExpiry(validityDays);
+
+  const { error: subscriptionError } = await db.from("subscription").upsert(
+    {
+      user_id: userId,
+      subject_id: subjectId,
+      order_id: orderId,
+      status: "active",
+      activated_at: activatedAt,
+      expires_at: expiresAt,
+      updated_at: activatedAt,
+    },
+    { onConflict: "user_id,subject_id" },
+  );
+  if (subscriptionError) throw new Error(`Failed to activate subscription: ${subscriptionError.message}`);
+
+  return { expiresAt };
+}
+
+Deno.serve(async (req) => {
+  try {
+    if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+
+    const webhookSecret = Deno.env.get("RAZORPAY_WEBHOOK_SECRET");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!webhookSecret || !supabaseUrl || !serviceRoleKey) {
+      console.error("razorpay-webhook misconfigured: missing secrets");
+      return new Response("Server misconfigured", { status: 500 });
+    }
+
+    const rawBody = await req.text();
+    const signature = req.headers.get("x-razorpay-signature") ?? "";
+    const expectedSignature = await hmacHex(webhookSecret, rawBody);
+    if (!signature || expectedSignature !== signature) {
+      console.error("razorpay-webhook: signature mismatch");
+      return new Response("Invalid signature", { status: 400 });
+    }
+
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return ackResponse({ ok: true, note: "unparseable payload, ignored" });
+    }
+
+    const event = payload?.event;
+    const paymentEntity = payload?.payload?.payment?.entity;
+    if (!paymentEntity?.order_id) return ackResponse({ ok: true, note: "no payment entity" });
+
+    const db = createClient(supabaseUrl, serviceRoleKey);
+
+    const { data: order, error: orderError } = await db
+      .from("payment_order")
+      .select("id, user_id, amount_total, status")
+      .eq("gateway_order_id", paymentEntity.order_id)
+      .maybeSingle();
+    if (orderError) {
+      console.error("razorpay-webhook: failed to load order", orderError.message);
+      return ackResponse({ ok: true, note: "order lookup failed, logged" });
+    }
+    if (!order) return ackResponse({ ok: true, note: "unknown order, ignored" });
+
+    if (event === "payment.captured" && order.status !== "completed") {
+      const { data: items, error: itemsError } = await db
+        .from("payment_order_item")
+        .select("subject_id, validity_days")
+        .eq("payment_order_id", order.id);
+      if (itemsError) {
+        console.error("razorpay-webhook: failed to load order items", itemsError.message);
+        return ackResponse({ ok: true, note: "order items lookup failed, logged" });
+      }
+
+      const { newlyCompleted } = await markOrderPaid(db, {
+        orderId: order.id,
+        amountPaid: order.amount_total,
+        gatewayPaymentId: paymentEntity.id,
+      });
+
+      for (const item of items ?? []) {
+        await activateSubjectSubscription(db, {
+          userId: order.user_id,
+          subjectId: item.subject_id,
+          orderId: order.id,
+          validityDays: item.validity_days,
+        });
+      }
+
+      if (newlyCompleted && (items ?? []).length > 0) {
+        await grantSearchCreditsForSubjects(db, {
+          userId: order.user_id,
+          subjectCount: items.length,
+        });
+      }
+    } else if (event === "payment.failed" && order.status === "pending") {
+      await db.from("payment_order").update({ status: "failed" }).eq("id", order.id);
+    }
+
+    return ackResponse();
+  } catch (err) {
+    console.error("razorpay-webhook failed", err);
+    return ackResponse({ ok: true, note: "handler error, logged" });
+  }
+});

@@ -17,6 +17,7 @@ export const contentApi = createApi({
     "PricingConfig",
     "AdminUsers",
     "AdminPayments",
+    "AdminCreditPayments",
     "SearchCredits",
   ],
   endpoints: (builder) => ({
@@ -589,6 +590,7 @@ export const contentApi = createApi({
       invalidatesTags: (result, error, { subjectIds }) => [
         ...(subjectIds ?? []).map((subjectId) => ({ type: "Subscription", id: subjectId })),
         { type: "Subscription", id: "LIST" },
+        { type: "SearchCredits", id: "ME" },
       ],
     }),
 
@@ -709,13 +711,42 @@ export const contentApi = createApi({
       ],
     }),
 
-    // "Set default pricing for all subjects" — one round trip that
-    // stamps the same flat amount + validity window onto every
-    // `subjectId` given (the caller decides whether that's every
-    // subject or just the not-yet-priced ones), instead of an admin
-    // clicking Save on each subject card one at a time.
+    // Loads the defaults used for newly inserted subjects (DB trigger).
+    getSubjectPricingDefaults: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("subject_pricing_defaults")
+          .select("base_amount, validity_days, currency")
+          .eq("id", 1)
+          .maybeSingle();
+        if (error) return { error };
+        return {
+          data: {
+            baseAmount: Number(data?.base_amount ?? 99),
+            validityDays: Number(data?.validity_days ?? 90),
+            currency: data?.currency ?? "INR",
+          },
+        };
+      },
+      providesTags: [{ type: "SubjectPricing", id: "DEFAULTS" }],
+    }),
+
+    // Saves defaults (for future subjects) and stamps every existing
+    // subject with the same amount + validity window.
     applyDefaultSubjectPricing: builder.mutation({
       async queryFn({ subjectIds, baseAmount, validityDays, currency = "INR" }) {
+        const { error: defaultsError } = await supabase.from("subject_pricing_defaults").upsert(
+          {
+            id: 1,
+            base_amount: baseAmount,
+            validity_days: validityDays,
+            currency,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+        if (defaultsError) return { error: defaultsError };
+
         const rows = (subjectIds ?? []).map((subjectId) => ({
           subject_id: subjectId,
           base_amount: baseAmount,
@@ -723,15 +754,16 @@ export const contentApi = createApi({
           currency,
           is_active: true,
         }));
-        if (rows.length === 0) return { data: true };
-
-        const { error } = await supabase.from("subject_pricing").upsert(rows, { onConflict: "subject_id" });
-        if (error) return { error };
+        if (rows.length > 0) {
+          const { error } = await supabase.from("subject_pricing").upsert(rows, { onConflict: "subject_id" });
+          if (error) return { error };
+        }
         return { data: true };
       },
       invalidatesTags: (result, error, { subjectIds }) => [
         ...(subjectIds ?? []).map((id) => ({ type: "SubjectPricing", id })),
         { type: "SubjectPricing", id: "ADMIN_LIST" },
+        { type: "SubjectPricing", id: "DEFAULTS" },
       ],
     }),
 
@@ -863,6 +895,56 @@ export const contentApi = createApi({
       providesTags: [{ type: "AdminPayments", id: "LIST" }],
     }),
 
+    // Paginated admin read of syllabus-search credit pack purchases.
+    getAdminCreditPayments: builder.query({
+      async queryFn({ page = 1, pageSize = 15, statuses, credits, dateFrom, dateTo, search = "" } = {}) {
+        let matchingUserIds = null;
+        const trimmedSearch = search.trim();
+        if (trimmedSearch) {
+          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
+          const { data: matchedUsers, error: userSearchError } = await supabase
+            .from("app_user")
+            .select("id")
+            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+          if (userSearchError) return { error: userSearchError };
+
+          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
+          if (matchingUserIds.length === 0) {
+            return { data: { rows: [], totalCount: 0 } };
+          }
+        }
+
+        let request = supabase
+          .from("search_credit_order")
+          .select(
+            `id, credits, amount_total, amount_paid, currency, status,
+             gateway_order_id, gateway_payment_id, created_at,
+             user:user_id ( id, full_name, phone ),
+             pack:pack_id ( id, credits, amount )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
+        if (Array.isArray(credits) && credits.length > 0) {
+          request = request.in(
+            "credits",
+            credits.map((value) => Number(value)),
+          );
+        }
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
+    }),
+
     // Paste syllabus / topic notes → Gemini extracts topics/keywords,
     // then we match questions in this subject's bank. Consumes one
     // search credit on success.
@@ -890,14 +972,57 @@ export const contentApi = createApi({
 
     getMySearchCredits: builder.query({
       async queryFn() {
+        // RPC may return JSONB object or (legacy) an array of rows.
         const { data, error } = await supabase.rpc("get_my_search_credits");
-        if (error) return { error };
-        const row = Array.isArray(data) ? data[0] : data;
+
+        let row = data;
+        if (Array.isArray(data)) row = data[0];
+        if (typeof row === "string") {
+          try {
+            row = JSON.parse(row);
+          } catch {
+            row = null;
+          }
+        }
+
+        // Source of truth fallback: balance is on user_search_credit.
+        // Covers RPC shape mismatches / older RETURNS TABLE shadowing bugs.
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        let tableBalance = null;
+        let tableIncluded = null;
+        if (user?.id) {
+          const { data: creditRow } = await supabase
+            .from("user_search_credit")
+            .select("balance, included_granted")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (creditRow) {
+            tableBalance = Number(creditRow.balance);
+            tableIncluded = Number(creditRow.included_granted);
+          }
+        }
+
+        if (error && tableBalance == null) return { error };
+
+        // Prefer the table row (source of truth). Older RPC shapes could
+        // return null balance even when user_search_credit.balance > 0.
+        const balance =
+          tableBalance != null && Number.isFinite(tableBalance)
+            ? tableBalance
+            : Number(row?.balance ?? 0);
+
         return {
           data: {
-            balance: Number(row?.balance ?? 0),
-            includedGranted: Number(row?.included_granted ?? 0),
+            balance,
+            includedGranted: Number(
+              tableIncluded != null && Number.isFinite(tableIncluded)
+                ? tableIncluded
+                : (row?.included_granted ?? 0),
+            ),
             includedLimit: Number(row?.included_limit ?? 1),
+            creditsPerSubject: Number(row?.credits_per_subject ?? 5),
             isPaidUser: Boolean(row?.is_paid_user),
             isAdmin: Boolean(row?.is_admin),
           },
@@ -928,27 +1053,62 @@ export const contentApi = createApi({
 
     getAdminSearchCreditPacks: builder.query({
       async queryFn() {
-        const { data, error } = await supabase
-          .from("search_credit_pack")
-          .select("id, credits, amount, currency, is_active, sort_order")
-          .order("sort_order", { ascending: true });
-        if (error) return { error };
+        const [packsRes, settingsRes] = await Promise.all([
+          supabase
+            .from("search_credit_pack")
+            .select("id, credits, amount, currency, is_active, sort_order")
+            .order("sort_order", { ascending: true }),
+          supabase
+            .from("search_credit_settings")
+            .select("credits_per_subject, free_included_credits")
+            .eq("id", 1)
+            .maybeSingle(),
+        ]);
+        if (packsRes.error) return { error: packsRes.error };
+        if (settingsRes.error) return { error: settingsRes.error };
         return {
-          data: (data ?? []).map((pack) => ({
-            id: pack.id,
-            credits: Number(pack.credits),
-            amount: Number(pack.amount),
-            currency: pack.currency ?? "INR",
-            isActive: Boolean(pack.is_active),
-            sortOrder: Number(pack.sort_order ?? 0),
-          })),
+          data: {
+            creditsPerSubject: Number(settingsRes.data?.credits_per_subject ?? 5),
+            freeIncludedCredits: Number(settingsRes.data?.free_included_credits ?? 1),
+            packs: (packsRes.data ?? []).map((pack) => ({
+              id: pack.id,
+              credits: Number(pack.credits),
+              amount: Number(pack.amount),
+              currency: pack.currency ?? "INR",
+              isActive: Boolean(pack.is_active),
+              sortOrder: Number(pack.sort_order ?? 0),
+            })),
+          },
         };
       },
-      providesTags: [{ type: "SearchCredits", id: "PACKS" }],
+      providesTags: [
+        { type: "SearchCredits", id: "PACKS" },
+        { type: "SearchCredits", id: "SETTINGS" },
+      ],
     }),
 
     saveSearchCreditPacks: builder.mutation({
-      async queryFn(packs) {
+      async queryFn({ packs, creditsPerSubject, freeIncludedCredits }) {
+        const perSubject = Number(creditsPerSubject);
+        const freeIncluded = Number(freeIncludedCredits);
+        if (Number.isNaN(perSubject) || perSubject < 0) {
+          return { error: { message: "Credits per subject must be 0 or more." } };
+        }
+        if (Number.isNaN(freeIncluded) || freeIncluded < 0) {
+          return { error: { message: "Free included credits must be 0 or more." } };
+        }
+
+        const { error: settingsError } = await supabase.from("search_credit_settings").upsert(
+          {
+            id: 1,
+            credits_per_subject: perSubject,
+            free_included_credits: freeIncluded,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+        if (settingsError) return { error: settingsError };
+
         const { error: deleteError } = await supabase.from("search_credit_pack").delete().gte("credits", 0);
         if (deleteError) return { error: deleteError };
 
@@ -965,7 +1125,11 @@ export const contentApi = createApi({
         }
         return { data: true };
       },
-      invalidatesTags: [{ type: "SearchCredits", id: "PACKS" }],
+      invalidatesTags: [
+        { type: "SearchCredits", id: "PACKS" },
+        { type: "SearchCredits", id: "SETTINGS" },
+        { type: "SearchCredits", id: "ME" },
+      ],
     }),
 
     createCreditOrder: builder.mutation({
@@ -1018,10 +1182,12 @@ export const {
   useSaveDiscountTiersMutation,
   useGetAdminSubjectsPricingQuery,
   useSaveSubjectPricingMutation,
+  useGetSubjectPricingDefaultsQuery,
   useApplyDefaultSubjectPricingMutation,
   useGetAdminUsersQuery,
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
+  useGetAdminCreditPaymentsQuery,
   useSearchBySyllabusMutation,
   useGetMySearchCreditsQuery,
   useGetSearchCreditPacksQuery,

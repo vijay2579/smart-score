@@ -358,6 +358,7 @@ const ADMIN_NAV_ITEMS = [
   { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
   { to: ROUTES.adminPayments, label: "Payments", icon: PaymentsIcon },
+  { to: ROUTES.adminCreditPayments, label: "Credit payments", icon: CoinIcon },
 ];
 
 // A left-hand app-shell navigation rail, modeled after GitHub's settings

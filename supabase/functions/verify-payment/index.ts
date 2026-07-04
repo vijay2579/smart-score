@@ -9,7 +9,12 @@
 // Deploy: supabase functions deploy verify-payment
 // Secrets:  supabase secrets set RAZORPAY_KEY_SECRET=xxx
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
-import { activateSubjectSubscription, hmacHex, markOrderPaid } from "../_shared/razorpay.ts";
+import {
+  activateSubjectSubscription,
+  grantSearchCreditsForSubjects,
+  hmacHex,
+  markOrderPaid,
+} from "../_shared/razorpay.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -118,7 +123,7 @@ Deno.serve(async (req) => {
       throw httpError(400, "Payment verification failed");
     }
 
-    await markOrderPaid(db, {
+    const { newlyCompleted } = await markOrderPaid(db, {
       orderId: order.id,
       amountPaid: order.amount_total,
       gatewayPaymentId: razorpayPaymentId,
@@ -133,6 +138,11 @@ Deno.serve(async (req) => {
         validityDays: item.validity_days,
       });
       subjects.push({ subjectId: item.subject_id, expiresAt });
+    }
+
+    // Every subject unlock adds admin-configured syllabus-search credits.
+    if (newlyCompleted && subjects.length > 0) {
+      await grantSearchCreditsForSubjects(db, { userId, subjectCount: subjects.length });
     }
 
     return jsonResponse({ success: true, subjects });

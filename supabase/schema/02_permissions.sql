@@ -1,18 +1,16 @@
 -- ============================================================
 -- Smart Score — full permissions, from scratch (grants + RLS)
 --
--- Run this AFTER 01_schema.sql, against the same fresh database.
--- Split out from the structure file so a low-privilege role can
--- never accidentally run GRANT/ALTER statements while re-running
--- just the table definitions, and so the two concerns (what exists
--- vs who can touch it) are easy to reason about independently.
+-- Fresh install / full reset:
+--   1. Run 01_schema.sql first
+--   2. Run this file (02_permissions.sql)
+-- in the Supabase SQL editor as postgres.
 --
--- Run in the Supabase SQL editor (Dashboard -> SQL Editor, role set
--- to "postgres") — a low-privilege role cannot run GRANT/ALTER.
+-- Contains: GRANTs, RLS policies, is_admin_user(), and app RPCs
+-- (search credits: get_my_search_credits, consume_search_credit,
+-- add_search_credits, complete_search_credit_order).
 --
--- This is NOT one of the incremental migrations in
--- supabase/migrations/ — it's a from-scratch snapshot of the same
--- end state those migrations produce on a live database.
+-- Keep this file in sync whenever grants, policies, or RPCs change.
 -- ============================================================
 
 
@@ -124,6 +122,8 @@ GRANT SELECT ON public.payment_order_item TO authenticated;
 -- including the per-subject base_amount and validity_days an admin
 -- types directly (there's no global rate table to derive them from).
 GRANT SELECT, INSERT, UPDATE ON public.subject_pricing TO authenticated;
+GRANT SELECT ON public.subject_pricing_defaults TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.subject_pricing_defaults TO authenticated;
 
 -- pricing_discount_tier: every authenticated user can read the tier
 -- ladder (the checkout modal needs it to preview "buy N subjects
@@ -371,14 +371,32 @@ CREATE POLICY "Admins update subject pricing"
   USING (public.is_admin_user())
   WITH CHECK (public.is_admin_user());
 
+ALTER TABLE public.subject_pricing_defaults ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Authenticated users can view pricing defaults" ON public.subject_pricing_defaults;
+CREATE POLICY "Authenticated users can view pricing defaults"
+  ON public.subject_pricing_defaults FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Admins manage pricing defaults" ON public.subject_pricing_defaults;
+CREATE POLICY "Admins manage pricing defaults"
+  ON public.subject_pricing_defaults FOR ALL
+  TO authenticated
+  USING (public.is_admin_user())
+  WITH CHECK (public.is_admin_user());
+
 
 -- ── Syllabus-search credits ──────────────────────────────────
 GRANT SELECT ON public.search_credit_pack TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.search_credit_pack TO authenticated;
+GRANT SELECT ON public.search_credit_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.search_credit_settings TO authenticated;
 GRANT SELECT ON public.user_search_credit TO authenticated;
 GRANT SELECT ON public.search_credit_order TO authenticated;
 
 ALTER TABLE public.search_credit_pack ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.search_credit_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_search_credit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.search_credit_order ENABLE ROW LEVEL SECURITY;
 
@@ -392,6 +410,16 @@ CREATE POLICY "Admins manage credit packs"
   USING (public.is_admin_user())
   WITH CHECK (public.is_admin_user());
 
+DROP POLICY IF EXISTS "Anyone authenticated can view credit settings" ON public.search_credit_settings;
+CREATE POLICY "Anyone authenticated can view credit settings"
+  ON public.search_credit_settings FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Admins manage credit settings" ON public.search_credit_settings;
+CREATE POLICY "Admins manage credit settings"
+  ON public.search_credit_settings FOR ALL TO authenticated
+  USING (public.is_admin_user())
+  WITH CHECK (public.is_admin_user());
+
 DROP POLICY IF EXISTS "own_search_credits" ON public.user_search_credit;
 CREATE POLICY "own_search_credits"
   ON public.user_search_credit FOR SELECT TO authenticated
@@ -402,14 +430,15 @@ CREATE POLICY "own_credit_orders"
   ON public.search_credit_order FOR SELECT TO authenticated
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "admin_read_all_credit_orders" ON public.search_credit_order;
+CREATE POLICY "admin_read_all_credit_orders"
+  ON public.search_credit_order FOR SELECT TO authenticated
+  USING (public.is_admin_user());
+
+-- Returns JSON (not RETURNS TABLE) to avoid PL/pgSQL output-column
+-- name shadowing, which can make balance/included_* come back as null.
 CREATE OR REPLACE FUNCTION public.get_my_search_credits()
-RETURNS TABLE (
-  balance INTEGER,
-  included_granted INTEGER,
-  included_limit INTEGER,
-  is_paid_user BOOLEAN,
-  is_admin BOOLEAN
-)
+RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -419,8 +448,9 @@ DECLARE
   v_is_admin BOOLEAN := false;
   v_is_paid BOOLEAN := false;
   v_limit INTEGER := 1;
-  v_row public.user_search_credit%ROWTYPE;
-  v_delta INTEGER;
+  v_per_subject INTEGER := 5;
+  v_balance INTEGER := 0;
+  v_included_granted INTEGER := 0;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
@@ -430,9 +460,26 @@ BEGIN
   FROM public.app_user au
   WHERE au.id = v_uid;
 
+  SELECT
+    COALESCE(s.credits_per_subject, 5),
+    COALESCE(s.free_included_credits, 1)
+  INTO v_per_subject, v_limit
+  FROM public.search_credit_settings s
+  WHERE s.id = 1;
+
+  -- Settings row missing: keep declared defaults.
+  IF v_per_subject IS NULL THEN v_per_subject := 5; END IF;
+  IF v_limit IS NULL THEN v_limit := 1; END IF;
+
   IF v_is_admin THEN
-    RETURN QUERY SELECT 999999, 0, 0, true, true;
-    RETURN;
+    RETURN jsonb_build_object(
+      'balance', 999999,
+      'included_granted', 0,
+      'included_limit', v_limit,
+      'credits_per_subject', v_per_subject,
+      'is_paid_user', true,
+      'is_admin', true
+    );
   END IF;
 
   SELECT EXISTS (
@@ -443,33 +490,45 @@ BEGIN
       AND s.expires_at > now()
   ) INTO v_is_paid;
 
-  v_limit := CASE WHEN v_is_paid THEN 5 ELSE 1 END;
-
   INSERT INTO public.user_search_credit (user_id, balance, included_granted, updated_at)
   VALUES (v_uid, 0, 0, now())
   ON CONFLICT (user_id) DO NOTHING;
 
-  SELECT * INTO v_row FROM public.user_search_credit WHERE user_id = v_uid FOR UPDATE;
+  SELECT usc.balance, usc.included_granted
+  INTO v_balance, v_included_granted
+  FROM public.user_search_credit usc
+  WHERE usc.user_id = v_uid
+  FOR UPDATE;
 
-  IF v_row.included_granted < v_limit THEN
-    v_delta := v_limit - v_row.included_granted;
-    UPDATE public.user_search_credit
+  -- Free included searches (admin-configurable). Extra credits come
+  -- from subject purchases (credits_per_subject each) and packs.
+  IF v_included_granted < v_limit THEN
+    UPDATE public.user_search_credit usc
     SET
-      balance = balance + v_delta,
+      balance = usc.balance + (v_limit - usc.included_granted),
       included_granted = v_limit,
       updated_at = now()
-    WHERE user_id = v_uid
-    RETURNING * INTO v_row;
+    WHERE usc.user_id = v_uid
+    RETURNING usc.balance, usc.included_granted
+    INTO v_balance, v_included_granted;
   END IF;
 
-  RETURN QUERY SELECT v_row.balance, v_row.included_granted, v_limit, v_is_paid, false;
+  RETURN jsonb_build_object(
+    'balance', COALESCE(v_balance, 0),
+    'included_granted', COALESCE(v_included_granted, 0),
+    'included_limit', v_limit,
+    'credits_per_subject', v_per_subject,
+    'is_paid_user', COALESCE(v_is_paid, false),
+    'is_admin', false
+  );
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.get_my_search_credits() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_my_search_credits() TO service_role;
 
 CREATE OR REPLACE FUNCTION public.consume_search_credit()
-RETURNS TABLE (ok BOOLEAN, balance INTEGER)
+RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -485,8 +544,7 @@ BEGIN
   PERFORM public.get_my_search_credits();
 
   IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = v_uid), false) THEN
-    RETURN QUERY SELECT true, 999999;
-    RETURN;
+    RETURN jsonb_build_object('ok', true, 'balance', 999999);
   END IF;
 
   UPDATE public.user_search_credit usc
@@ -496,14 +554,149 @@ BEGIN
   RETURNING usc.balance INTO v_balance;
 
   IF FOUND THEN
-    RETURN QUERY SELECT true, v_balance;
-  ELSE
-    RETURN QUERY SELECT false, 0;
+    RETURN jsonb_build_object('ok', true, 'balance', v_balance);
   END IF;
+
+  RETURN jsonb_build_object('ok', false, 'balance', 0);
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.consume_search_credit() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_search_credit() TO service_role;
+
+-- Atomically add credits to a user's balance (service role only).
+CREATE OR REPLACE FUNCTION public.add_search_credits(p_user_id UUID, p_credits INTEGER)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_balance INTEGER;
+BEGIN
+  IF p_user_id IS NULL OR p_credits IS NULL OR p_credits <= 0 THEN
+    RAISE EXCEPTION 'user_id and positive credits are required';
+  END IF;
+
+  INSERT INTO public.user_search_credit (user_id, balance, included_granted, updated_at)
+  VALUES (p_user_id, p_credits, 0, now())
+  ON CONFLICT (user_id) DO UPDATE
+  SET
+    balance = public.user_search_credit.balance + EXCLUDED.balance,
+    updated_at = now()
+  RETURNING public.user_search_credit.balance INTO v_balance;
+
+  RETURN v_balance;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.add_search_credits(UUID, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.add_search_credits(UUID, INTEGER) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.add_search_credits(UUID, INTEGER) TO service_role;
+
+-- Atomically mark a credit-pack order completed and add credits.
+-- Used by verify-credit-payment (service role) so a crash between
+-- "mark paid" and "add balance" cannot leave a completed order with
+-- zero credits applied. Returns JSONB for a stable client shape.
+CREATE OR REPLACE FUNCTION public.complete_search_credit_order(
+  p_order_id UUID,
+  p_user_id UUID,
+  p_razorpay_order_id TEXT,
+  p_razorpay_payment_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.search_credit_order%ROWTYPE;
+  v_balance INTEGER := 0;
+  v_credits_added INTEGER := 0;
+BEGIN
+  SELECT * INTO v_order
+  FROM public.search_credit_order
+  WHERE id = p_order_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found';
+  END IF;
+
+  IF v_order.user_id <> p_user_id THEN
+    RAISE EXCEPTION 'Order does not belong to you';
+  END IF;
+
+  IF v_order.gateway_order_id IS DISTINCT FROM p_razorpay_order_id THEN
+    RAISE EXCEPTION 'Order mismatch';
+  END IF;
+
+  -- Completed but credits never applied (older bug) — apply once.
+  IF v_order.status = 'completed' THEN
+    IF COALESCE(v_order.credits_applied, false) THEN
+      SELECT usc.balance INTO v_balance
+      FROM public.user_search_credit usc
+      WHERE usc.user_id = p_user_id;
+
+      RETURN jsonb_build_object(
+        'credits_added', 0,
+        'balance', COALESCE(v_balance, 0)
+      );
+    END IF;
+
+    v_balance := public.add_search_credits(p_user_id, v_order.credits);
+    UPDATE public.search_credit_order
+    SET credits_applied = true, updated_at = now()
+    WHERE id = p_order_id;
+
+    RETURN jsonb_build_object(
+      'credits_added', v_order.credits,
+      'balance', v_balance
+    );
+  END IF;
+
+  IF v_order.status <> 'pending' THEN
+    RAISE EXCEPTION 'Order is not payable (status %)', v_order.status;
+  END IF;
+
+  UPDATE public.search_credit_order
+  SET
+    status = 'completed',
+    amount_paid = amount_total,
+    gateway_payment_id = p_razorpay_payment_id,
+    updated_at = now()
+  WHERE id = p_order_id
+    AND status = 'pending';
+
+  IF NOT FOUND THEN
+    SELECT usc.balance INTO v_balance
+    FROM public.user_search_credit usc
+    WHERE usc.user_id = p_user_id;
+
+    RETURN jsonb_build_object(
+      'credits_added', 0,
+      'balance', COALESCE(v_balance, 0)
+    );
+  END IF;
+
+  v_credits_added := v_order.credits;
+  v_balance := public.add_search_credits(p_user_id, v_credits_added);
+
+  UPDATE public.search_credit_order
+  SET credits_applied = true, updated_at = now()
+  WHERE id = p_order_id;
+
+  RETURN jsonb_build_object(
+    'credits_added', v_credits_added,
+    'balance', v_balance
+  );
+END;
+$$;
+
+-- Only service-role edge functions should complete purchases.
+REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) TO service_role;
 
 
 -- ============================================================

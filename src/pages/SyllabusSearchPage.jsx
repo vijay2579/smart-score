@@ -56,7 +56,11 @@ export default function SyllabusSearchPage() {
   const [result, setResult] = useState(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [searchBySyllabus, { isLoading, error }] = useSearchBySyllabusMutation();
-  const { data: credits, isLoading: creditsLoading } = useGetMySearchCreditsQuery(undefined, {
+  const {
+    data: credits,
+    isLoading: creditsLoading,
+    refetch: refetchCredits,
+  } = useGetMySearchCreditsQuery(undefined, {
     skip: !profile?.id,
   });
   const { data: packs = [] } = useGetSearchCreditPacksQuery();
@@ -67,7 +71,7 @@ export default function SyllabusSearchPage() {
   const isLocked = isPaidSubject && !hasAccess;
   const balance = credits?.balance ?? 0;
   const includedLimit = credits?.includedLimit ?? 1;
-  const isPaidUser = Boolean(credits?.isPaidUser);
+  const creditsPerSubject = credits?.creditsPerSubject ?? 5;
   const isAdmin = Boolean(credits?.isAdmin);
   const hasCredits = isAdmin || balance > 0;
   const buying = buyStatus === "processing";
@@ -104,9 +108,15 @@ export default function SyllabusSearchPage() {
   async function handleBuyPack(pack) {
     clearBuyError();
     await buyCreditPack(pack, {
-      onSuccess: (result) => {
+      onSuccess: async (result) => {
         setShowBuyCredits(false);
-        showToast(`Added ${result.creditsAdded} search credits.`);
+        await refetchCredits();
+        const added = Number(result?.creditsAdded ?? 0);
+        if (added > 0) {
+          showToast(`Added ${added} search credits.`);
+        } else {
+          showToast("Payment recorded. Refreshing your credit balance…");
+        }
       },
     });
   }
@@ -118,9 +128,7 @@ export default function SyllabusSearchPage() {
 
   const creditNotice = isAdmin
     ? "Admins have unlimited syllabus searches."
-    : isPaidUser
-      ? `You have ${balance} search credit${balance === 1 ? "" : "s"} left. Paid accounts include ${includedLimit} searches — each Find questions uses 1 credit. Buy more below if you need extra.`
-      : `You have ${balance} free search credit${balance === 1 ? "" : "s"} left. Free accounts include ${includedLimit} search only — use it carefully. Unlock any subject to get 5 included credits, or buy a pack below.`;
+    : `You have ${balance} search credit${balance === 1 ? "" : "s"} left. Each Find questions uses 1 credit. Free accounts start with ${includedLimit} credit${includedLimit === 1 ? "" : "s"}; every subject you unlock adds ${creditsPerSubject} credit${creditsPerSubject === 1 ? "" : "s"}. Buy more below if you need extra.`;
 
   return (
     <PageShell>

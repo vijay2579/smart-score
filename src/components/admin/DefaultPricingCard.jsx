@@ -2,8 +2,8 @@ import { useState } from "react";
 import { BTN_PRIMARY, FORM_INPUT } from "../../styles/ui";
 import { formatValidity } from "../../utils/pricing";
 
-const DEFAULT_AMOUNT = 99;
-const DEFAULT_VALIDITY_DAYS = 90;
+const FALLBACK_AMOUNT = 99;
+const FALLBACK_VALIDITY_DAYS = 90;
 
 function WandIcon(props) {
   return (
@@ -14,17 +14,35 @@ function WandIcon(props) {
   );
 }
 
-// Stamps one amount + validity onto every subject. `totalCount` is
-// supplied by the parent so this card can disable Save when there are
-// no subjects to update.
-export default function DefaultPricingCard({ currency, totalCount, onApply, isApplying }) {
-  const [amount, setAmount] = useState(String(DEFAULT_AMOUNT));
-  const [days, setDays] = useState(String(DEFAULT_VALIDITY_DAYS));
+// Saves default pricing (applied automatically to every NEW subject via
+// a DB trigger) and stamps the same amount + validity onto all existing
+// subjects.
+export default function DefaultPricingCard({
+  currency,
+  totalCount,
+  initialAmount,
+  initialValidityDays,
+  onApply,
+  isApplying,
+}) {
+  const [amount, setAmount] = useState(String(initialAmount ?? FALLBACK_AMOUNT));
+  const [days, setDays] = useState(String(initialValidityDays ?? FALLBACK_VALIDITY_DAYS));
+  const [prevAmount, setPrevAmount] = useState(initialAmount);
+  const [prevDays, setPrevDays] = useState(initialValidityDays);
+
+  if (initialAmount !== prevAmount) {
+    setPrevAmount(initialAmount);
+    setAmount(String(initialAmount ?? FALLBACK_AMOUNT));
+  }
+  if (initialValidityDays !== prevDays) {
+    setPrevDays(initialValidityDays);
+    setDays(String(initialValidityDays ?? FALLBACK_VALIDITY_DAYS));
+  }
 
   const isValid = amount !== "" && !Number.isNaN(Number(amount)) && Number(amount) > 0 && days !== "" && Number(days) > 0;
 
   function handleSave() {
-    if (!isValid || totalCount === 0) return;
+    if (!isValid) return;
     onApply({ baseAmount: Number(amount), validityDays: Number(days) });
   }
 
@@ -37,7 +55,7 @@ export default function DefaultPricingCard({ currency, totalCount, onApply, isAp
         <div>
           <h2 className="text-sm font-bold text-slate-900">Default pricing for all subjects</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Set the amount and validity window applied to every subject — defaults to ₹99 for 3 months.
+            Applied to every existing subject on Save, and automatically to any new subject that is added later.
           </p>
         </div>
       </div>
@@ -75,7 +93,7 @@ export default function DefaultPricingCard({ currency, totalCount, onApply, isAp
           <button
             type="button"
             onClick={handleSave}
-            disabled={!isValid || totalCount === 0 || isApplying}
+            disabled={!isValid || isApplying}
             className={`${BTN_PRIMARY} w-auto px-5 py-1.5 text-sm`}
           >
             {isApplying ? "Saving…" : "Save"}

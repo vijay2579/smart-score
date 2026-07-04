@@ -14,7 +14,12 @@
 //   URL: https://<project-ref>.supabase.co/functions/v1/razorpay-webhook
 //   Events: payment.captured, payment.failed
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
-import { activateSubjectSubscription, hmacHex, markOrderPaid } from "../_shared/razorpay.ts";
+import {
+  activateSubjectSubscription,
+  grantSearchCreditsForSubjects,
+  hmacHex,
+  markOrderPaid,
+} from "../_shared/razorpay.ts";
 
 // Webhooks should ack quickly and with 2xx whenever the failure is
 // "nothing to do" rather than "something's actually wrong" — Razorpay
@@ -86,7 +91,7 @@ Deno.serve(async (req) => {
         return ackResponse({ ok: true, note: "order items lookup failed, logged" });
       }
 
-      await markOrderPaid(db, {
+      const { newlyCompleted } = await markOrderPaid(db, {
         orderId: order.id,
         amountPaid: order.amount_total,
         gatewayPaymentId: paymentEntity.id,
@@ -98,6 +103,14 @@ Deno.serve(async (req) => {
           subjectId: item.subject_id,
           orderId: order.id,
           validityDays: item.validity_days,
+        });
+      }
+
+      // Every subject unlock adds admin-configured syllabus-search credits.
+      if (newlyCompleted && (items ?? []).length > 0) {
+        await grantSearchCreditsForSubjects(db, {
+          userId: order.user_id,
+          subjectCount: items.length,
         });
       }
     } else if (event === "payment.failed" && order.status === "pending") {

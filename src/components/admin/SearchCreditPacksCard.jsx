@@ -32,18 +32,36 @@ function packsEqual(a, b) {
   );
 }
 
-// Admin editor for syllabus-search credit packs shown on the student
-// buy-credits UI (e.g. ₹29 for 5 searches).
-export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
+// Admin editor for syllabus-search credit settings: credits granted per
+// subject unlock, plus buyable packs (e.g. ₹29 for 5 searches).
+export default function SearchCreditPacksCard({
+  packs,
+  creditsPerSubject: initialCreditsPerSubject = 5,
+  freeIncludedCredits: initialFreeIncluded = 1,
+  onSave,
+  isSaving,
+}) {
   const [rows, setRows] = useState(packs ?? []);
+  const [creditsPerSubject, setCreditsPerSubject] = useState(String(initialCreditsPerSubject));
+  const [freeIncludedCredits, setFreeIncludedCredits] = useState(String(initialFreeIncluded));
   const [prevPacks, setPrevPacks] = useState(packs);
+  const [prevPerSubject, setPrevPerSubject] = useState(initialCreditsPerSubject);
+  const [prevFreeIncluded, setPrevFreeIncluded] = useState(initialFreeIncluded);
 
   if (packs !== prevPacks) {
     setPrevPacks(packs);
     setRows(packs ?? []);
   }
+  if (initialCreditsPerSubject !== prevPerSubject) {
+    setPrevPerSubject(initialCreditsPerSubject);
+    setCreditsPerSubject(String(initialCreditsPerSubject));
+  }
+  if (initialFreeIncluded !== prevFreeIncluded) {
+    setPrevFreeIncluded(initialFreeIncluded);
+    setFreeIncludedCredits(String(initialFreeIncluded));
+  }
 
-  const isValid = rows.every(
+  const packsValid = rows.every(
     (r) =>
       r.credits !== "" &&
       !Number.isNaN(Number(r.credits)) &&
@@ -52,16 +70,29 @@ export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
       !Number.isNaN(Number(r.amount)) &&
       Number(r.amount) >= 0,
   );
-  const normalized = rows.map((r) => ({
+  const perSubjectValid =
+    creditsPerSubject !== "" && !Number.isNaN(Number(creditsPerSubject)) && Number(creditsPerSubject) >= 0;
+  const freeIncludedValid =
+    freeIncludedCredits !== "" && !Number.isNaN(Number(freeIncludedCredits)) && Number(freeIncludedCredits) >= 0;
+  const isValid = packsValid && perSubjectValid && freeIncludedValid;
+
+  const normalizedPacks = rows.map((r) => ({
     credits: Number(r.credits),
     amount: Number(r.amount),
     isActive: r.isActive !== false,
   }));
-  const isDirty = isValid && !packsEqual(normalized, (packs ?? []).map((p) => ({
-    credits: p.credits,
-    amount: p.amount,
-    isActive: p.isActive !== false,
-  })));
+  const packsDirty = !packsEqual(
+    normalizedPacks,
+    (packs ?? []).map((p) => ({
+      credits: p.credits,
+      amount: p.amount,
+      isActive: p.isActive !== false,
+    })),
+  );
+  const settingsDirty =
+    Number(creditsPerSubject) !== Number(initialCreditsPerSubject) ||
+    Number(freeIncludedCredits) !== Number(initialFreeIncluded);
+  const isDirty = isValid && (packsDirty || settingsDirty);
 
   function updateRow(index, field, value) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
@@ -75,6 +106,12 @@ export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
     setRows((current) => [...current, { credits: "", amount: "", isActive: true }]);
   }
 
+  function handleReset() {
+    setRows(packs ?? []);
+    setCreditsPerSubject(String(initialCreditsPerSubject));
+    setFreeIncludedCredits(String(initialFreeIncluded));
+  }
+
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex items-start gap-3 border-b border-slate-100 bg-gradient-to-br from-emerald-50 to-white px-5 py-4">
@@ -84,12 +121,43 @@ export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
         <div>
           <h2 className="text-sm font-bold text-slate-900">Syllabus search credits</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Free users get 1 included search; paid users get 5. Extra packs below are sold on the syllabus search page.
+            Configure free included searches, credits per subject unlock, and buyable packs sold on the syllabus search
+            page.
           </p>
         </div>
       </div>
 
-      <div className="space-y-2 px-5 py-4">
+      <div className="space-y-3 px-5 py-4">
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-3">
+          <div className="min-w-0">
+            <label className="mb-1 block text-[11px] font-semibold text-slate-500">Free user credits</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={freeIncludedCredits}
+              onChange={(e) => setFreeIncludedCredits(e.target.value)}
+              className={`${FORM_INPUT} bg-white py-1.5 text-sm font-semibold text-emerald-700`}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">Granted once to every new account</p>
+          </div>
+          <div className="min-w-0">
+            <label className="mb-1 block text-[11px] font-semibold text-slate-500">Credits per subject unlock</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={creditsPerSubject}
+              onChange={(e) => setCreditsPerSubject(e.target.value)}
+              className={`${FORM_INPUT} bg-white py-1.5 text-sm font-semibold text-emerald-700`}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              e.g. 3 subjects → {(Number(creditsPerSubject) || 0) * 3} credits
+            </p>
+          </div>
+        </div>
+
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Buyable packs</p>
         {rows.length === 0 && <p className="text-sm text-slate-400">No packs yet — students won&apos;t be able to buy extra credits.</p>}
         {rows.map((row, index) => (
           <div key={index} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
@@ -140,7 +208,13 @@ export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
           <div className="flex-1" />
           <button
             type="button"
-            onClick={() => onSave(normalized)}
+            onClick={() =>
+              onSave({
+                packs: normalizedPacks,
+                creditsPerSubject: Number(creditsPerSubject),
+                freeIncludedCredits: Number(freeIncludedCredits),
+              })
+            }
             disabled={!isDirty || !isValid || isSaving}
             className={`${BTN_PRIMARY} w-auto px-5 py-1.5 text-sm`}
           >
@@ -149,7 +223,7 @@ export default function SearchCreditPacksCard({ packs, onSave, isSaving }) {
           {isDirty && (
             <button
               type="button"
-              onClick={() => setRows(packs ?? [])}
+              onClick={handleReset}
               disabled={isSaving}
               className={`${BTN_SECONDARY} w-auto px-4 py-1.5 text-sm`}
             >
