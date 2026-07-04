@@ -31,3 +31,84 @@ export function parseQuestionContent(raw) {
 
   return null;
 }
+
+function truncateText(text, max) {
+  if (!text) return "";
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1)}…`;
+}
+
+function capitalizeWord(value) {
+  if (!value) return "";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export function formatQuestionType(type) {
+  if (!type) return null;
+  return capitalizeWord(String(type).replace(/_/g, " "));
+}
+
+/** Readable one-line preview — prefers structured content over raw question_text. */
+export function formatQuestionPreview(question, max = 120) {
+  if (!question) return "";
+
+  const structured =
+    parseQuestionContent(question.content) ?? parseQuestionContent(question.question_text);
+
+  if (structured) {
+    const parts = [];
+    if (structured.stem) parts.push(structured.stem);
+    if (structured.instruction) parts.push(structured.instruction);
+    if (structured.sub_parts?.[0]?.text) parts.push(structured.sub_parts[0].text);
+    const combined = parts.join(" — ") || structured.context || "";
+    if (combined) return truncateText(combined, max);
+  }
+
+  const plain = String(question.question_text ?? "").trim();
+  if (plain && !plain.startsWith("{")) return truncateText(plain, max);
+
+  if (question.concept) return truncateText(String(question.concept), max);
+
+  const topic = question.topic_name?.trim() || "General";
+  const type = formatQuestionType(question.question_type) || "Question";
+  const marks = Number(question.marks) || 0;
+  return marks ? `${type} · ${topic} (${marks} marks)` : `${type} · ${topic}`;
+}
+
+export function isCompoundQuestion(question) {
+  const structured =
+    parseQuestionContent(question?.content) ?? parseQuestionContent(question?.question_text);
+  return Boolean(structured?.sub_parts?.length > 1);
+}
+
+/** Map question id → short human label for replacing UUIDs in AI copy. */
+export function buildQuestionLabelMap(questions = [], priorityOrder = []) {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const labels = new Map();
+
+  priorityOrder.forEach((id, index) => {
+    const question = byId.get(id);
+    if (!question) return;
+    labels.set(id, `Q${index + 1} · ${formatQuestionPreview(question, 52)}`);
+  });
+
+  for (const question of questions) {
+    if (!labels.has(question.id)) {
+      labels.set(question.id, formatQuestionPreview(question, 65));
+    }
+  }
+
+  return labels;
+}
+
+export function replaceQuestionIdsInText(text, labelById) {
+  if (!text || !labelById?.size) return text ?? "";
+  return String(text).replace(
+    /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi,
+    (match) => {
+      const label = labelById.get(match) ?? labelById.get(match.toLowerCase());
+      return label ? `[${label}]` : match;
+    },
+  );
+}

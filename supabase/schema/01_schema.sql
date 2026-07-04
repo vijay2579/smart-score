@@ -28,6 +28,7 @@ DROP FUNCTION IF EXISTS public.complete_search_credit_order(UUID, UUID, TEXT, TE
 DROP FUNCTION IF EXISTS public.add_search_credits(UUID, INTEGER) CASCADE;
 DROP FUNCTION IF EXISTS public.consume_search_credit_for(UUID) CASCADE;
 DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
+DROP FUNCTION IF EXISTS public.deactivate_expired_syllabus_search_reports() CASCADE;
 DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
 DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
@@ -42,6 +43,7 @@ DROP TABLE IF EXISTS subject_pricing CASCADE;
 DROP TABLE IF EXISTS subject_pricing_defaults CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
 DROP TABLE IF EXISTS ai_processing_log CASCADE;
+DROP TABLE IF EXISTS syllabus_search_report CASCADE;
 DROP TABLE IF EXISTS user_bookmark CASCADE;
 DROP TABLE IF EXISTS subscription CASCADE;
 DROP TABLE IF EXISTS payment_order_item CASCADE;
@@ -571,6 +573,26 @@ CREATE TABLE search_credit_order (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Saved Units & Modules AI reports — one row per search, visible for 7 days.
+CREATE TABLE syllabus_search_report (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    subject_id UUID NOT NULL REFERENCES subject(id),
+    subject_name TEXT NOT NULL,
+    syllabus_text TEXT NOT NULL,
+    extracted_topics TEXT[] NOT NULL DEFAULT '{}',
+    extracted_keywords TEXT[] NOT NULL DEFAULT '{}',
+    question_count INTEGER NOT NULL DEFAULT 0,
+    questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ai_report JSONB,
+    headline TEXT,
+    model_used TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE user_bookmark (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES app_user(id),
@@ -627,6 +649,12 @@ CREATE INDEX payment_order_item_subject_idx ON payment_order_item(subject_id);
 CREATE INDEX idx_pricing_active ON subject_pricing(subject_id) WHERE is_active = TRUE;
 CREATE INDEX idx_progress_mastery ON user_progress(user_id, status);
 CREATE INDEX idx_report_open ON content_report(status) WHERE status = 'open';
+CREATE INDEX syllabus_search_report_user_active_idx
+  ON syllabus_search_report (user_id, created_at DESC)
+  WHERE is_active = true;
+CREATE INDEX syllabus_search_report_expires_idx
+  ON syllabus_search_report (expires_at)
+  WHERE is_active = true;
 
 CREATE INDEX idx_question_keywords_gin ON question USING gin(keywords);
 CREATE INDEX idx_question_hash ON question(topic_id, question_hash);

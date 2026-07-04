@@ -27,10 +27,8 @@ function CloseIcon(props) {
 // handing the browser's own PDF plugin an <iframe src="...pdf">) so
 // there's no native toolbar offering "download"/"print" buttons, and
 // nothing a right-click can save as a standalone file. Combined with a
-// tiled watermark and a print-time blackout (see PdfViewerModal.scss),
-// this is a reasonable deterrent for a browser-based preview — a
-// determined user could still screenshot the screen, which no web
-// client can fully prevent.
+// print-time blackout (see PdfViewerModal.scss), this is a reasonable
+// deterrent for a browser-based preview.
 export default function PdfViewerModal({ pdfUrl, title, onClose }) {
   const containerRef = useRef(null);
   const scrollRef = useRef(null);
@@ -116,10 +114,6 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
           const pageWrapper = document.createElement("div");
           pageWrapper.className = "pdf-modal__page relative mb-4";
           pageWrapper.appendChild(canvas);
-
-          const watermark = document.createElement("div");
-          watermark.className = "pdf-modal__watermark";
-          pageWrapper.appendChild(watermark);
 
           container?.appendChild(pageWrapper);
 

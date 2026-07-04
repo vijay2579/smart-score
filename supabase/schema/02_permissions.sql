@@ -102,6 +102,7 @@ GRANT SELECT, INSERT, UPDATE ON public.app_user TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_bookmark TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_progress TO authenticated;
 GRANT SELECT, INSERT ON public.content_report TO authenticated;
+GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
 -- Students can see their own subscriptions/orders (RLS: own_subscriptions,
 -- own_orders) but never write them directly — writes are service-role
@@ -143,6 +144,7 @@ ALTER TABLE public.subscription ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_bookmark ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.content_report ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.syllabus_search_report ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_profile" ON public.app_user;
 CREATE POLICY "own_profile" ON public.app_user
@@ -212,6 +214,22 @@ CREATE POLICY "own_progress" ON public.user_progress
 DROP POLICY IF EXISTS "own_reports" ON public.content_report;
 CREATE POLICY "own_reports" ON public.content_report
   FOR ALL USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report
+  FOR SELECT USING (
+    auth.uid() = user_id
+    AND is_active = true
+    AND expires_at > now()
+  );
+
+DROP POLICY IF EXISTS "service_writes_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "service_writes_syllabus_search_reports" ON public.syllabus_search_report
+  FOR INSERT WITH CHECK (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "service_updates_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "service_updates_syllabus_search_reports" ON public.syllabus_search_report
+  FOR UPDATE USING (auth.role() = 'service_role');
 
 -- ── Public catalog/content tables ───────────────────────────────
 -- These are meant to be public catalog/content data (no student-
@@ -751,6 +769,29 @@ $$;
 REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) TO service_role;
+
+-- Marks expired Units & Modules reports inactive so RLS hides them.
+CREATE OR REPLACE FUNCTION public.deactivate_expired_syllabus_search_reports()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count INTEGER;
+BEGIN
+  UPDATE public.syllabus_search_report
+  SET is_active = false, updated_at = now()
+  WHERE is_active = true
+    AND expires_at <= now();
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.deactivate_expired_syllabus_search_reports() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.deactivate_expired_syllabus_search_reports() TO service_role;
 
 
 -- ============================================================

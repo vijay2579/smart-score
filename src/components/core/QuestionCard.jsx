@@ -240,7 +240,7 @@ export default function QuestionCard({
   }
 
   return (
-    <article className={`question-card ${rankStyle.card}`}>
+    <article id={question.id ? `question-${question.id}` : undefined} className={`question-card ${rankStyle.card}`}>
       <div className="question-card__row">
         {rank != null && (
           <span className={`question-card__rank ${rankStyle.badge}`}>{rank}</span>

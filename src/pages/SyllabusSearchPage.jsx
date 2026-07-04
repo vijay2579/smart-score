@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionCard from "../components/core/QuestionCard";
+import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
+import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../hooks/useAuth";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
@@ -14,7 +17,7 @@ import {
   useSubjectAccess,
 } from "../hooks/useSubjectAccess";
 import { useToast } from "../hooks/useToast";
-import { UNIT_SEARCH_TITLE } from "../routes/paths";
+import { UNIT_SEARCH_TITLE, ROUTES, INSIGHTS_LABEL } from "../routes/paths";
 import {
   useGetMySearchCreditsQuery,
   useGetSearchCreditPacksQuery,
@@ -28,8 +31,13 @@ import {
   FORM_INPUT,
 } from "../styles/ui";
 import { formatCurrency } from "../utils/currency";
+import {
+  buildQuestionPriorityTiers,
+  mergeAiQuestionPriorities,
+  sortQuestionsByPriority,
+} from "../utils/questionSetAnalytics";
 
-const MAX_CHARS = 4_000;
+const MAX_CHARS = 8_000;
 /** Stable empty list — `?? []` would allocate a new array every render and
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
@@ -58,7 +66,7 @@ function SyllabusSearchProgress() {
             </span>
           ))}
         </span>{" "}
-        are working together to get the best result…
+        are analysing your syllabus and building your report…
       </p>
     </div>
   );
@@ -146,6 +154,18 @@ export default function SyllabusSearchPage() {
     selectedTypes.length > 0 ||
     selectedAppearances.length > 0;
   const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
+
+  const priorityOrder = useMemo(() => {
+    if (!result?.questions?.length) return [];
+    const base = buildQuestionPriorityTiers(workingQuestions);
+    return mergeAiQuestionPriorities(base, result?.aiReport?.questionPriorities).order;
+  }, [workingQuestions, result?.aiReport?.questionPriorities, result?.questions?.length]);
+
+  const prioritizedQuestions = useMemo(
+    () => sortQuestionsByPriority(visibleQuestions, priorityOrder),
+    [visibleQuestions, priorityOrder],
+  );
+
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
   const canSearch =
     Boolean(subject?.id) &&
@@ -430,6 +450,13 @@ export default function SyllabusSearchPage() {
 
       {!isLoading && result && (
         <div className="syllabus-search__results mt-4">
+          <SearchQueryPanel
+            syllabusText={text.trim()}
+            subjectName={subject?.full_name || subject?.canonical_name}
+            extractedTopics={result.extractedTopics}
+            extractedKeywords={result.extractedKeywords}
+            className="syllabus-search__query"
+          />
           {questions.length === 0 ? (
             <div className={EMPTY_STATE}>
               {result.message ||
@@ -441,16 +468,35 @@ export default function SyllabusSearchPage() {
             </div>
           ) : (
             <>
+              {result.reportId && (
+                <p className="syllabus-search__saved">
+                  Report saved to{" "}
+                  <Link to={`${ROUTES.insights}/${result.reportId}`} className="syllabus-search__saved-link">
+                    {INSIGHTS_LABEL}
+                  </Link>
+                  {result.expiresAt
+                    ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                    : " · available for 7 days"}
+                </p>
+              )}
+              <QuestionSetAnalyticsReport
+                questions={workingQuestions}
+                aiReport={result.aiReport}
+                extractedTopics={result.extractedTopics}
+                extractedKeywords={result.extractedKeywords}
+                subjectLabel={subject?.full_name || subject?.canonical_name}
+                className="syllabus-search__report"
+              />
               <p className="syllabus-search__count">
                 {questions.length} question{questions.length === 1 ? "" : "s"}{" "}
-                matched
+                matched · sorted high → low priority
                 {isLocked ? ` · showing ${FREE_QUESTION_LIMIT} free` : ""}
                 {result.creditsRemaining != null && !isAdmin
                   ? ` · ${result.creditsRemaining} credit${result.creditsRemaining === 1 ? "" : "s"} left`
                   : ""}
               </p>
               <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
-                {visibleQuestions.map((question, index) => (
+                {prioritizedQuestions.map((question, index) => (
                   <QuestionCard
                     key={question.id}
                     question={question}

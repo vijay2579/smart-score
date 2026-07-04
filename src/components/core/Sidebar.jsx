@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
-import { ROUTES, UNIT_SEARCH_LABEL } from "../../routes/paths";
+import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 
 function DashboardIcon(props) {
@@ -253,6 +253,26 @@ function BookOpenIcon(props) {
   );
 }
 
+function ChartIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M4 19V5" />
+      <path d="M4 19h16" />
+      <path d="M8 17V11" />
+      <path d="M12 17V7" />
+      <path d="M16 17v-4" />
+    </svg>
+  );
+}
+
 function SearchIcon(props) {
   return (
     <svg
@@ -306,6 +326,7 @@ const EXTERNAL_PREP_ITEMS = [
 
 const INTERNAL_PREP_ITEMS = [
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
+  { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
 ];
 
 const EXTERNAL_PREP_PATHS = EXTERNAL_PREP_ITEMS.map((item) => item.to);

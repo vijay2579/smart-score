@@ -1,6 +1,40 @@
 import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
 import { invokeEdgeFunction, supabase } from "../utils/supabase";
 
+function normalizeSyllabusQuestion(q) {
+  return {
+    ...q,
+    marks: q.marks != null ? Number(q.marks) : q.marks,
+    occurrence_count:
+      q.occurrence_count != null ? Number(q.occurrence_count) : q.occurrence_count,
+    topic_name: q.topic_name ?? "",
+  };
+}
+
+function normalizeSearchInsightRow(row) {
+  if (!row) return null;
+  const rawQuestions = Array.isArray(row.questions) ? row.questions : [];
+  const aiReport = row.ai_report ?? null;
+
+  return {
+    id: row.id,
+    subjectId: row.subject_id,
+    subjectName: row.subject_name,
+    headline: row.headline || aiReport?.headline || null,
+    summary: aiReport?.summary || null,
+    scoreOutlook: aiReport?.scoreOutlook || null,
+    syllabusText: row.syllabus_text,
+    extractedTopics: row.extracted_topics ?? [],
+    extractedKeywords: row.extracted_keywords ?? [],
+    questionCount: Number(row.question_count) || rawQuestions.length,
+    questions: rawQuestions.map(normalizeSyllabusQuestion),
+    aiReport,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    modelUsed: row.model_used ?? null,
+  };
+}
+
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
 // than a shared `query` + `baseQuery`, since each one is a distinct
 // supabase-js call — a Firebase/Supabase-style RTK Query setup doesn't
@@ -20,6 +54,7 @@ export const contentApi = createApi({
     "AdminCreditPayments",
     "SearchCredits",
     "MyPayments",
+    "SearchInsights",
   ],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
@@ -1029,19 +1064,92 @@ export const contentApi = createApi({
             extractedKeywords: data?.extractedKeywords ?? [],
             topics: data?.topics ?? [],
             keywords: data?.keywords ?? [],
-            questions: rawQuestions.map((q) => ({
-              ...q,
-              marks: q.marks != null ? Number(q.marks) : q.marks,
-              occurrence_count:
-                q.occurrence_count != null ? Number(q.occurrence_count) : q.occurrence_count,
-              topic_name: q.topic_name ?? "",
-            })),
+            questions: rawQuestions.map(normalizeSyllabusQuestion),
             creditsRemaining: data?.creditsRemaining ?? null,
             message: data?.message ?? null,
+            aiReport: data?.aiReport ?? null,
+            reportId: data?.reportId ?? null,
+            expiresAt: data?.expiresAt ?? null,
           },
         };
       },
-      invalidatesTags: [{ type: "SearchCredits", id: "ME" }],
+      invalidatesTags: [
+        { type: "SearchCredits", id: "ME" },
+        { type: "SearchInsights", id: "LIST" },
+      ],
+    }),
+
+    getMySearchInsights: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: [] };
+
+        await supabase.rpc("deactivate_expired_syllabus_search_reports");
+
+        const { data, error } = await supabase
+          .from("syllabus_search_report")
+          .select(
+            "id, subject_id, subject_name, headline, question_count, extracted_topics, extracted_keywords, ai_report, expires_at, created_at",
+          )
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false });
+
+        if (error) return { error };
+
+        return {
+          data: (data ?? []).map((row) => {
+            const aiReport = row.ai_report ?? {};
+            const questionPriorities = Array.isArray(aiReport.questionPriorities)
+              ? aiReport.questionPriorities
+              : [];
+            const priorityTopics = Array.isArray(aiReport.priorityTopics)
+              ? aiReport.priorityTopics
+              : [];
+
+            return {
+              id: row.id,
+              subjectId: row.subject_id,
+              subjectName: row.subject_name,
+              headline: row.headline || aiReport.headline || null,
+              summary: aiReport.summary || null,
+              scoreOutlook: aiReport.scoreOutlook || null,
+              questionCount: Number(row.question_count) || 0,
+              extractedTopics: row.extracted_topics ?? [],
+              extractedKeywords: row.extracted_keywords ?? [],
+              priorityTopicLabels: priorityTopics.slice(0, 3).map((item) => item.topic).filter(Boolean),
+              highPriorityCount: questionPriorities.filter((item) => item.tier === "high").length,
+              hasStudyPlans: Boolean(aiReport.studyPlans || aiReport.oneDayPlan || aiReport.twoDayPlan),
+              expiresAt: row.expires_at,
+              createdAt: row.created_at,
+            };
+          }),
+        };
+      },
+      providesTags: [{ type: "SearchInsights", id: "LIST" }],
+    }),
+
+    getSearchInsightById: builder.query({
+      async queryFn({ userId, reportId }) {
+        if (!userId || !reportId) return { error: { message: "Report not found" } };
+
+        await supabase.rpc("deactivate_expired_syllabus_search_reports");
+
+        const { data, error } = await supabase
+          .from("syllabus_search_report")
+          .select("*")
+          .eq("id", reportId)
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .gt("expires_at", new Date().toISOString())
+          .maybeSingle();
+
+        if (error) return { error };
+        if (!data) return { error: { message: "Report not found or expired" } };
+
+        return { data: normalizeSearchInsightRow(data) };
+      },
+      providesTags: (_result, _error, arg) => [{ type: "SearchInsights", id: arg.reportId }],
     }),
 
     getMySearchCredits: builder.query({
@@ -1314,6 +1422,8 @@ export const {
   useGetAdminPaymentsQuery,
   useGetAdminCreditPaymentsQuery,
   useSearchBySyllabusMutation,
+  useGetMySearchInsightsQuery,
+  useGetSearchInsightByIdQuery,
   useGetMySearchCreditsQuery,
   useGetSearchCreditPacksQuery,
   useGetAdminSearchCreditPacksQuery,

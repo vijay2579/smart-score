@@ -1,0 +1,307 @@
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import Loader from "../components/core/Loader";
+import PageShell from "../components/core/PageShell";
+import { useAuth } from "../hooks/useAuth";
+import { INSIGHTS_TITLE, ROUTES, UNIT_SEARCH_LABEL } from "../routes/paths";
+import { useGetMySearchInsightsQuery } from "../store/contentApi";
+import { scoreOutlookMeta } from "../utils/questionSetAnalytics";
+import { daysUntil, formatDate } from "../utils/date";
+import { BANNER_ERROR, EMPTY_STATE } from "../styles/ui";
+import "../styles/component/InsightsPage.scss";
+
+const REPORT_FEATURES = [
+  { label: "Must-do list", detail: "High / medium / low priority questions" },
+  { label: "1–3 day plans", detail: "Hour-by-hour cram schedules" },
+  { label: "Coverage map", detail: "How much exam you cover with less study" },
+  { label: "Exam strategy", detail: "Quick wins, gaps, and attempt order" },
+];
+
+function SparkleIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
+    </svg>
+  );
+}
+
+function HeroStat({ value, label, tone = "blue" }) {
+  return (
+    <div className={`insights-page__stat insights-page__stat--${tone}`}>
+      <span className="insights-page__stat-value">{value}</span>
+      <span className="insights-page__stat-label">{label}</span>
+    </div>
+  );
+}
+
+function buildInsightsOverview(reports) {
+  if (!reports.length) return null;
+
+  const totalQuestions = reports.reduce((sum, report) => sum + report.questionCount, 0);
+  const subjects = new Set(reports.map((report) => report.subjectName));
+  const outlookCounts = { strong: 0, moderate: 0, "needs-work": 0 };
+
+  for (const report of reports) {
+    if (report.scoreOutlook && outlookCounts[report.scoreOutlook] != null) {
+      outlookCounts[report.scoreOutlook] += 1;
+    }
+  }
+
+  const soonestExpiry = reports.reduce((earliest, report) => {
+    if (!report.expiresAt) return earliest;
+    if (!earliest) return report.expiresAt;
+    return new Date(report.expiresAt) < new Date(earliest) ? report.expiresAt : earliest;
+  }, null);
+
+  const daysToSoonest = daysUntil(soonestExpiry);
+  const highPriorityTotal = reports.reduce(
+    (sum, report) => sum + (report.highPriorityCount || 0),
+    0,
+  );
+
+  return {
+    reportCount: reports.length,
+    totalQuestions,
+    subjectCount: subjects.size,
+    daysToSoonest,
+    soonestExpiry,
+    outlookCounts,
+    highPriorityTotal,
+  };
+}
+
+function InsightsHero({ reports, overview }) {
+  if (!overview) {
+    return (
+      <header className="insights-page__hero">
+        <span className="insights-page__accent" aria-hidden="true" />
+        <div>
+          <p className="insights-page__eyebrow">AI exam prep</p>
+          <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
+          <p className="insights-page__lead">
+            Paste a unit from{" "}
+            <Link to={ROUTES.syllabusSearch} className="insights-page__link">
+              {UNIT_SEARCH_LABEL}
+            </Link>{" "}
+            and get a full analytics report — saved here for one week.
+          </p>
+        </div>
+
+        <div className="insights-page__features" aria-label="What each report includes">
+          {REPORT_FEATURES.map((feature) => (
+            <article key={feature.label} className="insights-page__feature">
+              <strong>{feature.label}</strong>
+              <span>{feature.detail}</span>
+            </article>
+          ))}
+        </div>
+      </header>
+    );
+  }
+
+  const expiryLabel =
+    overview.daysToSoonest == null
+      ? "7-day window"
+      : overview.daysToSoonest === 0
+        ? "Next expires today"
+        : `Next expires in ${overview.daysToSoonest}d`;
+
+  return (
+    <header className="insights-page__hero">
+      <span className="insights-page__accent" aria-hidden="true" />
+      <div>
+        <p className="insights-page__eyebrow">
+          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · auto-expire after 7 days
+        </p>
+        <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
+        <p className="insights-page__lead">
+          Re-open any search to see priority questions, study plans, and exam strategy.
+          {overview.highPriorityTotal > 0 && (
+            <>
+              {" "}
+              You have <strong>{overview.highPriorityTotal} must-do questions</strong> flagged across
+              active reports.
+            </>
+          )}
+        </p>
+      </div>
+
+      <div className="insights-page__stats">
+        <HeroStat value={overview.reportCount} label="Reports" tone="blue" />
+        <HeroStat value={overview.totalQuestions} label="Questions mapped" tone="indigo" />
+        <HeroStat value={overview.subjectCount} label="Subjects" tone="violet" />
+        <HeroStat
+          value={overview.daysToSoonest ?? "—"}
+          label={expiryLabel}
+          tone={overview.daysToSoonest != null && overview.daysToSoonest <= 2 ? "amber" : "blue"}
+        />
+      </div>
+
+      {(overview.outlookCounts.strong > 0 ||
+        overview.outlookCounts.moderate > 0 ||
+        overview.outlookCounts["needs-work"] > 0) && (
+        <div className="insights-page__outlook-row" aria-label="Prep outlook across reports">
+          {overview.outlookCounts.strong > 0 && (
+            <span className="insights-page__outlook-chip insights-page__outlook-chip--green">
+              {overview.outlookCounts.strong} strong prep
+            </span>
+          )}
+          {overview.outlookCounts.moderate > 0 && (
+            <span className="insights-page__outlook-chip insights-page__outlook-chip--blue">
+              {overview.outlookCounts.moderate} moderate
+            </span>
+          )}
+          {overview.outlookCounts["needs-work"] > 0 && (
+            <span className="insights-page__outlook-chip insights-page__outlook-chip--amber">
+              {overview.outlookCounts["needs-work"]} need focus
+            </span>
+          )}
+        </div>
+      )}
+
+      <p className="insights-page__renew-hint">
+        Run a new search on{" "}
+        <Link to={ROUTES.syllabusSearch} className="insights-page__link">
+          {UNIT_SEARCH_LABEL}
+        </Link>{" "}
+        anytime
+        {overview.soonestExpiry
+          ? ` · oldest slot clears ${formatDate(overview.soonestExpiry)}`
+          : ""}
+      </p>
+    </header>
+  );
+}
+
+function InsightCard({ report }) {
+  const outlook = scoreOutlookMeta(report.scoreOutlook);
+  const daysLeft = daysUntil(report.expiresAt);
+  const expiryPct =
+    daysLeft == null ? null : Math.max(Math.min(Math.round((daysLeft / 7) * 100), 100), 4);
+
+  return (
+    <Link to={`${ROUTES.insights}/${report.id}`} className="insights-card">
+      <div className="insights-card__top">
+        <span className="insights-card__badge">
+          <SparkleIcon className="insights-card__badge-icon" />
+          AI report
+        </span>
+        {report.scoreOutlook && (
+          <span className={`insights-card__outlook insights-card__outlook--${outlook.tone}`}>
+            {outlook.label}
+          </span>
+        )}
+      </div>
+
+      <h2 className="insights-card__title">
+        {report.headline || `${report.questionCount} questions · ${report.subjectName}`}
+      </h2>
+
+      {report.summary && <p className="insights-card__summary">{report.summary}</p>}
+
+      {(report.priorityTopicLabels?.length > 0 || report.highPriorityCount > 0) && (
+        <div className="insights-card__highlights">
+          {report.highPriorityCount > 0 && (
+            <span className="insights-card__chip insights-card__chip--high">
+              {report.highPriorityCount} must-do
+            </span>
+          )}
+          {report.hasStudyPlans && (
+            <span className="insights-card__chip">1 / 2 / 3-day plans</span>
+          )}
+          {report.extractedTopics?.length > 0 && (
+            <span className="insights-card__chip">
+              {report.extractedTopics.length} syllabus topic
+              {report.extractedTopics.length === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+      )}
+
+      {report.priorityTopicLabels?.length > 0 && (
+        <ul className="insights-card__topics" aria-label="Revise first">
+          {report.priorityTopicLabels.map((topic) => (
+            <li key={topic}>{topic}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="insights-card__meta">
+        <span>{report.subjectName}</span>
+        <span>{report.questionCount} question{report.questionCount === 1 ? "" : "s"}</span>
+        <span>{formatDate(report.createdAt)}</span>
+      </div>
+
+      {daysLeft != null && expiryPct != null && (
+        <div className="insights-card__expiry-bar" aria-hidden="true">
+          <div className="insights-card__expiry-fill" style={{ width: `${expiryPct}%` }} />
+        </div>
+      )}
+
+      {daysLeft != null && (
+        <p className="insights-card__expiry">
+          {daysLeft === 0
+            ? "Expires today — open now or run a fresh search"
+            : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left · until ${formatDate(report.expiresAt)}`}
+        </p>
+      )}
+    </Link>
+  );
+}
+
+export default function InsightsPage() {
+  const { user } = useAuth();
+  const { data: reports = [], isLoading, error } = useGetMySearchInsightsQuery(user?.id, {
+    skip: !user?.id,
+  });
+
+  const overview = useMemo(() => buildInsightsOverview(reports), [reports]);
+  const errorMessage = error?.message || (error ? "Couldn't load your insights." : null);
+
+  return (
+    <PageShell>
+      <div className="insights-page">
+        {!isLoading && <InsightsHero reports={reports} overview={overview} />}
+
+        {isLoading && (
+          <header className="insights-page__hero insights-page__hero--loading">
+            <span className="insights-page__accent" aria-hidden="true" />
+            <div>
+              <p className="insights-page__eyebrow">AI exam prep</p>
+              <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
+            </div>
+          </header>
+        )}
+
+        {isLoading && (
+          <div className="insights-page__loader">
+            <Loader label="Loading your reports…" size="md" />
+          </div>
+        )}
+
+        {errorMessage && <p className={BANNER_ERROR}>{errorMessage}</p>}
+
+        {!isLoading && !errorMessage && reports.length === 0 && (
+          <div className={`${EMPTY_STATE} insights-page__empty`}>
+            <p>No insights yet.</p>
+            <p className="insights-page__empty-hint">
+              Paste a full unit description on{" "}
+              <Link to={ROUTES.syllabusSearch} className="insights-page__link">
+                {UNIT_SEARCH_LABEL}
+              </Link>{" "}
+              — your priority list, study plans, and coverage analysis will appear here for 7 days.
+            </p>
+          </div>
+        )}
+
+        {!isLoading && reports.length > 0 && (
+          <div className="insights-page__grid">
+            {reports.map((report) => (
+              <InsightCard key={report.id} report={report} />
+            ))}
+          </div>
+        )}
+      </div>
+    </PageShell>
+  );
+}

@@ -33,6 +33,8 @@ const PredictedQuestionsPage = lazy(() => import("./pages/PredictedQuestionsPage
 const PaperViewerPage = lazy(() => import("./pages/PaperViewerPage"));
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
+const InsightsPage = lazy(() => import("./pages/InsightsPage"));
+const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
 const AdminPricingPage = lazy(() => import("./pages/admin/AdminPricingPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
@@ -121,6 +123,22 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <SyllabusSearchPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.insights}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <InsightsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={`${ROUTES.insights}/:reportId`}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <InsightReportPage />
                 </Suspense>
               }
             />

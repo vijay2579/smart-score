@@ -11,6 +11,7 @@ export const ROUTES = {
   browsePaper: "/questions/browse-paper",
   bookmarks: "/bookmarks",
   syllabusSearch: "/search/syllabus",
+  insights: "/insights",
   adminPricing: "/admin/pricing",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
@@ -20,3 +21,5 @@ export const ROUTES = {
 /** Student-facing nav / page title — paste official units or modules to match questions. */
 export const UNIT_SEARCH_LABEL = "Units & Modules";
 export const UNIT_SEARCH_TITLE = "Units & modules";
+export const INSIGHTS_LABEL = "Insights";
+export const INSIGHTS_TITLE = "Insights";
