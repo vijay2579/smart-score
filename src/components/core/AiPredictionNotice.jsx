@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { getAiPageNotice } from "../../constants/aiPageNotices";
 import "../../styles/core/AiPredictionNotice.scss";
 
-const DISMISS_MS = 20_000;
+const DISMISS_MS = 3_000;
 const FADE_MS = 400;
 
 function SparkleIcon(props) {

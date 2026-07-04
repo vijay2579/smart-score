@@ -1,8 +1,8 @@
 import { Link, Outlet } from "react-router-dom";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
-import "../styles/core/SmartScoreLogo.scss";
 import "../styles/component/AuthLayout.scss";
+import "../styles/core/SmartScoreLogo.scss";
 
 function SparkleIcon(props) {
   return (
@@ -143,12 +143,14 @@ const HIGHLIGHTS = [
   {
     icon: ClockIcon,
     title: "Study smarter, not longer",
-    description: "Skip the guesswork. Revise the topics most likely to show up, first.",
+    description:
+      "Skip the guesswork. Revise the topics most likely to show up, first.",
   },
   {
     icon: TrendingUpIcon,
     title: "Walk in confident",
-    description: "Know your syllabus's hotspots before anyone else in class does.",
+    description:
+      "Know your syllabus's hotspots before anyone else in class does.",
   },
 ];
 
@@ -181,19 +183,28 @@ const AI_ENGINES = [
 
 function AiSpotlight({ compact = false }) {
   return (
-    <section className={`auth-ai-spotlight${compact ? " auth-ai-spotlight--compact" : ""}`} aria-label="AI-powered platform">
+    <section
+      className={`auth-ai-spotlight${compact ? " auth-ai-spotlight--compact" : ""}`}
+      aria-label="AI-powered platform"
+    >
       <span className="auth-ai-spotlight__badge">
-        <SparkleIcon className="auth-ai-spotlight__sparkle" />
-        4 AIs · one platform
+        <SparkleIcon className="auth-ai-spotlight__sparkle" />4 AI's · one
+        platform
       </span>
-      <h2 className="auth-ai-spotlight__title">Built with four AI engines working together</h2>
+      <h2 className="auth-ai-spotlight__title">
+        Built with four AI engines working together
+      </h2>
       <p className="auth-ai-spotlight__message">
-        Smart Score combines four specialised AI systems — each handles a different layer of exam prep, so your
-        rankings, predictions, and model papers are sharper than any single model alone.
+        Smart Score combines four specialised AI systems — each handles a
+        different layer of exam prep, so your rankings, predictions, and model
+        papers are sharper than any single model alone.
       </p>
       <ul className="auth-ai-spotlight__grid">
         {AI_ENGINES.map(({ icon: Icon, label, detail, tone }) => (
-          <li key={label} className={`auth-ai-spotlight__chip auth-ai-spotlight__chip--${tone}`}>
+          <li
+            key={label}
+            className={`auth-ai-spotlight__chip auth-ai-spotlight__chip--${tone}`}
+          >
             <span className="auth-ai-spotlight__chip-icon" aria-hidden="true">
               <Icon className="h-3.5 w-3.5" />
             </span>
@@ -212,16 +223,20 @@ export default function AuthLayout() {
   return (
     <div className="auth-backdrop relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
       <div className="hidden w-full max-w-md lg:block">
-        <Link to={ROUTES.signIn} className="auth-brand text-inherit no-underline">
+        <Link
+          to={ROUTES.signIn}
+          className="auth-brand text-inherit no-underline"
+        >
           <SmartScoreLogo markSize={36} />
         </Link>
 
-        <h1 className="auth-headline">Ace exams with the questions that actually matter.</h1>
+        <h1 className="auth-headline">
+          Ace exams with the questions that actually matter.
+        </h1>
         <p className="auth-lead">
-          Smart Score turns years of past question papers into your personal exam cheat sheet — minus the cheating.
+          Smart Score turns years of past question papers into your personal
+          exam cheat sheet — minus the cheating.
         </p>
-
-        <AiSpotlight />
 
         <ul className="auth-highlights">
           {HIGHLIGHTS.map(({ icon: Icon, title, description }) => (
@@ -240,10 +255,15 @@ export default function AuthLayout() {
 
       <div className="w-full max-w-md">
         <div className="mb-5 text-center lg:hidden">
-          <Link to={ROUTES.signIn} className="auth-brand auth-brand--center text-inherit no-underline">
+          <Link
+            to={ROUTES.signIn}
+            className="auth-brand auth-brand--center text-inherit no-underline"
+          >
             <SmartScoreLogo markSize={32} />
           </Link>
-          <p className="auth-mobile-tagline">Ace exams with the questions that actually matter.</p>
+          <p className="auth-mobile-tagline">
+            Ace exams with the questions that actually matter.
+          </p>
         </div>
 
         <AiSpotlight compact />
