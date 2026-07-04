@@ -1022,13 +1022,20 @@ export const contentApi = createApi({
           return { error };
         }
         if (data?.error) return { error: { message: data.error, status: data.status } };
+        const rawQuestions = Array.isArray(data?.questions) ? data.questions : [];
         return {
           data: {
             extractedTopics: data?.extractedTopics ?? [],
             extractedKeywords: data?.extractedKeywords ?? [],
             topics: data?.topics ?? [],
             keywords: data?.keywords ?? [],
-            questions: data?.questions ?? [],
+            questions: rawQuestions.map((q) => ({
+              ...q,
+              marks: q.marks != null ? Number(q.marks) : q.marks,
+              occurrence_count:
+                q.occurrence_count != null ? Number(q.occurrence_count) : q.occurrence_count,
+              topic_name: q.topic_name ?? "",
+            })),
             creditsRemaining: data?.creditsRemaining ?? null,
             message: data?.message ?? null,
           },

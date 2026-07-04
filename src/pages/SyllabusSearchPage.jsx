@@ -82,7 +82,7 @@ export default function SyllabusSearchPage() {
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [searchBySyllabus, { isLoading, error }] =
     useSearchBySyllabusMutation();
-  const { setPageFilterPool, clearAll: clearFilters } =
+  const { setPageFilterPool, clearAll: clearFilters, selectedMarks, selectedTopics, selectedTypes, selectedAppearances } =
     useQuestionFilterSelections();
   const {
     data: credits,
@@ -124,12 +124,12 @@ export default function SyllabusSearchPage() {
   // Publish search results to the global filter bar only after a search has run.
   // Cleared on subject change, failed search, or leaving the page.
   useEffect(() => {
-    if (result) {
-      setPageFilterPool(workingQuestions);
+    if (!result) {
+      setPageFilterPool(null);
+      clearFilters();
       return;
     }
-    setPageFilterPool(null);
-    clearFilters();
+    setPageFilterPool(workingQuestions);
   }, [result, workingQuestions, setPageFilterPool, clearFilters]);
 
   useEffect(() => {
@@ -140,6 +140,12 @@ export default function SyllabusSearchPage() {
   }, [setPageFilterPool, clearFilters]);
 
   const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
+  const hasActiveFilters =
+    selectedMarks.length > 0 ||
+    selectedTopics.length > 0 ||
+    selectedTypes.length > 0 ||
+    selectedAppearances.length > 0;
+  const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
   const canSearch =
     Boolean(subject?.id) &&
@@ -188,11 +194,16 @@ export default function SyllabusSearchPage() {
       }).unwrap();
       clearFilters();
       setResult(data);
-      // Refresh balance from DB (edge function deducts one credit per search).
-      await refetchCredits();
     } catch {
       setResult(null);
-      await refetchCredits();
+    } finally {
+      // Refresh credits after search (edge function deducts one credit).
+      // Keep results visible even if this refetch fails.
+      try {
+        await refetchCredits();
+      } catch {
+        // ignore — search results should still display
+      }
     }
   }
 
@@ -424,7 +435,7 @@ export default function SyllabusSearchPage() {
               {result.message ||
                 "No questions matched those topics for this subject."}
             </div>
-          ) : filteredQuestions.length === 0 ? (
+          ) : visibleQuestions.length === 0 ? (
             <div className={EMPTY_STATE}>
               No questions match the selected filters.
             </div>
@@ -439,7 +450,7 @@ export default function SyllabusSearchPage() {
                   : ""}
               </p>
               <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
-                {filteredQuestions.map((question, index) => (
+                {visibleQuestions.map((question, index) => (
                   <QuestionCard
                     key={question.id}
                     question={question}
