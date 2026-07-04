@@ -428,10 +428,10 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
-  const [openSections, setOpenSections] = useState(() => ({
-    internal: INTERNAL_PREP_PATHS.includes(pathname),
-    external: EXTERNAL_PREP_PATHS.includes(pathname),
-  }));
+  const [openSections, setOpenSections] = useState({
+    internal: true,
+    external: true,
+  });
 
   useEffect(() => {
     setOpenSections((current) => ({
