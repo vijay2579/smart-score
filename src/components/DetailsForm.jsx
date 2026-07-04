@@ -316,6 +316,7 @@ export default function DetailsForm() {
                   getOptionKey={(s) => s.value}
                   getOptionLabel={(s) => s.label}
                   placeholder="Search semesters"
+                  selectionAsPlaceholder
                   required
                   className="mt-1"
                 />
@@ -341,7 +342,7 @@ export default function DetailsForm() {
                   displayValue={collegeDisplay}
                   onChange={(college) => {
                     setCollegeId(college?.id ?? "");
-                    if (college) setCollegeDisplay(collegeLabel(college));
+                    setCollegeDisplay(college ? collegeLabel(college) : "");
                   }}
                   onFocus={() => setCollegeFocused(true)}
                   onBlur={() => setCollegeFocused(false)}
@@ -350,6 +351,7 @@ export default function DetailsForm() {
                   getOptionLabel={collegeLabel}
                   getOptionDescription={collegeDescription}
                   placeholder="Search by college name, short name, city or KEA code"
+                  selectionAsPlaceholder
                   required
                   className="mt-1"
                 />
@@ -368,6 +370,7 @@ export default function DetailsForm() {
                   getOptionLabel={(u) => u.name}
                   getOptionDescription={(u) => u.short_name}
                   placeholder="Search universities"
+                  selectionAsPlaceholder
                   required
                   className="mt-1"
                 />
@@ -386,6 +389,7 @@ export default function DetailsForm() {
                   getOptionLabel={(p) => p.name}
                   getOptionDescription={(p) => p.code}
                   placeholder={universityId ? "Search programs" : "Select a university first"}
+                  selectionAsPlaceholder
                   disabled={!universityId}
                   required
                   className="mt-1"
@@ -405,6 +409,7 @@ export default function DetailsForm() {
                   getOptionLabel={(b) => b.name}
                   getOptionDescription={(b) => b.code}
                   placeholder={programId ? "Search branches" : "Select a program first"}
+                  selectionAsPlaceholder
                   disabled={!programId}
                   required
                   className="mt-1"

@@ -84,6 +84,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             getOptionLabel={subjectLabel}
             getOptionDescription={subjectDescription}
             placeholder="Search or pick a subject…"
+            selectionAsPlaceholder
             className={bar ? "global-filter-bar__subject-input" : compact ? "" : "mt-1"}
           />
         </div>
@@ -96,6 +97,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
           getOptionLabel={subjectLabel}
           getOptionDescription={subjectDescription}
           placeholder="Search subjects"
+          selectionAsPlaceholder
         />
       ) : (
         <label className={`${FORM_LABEL} block`}>
@@ -108,6 +110,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             getOptionLabel={subjectLabel}
             getOptionDescription={subjectDescription}
             placeholder="Search subjects by name"
+            selectionAsPlaceholder
             className="mt-1"
           />
         </label>

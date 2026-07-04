@@ -77,6 +77,7 @@ export default function SearchCreditPacksCard({
   const isValid = packsValid && perSubjectValid && freeIncludedValid;
 
   const normalizedPacks = rows.map((r) => ({
+    id: r.id,
     credits: Number(r.credits),
     amount: Number(r.amount),
     isActive: r.isActive !== false,

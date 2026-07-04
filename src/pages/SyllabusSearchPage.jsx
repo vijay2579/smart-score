@@ -19,7 +19,6 @@ import "../styles/component/SyllabusSearchPage.scss";
 import {
   BANNER_ERROR,
   BTN_PRIMARY,
-  BTN_SECONDARY,
   CONTENT_CARD,
   EMPTY_STATE,
   FORM_INPUT,
@@ -156,37 +155,33 @@ export default function SyllabusSearchPage() {
     error?.message ||
     (error ? "Couldn't analyse that text. Please try again." : null);
 
-  const creditNotice = isAdmin
-    ? "Admins have unlimited syllabus searches."
-    : `You have ${balance} search credit${balance === 1 ? "" : "s"} left. Each Find questions uses 1 credit. Free accounts start with ${includedLimit} credit${includedLimit === 1 ? "" : "s"}; every subject you unlock adds ${creditsPerSubject} credit${creditsPerSubject === 1 ? "" : "s"}. Buy more below if you need extra.`;
+  const creditsLine = isAdmin
+    ? "Unlimited searches"
+    : hasCredits
+      ? `${balance} credit${balance === 1 ? "" : "s"} left · 1 credit per search`
+      : "No credits left · buy a pack to continue";
 
   return (
     <PageShell>
       <form className="syllabus-search" onSubmit={handleSearch}>
-        <div className="syllabus-search__intro">
-          <h1 className="syllabus-search__title">Syllabus search</h1>
-          <p className="syllabus-search__desc">
-            Paste the <strong>entire unit description</strong> from your official syllabus (the full unit text, not just
-            the unit title or a few topic names). Short or incomplete pastes will not match well. AI extracts topics and
-            keywords from that text, then we search only the selected subject in your university and branch.
-          </p>
-        </div>
+        <h1 className="syllabus-search__title">Syllabus search</h1>
 
         {profile?.id && !creditsLoading && (
           <div className={`syllabus-search__credits${hasCredits ? "" : " syllabus-search__credits--empty"}`}>
-            <div className="syllabus-search__credits-copy">
-              <p className="syllabus-search__credits-balance">
-                {isAdmin ? "Unlimited credits" : `${balance} credit${balance === 1 ? "" : "s"} left`}
-              </p>
-              <p className="syllabus-search__credits-note">{creditNotice}</p>
+            <div className="syllabus-search__credits-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </svg>
             </div>
+            <p className="syllabus-search__credits-line">{creditsLine}</p>
             {!isAdmin && (
               <button
                 type="button"
-                className={`${BTN_SECONDARY} syllabus-search__buy-btn`}
+                className={`syllabus-search__buy-btn${showBuyCredits ? " syllabus-search__buy-btn--open" : ""}`}
                 onClick={() => setShowBuyCredits((open) => !open)}
+                aria-expanded={showBuyCredits}
               >
-                {showBuyCredits ? "Hide packs" : "Buy credits"}
+                {showBuyCredits ? "Hide packs" : hasCredits ? "Buy more" : "Buy credits"}
               </button>
             )}
           </div>
@@ -194,7 +189,10 @@ export default function SyllabusSearchPage() {
 
         {showBuyCredits && !isAdmin && (
           <div className="syllabus-search__packs">
-            <p className="syllabus-search__packs-title">Choose a credit pack</p>
+            <p className="syllabus-search__packs-title">Pick a pack</p>
+            <p className="syllabus-search__packs-hint">
+              Start free with {includedLimit} · unlock a subject for +{creditsPerSubject} · or buy a pack below.
+            </p>
             {packs.length === 0 ? (
               <p className="syllabus-search__packs-empty">No credit packs are available yet.</p>
             ) : (
@@ -225,8 +223,16 @@ export default function SyllabusSearchPage() {
           </div>
         )}
 
+        <div className="syllabus-search__tip" role="note">
+          <span className="syllabus-search__tip-badge">Required</span>
+          <p className="syllabus-search__tip-text">
+            Paste the <strong>full unit description</strong> from your official syllabus — topics, subtopics, and
+            details. Titles or short topic lists alone will not match well.
+          </p>
+        </div>
+
         <label className="syllabus-search__label" htmlFor="syllabus-paste">
-          Full unit description from syllabus
+          Unit description
         </label>
 
         {!profileReady || !subject ? (
@@ -276,16 +282,16 @@ export default function SyllabusSearchPage() {
               id="syllabus-paste"
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
-              rows={8}
-              placeholder="Paste the entire unit description from your syllabus here — the full unit text as printed (topics, subtopics, and details). Do not paste only the unit title or a short list of names; incomplete pastes will not work well."
+              rows={7}
+              placeholder="Paste full unit text from your syllabus…"
               maxLength={MAX_CHARS}
               className={`${FORM_INPUT} syllabus-search__textarea`}
             />
             <div className="syllabus-search__meta">
               <span>
-                {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters
+                {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
                 {" · "}
-                Uses 1 credit
+                1 credit
               </span>
               <button type="submit" disabled={!canSearch} className={`${BTN_PRIMARY} syllabus-search__submit`}>
                 Find questions

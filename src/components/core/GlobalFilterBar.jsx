@@ -63,7 +63,7 @@ export default function GlobalFilterBar() {
     pageFilterPool,
     clearAll,
   } = useQuestionFilterSelections();
-  const { setPaper } = usePaperArchive();
+  const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
 
   const isBookmarksPage = pathname === ROUTES.bookmarks;
@@ -145,6 +145,7 @@ export default function GlobalFilterBar() {
                   key={subject?.id ?? "none"}
                   bar
                   subjectId={subject?.id}
+                  paper={paper}
                   onChange={setPaper}
                   limit={isLocked ? FREE_PAPERS_COUNT : undefined}
                   className="w-full"
@@ -161,6 +162,7 @@ export default function GlobalFilterBar() {
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Marks"
+                      accent="marks"
                       options={marksOptions}
                       selected={selectedMarks}
                       onChange={setSelectedMarks}
@@ -171,6 +173,7 @@ export default function GlobalFilterBar() {
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Topic"
+                      accent="topic"
                       options={topicOptions}
                       selected={selectedTopics}
                       onChange={setSelectedTopics}
@@ -181,6 +184,7 @@ export default function GlobalFilterBar() {
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Type"
+                      accent="type"
                       options={typeOptions}
                       selected={selectedTypes}
                       onChange={setSelectedTypes}
@@ -191,6 +195,7 @@ export default function GlobalFilterBar() {
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Appearance"
+                      accent="appearance"
                       options={appearanceOptions}
                       selected={selectedAppearances}
                       onChange={setSelectedAppearances}

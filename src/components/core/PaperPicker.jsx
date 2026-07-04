@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useGetPapersForSubjectQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import UnlockSubjectButton from "./UnlockSubjectButton";
@@ -18,64 +18,67 @@ function paperDescription(paper) {
 // is set (a locked subject's free preview), only the `limit` most
 // recent papers are searchable at all — older papers don't show up in
 // results even if their year/session matches the query. `compact` drops
-// the label for a shorter inline input (filter bars).
-export default function PaperPicker({ subjectId, onChange, limit, className = "", compact = false, bar = false }) {
-  const [selectedLabel, setSelectedLabel] = useState("");
-
+// the label for a shorter inline input (filter bars). Pass `paper` from
+// PaperArchiveContext so the committed session label stays in sync.
+export default function PaperPicker({
+  subjectId,
+  paper,
+  onChange,
+  limit,
+  className = "",
+  compact = false,
+  bar = false,
+}) {
   const { data: allPapers = [], isFetching: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId,
   });
 
   const papers = limit ? allPapers.slice(0, limit) : allPapers;
   const isLimited = limit && allPapers.length > limit;
+  const displayValue = paper ? paperLabel(paper) : "";
 
   const fetchPaperOptions = useCallback(
     async (search) => {
       const trimmed = search.trim().toLowerCase();
       if (!trimmed) return papers;
-      return papers.filter((paper) => paperLabel(paper).toLowerCase().includes(trimmed));
+      return papers.filter((p) => paperLabel(p).toLowerCase().includes(trimmed));
     },
     [papers],
   );
+
+  const selectProps = {
+    displayValue,
+    onChange: (next) => onChange(next ?? null),
+    fetchOptions: fetchPaperOptions,
+    getOptionKey: (p) => p.id,
+    getOptionLabel: paperLabel,
+    getOptionDescription: paperDescription,
+    renderOption: (p) => (
+      <div className="searchable-select__paper-option">
+        <span className="searchable-select__paper-session">{p.session}</span>
+        <span className="searchable-select__paper-year">{p.year}</span>
+        {p.total_questions ? (
+          <span className="searchable-select__paper-count">{p.total_questions} questions</span>
+        ) : null}
+      </div>
+    ),
+    placeholder:
+      !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session",
+    selectionAsPlaceholder: true,
+    disabled: !subjectId || loadingPapers || papers.length === 0,
+  };
 
   return (
     <div className={className}>
       {compact || bar ? (
         <SearchableSelect
-          displayValue={selectedLabel}
-          onChange={(paper) => {
-            setSelectedLabel(paper ? paperLabel(paper) : "");
-            onChange(paper ?? null);
-          }}
-          fetchOptions={fetchPaperOptions}
-          getOptionKey={(paper) => paper.id}
-          getOptionLabel={paperLabel}
-          getOptionDescription={paperDescription}
-          placeholder={
-            !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session"
-          }
-          disabled={!subjectId || loadingPapers || papers.length === 0}
+          {...selectProps}
           className={bar ? "global-filter-bar__paper-input" : "!py-1.5 text-sm"}
         />
       ) : (
         <label className={`${FORM_LABEL} block`}>
           Paper
-          <SearchableSelect
-            displayValue={selectedLabel}
-            onChange={(paper) => {
-              setSelectedLabel(paper ? paperLabel(paper) : "");
-              onChange(paper ?? null);
-            }}
-            fetchOptions={fetchPaperOptions}
-            getOptionKey={(paper) => paper.id}
-            getOptionLabel={paperLabel}
-            getOptionDescription={paperDescription}
-            placeholder={
-              !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session"
-            }
-            disabled={!subjectId || loadingPapers || papers.length === 0}
-            className="mt-1.5"
-          />
+          <SearchableSelect {...selectProps} className="mt-1.5" />
         </label>
       )}
 

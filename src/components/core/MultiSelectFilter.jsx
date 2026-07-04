@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FORM_INPUT } from "../../styles/ui";
+import "../../styles/core/MultiSelectFilter.scss";
 
 function ChevronIcon({ open }) {
   return (
@@ -22,7 +23,16 @@ function ChevronIcon({ open }) {
 // bars (marks / topic / type / appearance count, etc). `options` is an
 // array of `{ value, label }`; `selected` is the array of currently
 // checked `value`s. `fill` stretches the trigger to share a row evenly.
-export default function MultiSelectFilter({ label, options, selected, onChange, disabled = false, fill = false }) {
+// `accent` tints option rows: marks | topic | type | appearance
+export default function MultiSelectFilter({
+  label,
+  options,
+  selected,
+  onChange,
+  disabled = false,
+  fill = false,
+  accent = "marks",
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [popupPosition, setPopupPosition] = useState(null);
@@ -32,20 +42,46 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
   useLayoutEffect(() => {
     if (!open) return undefined;
 
+    const VIEWPORT_PAD = 8;
+    const GAP = 6;
+    const FALLBACK_WIDTH = 248;
+
     function updatePosition() {
       const rect = containerRef.current?.getBoundingClientRect();
+      const popup = popupRef.current;
       if (!rect) return;
-      setPopupPosition({ top: rect.bottom + 6, left: rect.left });
+
+      const width = popup?.offsetWidth ?? FALLBACK_WIDTH;
+      const height = popup?.offsetHeight ?? 280;
+
+      let left = rect.left;
+      if (left + width > window.innerWidth - VIEWPORT_PAD) {
+        left = rect.right - width;
+      }
+      left = Math.max(VIEWPORT_PAD, Math.min(left, window.innerWidth - width - VIEWPORT_PAD));
+
+      let top = rect.bottom + GAP;
+      if (top + height > window.innerHeight - VIEWPORT_PAD) {
+        top = rect.top - height - GAP;
+      }
+      top = Math.max(VIEWPORT_PAD, top);
+
+      setPopupPosition({
+        top,
+        left,
+        minWidth: Math.ceil(rect.width),
+      });
     }
 
     updatePosition();
+    requestAnimationFrame(updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
     return () => {
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
     };
-  }, [open]);
+  }, [open, options.length, query]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -54,6 +90,7 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
       if (!inContainer && !inPopup) {
         setOpen(false);
         setQuery("");
+        setPopupPosition(null);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -75,7 +112,12 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
     <div className={`relative min-w-0 ${fill ? "flex-1" : "shrink-0"}`} ref={containerRef}>
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setOpen((value) => {
+            if (!value) setPopupPosition(null);
+            return !value;
+          });
+        }}
         disabled={disabled || options.length === 0}
         className={
           fill
@@ -101,12 +143,17 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
       </button>
 
       {open &&
-        popupPosition &&
         createPortal(
           <div
             ref={popupRef}
-            style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left }}
-            className="z-[60] w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+            style={{
+              position: "fixed",
+              top: popupPosition?.top ?? -9999,
+              left: popupPosition?.left ?? 0,
+              visibility: popupPosition ? "visible" : "hidden",
+              "--filter-dropdown-min-width": popupPosition ? `${popupPosition.minWidth}px` : undefined,
+            }}
+            className="filter-dropdown z-[60]"
           >
             {options.length > 6 && (
               <input
@@ -115,37 +162,41 @@ export default function MultiSelectFilter({ label, options, selected, onChange, 
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${label.toLowerCase()}…`}
                 autoFocus
-                className={`${FORM_INPUT} mb-2 text-sm`}
+                className={`${FORM_INPUT} filter-dropdown__search`}
               />
             )}
 
-            <div className="max-h-56 space-y-0.5 overflow-y-auto">
+            <div className="filter-dropdown__list">
               {filteredOptions.length === 0 && (
-                <p className="px-2 py-1.5 text-xs text-slate-500">No matches.</p>
+                <p className="filter-dropdown__empty">No matches.</p>
               )}
-              {filteredOptions.map((option) => (
-                <label
-                  key={option.value}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(option.value)}
-                    onChange={() => toggle(option.value)}
-                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500/40"
-                  />
-                  <span className="truncate">{option.label}</span>
-                </label>
-              ))}
+              {filteredOptions.map((option) => {
+                const isSelected = selected.includes(option.value);
+                return (
+                  <label
+                    key={option.value}
+                    className={`filter-dropdown__option filter-dropdown__option--${accent}${isSelected ? " filter-dropdown__option--selected" : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggle(option.value)}
+                      className="sr-only"
+                    />
+                    <span className="filter-dropdown__check" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 13l4 4L19 7" />
+                      </svg>
+                    </span>
+                    <span className="filter-dropdown__label">{option.label}</span>
+                  </label>
+                );
+              })}
             </div>
 
             {selected.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onChange([])}
-                className="mt-1.5 w-full cursor-pointer rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-slate-500 hover:bg-slate-50"
-              >
-                Clear
+              <button type="button" onClick={() => onChange([])} className="filter-dropdown__clear">
+                Clear {label.toLowerCase()}
               </button>
             )}
           </div>,

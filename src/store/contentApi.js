@@ -1071,6 +1071,7 @@ export const contentApi = createApi({
           supabase
             .from("search_credit_pack")
             .select("id, credits, amount, currency, is_active, sort_order")
+            .eq("is_active", true)
             .order("sort_order", { ascending: true }),
           supabase
             .from("search_credit_settings")
@@ -1123,20 +1124,68 @@ export const contentApi = createApi({
         );
         if (settingsError) return { error: settingsError };
 
-        const { error: deleteError } = await supabase.from("search_credit_pack").delete().gte("credits", 0);
-        if (deleteError) return { error: deleteError };
+        const { data: existingPacks, error: fetchError } = await supabase
+          .from("search_credit_pack")
+          .select("id");
+        if (fetchError) return { error: fetchError };
 
-        const rows = (packs ?? []).map((pack, index) => ({
-          credits: Number(pack.credits),
-          amount: Number(pack.amount),
-          currency: pack.currency ?? "INR",
-          is_active: pack.isActive !== false,
-          sort_order: index + 1,
-        }));
-        if (rows.length > 0) {
-          const { error: insertError } = await supabase.from("search_credit_pack").insert(rows);
-          if (insertError) return { error: insertError };
+        const savedIds = new Set();
+        const now = new Date().toISOString();
+
+        for (let index = 0; index < (packs ?? []).length; index++) {
+          const pack = packs[index];
+          const row = {
+            credits: Number(pack.credits),
+            amount: Number(pack.amount),
+            currency: pack.currency ?? "INR",
+            is_active: pack.isActive !== false,
+            sort_order: index + 1,
+            updated_at: now,
+          };
+
+          if (pack.id) {
+            const { error: updateError } = await supabase
+              .from("search_credit_pack")
+              .update(row)
+              .eq("id", pack.id);
+            if (updateError) return { error: updateError };
+            savedIds.add(pack.id);
+          } else {
+            const { data: inserted, error: insertError } = await supabase
+              .from("search_credit_pack")
+              .insert(row)
+              .select("id")
+              .single();
+            if (insertError) return { error: insertError };
+            savedIds.add(inserted.id);
+          }
         }
+
+        const removedIds = (existingPacks ?? []).map((p) => p.id).filter((id) => !savedIds.has(id));
+
+        for (const packId of removedIds) {
+          const { count, error: countError } = await supabase
+            .from("search_credit_order")
+            .select("id", { count: "exact", head: true })
+            .eq("pack_id", packId);
+          if (countError) return { error: countError };
+
+          if (count && count > 0) {
+            // Keep the row for payment history — orders FK to pack_id.
+            const { error: retireError } = await supabase
+              .from("search_credit_pack")
+              .update({ is_active: false, updated_at: now })
+              .eq("id", packId);
+            if (retireError) return { error: retireError };
+          } else {
+            const { error: deleteError } = await supabase
+              .from("search_credit_pack")
+              .delete()
+              .eq("id", packId);
+            if (deleteError) return { error: deleteError };
+          }
+        }
+
         return { data: true };
       },
       invalidatesTags: [

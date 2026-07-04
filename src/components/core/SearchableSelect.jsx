@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Loader from "./Loader";
 import { FORM_INPUT } from "../../styles/ui";
+import "../../styles/core/SearchableSelect.scss";
 
 // A minimal debounced, click-outside-aware searchable dropdown.
 // Options are fetched on demand via `fetchOptions(query)` instead of
@@ -21,9 +22,16 @@ export default function SearchableSelect({
   disabled = false,
   required = false,
   className = "",
+  /** When true, the committed selection is shown as placeholder text;
+   *  focus clears the input so the user can type immediately. Blur
+   *  without a new pick restores the previous selection. */
+  selectionAsPlaceholder = false,
+  /** Optional custom option row — receives the option object. */
+  renderOption,
 }) {
   const [query, setQuery] = useState(displayValue ?? "");
   const [prevDisplayValue, setPrevDisplayValue] = useState(displayValue);
+  const [focused, setFocused] = useState(false);
   const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,8 +44,16 @@ export default function SearchableSelect({
   // for adjusting state from props, rather than in an effect.
   if (displayValue !== prevDisplayValue) {
     setPrevDisplayValue(displayValue);
-    setQuery(displayValue ?? "");
+    if (!selectionAsPlaceholder) {
+      setQuery(displayValue ?? "");
+    } else if (!focused) {
+      setQuery("");
+    }
   }
+
+  const showingSelection = selectionAsPlaceholder && Boolean(displayValue) && !focused;
+  const inputValue = showingSelection ? displayValue : query;
+  const inputPlaceholder = showingSelection ? "" : placeholder;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -90,41 +106,101 @@ export default function SearchableSelect({
       const inPopup = popupRef.current && popupRef.current.contains(event.target);
       if (!inContainer && !inPopup) {
         setOpen(false);
-        setQuery(displayValue ?? "");
+        setFocused(false);
+        if (selectionAsPlaceholder) {
+          setQuery("");
+        } else {
+          setQuery(displayValue ?? "");
+        }
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [displayValue]);
+  }, [displayValue, selectionAsPlaceholder]);
 
   function handleSelect(option) {
     onChange(option);
-    setQuery(getOptionLabel(option));
+    if (selectionAsPlaceholder) {
+      setQuery("");
+      setFocused(false);
+    } else {
+      setQuery(getOptionLabel(option));
+    }
     setOpen(false);
   }
 
+  function handleClear() {
+    onChange(null);
+    setQuery("");
+    setFocused(false);
+    setOpen(false);
+  }
+
+  const showClear = selectionAsPlaceholder && Boolean(displayValue) && !disabled;
+
+  function renderDefaultOption(option) {
+    const desc = getOptionDescription?.(option);
+    return (
+      <>
+        <span className="searchable-select__option-label">{getOptionLabel(option)}</span>
+        {desc ? <span className="searchable-select__option-desc">{desc}</span> : null}
+      </>
+    );
+  }
+
   return (
-    <div className="relative" ref={containerRef}>
-      <input
-        id={id}
-        type="text"
-        value={query}
-        placeholder={placeholder}
-        autoComplete="off"
-        disabled={disabled}
-        required={required}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-          onChange(null);
-        }}
-        onFocus={() => {
-          setOpen(true);
-          onFocus?.();
-        }}
-        onBlur={onBlur}
-        className={`${FORM_INPUT} ${className}`}
-      />
+    <div
+      className={`searchable-select relative${showingSelection ? " searchable-select--committed" : ""}`}
+      ref={containerRef}
+    >
+      <div className={`searchable-select__field${showClear ? " searchable-select__field--clearable" : ""}`}>
+        <input
+          id={id}
+          type="text"
+          value={inputValue}
+          placeholder={inputPlaceholder}
+          autoComplete="off"
+          disabled={disabled}
+          required={required}
+          readOnly={showingSelection}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+            if (!selectionAsPlaceholder) {
+              onChange(null);
+            }
+          }}
+          onFocus={() => {
+            setFocused(true);
+            if (selectionAsPlaceholder) {
+              setQuery("");
+            }
+            setOpen(true);
+            onFocus?.();
+          }}
+          onBlur={() => {
+            setFocused(false);
+            if (selectionAsPlaceholder) {
+              setQuery("");
+            }
+            onBlur?.();
+          }}
+          className={`${FORM_INPUT} searchable-select__input ${className}`}
+        />
+        {showClear && (
+          <button
+            type="button"
+            className="searchable-select__clear"
+            aria-label="Clear subject"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleClear}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        )}
+      </div>
 
       {open &&
         !disabled &&
@@ -133,15 +209,15 @@ export default function SearchableSelect({
           <div
             ref={popupRef}
             style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width }}
-            className="z-[60] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+            className="searchable-select__menu z-[60]"
           >
             {loading && (
-              <div className="px-3.5 py-2">
+              <div className="searchable-select__menu-status">
                 <Loader size="sm" label="Searching…" />
               </div>
             )}
             {!loading && options.length === 0 && (
-              <p className="px-3.5 py-2 text-sm text-slate-500">
+              <p className="searchable-select__menu-status">
                 {query ? "No matches found." : "Start typing to search…"}
               </p>
             )}
@@ -152,14 +228,9 @@ export default function SearchableSelect({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleSelect(option)}
-                  className="block w-full cursor-pointer px-3.5 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
+                  className="searchable-select__option"
                 >
-                  <span className="font-medium">{getOptionLabel(option)}</span>
-                  {getOptionDescription && (
-                    <span className="block text-xs text-slate-500">
-                      {getOptionDescription(option)}
-                    </span>
-                  )}
+                  {renderOption ? renderOption(option) : renderDefaultOption(option)}
                 </button>
               ))}
           </div>,
