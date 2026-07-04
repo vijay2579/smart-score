@@ -7,6 +7,7 @@ export const FILTER_BAR_ROUTES = new Set([
   ROUTES.predicted,
   ROUTES.browsePaper,
   ROUTES.bookmarks,
+  ROUTES.syllabusSearch,
 ]);
 
 export function showsGlobalFilterBar(pathname) {

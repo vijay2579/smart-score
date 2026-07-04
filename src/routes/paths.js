@@ -9,6 +9,7 @@ export const ROUTES = {
   predicted: "/questions/predicted",
   browsePaper: "/questions/browse-paper",
   bookmarks: "/bookmarks",
+  syllabusSearch: "/search/syllabus",
   adminPricing: "/admin/pricing",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",

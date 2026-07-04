@@ -853,6 +853,28 @@ export const contentApi = createApi({
       },
       providesTags: [{ type: "AdminPayments", id: "LIST" }],
     }),
+
+    // Paste syllabus / topic notes → Gemini maps them onto this
+    // subject's topic + keyword catalog → matching questions returned.
+    searchBySyllabus: builder.mutation({
+      async queryFn({ subjectId, text }) {
+        const { data, error } = await supabase.functions.invoke("syllabus-search", {
+          body: { subjectId, text },
+        });
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
+        return {
+          data: {
+            extractedTopics: data?.extractedTopics ?? [],
+            extractedKeywords: data?.extractedKeywords ?? [],
+            topics: data?.topics ?? [],
+            keywords: data?.keywords ?? [],
+            questions: data?.questions ?? [],
+            message: data?.message ?? null,
+          },
+        };
+      },
+    }),
   }),
 });
 
@@ -885,4 +907,5 @@ export const {
   useGetAdminUsersQuery,
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
+  useSearchBySyllabusMutation,
 } = contentApi;

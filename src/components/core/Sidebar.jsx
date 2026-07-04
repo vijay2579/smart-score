@@ -1,4 +1,5 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
@@ -218,12 +219,82 @@ function PaymentsIcon(props) {
   );
 }
 
-// "My details" lives behind the header's profile avatar now, so the
-// nav rail only needs to list actual app sections. Labels are kept
-// short and outcome-led (matching the Dashboard's feature cards)
-// rather than literal descriptions of each query.
-const NAV_ITEMS = [
-  { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon },
+function ChevronIcon({ open }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`sidebar-section__chevron${open ? " sidebar-section__chevron--open" : ""}`}
+      aria-hidden="true"
+    >
+      <path d="M9 18l6-6-6-6" />
+    </svg>
+  );
+}
+
+function BookOpenIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M2 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H2z" />
+      <path d="M22 4h-7a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h7z" />
+    </svg>
+  );
+}
+
+function SearchIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-4.35-4.35" />
+    </svg>
+  );
+}
+
+function GlobeIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18" />
+      <path d="M12 3a14 14 0 0 0 0 18" />
+    </svg>
+  );
+}
+
+// Overview stays top-level. Study tools are grouped under External
+// Preparations (past-paper analytics). Internal Preparations is a
+// sibling section reserved for in-house prep content.
+const OVERVIEW_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
+
+const EXTERNAL_PREP_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
   { to: ROUTES.mostTopics, label: "Key Topics", icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: "Keyword Trends", icon: KeywordIcon },
@@ -231,6 +302,53 @@ const NAV_ITEMS = [
   { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
   { to: ROUTES.bookmarks, label: "Saved", icon: BookmarkIcon },
 ];
+
+const INTERNAL_PREP_ITEMS = [
+  { to: ROUTES.syllabusSearch, label: "Syllabus Search", icon: SearchIcon },
+];
+
+const EXTERNAL_PREP_PATHS = EXTERNAL_PREP_ITEMS.map((item) => item.to);
+const INTERNAL_PREP_PATHS = INTERNAL_PREP_ITEMS.map((item) => item.to);
+
+function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose }) {
+  return (
+    <div className="sidebar-section">
+      <button
+        type="button"
+        className={`sidebar-section__toggle${open ? " sidebar-section__toggle--open" : ""}`}
+        onClick={() => onToggle(id)}
+        aria-expanded={open}
+        aria-controls={`sidebar-section-${id}`}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="sidebar-section__label">{label}</span>
+        <ChevronIcon open={open} />
+      </button>
+
+      {open && (
+        <div id={`sidebar-section-${id}`} className="sidebar-section__items">
+          {items.length === 0 ? (
+            <p className="sidebar-section__empty">Coming soon</p>
+          ) : (
+            items.map(({ to, label: itemLabel, icon: ItemIcon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `sidebar-link sidebar-link--nested ${isActive ? "sidebar-link--active" : ""}`
+                }
+              >
+                <ItemIcon className="h-4 w-4 shrink-0" />
+                {itemLabel}
+              </NavLink>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Admin-only console links, kept visually distinct (uppercase section
 // label + violet accent) from the student-facing NAV_ITEMS above so
@@ -249,8 +367,24 @@ const ADMIN_NAV_ITEMS = [
 // statically next to the content on md+ screens.
 function SidebarPanel({ className, onClose, ...rest }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
+  const [openSections, setOpenSections] = useState(() => ({
+    internal: INTERNAL_PREP_PATHS.includes(pathname),
+    external: EXTERNAL_PREP_PATHS.includes(pathname),
+  }));
+
+  useEffect(() => {
+    setOpenSections((current) => ({
+      internal: current.internal || INTERNAL_PREP_PATHS.includes(pathname),
+      external: current.external || EXTERNAL_PREP_PATHS.includes(pathname),
+    }));
+  }, [pathname]);
+
+  function toggleSection(id) {
+    setOpenSections((current) => ({ ...current, [id]: !current[id] }));
+  }
 
   async function handleSignOut() {
     await signOut();
@@ -260,17 +394,34 @@ function SidebarPanel({ className, onClose, ...rest }) {
   return (
     <aside className={className} {...rest}>
       <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            onClick={onClose}
-            className={({ isActive }) => `sidebar-link ${isActive ? "sidebar-link--active" : ""}`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            {label}
-          </NavLink>
-        ))}
+        <NavLink
+          to={OVERVIEW_ITEM.to}
+          onClick={onClose}
+          className={({ isActive }) => `sidebar-link ${isActive ? "sidebar-link--active" : ""}`}
+        >
+          <OVERVIEW_ITEM.icon className="h-4 w-4 shrink-0" />
+          {OVERVIEW_ITEM.label}
+        </NavLink>
+
+        <NavSection
+          id="internal"
+          label="Internal Preparations"
+          icon={BookOpenIcon}
+          items={INTERNAL_PREP_ITEMS}
+          open={openSections.internal}
+          onToggle={toggleSection}
+          onClose={onClose}
+        />
+
+        <NavSection
+          id="external"
+          label="External Preparations"
+          icon={GlobeIcon}
+          items={EXTERNAL_PREP_ITEMS}
+          open={openSections.external}
+          onToggle={toggleSection}
+          onClose={onClose}
+        />
 
         {profile?.is_admin && (
           <div className="sidebar__admin-divider">

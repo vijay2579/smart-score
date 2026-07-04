@@ -30,6 +30,9 @@ DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
 DROP TABLE IF EXISTS content_report CASCADE;
+DROP TABLE IF EXISTS search_credit_order CASCADE;
+DROP TABLE IF EXISTS user_search_credit CASCADE;
+DROP TABLE IF EXISTS search_credit_pack CASCADE;
 DROP TABLE IF EXISTS subject_pricing CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
 DROP TABLE IF EXISTS ai_processing_log CASCADE;
@@ -456,6 +459,47 @@ CREATE TABLE subscription (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(user_id, subject_id)
+);
+
+-- Syllabus-search credit packs (admin-editable) and per-user balances.
+-- Free users get 1 included credit; paid users (active subscription)
+-- get 5. Extra packs are purchased via search_credit_order.
+CREATE TABLE search_credit_pack (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    credits INTEGER NOT NULL CHECK (credits > 0),
+    amount NUMERIC(8, 2) NOT NULL CHECK (amount >= 0),
+    currency VARCHAR(5) NOT NULL DEFAULT 'INR',
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO search_credit_pack (credits, amount, sort_order)
+VALUES (5, 29, 1), (10, 49, 2), (20, 79, 3);
+
+CREATE TABLE user_search_credit (
+    user_id UUID PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
+    balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
+    included_granted INTEGER NOT NULL DEFAULT 0 CHECK (included_granted >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE search_credit_order (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES app_user(id),
+    pack_id UUID NOT NULL REFERENCES search_credit_pack(id),
+    credits INTEGER NOT NULL CHECK (credits > 0),
+    amount_total NUMERIC(8, 2) NOT NULL,
+    amount_paid NUMERIC(8, 2) NOT NULL DEFAULT 0,
+    currency VARCHAR(5) NOT NULL DEFAULT 'INR',
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending', 'completed', 'failed', 'expired')),
+    payment_gateway VARCHAR(50),
+    gateway_order_id VARCHAR(100) UNIQUE,
+    gateway_payment_id VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE user_bookmark (

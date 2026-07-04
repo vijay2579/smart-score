@@ -43,6 +43,12 @@ export const AI_PAGE_NOTICES = {
     message:
       "Every bookmark comes from our AI-ranked question pools. Keep your must-revise list here for quick, focused sessions before the exam.",
   },
+  [ROUTES.syllabusSearch]: {
+    badge: "AI syllabus match",
+    title: "Paste topics, get matching questions",
+    message:
+      "Gemini extracts topics and keywords from your paste first, then we query our bank for matching past-paper questions for this subject.",
+  },
 };
 
 export function getAiPageNotice(pathname) {
