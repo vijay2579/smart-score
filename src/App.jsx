@@ -6,6 +6,7 @@ import { QuestionFiltersProvider } from "./context/QuestionFiltersContext";
 import { PaperArchiveProvider } from "./context/PaperArchiveContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
+import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { useAuth } from "./hooks/useAuth";
 import AiCreditBadge from "./components/core/AiCreditBadge";
 import AppLayout from "./layouts/AppLayout";
@@ -173,15 +174,17 @@ function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <SelectedSubjectProvider>
-          <QuestionFiltersProvider>
-            <PaperArchiveProvider>
-              <UpgradeModalProvider>
-                <AppRoutes />
-              </UpgradeModalProvider>
-            </PaperArchiveProvider>
-          </QuestionFiltersProvider>
-        </SelectedSubjectProvider>
+        <OnboardingTourProvider>
+          <SelectedSubjectProvider>
+            <QuestionFiltersProvider>
+              <PaperArchiveProvider>
+                <UpgradeModalProvider>
+                  <AppRoutes />
+                </UpgradeModalProvider>
+              </PaperArchiveProvider>
+            </QuestionFiltersProvider>
+          </SelectedSubjectProvider>
+        </OnboardingTourProvider>
       </AuthProvider>
       <AiCreditBadge />
     </ToastProvider>

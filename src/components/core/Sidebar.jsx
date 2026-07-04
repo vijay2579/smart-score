@@ -326,12 +326,13 @@ function CollapseToggleIcon({ collapsed }) {
   );
 }
 
-function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, onClose, collapsed }) {
+function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, onClose, collapsed, dataTour }) {
   return (
     <NavLink
       to={to}
       onClick={onClose}
       title={collapsed ? label : undefined}
+      data-tour={dataTour}
       className={({ isActive }) => {
         const base = nested ? "sidebar-link sidebar-link--nested" : "sidebar-link";
         const active = admin
@@ -352,7 +353,10 @@ function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, 
 
 function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed }) {
   return (
-    <div className={`sidebar-section${collapsed ? " sidebar-section--collapsed" : ""}`}>
+    <div
+      className={`sidebar-section${collapsed ? " sidebar-section--collapsed" : ""}`}
+      data-tour={`sidebar-${id}`}
+    >
       <button
         type="button"
         className={`sidebar-section__toggle${open && !collapsed ? " sidebar-section__toggle--open" : ""}`}
@@ -470,6 +474,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           label={OVERVIEW_ITEM.label}
           onClose={onClose}
           collapsed={collapsed}
+          dataTour="sidebar-overview"
         />
 
         <NavSection
@@ -521,6 +526,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
             onClick={() => openUpgradeModal()}
             className="sidebar-upgrade"
             title={collapsed ? "Upgrade" : undefined}
+            data-tour="sidebar-upgrade"
           >
             <UpgradeIcon className="h-4 w-4 shrink-0" />
             <span className="sidebar__text">Upgrade</span>

@@ -4,6 +4,8 @@ import { supabase } from "../utils/supabase";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { ROUTES } from "../routes/paths";
+import { isDetailsComplete } from "../lib/auth";
+import { markTourPending } from "../lib/onboardingTour";
 import Loader from "./core/Loader";
 import SearchableSelect from "./core/SearchableSelect";
 import AppButton from "./core/AppButton";
@@ -236,7 +238,7 @@ export default function DetailsForm() {
 
     setSubmitting(true);
     try {
-      await saveStudentDetails({
+      const nextProfile = await saveStudentDetails({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         collegeId: collegeId || null,
@@ -247,7 +249,10 @@ export default function DetailsForm() {
         phone: phone.trim(),
       });
       showToast("Your details have been saved.");
-      navigate(ROUTES.dashboard, { replace: true });
+      if (isDetailsComplete(nextProfile)) {
+        markTourPending();
+        navigate(ROUTES.dashboard, { replace: true, state: { startTour: true } });
+      }
     } catch (err) {
       setLocalError(err.message);
       showToast("Couldn't save your details. Please try again.", { type: "error" });

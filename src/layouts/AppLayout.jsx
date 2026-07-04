@@ -1,9 +1,15 @@
-import { useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
+import TourFloatingButton from "../components/core/TourFloatingButton";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
+import { useAuth } from "../hooks/useAuth";
+import { useOnboardingTour } from "../hooks/useOnboardingTour";
+import { isDetailsComplete } from "../lib/auth";
+import { clearPendingTour, hasCompletedTour, hasPendingTour } from "../lib/onboardingTour";
+import { ROUTES } from "../routes/paths";
 import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
 
 // Main app shell for every authenticated page: a full-width header on
@@ -11,8 +17,47 @@ import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } = useSidebarCollapsed();
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
+  const navigate = useNavigate();
+  const { user, profile, loading } = useAuth();
+  const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
+
+  useEffect(() => {
+    registerSidebarOpener(() => setSidebarOpen(true));
+  }, [registerSidebarOpener]);
+
+  useEffect(() => {
+    if (loading || active || !user?.id || !profile) return;
+    if (pathname !== ROUTES.dashboard) return;
+    if (!isDetailsComplete(profile)) return;
+
+    if (hasCompletedTour(user.id)) {
+      clearPendingTour();
+      return;
+    }
+
+    const shouldStart = locationState?.startTour || hasPendingTour();
+    if (!shouldStart) return;
+
+    const timer = window.setTimeout(() => {
+      startTour();
+      if (locationState?.startTour) {
+        navigate(pathname, { replace: true, state: null });
+      }
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    loading,
+    active,
+    user?.id,
+    profile,
+    pathname,
+    locationState?.startTour,
+    startTour,
+    navigate,
+  ]);
 
   return (
     <div className="flex h-screen flex-col overflow-x-hidden bg-slate-50">
@@ -31,6 +76,7 @@ export default function AppLayout() {
           </div>
         </main>
       </div>
+      <TourFloatingButton />
     </div>
   );
 }

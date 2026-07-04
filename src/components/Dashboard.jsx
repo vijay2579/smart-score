@@ -172,7 +172,7 @@ export default function Dashboard() {
 
   return (
     <div className={`dashboard ${PAGE_SHELL}`}>
-      <header className="dashboard-hero" aria-label="Welcome">
+      <header className="dashboard-hero" aria-label="Welcome" data-tour="dashboard-hero">
         <span className="dashboard-hero__accent" aria-hidden="true" />
 
         <div className="dashboard-hero__topbar">
@@ -234,7 +234,7 @@ export default function Dashboard() {
       </header>
 
       <div className="dashboard-toolkit" aria-label="Study tools">
-        <section className="dashboard-toolkit__external" aria-label="External preparations">
+        <section className="dashboard-toolkit__external" aria-label="External preparations" data-tour="dashboard-external">
           <p className="dashboard-toolkit__label dashboard-toolkit__label--external">
             <span className="dashboard-toolkit__label-key">{EXTERNAL_SECTION.key}</span>
             <span className="dashboard-toolkit__label-sep" aria-hidden="true">·</span>
@@ -262,7 +262,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="dashboard-toolkit__internal" aria-label="Internal preparations">
+        <section className="dashboard-toolkit__internal" aria-label="Internal preparations" data-tour="dashboard-internal">
           <p className="dashboard-toolkit__label dashboard-toolkit__label--internal">
             <span className="dashboard-toolkit__label-key">{INTERNAL_SECTION.key}</span>
             <span className="dashboard-toolkit__label-sep" aria-hidden="true">·</span>

@@ -113,7 +113,7 @@ export default function Header({ onToggleSidebar }) {
         </Link>
       </div>
 
-      <div className="app-header__profile" ref={profileRef}>
+      <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
         <button
           type="button"
           onClick={() => setMenuOpen((open) => !open)}

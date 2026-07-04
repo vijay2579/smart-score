@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { supabase } from "../utils/supabase";
 import {
   ensureAppUserProfile,
@@ -81,7 +82,9 @@ export function AuthProvider({ children }) {
       saveStudentDetails: async (payload) => {
         setError(null);
         const nextProfile = await saveStudentDetails(payload);
-        setProfile(nextProfile);
+        flushSync(() => {
+          setProfile(nextProfile);
+        });
         return nextProfile;
       },
     }),
