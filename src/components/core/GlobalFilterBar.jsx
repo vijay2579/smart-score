@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import AppButton from "./AppButton";
 import MultiSelectFilter from "./MultiSelectFilter";
 import PaperPicker from "./PaperPicker";
 import SubjectAccessBadge from "./SubjectAccessBadge";
@@ -235,9 +236,9 @@ export default function GlobalFilterBar() {
             {chips.map((chip) => (
               <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
             ))}
-            <button type="button" onClick={clearAll} className="app-btn app-btn--secondary app-btn--xs global-filter-bar__clear">
+            <AppButton type="button" variant="secondary" size="xs" className="global-filter-bar__clear" onClick={clearAll}>
               Clear all
-            </button>
+            </AppButton>
           </div>
         )}
       </div>

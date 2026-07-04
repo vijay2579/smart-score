@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BTN_PRIMARY, BTN_SECONDARY, FORM_INPUT, LINK_BUTTON } from "../../styles/ui";
+import AppButton from "../core/AppButton";
+import { FORM_INPUT } from "../../styles/ui";
 import { formatCurrency } from "../../utils/currency";
 
 function CoinIcon(props) {
@@ -203,12 +204,14 @@ export default function SearchCreditPacksCard({
         ))}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" onClick={addRow} className={LINK_BUTTON}>
+          <AppButton type="button" variant="link" onClick={addRow}>
             + Add pack
-          </button>
+          </AppButton>
           <div className="flex-1" />
-          <button
+          <AppButton
             type="button"
+            size="sm"
+            className="w-auto px-5"
             onClick={() =>
               onSave({
                 packs: normalizedPacks,
@@ -217,19 +220,20 @@ export default function SearchCreditPacksCard({
               })
             }
             disabled={!isDirty || !isValid || isSaving}
-            className={`${BTN_PRIMARY} w-auto px-5 py-1.5 text-sm`}
           >
             {isSaving ? "Saving…" : "Save"}
-          </button>
+          </AppButton>
           {isDirty && (
-            <button
+            <AppButton
               type="button"
+              variant="secondary"
+              size="sm"
+              className="w-auto px-4"
               onClick={handleReset}
               disabled={isSaving}
-              className={`${BTN_SECONDARY} w-auto px-4 py-1.5 text-sm`}
             >
               Reset
-            </button>
+            </AppButton>
           )}
         </div>
       </div>

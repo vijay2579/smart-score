@@ -1,7 +1,7 @@
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
 import { formatCurrency } from "../../utils/currency";
 import { formatValidity } from "../../utils/pricing";
-import { BTN_PRIMARY } from "../../styles/ui";
+import AppButton from "./AppButton";
 import "../../styles/core/SubjectPaywall.scss";
 
 function LockIcon(props) {
@@ -49,14 +49,15 @@ export default function SubjectPaywall({ subject, pricing, fullLock = false, cla
           <span className="subject-paywall__pending">Pricing coming soon for this subject.</span>
         )}
 
-        <button
+        <AppButton
           type="button"
+          fullWidth
           disabled={!subject}
           onClick={() => openUpgradeModal(subject)}
-          className={`${BTN_PRIMARY} subject-paywall__cta`}
+          className="subject-paywall__cta"
         >
           {`Unlock ${subjectLabel}`}
-        </button>
+        </AppButton>
       </div>
     </div>
   );

@@ -15,3 +15,7 @@ export const ROUTES = {
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",
 };
+
+/** Student-facing nav / page title — paste official units or modules to match questions. */
+export const UNIT_SEARCH_LABEL = "Units & Modules";
+export const UNIT_SEARCH_TITLE = "Units & modules";

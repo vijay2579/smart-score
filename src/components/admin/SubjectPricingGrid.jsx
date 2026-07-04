@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { formatValidity } from "../../utils/pricing";
 import { formatCurrency } from "../../utils/currency";
-import { BADGE, BADGE_VARIANTS, BTN_PRIMARY, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import AppButton from "../core/AppButton";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 
 const DEFAULT_VALIDITY_DAYS = 180;
 
@@ -101,14 +102,9 @@ function SubjectCard({ subject, currency, onSave, isSaving }) {
           <p className="text-[11px] font-medium text-slate-400">{formatValidity(Number(days)) || "—"}</p>
           <span className="text-lg font-extrabold text-slate-900">{isValid ? formatCurrency(amount, currency) : "—"}</span>
         </div>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!isDirty || !isValid || isSaving}
-          className={`${BTN_PRIMARY} w-auto px-4 py-1.5 text-xs`}
-        >
+        <AppButton type="button" size="xs" className="w-auto px-4" onClick={handleSave} disabled={!isDirty || !isValid || isSaving}>
           {isSaving ? "Saving…" : "Save"}
-        </button>
+        </AppButton>
       </div>
     </div>
   );

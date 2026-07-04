@@ -38,6 +38,7 @@ export default function SearchableSelect({
   const [popupPosition, setPopupPosition] = useState(null);
   const containerRef = useRef(null);
   const popupRef = useRef(null);
+  const inputRef = useRef(null);
 
   // Keep the input's text synced to the (externally-controlled) selected
   // label whenever it changes — done during render, per React's guidance
@@ -127,6 +128,9 @@ export default function SearchableSelect({
       setQuery(getOptionLabel(option));
     }
     setOpen(false);
+    // Option buttons use onMouseDown preventDefault, so the input keeps
+    // DOM focus after pick. Blur so the next click fires onFocus again.
+    inputRef.current?.blur();
   }
 
   function handleClear() {
@@ -134,6 +138,7 @@ export default function SearchableSelect({
     setQuery("");
     setFocused(false);
     setOpen(false);
+    inputRef.current?.blur();
   }
 
   const showClear = selectionAsPlaceholder && Boolean(displayValue) && !disabled;
@@ -155,6 +160,7 @@ export default function SearchableSelect({
     >
       <div className={`searchable-select__field${showClear ? " searchable-select__field--clearable" : ""}`}>
         <input
+          ref={inputRef}
           id={id}
           type="text"
           value={inputValue}
@@ -177,6 +183,12 @@ export default function SearchableSelect({
             }
             setOpen(true);
             onFocus?.();
+          }}
+          onClick={() => {
+            if (disabled || !selectionAsPlaceholder || !displayValue) return;
+            setFocused(true);
+            setQuery("");
+            setOpen(true);
           }}
           onBlur={() => {
             setFocused(false);

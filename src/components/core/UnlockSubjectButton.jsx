@@ -1,3 +1,4 @@
+import AppButton from "./AppButton";
 import { useAuth } from "../../hooks/useAuth";
 import { useSelectedSubject } from "../../hooks/useSelectedSubject";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
@@ -27,8 +28,8 @@ export default function UnlockSubjectButton({ className = "", children = "Unlock
   if (!subject || isLoading || !isLocked || profile?.is_admin) return null;
 
   return (
-    <button type="button" onClick={() => openUpgradeModal(subject)} className={`app-btn app-btn--primary app-btn--xs ${className}`.trim()}>
+    <AppButton type="button" variant="primary" size="xs" className={className} onClick={() => openUpgradeModal(subject)}>
       {children}
-    </button>
+    </AppButton>
   );
 }

@@ -7,7 +7,8 @@ import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubj
 import SearchableSelect from "./SearchableSelect";
 import { formatCurrency } from "../../utils/currency";
 import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing";
-import { BTN_PRIMARY, FORM_INPUT } from "../../styles/ui";
+import AppButton from "./AppButton";
+import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
 
 function subjectLabel(subject) {
@@ -340,18 +341,19 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                     All set — you&apos;re unlocked.
                   </div>
                 ) : (
-                  <button
+                  <AppButton
                     type="button"
+                    fullWidth
                     disabled={payableSubjects.length === 0 || anyLoading || isProcessing}
                     onClick={handleCheckoutAll}
-                    className={`${BTN_PRIMARY} checkout-modal__pay-btn`}
+                    className="checkout-modal__pay-btn"
                   >
                     {isProcessing
                       ? "Processing…"
                       : payableSubjects.length === 0
                         ? "Add subjects to continue"
                         : `Pay ${formatCurrency(totalAmount, currency)}`}
-                  </button>
+                  </AppButton>
                 )}
 
                 {!allPaid && payableSubjects.length > 1 && (

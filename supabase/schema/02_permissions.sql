@@ -471,17 +471,6 @@ BEGIN
   IF v_per_subject IS NULL THEN v_per_subject := 5; END IF;
   IF v_limit IS NULL THEN v_limit := 1; END IF;
 
-  IF v_is_admin THEN
-    RETURN jsonb_build_object(
-      'balance', 999999,
-      'included_granted', 0,
-      'included_limit', v_limit,
-      'credits_per_subject', v_per_subject,
-      'is_paid_user', true,
-      'is_admin', true
-    );
-  END IF;
-
   SELECT EXISTS (
     SELECT 1
     FROM public.subscription s
@@ -519,7 +508,7 @@ BEGIN
     'included_limit', v_limit,
     'credits_per_subject', v_per_subject,
     'is_paid_user', COALESCE(v_is_paid, false),
-    'is_admin', false
+    'is_admin', v_is_admin
   );
 END;
 $$;
@@ -542,10 +531,6 @@ BEGIN
   END IF;
 
   PERFORM public.get_my_search_credits();
-
-  IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = v_uid), false) THEN
-    RETURN jsonb_build_object('ok', true, 'balance', 999999);
-  END IF;
 
   UPDATE public.user_search_credit usc
   SET balance = usc.balance - 1, updated_at = now()
@@ -582,7 +567,7 @@ BEGIN
   END IF;
 
   IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = p_user_id), false) THEN
-    RETURN jsonb_build_object('ok', true, 'balance', 999999);
+    RETURN jsonb_build_object('ok', true, 'balance', NULL);
   END IF;
 
   SELECT COALESCE(s.free_included_credits, 1) INTO v_limit

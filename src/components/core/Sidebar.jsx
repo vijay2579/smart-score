@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
-import { ROUTES } from "../../routes/paths";
+import { ROUTES, UNIT_SEARCH_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 
 function DashboardIcon(props) {
@@ -304,7 +304,7 @@ const EXTERNAL_PREP_ITEMS = [
 ];
 
 const INTERNAL_PREP_ITEMS = [
-  { to: ROUTES.syllabusSearch, label: "Syllabus Search", icon: SearchIcon },
+  { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon },
 ];
 
 const EXTERNAL_PREP_PATHS = EXTERNAL_PREP_ITEMS.map((item) => item.to);

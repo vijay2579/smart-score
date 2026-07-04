@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BTN_PRIMARY, BTN_SECONDARY, FORM_INPUT, LINK_BUTTON } from "../../styles/ui";
+import AppButton from "../core/AppButton";
+import { FORM_INPUT } from "../../styles/ui";
 
 function TrashIcon(props) {
   return (
@@ -122,26 +123,29 @@ export default function DiscountTiersCard({ tiers, onSave, isSaving }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-5 py-3">
-        <button type="button" onClick={addRow} className={LINK_BUTTON}>
+        <AppButton type="button" variant="link" onClick={addRow}>
           + Add tier
-        </button>
+        </AppButton>
         <div className="flex-1" />
-        <button
+        <AppButton
           type="button"
+          variant="secondary"
+          size="sm"
+          className="w-auto px-4"
           onClick={() => setRows(tiers ?? [])}
           disabled={!isDirty}
-          className={`${BTN_SECONDARY} w-auto px-4 py-2 text-sm disabled:opacity-40`}
         >
           Reset
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
+          size="sm"
+          className="w-auto px-6"
           onClick={() => onSave(normalized)}
           disabled={!isDirty || !isValid || isSaving}
-          className={`${BTN_PRIMARY} w-auto px-6 py-2 text-sm`}
         >
           {isSaving ? "Saving…" : "Save tiers"}
-        </button>
+        </AppButton>
       </div>
     </div>
   );

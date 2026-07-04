@@ -6,7 +6,8 @@ import { useToast } from "../hooks/useToast";
 import { ROUTES } from "../routes/paths";
 import Loader from "./core/Loader";
 import SearchableSelect from "./core/SearchableSelect";
-import { BANNER_ERROR, BANNER_WARNING, BTN_PRIMARY, FORM_INPUT, FORM_LABEL } from "../styles/ui";
+import AppButton from "./core/AppButton";
+import { BANNER_ERROR, BANNER_WARNING, FORM_INPUT, FORM_LABEL } from "../styles/ui";
 import "../styles/component/DetailsForm.scss";
 
 const SEMESTERS = Array.from({ length: 8 }, (_, i) => i + 1);
@@ -434,9 +435,9 @@ export default function DetailsForm() {
           </div>
 
           <div className="details-form__footer">
-            <button type="submit" className={BTN_PRIMARY} disabled={submitting}>
+            <AppButton type="submit" fullWidth disabled={submitting}>
               {submitting ? "Updating…" : "Update"}
-            </button>
+            </AppButton>
           </div>
         </form>
       </div>

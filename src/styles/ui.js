@@ -20,6 +20,9 @@ export const BTN_GOOGLE =
 
 export const LINK_BUTTON = "app-btn app-btn--link";
 
+/** Prefer `<AppButton />` from `../components/core/AppButton` for new UI. */
+export { default as AppButton } from "../components/core/AppButton";
+
 export const BANNER_ERROR =
   "rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700";
 

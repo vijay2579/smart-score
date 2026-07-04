@@ -1,4 +1,4 @@
-import { BTN_SECONDARY } from "../../styles/ui";
+import AppButton from "../core/AppButton";
 
 // Shared Prev/Next + "Page X of Y" control for the admin Users/Payments
 // consoles — both keep pagination state as local useState in their own
@@ -15,25 +15,29 @@ export default function AdminPagination({ page, pageSize, totalCount, onPageChan
         {totalCount === 0 ? "No results" : `Showing ${from}–${to} of ${totalCount}`}
       </p>
       <div className="flex items-center gap-2">
-        <button
+        <AppButton
           type="button"
+          variant="secondary"
+          size="xs"
+          className="w-auto px-3"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          className={`${BTN_SECONDARY} w-auto px-3 py-1.5 text-xs`}
         >
           Prev
-        </button>
+        </AppButton>
         <span className="text-xs font-semibold text-slate-600">
           Page {page} of {totalPages}
         </span>
-        <button
+        <AppButton
           type="button"
+          variant="secondary"
+          size="xs"
+          className="w-auto px-3"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
-          className={`${BTN_SECONDARY} w-auto px-3 py-1.5 text-xs`}
         >
           Next
-        </button>
+        </AppButton>
       </div>
     </div>
   );

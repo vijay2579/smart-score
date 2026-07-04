@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BTN_PRIMARY, FORM_INPUT } from "../../styles/ui";
+import AppButton from "../core/AppButton";
+import { FORM_INPUT } from "../../styles/ui";
 import { formatValidity } from "../../utils/pricing";
 
 const FALLBACK_AMOUNT = 99;
@@ -90,14 +91,9 @@ export default function DefaultPricingCard({
           <span className="mb-1 block text-[11px] font-semibold text-transparent select-none" aria-hidden="true">
             Save
           </span>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!isValid || isApplying}
-            className={`${BTN_PRIMARY} w-auto px-5 py-1.5 text-sm`}
-          >
+          <AppButton type="button" size="sm" className="w-auto px-5" onClick={handleSave} disabled={!isValid || isApplying}>
             {isApplying ? "Saving…" : "Save"}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>
