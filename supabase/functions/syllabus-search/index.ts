@@ -16,7 +16,7 @@ const CORS_HEADERS = {
 };
 
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
-const MAX_TEXT_CHARS = 8_000;
+const MAX_TEXT_CHARS = 4_000;
 const MAX_EXTRACTED_TERMS = 40;
 const MAX_QUESTIONS = 80;
 const MIN_TERM_LEN = 3;
@@ -147,17 +147,17 @@ async function callGemini(apiKey: string, prompt: string) {
 }
 
 function buildExtractPrompt(subjectName: string, syllabusText: string) {
-  return `You extract study topics and keywords from a student's pasted syllabus or notes for ONE subject only.
+  return `You extract study topics and keywords from a student's pasted FULL unit description from an official syllabus for ONE subject only.
 
 Subject (only context allowed): ${subjectName}
 
-Student paste:
+Student paste (expected: entire unit description from the syllabus, not just a unit title or short topic list):
 """
 ${syllabusText}
 """
 
 Rules:
-1. Extract concrete topics, units, chapters, and module names into "topics".
+1. Extract concrete topics, subtopics, chapters, and module names into "topics".
 2. Extract important concepts, techniques, algorithms, and terms into "keywords".
 3. Prefer short, searchable phrases (2–6 words). Do not invent content that is not in the paste.
 4. Stay relevant to "${subjectName}" only — ignore other subjects if mentioned.
@@ -199,7 +199,12 @@ Deno.serve(async (req) => {
 
     if (!subjectId) throw httpError(400, "subjectId is required");
     const syllabusText = (text ?? "").trim();
-    if (!syllabusText) throw httpError(400, "Paste some topics or syllabus text to search");
+    if (!syllabusText) {
+      throw httpError(
+        400,
+        "Paste the entire unit description from your syllabus (full unit text, not just the title)",
+      );
+    }
     if (syllabusText.length > MAX_TEXT_CHARS) {
       throw httpError(400, `Text is too long (max ${MAX_TEXT_CHARS} characters)`);
     }

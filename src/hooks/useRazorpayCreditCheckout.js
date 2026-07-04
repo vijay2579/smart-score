@@ -19,7 +19,10 @@ export function useRazorpayCreditCheckout() {
   async function buyCreditPack(pack, { onSuccess } = {}) {
     if (!pack?.id) return;
 
-    setStatus("processing");
+    // "preparing" = order + Razorpay script (show loader until popup opens).
+    // "awaiting_payment" = Checkout modal is open (hide loader, keep packs disabled).
+    // "processing" = verifying payment after success handler.
+    setStatus("preparing");
     setError(null);
 
     try {
@@ -40,6 +43,7 @@ export function useRazorpayCreditCheckout() {
           },
           theme: { color: "#2563eb" },
           handler: async (response) => {
+            setStatus("processing");
             try {
               const result = await verifyCreditPayment({
                 dbOrderId: order.dbOrderId,
@@ -70,6 +74,9 @@ export function useRazorpayCreditCheckout() {
         });
 
         checkout.open();
+        // Popup is visible — drop the pre-popup loader so the page doesn't
+        // feel stuck behind Razorpay.
+        setStatus("awaiting_payment");
       });
     } catch (err) {
       setStatus("error");

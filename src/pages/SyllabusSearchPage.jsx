@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../hooks/useAuth";
 import { useRazorpayCreditCheckout } from "../hooks/useRazorpayCreditCheckout";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
+import { useQuestionFilterSelections } from "../hooks/useQuestionFilters";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useToast } from "../hooks/useToast";
@@ -24,7 +26,10 @@ import {
 } from "../styles/ui";
 import { formatCurrency } from "../utils/currency";
 
-const MAX_CHARS = 8_000;
+const MAX_CHARS = 4_000;
+/** Stable empty list — `?? []` would allocate a new array every render and
+ *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
+const EMPTY_QUESTIONS = [];
 
 const AI_NAMES = ["Gemini", "Claude", "Sonnet", "Manus"];
 
@@ -56,6 +61,7 @@ export default function SyllabusSearchPage() {
   const [result, setResult] = useState(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [searchBySyllabus, { isLoading, error }] = useSearchBySyllabusMutation();
+  const { setPageFilterPool, clearAll: clearFilters } = useQuestionFilterSelections();
   const {
     data: credits,
     isLoading: creditsLoading,
@@ -67,14 +73,16 @@ export default function SyllabusSearchPage() {
   const { buyCreditPack, status: buyStatus, error: buyError, clearError: clearBuyError } = useRazorpayCreditCheckout();
 
   const profileReady = Boolean(profile?.university_id && profile?.branch_id);
-  const questions = result?.questions ?? [];
+  const questions = result?.questions ?? EMPTY_QUESTIONS;
   const isLocked = isPaidSubject && !hasAccess;
   const balance = credits?.balance ?? 0;
   const includedLimit = credits?.includedLimit ?? 1;
   const creditsPerSubject = credits?.creditsPerSubject ?? 5;
   const isAdmin = Boolean(credits?.isAdmin);
   const hasCredits = isAdmin || balance > 0;
-  const buying = buyStatus === "processing";
+  const openingPayment = buyStatus === "preparing";
+  const verifyingPayment = buyStatus === "processing";
+  const checkoutBusy = openingPayment || buyStatus === "awaiting_payment" || verifyingPayment;
 
   useEffect(() => {
     setResult(null);
@@ -84,6 +92,24 @@ export default function SyllabusSearchPage() {
     () => (isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions),
     [isLocked, questions],
   );
+
+  // Publish search results to the global filter bar only after a search has run.
+  // Cleared on subject change, failed search, or leaving the page.
+  useEffect(() => {
+    if (result) {
+      setPageFilterPool(workingQuestions);
+      return;
+    }
+    setPageFilterPool(null);
+    clearFilters();
+  }, [result, workingQuestions, setPageFilterPool, clearFilters]);
+
+  useEffect(() => {
+    return () => {
+      setPageFilterPool(null);
+      clearFilters();
+    };
+  }, [setPageFilterPool, clearFilters]);
 
   const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
@@ -99,6 +125,7 @@ export default function SyllabusSearchPage() {
         subjectId: subject.id,
         text: text.trim(),
       }).unwrap();
+      clearFilters();
       setResult(data);
       // Refresh balance from DB (edge function deducts one credit per search).
       await refetchCredits();
@@ -139,8 +166,9 @@ export default function SyllabusSearchPage() {
         <div className="syllabus-search__intro">
           <h1 className="syllabus-search__title">Syllabus search</h1>
           <p className="syllabus-search__desc">
-            Paste topics or notes from your syllabus. AI extracts topics and keywords from your text, then we search
-            only the selected subject in your university and branch — never other subjects.
+            Paste the <strong>entire unit description</strong> from your official syllabus (the full unit text, not just
+            the unit title or a few topic names). Short or incomplete pastes will not match well. AI extracts topics and
+            keywords from that text, then we search only the selected subject in your university and branch.
           </p>
         </div>
 
@@ -176,7 +204,7 @@ export default function SyllabusSearchPage() {
                     key={pack.id}
                     type="button"
                     className="syllabus-search__pack"
-                    disabled={buying}
+                    disabled={checkoutBusy}
                     onClick={() => handleBuyPack(pack)}
                   >
                     <span className="syllabus-search__pack-credits">{pack.credits} credits</span>
@@ -185,12 +213,20 @@ export default function SyllabusSearchPage() {
                 ))}
               </div>
             )}
+            {(openingPayment || verifyingPayment) && (
+              <div className="syllabus-search__checkout-loader" role="status" aria-live="polite">
+                <Loader
+                  label={openingPayment ? "Opening payment…" : "Confirming payment…"}
+                  size="md"
+                />
+              </div>
+            )}
             {buyError && <p className={`${BANNER_ERROR} mt-3`}>{buyError}</p>}
           </div>
         )}
 
         <label className="syllabus-search__label" htmlFor="syllabus-paste">
-          Topics / syllabus notes
+          Full unit description from syllabus
         </label>
 
         {!profileReady || !subject ? (
@@ -209,7 +245,7 @@ export default function SyllabusSearchPage() {
               <p className="syllabus-search__blocked-message">
                 {!profileReady
                   ? "Open Profile and set your university and branch, then pick a subject from the bar above."
-                  : "Choose a subject from the subject picker in the bar above to unlock Topics / syllabus notes."}
+                  : "Choose a subject from the subject picker in the bar above to paste a unit description."}
               </p>
             </div>
             <span className="syllabus-search__blocked-arrow" aria-hidden="true">
@@ -241,12 +277,13 @@ export default function SyllabusSearchPage() {
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
               rows={8}
-              placeholder="Paste unit names, topics, or notes here — e.g. Unit 2: Normalization, ER diagrams, relational algebra…"
+              placeholder="Paste the entire unit description from your syllabus here — the full unit text as printed (topics, subtopics, and details). Do not paste only the unit title or a short list of names; incomplete pastes will not work well."
+              maxLength={MAX_CHARS}
               className={`${FORM_INPUT} syllabus-search__textarea`}
             />
             <div className="syllabus-search__meta">
               <span>
-                {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+                {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters
                 {" · "}
                 Uses 1 credit
               </span>

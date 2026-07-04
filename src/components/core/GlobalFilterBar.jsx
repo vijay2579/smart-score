@@ -60,6 +60,7 @@ export default function GlobalFilterBar() {
     setSelectedTypes,
     selectedAppearances,
     setSelectedAppearances,
+    pageFilterPool,
     clearAll,
   } = useQuestionFilterSelections();
   const { setPaper } = usePaperArchive();
@@ -68,8 +69,10 @@ export default function GlobalFilterBar() {
   const isBookmarksPage = pathname === ROUTES.bookmarks;
   const isPaperArchivePage = pathname === ROUTES.browsePaper;
   const isModelPapersPage = pathname === ROUTES.predicted;
+  const isSyllabusSearchPage = pathname === ROUTES.syllabusSearch;
   const isSubjectOnlyBar = isModelPapersPage || isPaperArchivePage;
   const isLocked = isPaidSubject && !hasAccess;
+  const hasSyllabusSearchResults = pageFilterPool !== null;
 
   useEffect(() => {
     if (prevSubjectId.current !== subject?.id) {
@@ -80,7 +83,7 @@ export default function GlobalFilterBar() {
 
   const { data: questions = [] } = useGetMostAppearedQuestionsQuery(
     { subjectId: subject?.id },
-    { skip: !subject?.id || isBookmarksPage || isSubjectOnlyBar },
+    { skip: !subject?.id || isBookmarksPage || isSubjectOnlyBar || isSyllabusSearchPage },
   );
 
   const { data: bookmarks = [] } = useGetBookmarksQuery(user?.id, {
@@ -89,6 +92,10 @@ export default function GlobalFilterBar() {
 
   const filterPool = useMemo(() => {
     if (isSubjectOnlyBar) return [];
+
+    if (isSyllabusSearchPage) {
+      return pageFilterPool ?? [];
+    }
 
     if (isBookmarksPage) {
       if (!subject) return [];
@@ -99,13 +106,23 @@ export default function GlobalFilterBar() {
 
     if (!subject) return [];
     return isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions;
-  }, [isBookmarksPage, isSubjectOnlyBar, subject, bookmarks, questions, isLocked]);
+  }, [
+    isBookmarksPage,
+    isSubjectOnlyBar,
+    isSyllabusSearchPage,
+    pageFilterPool,
+    subject,
+    bookmarks,
+    questions,
+    isLocked,
+  ]);
 
   const { marksOptions, topicOptions, typeOptions, appearanceOptions, chips } =
     useFacetedQuestionFilters(filterPool);
 
   const filtersLocked = isLocked && !isBookmarksPage && !isSubjectOnlyBar;
-  const showFilters = Boolean(subject) && !isSubjectOnlyBar;
+  const showFilters =
+    Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
 
   return (
     <section
@@ -184,7 +201,11 @@ export default function GlobalFilterBar() {
                 </>
               )}
               {!showFilters && (
-                <p className="col-span-full px-2 text-sm font-medium text-slate-400">Pick a subject to unlock filters</p>
+                <p className="col-span-full px-2 text-sm font-medium text-slate-400">
+                  {isSyllabusSearchPage && subject
+                    ? "Find questions to unlock filters"
+                    : "Pick a subject to unlock filters"}
+                </p>
               )}
             </div>
 

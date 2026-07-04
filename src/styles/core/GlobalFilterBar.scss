@@ -120,8 +120,10 @@ $filter-bar-breakpoint: 768px;
     flex-shrink: 0;
 
     @media (min-width: $filter-bar-breakpoint) {
-      flex: 0 0 32%;
-      max-width: 32%;
+      // Half of the row (gap is 0.875rem → 0.4375rem each side).
+      flex: 0 0 calc(50% - 0.4375rem);
+      max-width: calc(50% - 0.4375rem);
+      width: calc(50% - 0.4375rem);
     }
   }
 
@@ -205,6 +207,12 @@ $filter-bar-breakpoint: 768px;
     flex: 1;
     flex-direction: column;
     gap: 0.5rem;
+
+    @media (min-width: $filter-bar-breakpoint) {
+      flex: 0 0 calc(50% - 0.4375rem);
+      max-width: calc(50% - 0.4375rem);
+      width: calc(50% - 0.4375rem);
+    }
   }
 
   &__filters {
@@ -310,7 +318,7 @@ $filter-bar-breakpoint: 768px;
   }
 }
 
-// Filled filter buttons inside the bar share the remaining 60% evenly.
+// Filled filter buttons inside the filters half share that column evenly.
 .global-filter-bar__filter-btn {
   display: flex;
   width: 100%;
