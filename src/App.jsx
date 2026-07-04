@@ -14,6 +14,7 @@ import AuthLayout from "./layouts/AuthLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import Dashboard from "./components/Dashboard";
+import SubscriptionsPage from "./pages/SubscriptionsPage";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -66,6 +67,7 @@ function AppRoutes() {
 
           <Route element={<RequireCompleteDetails />}>
             <Route path={ROUTES.dashboard} element={<Dashboard />} />
+            <Route path={ROUTES.subscriptions} element={<SubscriptionsPage />} />
             <Route
               path={ROUTES.mostAppeared}
               element={

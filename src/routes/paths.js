@@ -3,6 +3,7 @@ export const ROUTES = {
   signIn: "/signin",
   details: "/details",
   dashboard: "/dashboard",
+  subscriptions: "/subscriptions",
   mostAppeared: "/questions/most-appeared",
   mostTopics: "/questions/most-asked-topics",
   mostKeywords: "/questions/most-asked-keywords",

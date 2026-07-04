@@ -19,6 +19,7 @@ export const contentApi = createApi({
     "AdminPayments",
     "AdminCreditPayments",
     "SearchCredits",
+    "MyPayments",
   ],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
@@ -554,7 +555,57 @@ export const contentApi = createApi({
       providesTags: (result) => [
         ...(result ?? []).map((row) => ({ type: "Subscription", id: row.subject_id })),
         { type: "Subscription", id: "LIST" },
+        { type: "Subscription", id: "MY_LIST" },
       ],
+    }),
+
+    getMySubscriptions: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: { active: [], expired: [] } };
+
+        const { data, error } = await supabase
+          .from("subscription")
+          .select(
+            "id, subject_id, status, activated_at, expires_at, order_id, subject:subject_id ( id, canonical_name, full_name )",
+          )
+          .eq("user_id", userId)
+          .order("expires_at", { ascending: false });
+
+        if (error) return { error };
+
+        const now = Date.now();
+        const rows = data ?? [];
+        const isActiveRow = (row) => row.status === "active" && new Date(row.expires_at).getTime() > now;
+
+        return {
+          data: {
+            active: rows.filter(isActiveRow),
+            expired: rows.filter((row) => !isActiveRow(row)),
+          },
+        };
+      },
+      providesTags: [{ type: "Subscription", id: "MY_LIST" }],
+    }),
+
+    getMyPayments: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("payment_order")
+          .select(
+            `id, amount_total, amount_paid, currency, discount_percent, status,
+             gateway_order_id, gateway_payment_id, created_at,
+             payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+      providesTags: [{ type: "MyPayments", id: "LIST" }],
     }),
 
     // Kicks off a single Razorpay order covering every subject in
@@ -590,6 +641,8 @@ export const contentApi = createApi({
       invalidatesTags: (result, error, { subjectIds }) => [
         ...(subjectIds ?? []).map((subjectId) => ({ type: "Subscription", id: subjectId })),
         { type: "Subscription", id: "LIST" },
+        { type: "Subscription", id: "MY_LIST" },
+        { type: "MyPayments", id: "LIST" },
         { type: "SearchCredits", id: "ME" },
       ],
     }),
@@ -1239,6 +1292,8 @@ export const {
   useGetSubjectPricingQuery,
   useGetSubjectAccessQuery,
   useGetMyUnlockedSubjectsQuery,
+  useGetMySubscriptionsQuery,
+  useGetMyPaymentsQuery,
   useCreatePaymentOrderMutation,
   useVerifyPaymentMutation,
   useGetDiscountTiersQuery,

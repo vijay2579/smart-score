@@ -293,6 +293,7 @@ function GlobeIcon(props) {
 // Preparations (past-paper analytics). Internal Preparations is a
 // sibling section reserved for in-house prep content.
 const OVERVIEW_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
+const SUBSCRIPTIONS_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
 
 const EXTERNAL_PREP_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
@@ -476,6 +477,16 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           collapsed={collapsed}
           dataTour="sidebar-overview"
         />
+
+        {!profile?.is_admin && (
+          <SidebarNavLink
+            to={SUBSCRIPTIONS_ITEM.to}
+            icon={SUBSCRIPTIONS_ITEM.icon}
+            label={SUBSCRIPTIONS_ITEM.label}
+            onClose={onClose}
+            collapsed={collapsed}
+          />
+        )}
 
         <NavSection
           id="internal"
