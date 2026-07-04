@@ -193,26 +193,26 @@ export default function SubscriptionsPage() {
             </h1>
           </div>
 
-          <div className="subs-hero__stats">
-            <div className="subs-stat">
-              <span className="subs-stat__value">{profile?.is_admin ? "∞" : active.length}</span>
-              <span className="subs-stat__label">Active</span>
-            </div>
-            <div className="subs-stat">
-              <span className="subs-stat__value">{profile?.is_admin ? "—" : formatCurrency(totalSpent)}</span>
-              <span className="subs-stat__label">Spent</span>
-            </div>
-            <div className="subs-stat">
-              <span className="subs-stat__value">{credits?.balance ?? 0}</span>
-              <span className="subs-stat__label">Credits</span>
-            </div>
-          </div>
-
           {!profile?.is_admin && paymentsEnabled && (
-            <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()}>
-              Unlock
+            <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()} className="subs-hero__unlock">
+              Unlock more subjects
             </AppButton>
           )}
+        </div>
+
+        <div className="subs-hero__stats" aria-label="Subscription summary">
+          <div className="subs-stat subs-stat--active">
+            <span className="subs-stat__value">{profile?.is_admin ? "∞" : active.length}</span>
+            <span className="subs-stat__label">Active</span>
+          </div>
+          <div className="subs-stat subs-stat--spent">
+            <span className="subs-stat__value">{profile?.is_admin ? "—" : formatCurrency(totalSpent)}</span>
+            <span className="subs-stat__label">Spent</span>
+          </div>
+          <div className="subs-stat subs-stat--credits">
+            <span className="subs-stat__value">{credits?.balance ?? 0}</span>
+            <span className="subs-stat__label">Credits</span>
+          </div>
         </div>
 
         {profile?.is_admin && (

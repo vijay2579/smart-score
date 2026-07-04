@@ -305,7 +305,7 @@ const EXTERNAL_PREP_ITEMS = [
 ];
 
 const INTERNAL_PREP_ITEMS = [
-  { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon },
+  { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
 ];
 
 const EXTERNAL_PREP_PATHS = EXTERNAL_PREP_ITEMS.map((item) => item.to);
@@ -378,7 +378,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
           {items.length === 0 ? (
             <p className="sidebar-section__empty">Coming soon</p>
           ) : (
-            items.map(({ to, label: itemLabel, icon: ItemIcon }) => (
+            items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
               <SidebarNavLink
                 key={to}
                 to={to}
@@ -387,6 +387,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 nested
                 onClose={onClose}
                 collapsed={collapsed}
+                dataTour={itemDataTour}
               />
             ))
           )}
@@ -396,7 +397,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
       {collapsed && items.length > 0 && (
         <div className="sidebar-section__flyout" role="menu" aria-label={label}>
           <p className="sidebar-section__flyout-title">{label}</p>
-          {items.map(({ to, label: itemLabel, icon: ItemIcon }) => (
+          {items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
             <SidebarNavLink
               key={to}
               to={to}
@@ -404,6 +405,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
               label={itemLabel}
               onClose={onClose}
               collapsed={collapsed}
+              dataTour={itemDataTour}
             />
           ))}
         </div>
@@ -485,6 +487,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
             label={SUBSCRIPTIONS_ITEM.label}
             onClose={onClose}
             collapsed={collapsed}
+            dataTour="sidebar-subscriptions"
           />
         )}
 
@@ -536,11 +539,11 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
             type="button"
             onClick={() => openUpgradeModal()}
             className="sidebar-upgrade"
-            title={collapsed ? "Upgrade" : undefined}
+            title={collapsed ? "Unlock subjects" : undefined}
             data-tour="sidebar-upgrade"
           >
             <UpgradeIcon className="h-4 w-4 shrink-0" />
-            <span className="sidebar__text">Upgrade</span>
+            <span className="sidebar__text">Unlock subjects</span>
           </button>
         </div>
       )}

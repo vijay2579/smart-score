@@ -248,7 +248,7 @@ export default function SyllabusSearchPage() {
               {showBuyCredits
                 ? "Hide packs"
                 : hasCredits
-                  ? "Buy more"
+                  ? "Buy more credits"
                   : "Buy credits"}
             </AppButton>
           </div>

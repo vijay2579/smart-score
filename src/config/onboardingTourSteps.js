@@ -41,6 +41,28 @@ export function buildTourSteps({ firstName, isAdmin }) {
       bullets: ["Use the menu icon on mobile to open the sidebar", "Collapse it on desktop to save space"],
       icon: "compass",
     },
+  ];
+
+  if (!isAdmin) {
+    steps.push({
+      id: "sidebar-subscriptions",
+      target: '[data-tour="sidebar-subscriptions"]',
+      placement: "right",
+      mobilePlacement: "center",
+      openSidebarOnMobile: true,
+      eyebrow: "Subscriptions",
+      title: "Track what you've unlocked",
+      body: "Subscriptions sits right under Overview — your place to see active subject access, successful payments, and why upgrading is worth it.",
+      bullets: [
+        "Active subscriptions show days left on each subject",
+        "Payment history lists completed checkouts only",
+        "Unlock more subjects anytime from this page",
+      ],
+      icon: "coin",
+    });
+  }
+
+  steps.push(
     {
       id: "sidebar-external",
       target: '[data-tour="sidebar-external"]',
@@ -67,10 +89,27 @@ export function buildTourSteps({ firstName, isAdmin }) {
       title: "Unit tests & college papers",
       body: "Internal tools map your syllabus units to matched questions — perfect before unit tests and internals.",
       bullets: [
-        "Units & Modules — paste a unit, get practice questions",
+        "Units & Modules is the main internal tool",
         "College-wise analysis when your college is on file",
       ],
       icon: "book",
+    },
+    {
+      id: "units-modules",
+      target: '[data-tour="sidebar-units-modules"]',
+      placement: "right",
+      mobilePlacement: "center",
+      openSidebarOnMobile: true,
+      eyebrow: "Units & Modules",
+      title: "How it works",
+      body: "Paste whatever you're covering — a unit name, module title, or bullet points from your desk notes. Smart Score finds every exam question that matches.",
+      bullets: [
+        "Pick your subject first, then paste syllabus text into the search box",
+        "AI scans the question bank and returns matched practice questions",
+        "Filter results by marks, topics, and type — same as other tools",
+        "Each search uses credits; unlocking a subject adds bonus credits",
+      ],
+      icon: "search",
     },
     {
       id: "dashboard-external",
@@ -87,9 +126,9 @@ export function buildTourSteps({ firstName, isAdmin }) {
       target: '[data-tour="dashboard-internal"]',
       placement: "left",
       eyebrow: "Quick launch",
-      title: "Internal prep in one tile",
-      body: "Units & Modules is your fastest path from syllabus text to scored practice — no PDF hunting.",
-      bullets: ["Paste unit names from your desk notes", "AI finds every matching exam question"],
+      title: "Units & Modules from the dashboard",
+      body: "This tile opens the same Units & Modules flow — fastest way to turn today's syllabus into a practice set.",
+      bullets: ["One click from here or the sidebar", "Ideal right before a unit test or internal"],
       icon: "search",
     },
     {
@@ -102,6 +141,24 @@ export function buildTourSteps({ firstName, isAdmin }) {
       bullets: ["Tap your initial to open the menu", "Profile opens the details form you just completed"],
       icon: "user",
     },
+  );
+
+  if (!isAdmin) {
+    steps.push({
+      id: "sidebar-upgrade",
+      target: '[data-tour="sidebar-upgrade"]',
+      placement: "right",
+      mobilePlacement: "center",
+      openSidebarOnMobile: true,
+      eyebrow: "Unlock more",
+      title: "Upgrade when you're ready",
+      body: "Some subjects are free to preview. Upgrade unlocks the full question bank, model papers, and every filter.",
+      bullets: ["Upgrade button at the bottom of the sidebar", "Pay only for the subjects you need"],
+      icon: "upgrade",
+    });
+  }
+
+  steps.push(
     {
       id: "subject-picker",
       placement: "center",
@@ -123,27 +180,12 @@ export function buildTourSteps({ firstName, isAdmin }) {
       body: "Open External → Top Questions, pick your subject, and start with the highest-value repeats. Lazy study. Loud results.",
       bullets: [
         "Dashboard anytime via Overview in the sidebar",
-        "Your details power every ranking — keep them up to date",
+        !isAdmin ? "Subscriptions shows what's unlocked and what you've paid" : "Your details power every ranking — keep them up to date",
       ],
       icon: "rocket",
       isLast: true,
     },
-  ];
-
-  if (!isAdmin) {
-    steps.splice(8, 0, {
-      id: "sidebar-upgrade",
-      target: '[data-tour="sidebar-upgrade"]',
-      placement: "right",
-      mobilePlacement: "center",
-      openSidebarOnMobile: true,
-      eyebrow: "Unlock more",
-      title: "Upgrade when you're ready",
-      body: "Some subjects are free to preview. Upgrade unlocks the full question bank, model papers, and every filter.",
-      bullets: ["Upgrade button at the bottom of the sidebar", "Pay only for the subjects you need"],
-      icon: "upgrade",
-    });
-  }
+  );
 
   return steps;
 }
