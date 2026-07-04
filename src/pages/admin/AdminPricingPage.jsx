@@ -1,34 +1,35 @@
 import { useMemo } from "react";
 import DefaultPricingCard from "../../components/admin/DefaultPricingCard";
 import DiscountTiersCard from "../../components/admin/DiscountTiersCard";
+import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../hooks/useToast";
 import {
   useApplyDefaultSubjectPricingMutation,
+  useGetAdminSearchCreditPacksQuery,
   useGetAdminSubjectsPricingQuery,
   useGetDiscountTiersQuery,
   useSaveDiscountTiersMutation,
+  useSaveSearchCreditPacksMutation,
 } from "../../store/contentApi";
 import { BANNER_ERROR } from "../../styles/ui";
 
 const CURRENCY = "INR";
 
-// Admin-only pricing console (/admin/pricing, not linked anywhere in
-// the nav — see RequireAdmin). DefaultPricingCard stamps a flat amount
-// + validity onto every subject via `subject_pricing` — the same row
-// `SubjectPaywall` / `useSubjectAccess` read to gate access for
-// students. DiscountTiersCard configures the multi-subject checkout
-// discount ("buy N different subjects together, save X%"), which is a
-// property of a purchase, not any single subject, so it's evaluated
-// fresh at checkout time rather than stored per subject.
 export default function AdminPricingPage() {
   const { showToast } = useToast();
 
   const { data: tiers = [], isLoading: isTiersLoading, isError: isTiersError } = useGetDiscountTiersQuery();
   const { data: subjects = [], isLoading: isSubjectsLoading, isError: isSubjectsError } = useGetAdminSubjectsPricingQuery();
+  const {
+    data: creditPacks = [],
+    isLoading: isPacksLoading,
+    isError: isPacksError,
+  } = useGetAdminSearchCreditPacksQuery();
 
   const [saveDiscountTiers, { isLoading: isSavingTiers }] = useSaveDiscountTiersMutation();
   const [applyDefaultSubjectPricing, { isLoading: isApplyingDefault }] = useApplyDefaultSubjectPricingMutation();
+  const [saveSearchCreditPacks, { isLoading: isSavingPacks }] = useSaveSearchCreditPacksMutation();
 
   const stats = useMemo(() => ({ total: subjects.length }), [subjects]);
 
@@ -52,11 +53,22 @@ export default function AdminPricingPage() {
     }
   }
 
-  const isLoading = isTiersLoading || isSubjectsLoading;
+  async function handleSaveCreditPacks(nextPacks) {
+    try {
+      await saveSearchCreditPacks(nextPacks).unwrap();
+      showToast("Search credit packs updated.");
+    } catch {
+      showToast("Couldn't save credit packs. Please try again.", { type: "error" });
+    }
+  }
+
+  const isLoading = isTiersLoading || isSubjectsLoading || isPacksLoading;
 
   return (
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      {(isTiersError || isSubjectsError) && <p className={BANNER_ERROR}>Couldn't load pricing data. Please refresh the page.</p>}
+      {(isTiersError || isSubjectsError || isPacksError) && (
+        <p className={BANNER_ERROR}>Couldn't load pricing data. Please refresh the page.</p>
+      )}
 
       {isLoading ? (
         <div className="mt-10 flex justify-center">
@@ -75,6 +87,10 @@ export default function AdminPricingPage() {
 
           <div className="mt-6">
             <DiscountTiersCard tiers={tiers} onSave={handleSaveTiers} isSaving={isSavingTiers} />
+          </div>
+
+          <div className="mt-6">
+            <SearchCreditPacksCard packs={creditPacks} onSave={handleSaveCreditPacks} isSaving={isSavingPacks} />
           </div>
         </>
       )}

@@ -1,5 +1,146 @@
 @use "../variables" as v;
 
+.syllabus-search__credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(167, 243, 208, 0.85);
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.95) 0%, #fff 100%);
+  padding: 0.875rem 1rem;
+}
+
+.syllabus-search__credits-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.syllabus-search__credits-balance {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: #065f46;
+}
+
+.syllabus-search__credits-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #047857;
+}
+
+.syllabus-search__buy-toggle {
+  width: auto;
+  flex-shrink: 0;
+  padding: 0.45rem 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.syllabus-search__packs {
+  margin-bottom: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(191, 219, 254, 0.85);
+  background: #fff;
+  padding: 0.875rem 1rem;
+}
+
+.syllabus-search__packs-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.syllabus-search__packs-desc {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+.syllabus-search__packs-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #94a3b8;
+}
+
+.syllabus-search__packs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.syllabus-search__pack {
+  display: flex;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(167, 243, 208, 0.9);
+  background: linear-gradient(160deg, #ecfdf5 0%, #fff 100%);
+  padding: 0.75rem;
+  text-align: left;
+  transition:
+    border-color v.$anim-fast ease,
+    box-shadow v.$anim-fast ease,
+    transform v.$anim-fast ease;
+
+  &:hover:not(:disabled) {
+    border-color: rgba(16, 185, 129, 0.7);
+    box-shadow: 0 8px 18px -12px rgba(5, 150, 105, 0.45);
+    transform: translateY(-1px);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}
+
+.syllabus-search__pack-credits {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: #065f46;
+}
+
+.syllabus-search__pack-price {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #047857;
+}
+
+.syllabus-search__out-of-credits {
+  margin-bottom: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(252, 165, 165, 0.9);
+  background: linear-gradient(135deg, #fef2f2 0%, #fff 100%);
+  padding: 0.875rem 1rem;
+}
+
+.syllabus-search__out-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: #991b1b;
+}
+
+.syllabus-search__out-message {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #b91c1c;
+}
+
+.syllabus-search__out-cta {
+  width: auto;
+  padding: 0.45rem 0.875rem;
+  font-size: 0.8125rem;
+}
+
 .syllabus-search {
   border-radius: 1rem;
   border: 1px solid rgba(191, 219, 254, 0.8);
@@ -26,6 +167,125 @@
     font-size: 0.8125rem;
     line-height: 1.45;
     color: #64748b;
+  }
+
+  &__credits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(191, 219, 254, 0.9);
+    background: linear-gradient(135deg, rgba(239, 246, 255, 0.95) 0%, rgba(255, 255, 255, 0.95) 100%);
+    padding: 0.75rem 0.875rem;
+
+    &--empty {
+      border-color: rgba(252, 165, 165, 0.9);
+      background: linear-gradient(135deg, rgba(254, 242, 242, 0.95) 0%, rgba(255, 255, 255, 0.95) 100%);
+    }
+  }
+
+  &__credits-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__credits-balance {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 800;
+    color: #1e3a8a;
+  }
+
+  &__credits--empty &__credits-balance {
+    color: #991b1b;
+  }
+
+  &__credits-note {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: #475569;
+  }
+
+  &__credits--empty &__credits-note {
+    color: #b91c1c;
+  }
+
+  &__buy-btn {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  &__packs {
+    margin-bottom: 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(167, 243, 208, 0.9);
+    background: rgba(236, 253, 245, 0.55);
+    padding: 0.75rem 0.875rem;
+  }
+
+  &__packs-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #047857;
+  }
+
+  &__packs-empty {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: #64748b;
+  }
+
+  &__packs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  &__pack {
+    display: flex;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(167, 243, 208, 0.95);
+    background: #fff;
+    padding: 0.625rem 0.5rem;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.15s ease;
+
+    &:hover:not(:disabled) {
+      border-color: rgba(16, 185, 129, 0.8);
+      box-shadow: 0 8px 18px -12px rgba(5, 150, 105, 0.45);
+      transform: translateY(-1px);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+  }
+
+  &__pack-credits {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    color: #065f46;
+  }
+
+  &__pack-price {
+    font-size: 0.9375rem;
+    font-weight: 800;
+    color: #047857;
   }
 
   &__label {
@@ -95,6 +355,26 @@
     line-height: 1;
     color: #2563eb;
     animation: syllabus-search-bounce 1.2s ease-in-out infinite;
+  }
+
+  &__blocked--credits {
+    border-color: rgba(252, 165, 165, 0.75);
+    background:
+      radial-gradient(ellipse 70% 90% at 50% 0%, rgba(254, 226, 226, 0.9) 0%, transparent 60%),
+      linear-gradient(180deg, #fef2f2 0%, #f8fafc 100%);
+
+    .syllabus-search__blocked-icon {
+      background: linear-gradient(135deg, #f87171 0%, #dc2626 100%);
+      box-shadow: 0 6px 14px -6px rgba(220, 38, 38, 0.55);
+    }
+
+    .syllabus-search__blocked-title {
+      color: #991b1b;
+    }
+
+    .syllabus-search__blocked-message {
+      color: #b91c1c;
+    }
   }
 
   &__textarea {

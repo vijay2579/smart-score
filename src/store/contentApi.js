@@ -9,7 +9,16 @@ import { supabase } from "../utils/supabase";
 export const contentApi = createApi({
   reducerPath: "contentApi",
   baseQuery: fakeBaseQuery(),
-  tagTypes: ["Bookmark", "ModelPapers", "Subscription", "SubjectPricing", "PricingConfig", "AdminUsers", "AdminPayments"],
+  tagTypes: [
+    "Bookmark",
+    "ModelPapers",
+    "Subscription",
+    "SubjectPricing",
+    "PricingConfig",
+    "AdminUsers",
+    "AdminPayments",
+    "SearchCredits",
+  ],
   endpoints: (builder) => ({
     // ── Subject picker options ───────────────────────────────────
     // Subjects are searched directly off the canonical `subject` table,
@@ -854,15 +863,16 @@ export const contentApi = createApi({
       providesTags: [{ type: "AdminPayments", id: "LIST" }],
     }),
 
-    // Paste syllabus / topic notes → Gemini maps them onto this
-    // subject's topic + keyword catalog → matching questions returned.
+    // Paste syllabus / topic notes → Gemini extracts topics/keywords,
+    // then we match questions in this subject's bank. Consumes one
+    // search credit on success.
     searchBySyllabus: builder.mutation({
       async queryFn({ subjectId, text }) {
         const { data, error } = await supabase.functions.invoke("syllabus-search", {
           body: { subjectId, text },
         });
         if (error) return { error };
-        if (data?.error) return { error: { message: data.error } };
+        if (data?.error) return { error: { message: data.error, status: data.status } };
         return {
           data: {
             extractedTopics: data?.extractedTopics ?? [],
@@ -870,10 +880,115 @@ export const contentApi = createApi({
             topics: data?.topics ?? [],
             keywords: data?.keywords ?? [],
             questions: data?.questions ?? [],
+            creditsRemaining: data?.creditsRemaining ?? null,
             message: data?.message ?? null,
           },
         };
       },
+      invalidatesTags: [{ type: "SearchCredits", id: "ME" }],
+    }),
+
+    getMySearchCredits: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.rpc("get_my_search_credits");
+        if (error) return { error };
+        const row = Array.isArray(data) ? data[0] : data;
+        return {
+          data: {
+            balance: Number(row?.balance ?? 0),
+            includedGranted: Number(row?.included_granted ?? 0),
+            includedLimit: Number(row?.included_limit ?? 1),
+            isPaidUser: Boolean(row?.is_paid_user),
+            isAdmin: Boolean(row?.is_admin),
+          },
+        };
+      },
+      providesTags: [{ type: "SearchCredits", id: "ME" }],
+    }),
+
+    getSearchCreditPacks: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("search_credit_pack")
+          .select("id, credits, amount, currency, is_active, sort_order")
+          .eq("is_active", true)
+          .order("sort_order", { ascending: true });
+        if (error) return { error };
+        return {
+          data: (data ?? []).map((pack) => ({
+            id: pack.id,
+            credits: Number(pack.credits),
+            amount: Number(pack.amount),
+            currency: pack.currency ?? "INR",
+          })),
+        };
+      },
+      providesTags: [{ type: "SearchCredits", id: "PACKS" }],
+    }),
+
+    getAdminSearchCreditPacks: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("search_credit_pack")
+          .select("id, credits, amount, currency, is_active, sort_order")
+          .order("sort_order", { ascending: true });
+        if (error) return { error };
+        return {
+          data: (data ?? []).map((pack) => ({
+            id: pack.id,
+            credits: Number(pack.credits),
+            amount: Number(pack.amount),
+            currency: pack.currency ?? "INR",
+            isActive: Boolean(pack.is_active),
+            sortOrder: Number(pack.sort_order ?? 0),
+          })),
+        };
+      },
+      providesTags: [{ type: "SearchCredits", id: "PACKS" }],
+    }),
+
+    saveSearchCreditPacks: builder.mutation({
+      async queryFn(packs) {
+        const { error: deleteError } = await supabase.from("search_credit_pack").delete().gte("credits", 0);
+        if (deleteError) return { error: deleteError };
+
+        const rows = (packs ?? []).map((pack, index) => ({
+          credits: Number(pack.credits),
+          amount: Number(pack.amount),
+          currency: pack.currency ?? "INR",
+          is_active: pack.isActive !== false,
+          sort_order: index + 1,
+        }));
+        if (rows.length > 0) {
+          const { error: insertError } = await supabase.from("search_credit_pack").insert(rows);
+          if (insertError) return { error: insertError };
+        }
+        return { data: true };
+      },
+      invalidatesTags: [{ type: "SearchCredits", id: "PACKS" }],
+    }),
+
+    createCreditOrder: builder.mutation({
+      async queryFn({ packId }) {
+        const { data, error } = await supabase.functions.invoke("create-credit-order", {
+          body: { packId },
+        });
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+    }),
+
+    verifyCreditPayment: builder.mutation({
+      async queryFn(payload) {
+        const { data, error } = await supabase.functions.invoke("verify-credit-payment", {
+          body: payload,
+        });
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "SearchCredits", id: "ME" }],
     }),
   }),
 });
@@ -908,4 +1023,10 @@ export const {
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
   useSearchBySyllabusMutation,
+  useGetMySearchCreditsQuery,
+  useGetSearchCreditPacksQuery,
+  useGetAdminSearchCreditPacksQuery,
+  useSaveSearchCreditPacksMutation,
+  useCreateCreditOrderMutation,
+  useVerifyCreditPaymentMutation,
 } = contentApi;

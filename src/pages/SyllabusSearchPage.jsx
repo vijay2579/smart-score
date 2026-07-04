@@ -3,21 +3,26 @@ import PageShell from "../components/core/PageShell";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../hooks/useAuth";
+import { useRazorpayCreditCheckout } from "../hooks/useRazorpayCreditCheckout";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
+import { useToast } from "../hooks/useToast";
 import {
-  FREE_QUESTION_LIMIT,
-  useSubjectAccess,
-} from "../hooks/useSubjectAccess";
-import { useSearchBySyllabusMutation } from "../store/contentApi";
+  useGetMySearchCreditsQuery,
+  useGetSearchCreditPacksQuery,
+  useSearchBySyllabusMutation,
+} from "../store/contentApi";
 import "../styles/component/SyllabusSearchPage.scss";
 import {
   BANNER_ERROR,
   BTN_PRIMARY,
+  BTN_SECONDARY,
   CONTENT_CARD,
   EMPTY_STATE,
   FORM_INPUT,
 } from "../styles/ui";
+import { formatCurrency } from "../utils/currency";
 
 const MAX_CHARS = 8_000;
 
@@ -25,27 +30,17 @@ const AI_NAMES = ["Gemini", "Claude", "Sonnet", "Manus"];
 
 function SyllabusSearchProgress() {
   return (
-    <div
-      className="syllabus-search__progress"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
+    <div className="syllabus-search__progress" role="status" aria-live="polite" aria-busy="true">
       <span className="syllabus-search__spinner" aria-hidden="true" />
       <p className="syllabus-search__progress-status">
         <span className="syllabus-search__progress-names">
           {AI_NAMES.map((name, index) => (
             <span key={name}>
               <strong>{name}</strong>
-              {index < AI_NAMES.length - 2
-                ? ", "
-                : index === AI_NAMES.length - 2
-                  ? " & "
-                  : ""}
+              {index < AI_NAMES.length - 2 ? ", " : index === AI_NAMES.length - 2 ? " & " : ""}
             </span>
           ))}
-        </span>
-        {" "}
+        </span>{" "}
         are working together to get the best result…
       </p>
     </div>
@@ -54,24 +49,29 @@ function SyllabusSearchProgress() {
 
 export default function SyllabusSearchPage() {
   const { profile } = useAuth();
+  const { showToast } = useToast();
   const { subject } = useSelectedSubject();
-  const {
-    hasAccess,
-    isPaidSubject,
-    pricing,
-    isLoading: accessLoading,
-  } = useSubjectAccess(subject?.id);
+  const { hasAccess, isPaidSubject, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
   const [text, setText] = useState("");
   const [result, setResult] = useState(null);
-  const [searchBySyllabus, { isLoading, error }] =
-    useSearchBySyllabusMutation();
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
+  const [searchBySyllabus, { isLoading, error }] = useSearchBySyllabusMutation();
+  const { data: credits, isLoading: creditsLoading } = useGetMySearchCreditsQuery(undefined, {
+    skip: !profile?.id,
+  });
+  const { data: packs = [] } = useGetSearchCreditPacksQuery();
+  const { buyCreditPack, status: buyStatus, error: buyError, clearError: clearBuyError } = useRazorpayCreditCheckout();
 
   const profileReady = Boolean(profile?.university_id && profile?.branch_id);
   const questions = result?.questions ?? [];
   const isLocked = isPaidSubject && !hasAccess;
+  const balance = credits?.balance ?? 0;
+  const includedLimit = credits?.includedLimit ?? 1;
+  const isPaidUser = Boolean(credits?.isPaidUser);
+  const isAdmin = Boolean(credits?.isAdmin);
+  const hasCredits = isAdmin || balance > 0;
+  const buying = buyStatus === "processing";
 
-  // Drop prior results when the subject changes so we never show
-  // another subject's matches under the newly selected subject.
   useEffect(() => {
     setResult(null);
   }, [subject?.id]);
@@ -84,10 +84,7 @@ export default function SyllabusSearchPage() {
   const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
   const canSearch =
-    Boolean(subject?.id) &&
-    profileReady &&
-    text.trim().length > 0 &&
-    !isLoading;
+    Boolean(subject?.id) && profileReady && text.trim().length > 0 && !isLoading && hasCredits && !creditsLoading;
 
   async function handleSearch(event) {
     event.preventDefault();
@@ -104,10 +101,26 @@ export default function SyllabusSearchPage() {
     }
   }
 
+  async function handleBuyPack(pack) {
+    clearBuyError();
+    await buyCreditPack(pack, {
+      onSuccess: (result) => {
+        setShowBuyCredits(false);
+        showToast(`Added ${result.creditsAdded} search credits.`);
+      },
+    });
+  }
+
   const errorMessage =
     error?.data?.message ||
     error?.message ||
     (error ? "Couldn't analyse that text. Please try again." : null);
+
+  const creditNotice = isAdmin
+    ? "Admins have unlimited syllabus searches."
+    : isPaidUser
+      ? `You have ${balance} search credit${balance === 1 ? "" : "s"} left. Paid accounts include ${includedLimit} searches — each Find questions uses 1 credit. Buy more below if you need extra.`
+      : `You have ${balance} free search credit${balance === 1 ? "" : "s"} left. Free accounts include ${includedLimit} search only — use it carefully. Unlock any subject to get 5 included credits, or buy a pack below.`;
 
   return (
     <PageShell>
@@ -115,31 +128,64 @@ export default function SyllabusSearchPage() {
         <div className="syllabus-search__intro">
           <h1 className="syllabus-search__title">Syllabus search</h1>
           <p className="syllabus-search__desc">
-            Paste topics or notes from your syllabus. Gemini extracts topics and
-            keywords from your text, then we search only the selected subject in
-            your university and branch — never other subjects.
+            Paste topics or notes from your syllabus. AI extracts topics and keywords from your text, then we search
+            only the selected subject in your university and branch — never other subjects.
           </p>
         </div>
+
+        {profile?.id && !creditsLoading && (
+          <div className={`syllabus-search__credits${hasCredits ? "" : " syllabus-search__credits--empty"}`}>
+            <div className="syllabus-search__credits-copy">
+              <p className="syllabus-search__credits-balance">
+                {isAdmin ? "Unlimited credits" : `${balance} credit${balance === 1 ? "" : "s"} left`}
+              </p>
+              <p className="syllabus-search__credits-note">{creditNotice}</p>
+            </div>
+            {!isAdmin && (
+              <button
+                type="button"
+                className={`${BTN_SECONDARY} syllabus-search__buy-btn`}
+                onClick={() => setShowBuyCredits((open) => !open)}
+              >
+                {showBuyCredits ? "Hide packs" : "Buy credits"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {showBuyCredits && !isAdmin && (
+          <div className="syllabus-search__packs">
+            <p className="syllabus-search__packs-title">Choose a credit pack</p>
+            {packs.length === 0 ? (
+              <p className="syllabus-search__packs-empty">No credit packs are available yet.</p>
+            ) : (
+              <div className="syllabus-search__packs-grid">
+                {packs.map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    className="syllabus-search__pack"
+                    disabled={buying}
+                    onClick={() => handleBuyPack(pack)}
+                  >
+                    <span className="syllabus-search__pack-credits">{pack.credits} credits</span>
+                    <span className="syllabus-search__pack-price">{formatCurrency(pack.amount, pack.currency)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {buyError && <p className={`${BANNER_ERROR} mt-3`}>{buyError}</p>}
+          </div>
+        )}
 
         <label className="syllabus-search__label" htmlFor="syllabus-paste">
           Topics / syllabus notes
         </label>
 
         {!profileReady || !subject ? (
-          <div
-            className="syllabus-search__blocked"
-            role="status"
-            aria-live="polite"
-          >
+          <div className="syllabus-search__blocked" role="status" aria-live="polite">
             <span className="syllabus-search__blocked-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 8v5" />
                 <path d="M12 16h.01" />
@@ -159,6 +205,22 @@ export default function SyllabusSearchPage() {
               ↑
             </span>
           </div>
+        ) : !hasCredits ? (
+          <div className="syllabus-search__blocked syllabus-search__blocked--credits" role="status">
+            <span className="syllabus-search__blocked-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v5" />
+                <path d="M12 16h.01" />
+              </svg>
+            </span>
+            <div className="syllabus-search__blocked-copy">
+              <p className="syllabus-search__blocked-title">No search credits left</p>
+              <p className="syllabus-search__blocked-message">
+                Buy a credit pack above to continue searching. Each search uses 1 credit.
+              </p>
+            </div>
+          </div>
         ) : isLoading ? (
           <SyllabusSearchProgress />
         ) : (
@@ -174,12 +236,10 @@ export default function SyllabusSearchPage() {
             <div className="syllabus-search__meta">
               <span>
                 {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+                {" · "}
+                Uses 1 credit
               </span>
-              <button
-                type="submit"
-                disabled={!canSearch}
-                className={`${BTN_PRIMARY} syllabus-search__submit`}
-              >
+              <button type="submit" disabled={!canSearch} className={`${BTN_PRIMARY} syllabus-search__submit`}>
                 Find questions
               </button>
             </div>
@@ -193,38 +253,29 @@ export default function SyllabusSearchPage() {
         <div className="syllabus-search__results mt-4">
           {questions.length === 0 ? (
             <div className={EMPTY_STATE}>
-              {result.message ||
-                "No questions matched those topics for this subject."}
+              {result.message || "No questions matched those topics for this subject."}
             </div>
           ) : filteredQuestions.length === 0 ? (
-            <div className={EMPTY_STATE}>
-              No questions match the selected filters.
-            </div>
+            <div className={EMPTY_STATE}>No questions match the selected filters.</div>
           ) : (
             <>
               <p className="syllabus-search__count">
-                {questions.length} question{questions.length === 1 ? "" : "s"}{" "}
-                matched
+                {questions.length} question{questions.length === 1 ? "" : "s"} matched
                 {isLocked ? ` · showing ${FREE_QUESTION_LIMIT} free` : ""}
+                {result.creditsRemaining != null && !isAdmin
+                  ? ` · ${result.creditsRemaining} credit${result.creditsRemaining === 1 ? "" : "s"} left`
+                  : ""}
               </p>
               <div className={CONTENT_CARD}>
                 {filteredQuestions.map((question, index) => (
-                  <QuestionCard
-                    key={question.id}
-                    question={question}
-                    rank={index + 1}
-                  />
+                  <QuestionCard key={question.id} question={question} rank={index + 1} />
                 ))}
               </div>
             </>
           )}
 
           {showPaywall && !accessLoading && (
-            <SubjectPaywall
-              subject={subject}
-              pricing={pricing}
-              className="mt-4"
-            />
+            <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" />
           )}
         </div>
       )}
