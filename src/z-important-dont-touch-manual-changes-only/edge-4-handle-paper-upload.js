@@ -44,54 +44,10 @@
 //   8. Insert question_paper row (status: pending)
 //   9. Invoke parse-question-paper with the new paper_id
 //
-// ── WHY FOLDER-DECLARED SUBJECT INSTEAD OF OCR MATCHING ───────
-// An explicit folder path is a deliberate human action and a much
-// more reliable signal than fuzzy-matching OCR'd text against a
-// subject list — no ambiguity, no near-duplicate subjects created
-// from slightly different OCR readings of the same subject name.
-//
-// ── KNOWN EDGE CASES (read before wiring this up) ────────────
-// - Dual-month sessions: VTU headers often read "June/July 2023"
-//   or "Dec./Jan. 2022-23". SESSION_MAP below only knows single
-//   months — parseSessionToken() takes the FIRST month mentioned.
-//   Adjust if your convention should prefer the second month.
-// - Subject name MISMATCH check: if the OCR'd subject_name doesn't
-//   reasonably match the folder-declared subject's full_name, this
-//   logs a WARNING (in bootstrap_actions) but does NOT block
-//   processing — the folder path stays authoritative. Treat
-//   mismatch warnings as "go double-check this upload."
-// - Semester mismatches: if the extracted semester doesn't match
-//   any subject_alias for the resolved subject, we fall back to
-//   the best available alias (preferring the resolved scheme_id,
-//   then semester, then the branch's active scheme) and log a
-//   warning rather than failing outright, since OCR/Gemini
-//   semester misreads are more common than subject misreads.
-//
-// ── AUTO-BOOTSTRAPPING MISSING METADATA (opt-in) ──────────────
-// Set env var AUTO_BOOTSTRAP_MISSING_METADATA=true to let this
-// function create missing university/program/branch/scheme/
-// subject/subject_alias/subject_pricing rows on the fly instead
-// of throwing, mirroring your manual bootstrap SQL script. This
-// trades your "fail loud, never guess" default for convenience —
-// read the risk notes on each ensure*() function below before
-// enabling it in production. Every auto-created row is logged
-// AND returned in the response under `bootstrap_actions`, so you
-// can audit what got created after the fact.
-//
-// Risk summary (safest → riskiest):
-//   university/program/branch — SAFE. Derived from the storage
-//     path, not OCR. If the short code isn't in the *_DEFAULTS
-//     maps below, the code itself is used as a placeholder name.
-//   subject/subject_alias — SAFE. canonical_name is now taken
-//     directly from the folder path ("<program_code>-<subject_code>"),
-//     not guessed from OCR. Only the display full_name comes from
-//     Gemini (or falls back to the subject_code if extraction
-//     failed) — low-stakes since it's just a label.
-//   scheme — RISKY. The curriculum "scheme year" (e.g. "2022
-//     Scheme") is NOT reliably inferable from one exam paper's
-//     header. An auto-created scheme uses the current calendar
-//     year as a placeholder and is clearly flagged for manual
-//     rename — do not trust it blindly.
+// On any processing error, the whole pipeline is retried once
+// (after a 5s pause). After each paper is handled (success or
+// skip), we wait 5s before responding so sequential uploads
+// are naturally paced.
 // ============================================================
 
 import { createClient } from "npm:@supabase/supabase-js";
@@ -110,7 +66,14 @@ const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true
 
 // Default price applied to auto-created subjects (₹, matching your
 // stated ₹99/subject model). Override via env var if needed.
+// Prefer subject_pricing_defaults when present; new subjects also get
+// pricing via the apply_default_subject_pricing trigger.
 const DEFAULT_SUBJECT_PRICE = Deno.env.get("DEFAULT_SUBJECT_PRICE") ?? "99.00";
+const DEFAULT_VALIDITY_DAYS = Number(Deno.env.get("DEFAULT_VALIDITY_DAYS") ?? "90");
+
+/** Pause between retry attempts and after each paper is handled. */
+const PAPER_GAP_MS = 5_000;
+const MAX_ATTEMPTS = 2;
 
 // ------------------------------------------------------------
 // Known short-code → full-name mappings, used only when
@@ -138,6 +101,17 @@ const BRANCH_DEFAULTS: Record<string, { name: string }> = {
 
 function log(msg: string) {
   console.log(`[handle-upload] ${new Date().toISOString()} — ${msg}`);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 // ------------------------------------------------------------
@@ -434,10 +408,6 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
 // Subject resolution: EXACT lookup by canonical_name, derived
 // deterministically from the folder path (program_code + folder
 // subject_code) — no fuzzy OCR matching, no guessed acronyms.
-// With AUTO_BOOTSTRAP on, creates the subject if it's genuinely
-// new; full_name comes from the Gemini-extracted page-1 text
-// (or falls back to the raw subject_code if extraction failed),
-// but canonical_name is always exactly "<program_code>-<subject_code>".
 // ============================================================
 async function ensureSubjectByCode(
   supabase: any,
@@ -520,7 +490,6 @@ function checkSubjectNameMismatch(subjectFullName: string, extractedName: string
 // resolved scheme_id and semester; fall back progressively
 // (scheme only → semester only → branch's active scheme → most
 // recent), logging a warning whenever the fallback isn't exact.
-// With AUTO_BOOTSTRAP on, creates a new alias if nothing fits.
 // ============================================================
 function pickBestAlias(aliases: any[], schemeId: string, semester: number | null) {
   if (semester !== null) {
@@ -593,9 +562,9 @@ async function ensureSubjectAlias(
 }
 
 // ============================================================
-// Pricing: best-effort only. Never blocks paper ingestion —
-// pricing is about the paywall, not about whether a paper can be
-// processed. Only touches the DB when AUTO_BOOTSTRAP is on.
+// Pricing: best-effort only. Never blocks paper ingestion.
+// New subjects usually get pricing from apply_default_subject_pricing;
+// this only fills gaps when AUTO_BOOTSTRAP is on.
 // ============================================================
 async function ensurePricing(supabase: any, subjectId: string): Promise<string[]> {
   if (!AUTO_BOOTSTRAP) return [];
@@ -607,11 +576,23 @@ async function ensurePricing(supabase: any, subjectId: string): Promise<string[]
     .maybeSingle();
   if (existing) return [];
 
+  let baseAmount = DEFAULT_SUBJECT_PRICE;
+  let validityDays = DEFAULT_VALIDITY_DAYS;
+  let currency = "INR";
+  const { data: defaults } = await supabase
+    .from("subject_pricing_defaults")
+    .select("base_amount, validity_days, currency")
+    .eq("id", 1)
+    .maybeSingle();
+  if (defaults?.base_amount != null) baseAmount = String(defaults.base_amount);
+  if (defaults?.validity_days != null) validityDays = Number(defaults.validity_days);
+  if (defaults?.currency) currency = defaults.currency;
+
   const { error } = await supabase.from("subject_pricing").insert({
     subject_id: subjectId,
-    base_amount: DEFAULT_SUBJECT_PRICE,
-    discount_amount: 0.0,
-    currency: "INR",
+    base_amount: baseAmount,
+    validity_days: validityDays,
+    currency,
     is_active: true,
   });
   if (error) {
@@ -619,7 +600,7 @@ async function ensurePricing(supabase: any, subjectId: string): Promise<string[]
     return [];
   }
 
-  const note = `Auto-created subject_pricing for subject_id=${subjectId} at ₹${DEFAULT_SUBJECT_PRICE} (default)`;
+  const note = `Auto-created subject_pricing for subject_id=${subjectId} at ₹${baseAmount} / ${validityDays} days (default)`;
   log(note);
   return [note];
 }
@@ -742,7 +723,215 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
 }
 
 // ============================================================
-// Main handler
+// Process a single storage webhook payload (one paper).
+// Throws on hard failures so the caller can retry once.
+// ============================================================
+async function processPaperUpload(supabase: any, body: any): Promise<Response> {
+  const record = body.record ?? body;
+  const fullPath: string | undefined = record?.name;
+  const bucket: string | undefined = record?.bucket_id;
+
+  if (!fullPath) {
+    return jsonResponse({ skipped: true, reason: "No file path in webhook payload" });
+  }
+
+  if (bucket && bucket !== "question-papers") {
+    return jsonResponse({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
+  }
+
+  log(`New file detected: ${fullPath}`);
+  const bootstrapActions: string[] = [];
+
+  // ── STEP 1: Parse storage path ────────────────────────────
+  const parsedPath = parseStoragePath(fullPath);
+  if (!parsedPath) {
+    throw new Error(
+      `Storage path "${fullPath}" does not match expected pattern ` +
+      `<university>/<program>/<branch>/<subject_code>/<filename>.pdf`
+    );
+  }
+  const { university_short_name, program_code, branch_code, subject_code, fileName } = parsedPath;
+  log(`Parsed path: university=${university_short_name} program=${program_code} branch=${branch_code} subject=${subject_code} file=${fileName}`);
+
+  // ── STEP 2: Resolve (or auto-bootstrap) branch chain ──────
+  const { universityId, programId, branchId, actions: branchActions } =
+    await ensureBranch(supabase, university_short_name, program_code, branch_code);
+  bootstrapActions.push(...branchActions);
+  log(`Resolved branch_id=${branchId}`);
+
+  // ── STEP 3: Download PDF ──────────────────────────────────
+  const pdfBytes = await downloadPdfBytes(supabase, bucket ?? "question-papers", fullPath);
+  log(`Downloaded PDF: ${pdfBytes.length} bytes`);
+
+  // ── STEP 4: Extract page 1 for cheap Gemini metadata call ──
+  const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
+
+  // ── STEP 5: Extract metadata via Gemini ───────────────────
+  // subject_name is now used only as a sanity-check against the
+  // folder-declared subject, not for primary resolution.
+  const metadata = await extractMetadataWithGemini(firstPageBase64);
+  log(`Gemini extracted: ${JSON.stringify(metadata)}`);
+
+  const semester = parseSemester(metadata.semester);
+  const session = parseSessionToken(metadata.session);
+  const year = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
+
+  if (semester === null) {
+    throw new Error(
+      `Could not normalize semester "${metadata.semester}" to a number. ` +
+      `Check ROMAN_MAP/WORD_MAP cover this format, or that the PDF header is legible.`
+    );
+  }
+  if (!session) {
+    throw new Error(`Could not normalize session token "${metadata.session}" to a known month code.`);
+  }
+  if (!year || Number.isNaN(year)) {
+    throw new Error(`Could not parse a valid year from "${metadata.year}".`);
+  }
+
+  // ── STEP 6: Resolve (or auto-bootstrap) active scheme ─────
+  const { schemeId, actions: schemeActions } = await ensureActiveScheme(supabase, universityId, programId);
+  bootstrapActions.push(...schemeActions);
+
+  // ── STEP 7: Resolve (or auto-bootstrap) subject — EXACT ───
+  // lookup by canonical_name = "<program_code>-<subject_code>",
+  // derived from the folder path, not from OCR.
+  const { subject, actions: subjectActions } = await ensureSubjectByCode(
+    supabase, universityId, programId, branchId, program_code, subject_code, metadata.subject_name ?? null
+  );
+  bootstrapActions.push(...subjectActions);
+  log(`Resolved subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
+
+  // Non-blocking sanity check: does the OCR'd subject name
+  // roughly agree with the folder-declared subject?
+  const mismatchWarning = checkSubjectNameMismatch(subject.full_name, metadata.subject_name ?? null);
+  if (mismatchWarning) {
+    log(`WARNING: ${mismatchWarning}`);
+    bootstrapActions.push(`WARNING: ${mismatchWarning}`);
+  }
+
+  // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
+  const { alias: activeAlias, actions: aliasActions } = await ensureSubjectAlias(
+    supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name
+  );
+  bootstrapActions.push(...aliasActions);
+  log(`Resolved subject_alias_id=${activeAlias.id} (semester=${activeAlias.semester})`);
+
+  // ── STEP 9: Best-effort pricing (never blocks ingestion) ──
+  bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
+
+  // ── STEP 10: Insert question_paper row ────────────────────
+  const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/question-papers/${fullPath}`;
+
+  const { data: newPaper, error: paperErr } = await supabase
+    .from("question_paper")
+    .insert({
+      subject_alias_id: activeAlias.id,
+      year,
+      session,
+      pdf_url: publicUrl,
+      file_name: fileName,
+      storage_path: fullPath, // full bucket-relative path — see migration notes
+      processing_status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (paperErr) {
+    if (paperErr.code === "23505") {
+      log(`Paper already exists for this subject/year/session — skipping insert.`);
+      return jsonResponse({
+        skipped: true,
+        reason: "Duplicate paper (already processed or in progress)",
+        extracted_metadata: metadata,
+        bootstrap_actions: bootstrapActions,
+      });
+    }
+    throw new Error(`question_paper insert failed: ${paperErr.message}`);
+  }
+
+  log(`Created question_paper id=${newPaper.id}`);
+
+  // ── STEP 11: Trigger parse-question-paper ─────────────────
+  // Passing storage_path explicitly (not just paper_id) so
+  // parse-question-paper doesn't have to reconstruct the bucket
+  // path itself — that reconstruction is almost certainly the
+  // cause of "Download failed: Object not found" seen in
+  // production logs after this folder-structure migration.
+  const triggerResp = await fetch(
+    `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
+      body: JSON.stringify({
+        paper_id: newPaper.id,
+        storage_path: fullPath,
+        pdf_url: publicUrl,
+      }),
+    }
+  );
+
+  let triggerResult: any;
+  let triggerFailed = false;
+  try {
+    triggerResult = await triggerResp.json();
+    triggerFailed = !triggerResp.ok || triggerResult?.success === false;
+  } catch (parseErr) {
+    triggerResult = { success: false, error: `Non-JSON response: ${(parseErr as Error).message}` };
+    triggerFailed = true;
+  }
+  log(`parse-question-paper triggered — response: ${JSON.stringify(triggerResult)}`);
+
+  // ── Dead-letter marking ────────────────────────────────────
+  // The question_paper row is already committed at this point.
+  // If the trigger fails, don't leave the row silently stuck at
+  // "pending" forever — mark it so it's visible and eligible for retry.
+  if (triggerFailed) {
+    const { error: statusErr } = await supabase
+      .from("question_paper")
+      .update({
+        processing_status: "failed",
+        processing_error: `parse-question-paper trigger failed: ${JSON.stringify(triggerResult)}`,
+      })
+      .eq("id", newPaper.id);
+    if (statusErr) {
+      log(`WARNING: failed to mark question_paper id=${newPaper.id} as failed: ${statusErr.message}`);
+    } else {
+      log(`Marked question_paper id=${newPaper.id} as failed (was left at 'pending' otherwise).`);
+    }
+  }
+
+  if (bootstrapActions.length > 0) {
+    log(`Bootstrap actions this run: ${bootstrapActions.length} — review via response.bootstrap_actions`);
+  }
+
+  return jsonResponse({
+    success: !triggerFailed,
+    file_path: fullPath,
+    paper_id: newPaper.id,
+    extracted_metadata: metadata,
+    resolved: {
+      university_id: universityId,
+      program_id: programId,
+      branch_id: branchId,
+      scheme_id: schemeId,
+      subject_id: subject.id,
+      subject_canonical_name: subject.canonical_name,
+      subject_alias_id: activeAlias.id,
+      year,
+      session,
+    },
+    bootstrap_actions: bootstrapActions,
+    parse_result: triggerResult,
+    parse_trigger_failed: triggerFailed,
+  });
+}
+
+// ============================================================
+// Main handler: retry once on error, 5s gap after each paper.
 // ============================================================
 Deno.serve(async (req) => {
   const supabase = createClient(
@@ -750,239 +939,40 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
+  let body: any;
   try {
-    const body = await req.json();
-    const record = body.record ?? body;
-    const fullPath: string | undefined = record?.name;
-    const bucket: string | undefined = record?.bucket_id;
-
-    if (!fullPath) {
-      return new Response(
-        JSON.stringify({ skipped: true, reason: "No file path in webhook payload" }),
-        { status: 200 }
-      );
-    }
-
-    if (bucket && bucket !== "question-papers") {
-      return new Response(
-        JSON.stringify({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` }),
-        { status: 200 }
-      );
-    }
-
-    log(`New file detected: ${fullPath}`);
-    const bootstrapActions: string[] = [];
-
-    // ── STEP 1: Parse storage path ────────────────────────────
-    const parsedPath = parseStoragePath(fullPath);
-    if (!parsedPath) {
-      throw new Error(
-        `Storage path "${fullPath}" does not match expected pattern ` +
-        `<university>/<program>/<branch>/<subject_code>/<filename>.pdf`
-      );
-    }
-    const { university_short_name, program_code, branch_code, subject_code, fileName } = parsedPath;
-    log(`Parsed path: university=${university_short_name} program=${program_code} branch=${branch_code} subject=${subject_code} file=${fileName}`);
-
-    // ── STEP 2: Resolve (or auto-bootstrap) branch chain ──────
-    const { universityId, programId, branchId, actions: branchActions } =
-      await ensureBranch(supabase, university_short_name, program_code, branch_code);
-    bootstrapActions.push(...branchActions);
-    log(`Resolved branch_id=${branchId}`);
-
-    // ── STEP 3: Download PDF ──────────────────────────────────
-    const pdfBytes = await downloadPdfBytes(supabase, bucket ?? "question-papers", fullPath);
-    log(`Downloaded PDF: ${pdfBytes.length} bytes`);
-
-    // ── STEP 4: Extract page 1 for cheap Gemini metadata call ──
-    const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
-
-    // ── STEP 5: Extract metadata via Gemini ───────────────────
-    // subject_name is now used only as a sanity-check against the
-    // folder-declared subject, not for primary resolution.
-    const metadata = await extractMetadataWithGemini(firstPageBase64);
-    log(`Gemini extracted: ${JSON.stringify(metadata)}`);
-
-    const semester = parseSemester(metadata.semester);
-    const session = parseSessionToken(metadata.session);
-    const year = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
-
-    if (semester === null) {
-      throw new Error(
-        `Could not normalize semester "${metadata.semester}" to a number. ` +
-        `Check ROMAN_MAP/WORD_MAP cover this format, or that the PDF header is legible.`
-      );
-    }
-    if (!session) {
-      throw new Error(`Could not normalize session token "${metadata.session}" to a known month code.`);
-    }
-    if (!year || Number.isNaN(year)) {
-      throw new Error(`Could not parse a valid year from "${metadata.year}".`);
-    }
-
-    // ── STEP 6: Resolve (or auto-bootstrap) active scheme ─────
-    const { schemeId, actions: schemeActions } = await ensureActiveScheme(supabase, universityId, programId);
-    bootstrapActions.push(...schemeActions);
-
-    // ── STEP 7: Resolve (or auto-bootstrap) subject — EXACT ───
-    // lookup by canonical_name = "<program_code>-<subject_code>",
-    // derived from the folder path, not from OCR.
-    const { subject, actions: subjectActions } = await ensureSubjectByCode(
-      supabase, universityId, programId, branchId, program_code, subject_code, metadata.subject_name ?? null
-    );
-    bootstrapActions.push(...subjectActions);
-    log(`Resolved subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
-
-    // Non-blocking sanity check: does the OCR'd subject name
-    // roughly agree with the folder-declared subject?
-    const mismatchWarning = checkSubjectNameMismatch(subject.full_name, metadata.subject_name ?? null);
-    if (mismatchWarning) {
-      log(`WARNING: ${mismatchWarning}`);
-      bootstrapActions.push(`WARNING: ${mismatchWarning}`);
-    }
-
-    // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
-    const { alias: activeAlias, actions: aliasActions } = await ensureSubjectAlias(
-      supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name
-    );
-    bootstrapActions.push(...aliasActions);
-    log(`Resolved subject_alias_id=${activeAlias.id} (semester=${activeAlias.semester})`);
-
-    // ── STEP 9: Best-effort pricing (never blocks ingestion) ──
-    bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
-
-    // ── STEP 10: Insert question_paper row ────────────────────
-    const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/question-papers/${fullPath}`;
-
-    const { data: newPaper, error: paperErr } = await supabase
-      .from("question_paper")
-      .insert({
-        subject_alias_id: activeAlias.id,
-        year,
-        session,
-        pdf_url: publicUrl,
-        file_name: fileName,
-        storage_path: fullPath, // full bucket-relative path — see migration notes
-        processing_status: "pending",
-      })
-      .select("id")
-      .single();
-
-    if (paperErr) {
-      if (paperErr.code === "23505") {
-        log(`Paper already exists for this subject/year/session — skipping insert.`);
-        return new Response(
-          JSON.stringify({
-            skipped: true,
-            reason: "Duplicate paper (already processed or in progress)",
-            extracted_metadata: metadata,
-            bootstrap_actions: bootstrapActions,
-          }),
-          { status: 200 }
-        );
-      }
-      throw new Error(`question_paper insert failed: ${paperErr.message}`);
-    }
-
-    log(`Created question_paper id=${newPaper.id}`);
-
-    // ── STEP 11: Trigger parse-question-paper ─────────────────
-    // Passing storage_path explicitly (not just paper_id) so
-    // parse-question-paper doesn't have to reconstruct the bucket
-    // path itself — that reconstruction is almost certainly the
-    // cause of "Download failed: Object not found" seen in
-    // production logs after this folder-structure migration.
-    // If parse-question-paper doesn't yet read this field, you'll
-    // need to update it to download via storage_path/pdf_url
-    // instead of assuming a flat "<file_name>" path in bucket root.
-    const triggerResp = await fetch(
-      `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        },
-        body: JSON.stringify({
-          paper_id: newPaper.id,
-          storage_path: fullPath,
-          pdf_url: publicUrl,
-        }),
-      }
-    );
-
-    let triggerResult: any;
-    let triggerFailed = false;
-    try {
-      triggerResult = await triggerResp.json();
-      triggerFailed = !triggerResp.ok || triggerResult?.success === false;
-    } catch (parseErr) {
-      triggerResult = { success: false, error: `Non-JSON response: ${(parseErr as Error).message}` };
-      triggerFailed = true;
-    }
-    log(`parse-question-paper triggered — response: ${JSON.stringify(triggerResult)}`);
-
-    // ── Dead-letter marking ────────────────────────────────────
-    // The question_paper row is already committed at this point,
-    // and this trigger call sits outside any transaction (it HAS
-    // to — Postgres transactions can't span an HTTP call to
-    // another function). If the trigger fails, don't leave the
-    // row silently stuck at "pending" forever — mark it so it's
-    // visible and (if you still have the pg_net/pg_cron poller
-    // from your automated pipeline) eligible for retry, rather
-    // than silently invisible.
-    // NOTE: assumes processing_status accepts a "failed" value —
-    // adjust to match your actual enum/check constraint if not.
-    if (triggerFailed) {
-      const { error: statusErr } = await supabase
-        .from("question_paper")
-        .update({
-          processing_status: "failed",
-          processing_error: `parse-question-paper trigger failed: ${JSON.stringify(triggerResult)}`,
-        })
-        .eq("id", newPaper.id);
-      if (statusErr) {
-        // Don't mask the original failure with this one — just log it.
-        log(`WARNING: failed to mark question_paper id=${newPaper.id} as failed: ${statusErr.message}`);
-      } else {
-        log(`Marked question_paper id=${newPaper.id} as failed (was left at 'pending' otherwise).`);
-      }
-    }
-
-    if (bootstrapActions.length > 0) {
-      log(`Bootstrap actions this run: ${bootstrapActions.length} — review via response.bootstrap_actions`);
-    }
-
-    return new Response(
-      JSON.stringify({
-        success: !triggerFailed,
-        file_path: fullPath,
-        paper_id: newPaper.id,
-        extracted_metadata: metadata,
-        resolved: {
-          university_id: universityId,
-          program_id: programId,
-          branch_id: branchId,
-          scheme_id: schemeId,
-          subject_id: subject.id,
-          subject_canonical_name: subject.canonical_name,
-          subject_alias_id: activeAlias.id,
-          year,
-          session,
-        },
-        bootstrap_actions: bootstrapActions,
-        parse_result: triggerResult,
-        parse_trigger_failed: triggerFailed,
-      }),
-      { headers: { "Content-Type": "application/json" } }
-    );
-
+    body = await req.json();
   } catch (err) {
     const msg = (err as Error).message;
-    log(`FATAL: ${msg}`);
-    return new Response(
-      JSON.stringify({ success: false, error: msg }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    log(`FATAL: invalid JSON body: ${msg}`);
+    return jsonResponse({ success: false, error: `Invalid JSON body: ${msg}` }, 400);
   }
+
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      if (attempt > 1) {
+        log(`Retrying paper upload (attempt ${attempt}/${MAX_ATTEMPTS}) after ${PAPER_GAP_MS}ms gap…`);
+        await sleep(PAPER_GAP_MS);
+      }
+
+      const response = await processPaperUpload(supabase, body);
+
+      // Pace sequential uploads: wait 5s after each paper is handled
+      // (success or intentional skip) before returning to the caller.
+      log(`Paper handled — waiting ${PAPER_GAP_MS}ms before responding`);
+      await sleep(PAPER_GAP_MS);
+
+      return response;
+    } catch (err) {
+      lastError = err as Error;
+      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${lastError.message}`);
+      if (attempt >= MAX_ATTEMPTS) break;
+    }
+  }
+
+  const msg = lastError?.message ?? "Unknown error";
+  log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
+  return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
 });

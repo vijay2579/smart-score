@@ -26,6 +26,7 @@ DROP FUNCTION IF EXISTS claim_question_paper_for_processing(UUID) CASCADE;
 DROP FUNCTION IF EXISTS update_question_search() CASCADE;
 DROP FUNCTION IF EXISTS public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) CASCADE;
 DROP FUNCTION IF EXISTS public.add_search_credits(UUID, INTEGER) CASCADE;
+DROP FUNCTION IF EXISTS public.consume_search_credit_for(UUID) CASCADE;
 DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
 DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
 DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
@@ -715,6 +716,7 @@ BEGIN
   IF v_current_status IN ('pending', 'failed') THEN
     UPDATE question_paper
     SET processing_status = 'processing',
+        processing_error = NULL,
         updated_at = NOW()
     WHERE id = p_paper_id;
 
@@ -850,6 +852,8 @@ DECLARE
   v_question          JSONB;
   v_content              JSONB;
   v_topic_id           UUID;
+  v_topic_name         TEXT;
+  v_topic_cache        JSONB := '{}'::JSONB; -- normalized name → id, this run
   v_question_id        UUID;
   v_embedding           VECTOR(768);
   v_match_question_id   UUID;
@@ -863,8 +867,11 @@ BEGIN
 
   -- Mark paper as processing — visible immediately even though
   -- we're still inside the same transaction as everything below.
+  -- Clear any stale processing_error from a prior failed attempt.
   UPDATE question_paper
-  SET processing_status = 'processing', updated_at = NOW()
+  SET processing_status = 'processing',
+      processing_error = NULL,
+      updated_at = NOW()
   WHERE id = p_paper_id;
 
   -- ── Loop through every question in the payload ─────────────
@@ -877,25 +884,66 @@ BEGIN
     -- is fine to store as-is.
     v_content := v_question->'content';
 
-    -- ── Resolve or create topic ───────────────────────────────
+    -- ── Resolve or create topic (idempotent) ──────────────────
+    -- Unique constraint is topic_subject_id_name_key on
+    -- (subject_id, name) — exact match after TRIM. Lookup must
+    -- use the same normalization; ON CONFLICT handles races
+    -- (concurrent papers inserting the same new topic) and
+    -- repeat names within one payload. Prefer an in-run cache so
+    -- we never re-insert a topic we already created this call.
     IF v_topic_id IS NULL THEN
-      SELECT id INTO v_topic_id
-      FROM topic
-      WHERE subject_id = p_subject_id
-        AND name ILIKE TRIM(v_question->>'topic_name')
-      LIMIT 1;
+      v_topic_name := NULLIF(TRIM(v_question->>'topic_name'), '');
 
-      IF v_topic_id IS NULL THEN
-        INSERT INTO topic (subject_id, name, unit_number, is_active)
-        VALUES (
-          p_subject_id,
-          TRIM(v_question->>'topic_name'),
-          NULLIF(v_question->>'topic_unit_number', '')::SMALLINT,
-          TRUE
-        )
-        RETURNING id INTO v_topic_id;
+      IF v_topic_name IS NOT NULL THEN
+        IF v_topic_cache ? v_topic_name THEN
+          v_topic_id := (v_topic_cache->>v_topic_name)::UUID;
+        ELSE
+          -- Prefer existing row: exact name first (matches UNIQUE),
+          -- then case-insensitive so we reuse "HTML" when Gemini
+          -- sends "html" instead of inserting a near-duplicate.
+          -- Use LOWER(...) = LOWER(...) rather than ILIKE so
+          -- characters like _ and % in topic names are literal.
+          SELECT id INTO v_topic_id
+          FROM topic
+          WHERE subject_id = p_subject_id
+            AND name = v_topic_name
+          LIMIT 1;
 
-        v_new_topics := v_new_topics + 1;
+          IF v_topic_id IS NULL THEN
+            SELECT id INTO v_topic_id
+            FROM topic
+            WHERE subject_id = p_subject_id
+              AND LOWER(name) = LOWER(v_topic_name)
+            LIMIT 1;
+          END IF;
+
+          IF v_topic_id IS NULL THEN
+            INSERT INTO topic (subject_id, name, unit_number, is_active)
+            VALUES (
+              p_subject_id,
+              v_topic_name,
+              NULLIF(v_question->>'topic_unit_number', '')::SMALLINT,
+              TRUE
+            )
+            ON CONFLICT (subject_id, name) DO NOTHING
+            RETURNING id INTO v_topic_id;
+
+            IF v_topic_id IS NOT NULL THEN
+              v_new_topics := v_new_topics + 1;
+            ELSE
+              -- Lost a race (or exact name already existed): re-select.
+              SELECT id INTO v_topic_id
+              FROM topic
+              WHERE subject_id = p_subject_id
+                AND name = v_topic_name
+              LIMIT 1;
+            END IF;
+          END IF;
+
+          IF v_topic_id IS NOT NULL THEN
+            v_topic_cache := v_topic_cache || jsonb_build_object(v_topic_name, v_topic_id);
+          END IF;
+        END IF;
       END IF;
     END IF;
 
@@ -1011,8 +1059,11 @@ BEGIN
   END LOOP;
 
   -- ── Mark paper completed ────────────────────────────────────
+  -- Clear processing_error so a successful retry does not leave
+  -- a stale error from a prior failed attempt.
   UPDATE question_paper
   SET processing_status = 'completed',
+      processing_error  = NULL,
       total_questions   = jsonb_array_length(p_questions),
       updated_at        = NOW()
   WHERE id = p_paper_id;

@@ -70,6 +70,18 @@ function parseRpcRow(data: unknown): Record<string, unknown> | null {
   return null;
 }
 
+/** Deduct one credit via service-role RPC (reliable; does not use auth.uid()). */
+// deno-lint-ignore no-explicit-any
+async function consumeOneCredit(db: any, userId: string) {
+  const { data, error } = await db.rpc("consume_search_credit_for", { p_user_id: userId });
+  if (error) throw httpError(500, error.message);
+  const consumed = parseRpcRow(data);
+  if (!consumed?.ok) {
+    throw httpError(402, "No search credits left. Buy more credits to continue.");
+  }
+  return Number(consumed.balance ?? 0);
+}
+
 function cleanTerms(candidates: unknown) {
   const seen = new Set<string>();
   const terms: string[] = [];
@@ -245,19 +257,14 @@ Deno.serve(async (req) => {
     const searchTerms = [...extractedTopics, ...extractedKeywords];
 
     if (searchTerms.length === 0) {
-      const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
-      if (consumeError) throw httpError(500, consumeError.message);
-      const consumed = parseRpcRow(consumedRows);
-      if (!consumed?.ok) {
-        throw httpError(402, "No search credits left. Buy more credits to continue.");
-      }
+      const creditsRemaining = await consumeOneCredit(db, userData.user.id);
       return jsonResponse({
         extractedTopics: [],
         extractedKeywords: [],
         topics: [],
         keywords: [],
         questions: [],
-        creditsRemaining: Number(consumed.balance ?? 0),
+        creditsRemaining,
         message: "Gemini couldn't find any topics or keywords in that text.",
       });
     }
@@ -272,19 +279,14 @@ Deno.serve(async (req) => {
 
     const topicRows = topics ?? [];
     if (topicRows.length === 0) {
-      const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
-      if (consumeError) throw httpError(500, consumeError.message);
-      const consumed = parseRpcRow(consumedRows);
-      if (!consumed?.ok) {
-        throw httpError(402, "No search credits left. Buy more credits to continue.");
-      }
+      const creditsRemaining = await consumeOneCredit(db, userData.user.id);
       return jsonResponse({
         extractedTopics,
         extractedKeywords,
         topics: [],
         keywords: [],
         questions: [],
-        creditsRemaining: Number(consumed.balance ?? 0),
+        creditsRemaining,
         message: "No topics are indexed for this subject yet.",
       });
     }
@@ -349,13 +351,7 @@ Deno.serve(async (req) => {
 
     const matchedKeywords = Array.from(matchedKeywordSet);
 
-    const { data: consumedRows, error: consumeError } = await userClient.rpc("consume_search_credit");
-    if (consumeError) throw httpError(500, consumeError.message);
-    const consumed = parseRpcRow(consumedRows);
-    if (!consumed?.ok) {
-      throw httpError(402, "No search credits left. Buy more credits to continue.");
-    }
-    const creditsRemaining = Number(consumed.balance ?? 0);
+    const creditsRemaining = await consumeOneCredit(db, userData.user.id);
 
     if (matchedQuestions.length === 0) {
       return jsonResponse({

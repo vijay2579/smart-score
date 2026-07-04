@@ -1,5 +1,5 @@
 import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
-import { supabase } from "../utils/supabase";
+import { invokeEdgeFunction, supabase } from "../utils/supabase";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
 // than a shared `query` + `baseQuery`, since each one is a distinct
@@ -950,10 +950,24 @@ export const contentApi = createApi({
     // search credit on success.
     searchBySyllabus: builder.mutation({
       async queryFn({ subjectId, text }) {
-        const { data, error } = await supabase.functions.invoke("syllabus-search", {
-          body: { subjectId, text },
-        });
-        if (error) return { error };
+        // Retry transient "Failed to send a request to the Edge Function"
+        // errors (common on the first call after the function is cold).
+        const { data, error } = await invokeEdgeFunction(
+          "syllabus-search",
+          { body: { subjectId, text } },
+          { retries: 2, delayMs: 1000 },
+        );
+        if (error) {
+          const message = String(error.message ?? "");
+          if (message.toLowerCase().includes("failed to send a request to the edge function")) {
+            return {
+              error: {
+                message: "Search is starting up — please try Find questions again in a moment.",
+              },
+            };
+          }
+          return { error };
+        }
         if (data?.error) return { error: { message: data.error, status: data.status } };
         return {
           data: {

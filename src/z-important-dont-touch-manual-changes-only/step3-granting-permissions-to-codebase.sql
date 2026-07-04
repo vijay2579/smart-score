@@ -564,6 +564,75 @@ $$;
 GRANT EXECUTE ON FUNCTION public.consume_search_credit() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_search_credit() TO service_role;
 
+-- Service-role consume by user id (edge functions). Avoids auth.uid()
+-- issues when the invoker is not the end-user JWT role.
+CREATE OR REPLACE FUNCTION public.consume_search_credit_for(p_user_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_balance INTEGER;
+  v_included_granted INTEGER;
+  v_limit INTEGER := 1;
+BEGIN
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'user_id is required';
+  END IF;
+
+  IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = p_user_id), false) THEN
+    RETURN jsonb_build_object('ok', true, 'balance', 999999);
+  END IF;
+
+  SELECT COALESCE(s.free_included_credits, 1) INTO v_limit
+  FROM public.search_credit_settings s
+  WHERE s.id = 1;
+  IF v_limit IS NULL THEN v_limit := 1; END IF;
+
+  INSERT INTO public.user_search_credit (user_id, balance, included_granted, updated_at)
+  VALUES (p_user_id, 0, 0, now())
+  ON CONFLICT (user_id) DO NOTHING;
+
+  SELECT usc.balance, usc.included_granted
+  INTO v_balance, v_included_granted
+  FROM public.user_search_credit usc
+  WHERE usc.user_id = p_user_id
+  FOR UPDATE;
+
+  IF v_included_granted < v_limit THEN
+    UPDATE public.user_search_credit usc
+    SET
+      balance = usc.balance + (v_limit - usc.included_granted),
+      included_granted = v_limit,
+      updated_at = now()
+    WHERE usc.user_id = p_user_id
+    RETURNING usc.balance, usc.included_granted
+    INTO v_balance, v_included_granted;
+  END IF;
+
+  IF COALESCE(v_balance, 0) <= 0 THEN
+    RETURN jsonb_build_object('ok', false, 'balance', 0);
+  END IF;
+
+  UPDATE public.user_search_credit usc
+  SET balance = usc.balance - 1, updated_at = now()
+  WHERE usc.user_id = p_user_id
+    AND usc.balance > 0
+  RETURNING usc.balance INTO v_balance;
+
+  IF FOUND THEN
+    RETURN jsonb_build_object('ok', true, 'balance', v_balance);
+  END IF;
+
+  RETURN jsonb_build_object('ok', false, 'balance', 0);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_search_credit_for(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.consume_search_credit_for(UUID) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_search_credit_for(UUID) TO service_role;
+
 -- Atomically add credits to a user's balance (service role only).
 CREATE OR REPLACE FUNCTION public.add_search_credits(p_user_id UUID, p_credits INTEGER)
 RETURNS INTEGER

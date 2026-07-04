@@ -1,0 +1,17 @@
+---
+description: Never modify the manual-only protected folder
+alwaysApply: true
+---
+
+# Protected manual-changes folder
+
+**Never read for editing, create, modify, delete, rename, move, or format any file under:**
+
+`src/z-important-dont-touch-manual-changes-only/`
+
+That folder is maintained only by the user (manual paste into Supabase, etc.).
+
+- Do not "sync" it with `supabase/schema`, `supabase/functions`, or any other path.
+- Do not "fix" or "update" copies there when changing the live codebase.
+- If a task seems to require changes there, update the normal project paths instead (`supabase/schema/`, `supabase/functions/`, `src/` outside that folder) and leave the protected folder alone.
+- If the user explicitly asks to change that folder, confirm they mean it before doing anything.

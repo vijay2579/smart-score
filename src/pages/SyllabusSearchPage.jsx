@@ -100,8 +100,11 @@ export default function SyllabusSearchPage() {
         text: text.trim(),
       }).unwrap();
       setResult(data);
+      // Refresh balance from DB (edge function deducts one credit per search).
+      await refetchCredits();
     } catch {
       setResult(null);
+      await refetchCredits();
     }
   }
 
