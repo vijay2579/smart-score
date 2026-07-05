@@ -1,6 +1,15 @@
-import { useMemo, useState } from "react";
-import { useAuth } from "../hooks/useAuth";
-import { SelectedSubjectContext } from "../hooks/useSelectedSubject";
+import { createContext, useContext, useMemo, useState } from "react";
+import { useAuth } from "./AuthContext";
+
+export const SelectedSubjectContext = createContext(null);
+
+export function useSelectedSubject() {
+  const context = useContext(SelectedSubjectContext);
+  if (!context) {
+    throw new Error("useSelectedSubject must be used within SelectedSubjectProvider");
+  }
+  return context;
+}
 
 // Holds the one subject a student has picked, shared across every
 // analytics page (Top Questions, Key Topics, Keyword Trends, Model

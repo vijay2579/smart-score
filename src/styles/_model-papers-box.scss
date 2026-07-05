@@ -15,3 +15,11 @@
     0 1px 2px rgba(15, 23, 42, 0.04),
     0 6px 20px -10px rgba(37, 99, 235, 0.18);
 }
+
+@mixin model-papers-card {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(147, 197, 253, 0.55);
+  background: linear-gradient(160deg, #ffffff 0%, #f8fbff 55%, #eff6ff 100%);
+  padding: 0.625rem 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}

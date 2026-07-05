@@ -5,16 +5,16 @@ import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../context/AuthContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
-import { useQuestionFilterSelections } from "../hooks/useQuestionFilters";
+import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useRazorpayCreditCheckout } from "../hooks/useRazorpayCreditCheckout";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import {
   FREE_QUESTION_LIMIT,
   useSubjectAccess,
 } from "../hooks/useSubjectAccess";
-import { useToast } from "../hooks/useToast";
+import { useToast } from "../context/ToastContext";
 import { UNIT_SEARCH_TITLE, ROUTES, INSIGHTS_LABEL } from "../routes/paths";
 import {
   useGetMySearchCreditsQuery,

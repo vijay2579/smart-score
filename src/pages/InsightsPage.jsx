@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { SparkleIcon } from "../components/icons";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../context/AuthContext";
 import { INSIGHTS_TITLE, ROUTES, UNIT_SEARCH_LABEL } from "../routes/paths";
 import { useGetMySearchInsightsQuery } from "../store/contentApi";
 import { scoreOutlookMeta } from "../utils/questionSetAnalytics";

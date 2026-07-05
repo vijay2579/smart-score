@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { useAuth } from "../../hooks/useAuth";
-import { useSelectedSubject } from "../../hooks/useSelectedSubject";
+import { useAuth } from "../../context/AuthContext";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";

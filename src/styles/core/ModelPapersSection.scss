@@ -1,5 +1,6 @@
 @use "../buttons" as btn;
 @use "../variables" as v;
+@use "../model-papers-box" as mp;
 
 .model-papers-section {
   &__grid {
@@ -12,15 +13,11 @@
   }
 
   &__card {
+    @include mp.model-papers-card;
     display: flex;
     align-items: center;
     gap: 0.75rem;
     overflow: hidden;
-    border-radius: 0.75rem;
-    border: 1px solid rgba(147, 197, 253, 0.55);
-    background: linear-gradient(160deg, #ffffff 0%, #f8fbff 55%, #eff6ff 100%);
-    padding: 0.625rem 0.75rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     transition:
       border-color v.$anim-fast ease,
       box-shadow v.$anim-fast ease;

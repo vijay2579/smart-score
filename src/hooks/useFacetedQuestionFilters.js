@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuestionFilterSelections } from "./useQuestionFilters";
+import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { buildFilterChips, capitalize, questionMatches, uniqueSorted } from "../utils/questionFilters";
 
 export default function useFacetedQuestionFilters(questions) {

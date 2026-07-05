@@ -1,8 +1,8 @@
 import PageShell from "../components/core/PageShell";
-import { usePaperArchive } from "../hooks/usePaperArchive";
+import { usePaperArchive } from "../context/PaperArchiveContext";
 import PaperViewer from "../components/core/PaperViewer";
 import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { EMPTY_STATE } from "../styles/ui";
 
 function paperLabel(paper) {

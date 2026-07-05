@@ -4,7 +4,7 @@ import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { FREE_QUESTIONS_PER_SECTION, FREE_TOPICS_COUNT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
 import { CONTENT_CARD, EMPTY_STATE } from "../styles/ui";

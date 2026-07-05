@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { useAuth } from "../../hooks/useAuth";
-import { useUpgradeModal } from "../../hooks/useUpgradeModal";
+import { useAuth } from "../../context/AuthContext";
+import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 import {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAuth } from "../../hooks/useAuth";
+import { useAuth } from "../../context/AuthContext";
 import { useRazorpayCheckout } from "../../hooks/useRazorpayCheckout";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";

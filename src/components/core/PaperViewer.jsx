@@ -1,4 +1,4 @@
-import { useAuth } from "../../hooks/useAuth";
+import { useAuth } from "../../context/AuthContext";
 import { FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
 import { groupPaperQuestions } from "../../utils/paperQuestions";

@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { SparkleIcon } from "../components/icons";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
-import { useAuth } from "../hooks/useAuth";
-import { useUpgradeModal } from "../hooks/useUpgradeModal";
+import { useAuth } from "../context/AuthContext";
+import { useUpgradeModal } from "../context/UpgradeModalContext";
 import paywallLimits from "../config/paywallLimits.json";
 import {
   useGetDiscountTiersQuery,

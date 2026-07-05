@@ -1,4 +1,4 @@
-import { useUpgradeModal } from "../../hooks/useUpgradeModal";
+import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { formatCurrency } from "../../utils/currency";
 import { formatValidity } from "../../utils/pricing";
 import AppButton from "./AppButton";

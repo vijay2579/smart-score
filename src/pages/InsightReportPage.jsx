@@ -3,7 +3,7 @@ import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../context/AuthContext";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useGetSearchInsightByIdQuery } from "../store/contentApi";
 import { daysUntil, formatDate } from "../utils/date";

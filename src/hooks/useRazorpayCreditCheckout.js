@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth } from "./useAuth";
+import { useAuth } from "../context/AuthContext";
 import { useCreateCreditOrderMutation, useVerifyCreditPaymentMutation } from "../store/contentApi";
 import { getErrorMessage, openRazorpayCheckout } from "../utils/razorpayCheckout";
 

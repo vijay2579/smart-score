@@ -1,9 +1,18 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import OnboardingTour from "../components/core/OnboardingTour";
 import { buildTourSteps } from "../config/onboardingTourSteps";
-import { useAuth } from "../hooks/useAuth";
-import { OnboardingTourContext } from "../hooks/useOnboardingTour";
+import { useAuth } from "./AuthContext";
 import { markTourCompleted } from "../lib/onboardingTour";
+
+export const OnboardingTourContext = createContext(null);
+
+export function useOnboardingTour() {
+  const context = useContext(OnboardingTourContext);
+  if (!context) {
+    throw new Error("useOnboardingTour must be used within OnboardingTourProvider");
+  }
+  return context;
+}
 
 export function OnboardingTourProvider({ children }) {
   const { user, profile } = useAuth();

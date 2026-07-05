@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { supabase } from "../utils/supabase";
 import {
@@ -7,7 +7,16 @@ import {
   signInWithGoogle,
   signOut,
 } from "../lib/auth";
-import { AuthContext } from "../hooks/useAuth";
+
+export const AuthContext = createContext(null);
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within AuthProvider");
+  }
+  return context;
+}
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);

@@ -4,7 +4,7 @@ import ModelPapersPanel from "../components/core/ModelPapersPanel";
 import ModelPapersHero from "../components/core/ModelPapersHero";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import ModelPapersSection from "../components/core/ModelPapersSection";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { EMPTY_STATE } from "../styles/ui";
 

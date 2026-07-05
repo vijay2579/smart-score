@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import QuestionCard from "../components/core/QuestionCard";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
-import { useAuth } from "../hooks/useAuth";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useAuth } from "../context/AuthContext";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useGetBookmarksQuery } from "../store/contentApi";
 import { normalizeBookmarkQuestion } from "../utils/bookmarks";

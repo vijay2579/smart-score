@@ -1,6 +1,15 @@
-import { useCallback, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import SubjectUpgradeModal from "../components/core/SubjectUpgradeModal";
-import { UpgradeModalContext } from "../hooks/useUpgradeModal";
+
+export const UpgradeModalContext = createContext(null);
+
+export function useUpgradeModal() {
+  const context = useContext(UpgradeModalContext);
+  if (!context) {
+    throw new Error("useUpgradeModal must be used within UpgradeModalProvider");
+  }
+  return context;
+}
 
 // Mounted once at the app root so every "Unlock"/"Upgrade" entry point
 // (Sidebar, Header, SubjectPaywall, the paper archive's free-preview

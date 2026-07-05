@@ -1,6 +1,15 @@
-import { useMemo, useState } from "react";
-import { PaperArchiveContext } from "../hooks/usePaperArchive";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { createContext, useContext, useMemo, useState } from "react";
+import { useSelectedSubject } from "./SelectedSubjectContext";
+
+export const PaperArchiveContext = createContext(null);
+
+export function usePaperArchive() {
+  const context = useContext(PaperArchiveContext);
+  if (!context) {
+    throw new Error("usePaperArchive must be used within PaperArchiveProvider");
+  }
+  return context;
+}
 
 export function PaperArchiveProvider({ children }) {
   const { subject } = useSelectedSubject();

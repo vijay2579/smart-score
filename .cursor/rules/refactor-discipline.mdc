@@ -1,0 +1,16 @@
+---
+description: Reuse, remove dead code, and extract shared components when changing the app
+alwaysApply: true
+---
+
+# Refactor discipline
+
+When making changes to this project:
+
+1. **Reuse first** — Before adding new code, search for existing components, hooks, utils, SCSS tokens, and `contentApi` patterns. Extend or compose them instead of duplicating (e.g. shared icons, `Banner`, `QuestionListPageShell`, `model-papers-box` mixin, colocated context hooks).
+
+2. **Remove unused code** — After each change, delete imports, files, API endpoints, styles, and exports that are no longer referenced. Do not leave dead wrappers, duplicate icons, or orphaned SCSS.
+
+3. **Extract shared pieces** — When the same UI or logic appears twice (or clearly will), promote it to a common component, hook, or util under existing conventions (`components/core/`, `components/icons/`, `hooks/`, `utils/`, `styles/_variables.scss`). Keep extractions focused; avoid over-abstraction for one-off use.
+
+Never modify `src/z-important-dont-touch-manual-changes-only/`.

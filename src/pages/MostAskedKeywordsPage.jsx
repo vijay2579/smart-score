@@ -16,7 +16,7 @@ import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { FREE_KEYWORDS_COUNT, FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
 import { EMPTY_STATE, CONTENT_CARD } from "../styles/ui";

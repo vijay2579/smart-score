@@ -3,7 +3,7 @@ import DefaultPricingCard from "../../components/admin/DefaultPricingCard";
 import DiscountTiersCard from "../../components/admin/DiscountTiersCard";
 import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
 import Loader from "../../components/core/Loader";
-import { useToast } from "../../hooks/useToast";
+import { useToast } from "../../context/ToastContext";
 import {
   useApplyDefaultSubjectPricingMutation,
   useGetAdminSearchCreditPacksQuery,

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import QuestionCard from "../components/core/QuestionCard";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import { useSelectedSubject } from "../hooks/useSelectedSubject";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";

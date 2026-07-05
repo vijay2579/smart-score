@@ -1,4 +1,4 @@
-import { useAuth } from "./useAuth";
+import { useAuth } from "../context/AuthContext";
 import { useGetSubjectAccessQuery, useGetSubjectPricingQuery } from "../store/contentApi";
 import paywallLimits from "../config/paywallLimits.json";
 

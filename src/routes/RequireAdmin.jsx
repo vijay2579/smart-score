@@ -1,7 +1,7 @@
 import { Outlet } from "react-router-dom";
 import LoadingScreen from "../components/core/LoadingScreen";
 import { EMPTY_STATE, PAGE_CONTAINER } from "../styles/ui";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../context/AuthContext";
 
 // Deliberately not a redirect to sign-in / dashboard: every /admin/*
 // route is guarded here AND hidden from non-admins in the sidebar, so a

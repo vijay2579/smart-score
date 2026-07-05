@@ -1,6 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
 import LoadingScreen from "../components/core/LoadingScreen";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../context/AuthContext";
 import { isDetailsComplete } from "../lib/auth";
 import { ROUTES } from "./paths";
 

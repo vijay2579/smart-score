@@ -1,6 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { ToastContext } from "../hooks/useToast";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import ToastViewport from "../components/core/ToastViewport";
+
+export const ToastContext = createContext(null);
+
+export function useToast() {
+  const context = useContext(ToastContext);
+  if (!context) {
+    throw new Error("useToast must be used within ToastProvider");
+  }
+  return context;
+}
 
 let nextToastId = 0;
 

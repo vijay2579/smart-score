@@ -1,5 +1,14 @@
-import { useCallback, useMemo, useState } from "react";
-import { QuestionFiltersContext } from "../hooks/useQuestionFilters";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+
+export const QuestionFiltersContext = createContext(null);
+
+export function useQuestionFilterSelections() {
+  const context = useContext(QuestionFiltersContext);
+  if (!context) {
+    throw new Error("useQuestionFilterSelections must be used within QuestionFiltersProvider");
+  }
+  return context;
+}
 
 export function QuestionFiltersProvider({ children }) {
   const [selectedMarks, setSelectedMarks] = useState([]);

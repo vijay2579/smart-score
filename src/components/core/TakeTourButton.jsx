@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../hooks/useAuth";
-import { useOnboardingTour } from "../../hooks/useOnboardingTour";
+import { useAuth } from "../../context/AuthContext";
+import { useOnboardingTour } from "../../context/OnboardingTourContext";
 import { isDetailsComplete } from "../../lib/auth";
 import { ROUTES } from "../../routes/paths";
 import "../../styles/core/TakeTourButton.scss";

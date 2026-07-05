@@ -1,8 +1,8 @@
 import AppButton from "./AppButton";
-import { useAuth } from "../../hooks/useAuth";
-import { useSelectedSubject } from "../../hooks/useSelectedSubject";
+import { useAuth } from "../../context/AuthContext";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { useUpgradeModal } from "../../hooks/useUpgradeModal";
+import { useUpgradeModal } from "../../context/UpgradeModalContext";
 
 // A drop-in CTA for anywhere a locked subject's limits show through —
 // the paper archive's truncated picker, the header — so students are
