@@ -119,7 +119,7 @@ export function buildAdminEndpoints(builder) {
         let request = supabase
           .from("app_user")
           .select(
-            `id, full_name, first_name, last_name, phone, current_sem, is_verified, is_admin, created_at,
+            `id, full_name, first_name, last_name, phone, current_sem, is_verified, is_admin, created_at, college_other_name,
              university:university_id ( id, name ),
              program:program_id ( id, name ),
              branch:branch_id ( id, name ),
@@ -282,6 +282,77 @@ export function buildAdminEndpoints(builder) {
         return { data: { rows: data ?? [], totalCount: count ?? 0 } };
       },
       providesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
+    }),
+
+    getAdminFeedbackSummary: builder.query({
+      async queryFn() {
+        const [ratingsResult, feedbackCountResult] = await Promise.all([
+          supabase.from("user_app_rating").select("rating"),
+          supabase.from("user_feedback").select("id", { count: "exact", head: true }),
+        ]);
+
+        if (ratingsResult.error) return { error: ratingsResult.error };
+        if (feedbackCountResult.error) return { error: feedbackCountResult.error };
+
+        const ratings = ratingsResult.data ?? [];
+        const totalRatings = ratings.length;
+        const averageRating =
+          totalRatings > 0
+            ? Math.round((ratings.reduce((sum, row) => sum + row.rating, 0) / totalRatings) * 10) / 10
+            : null;
+
+        return {
+          data: {
+            totalRatings,
+            averageRating,
+            totalFeedback: feedbackCountResult.count ?? 0,
+          },
+        };
+      },
+      providesTags: [{ type: "AdminFeedback", id: "SUMMARY" }],
+    }),
+
+    getAdminFeedback: builder.query({
+      async queryFn({ page = 1, pageSize = 15, category = "all" } = {}) {
+        let request = supabase
+          .from("user_feedback")
+          .select(
+            `id, category, message, created_at,
+             user:user_id ( id, full_name, first_name, last_name, phone )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        if (category && category !== "all") {
+          request = request.eq("category", category);
+        }
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminFeedback", id: "LIST" }],
+    }),
+
+    getAdminRatings: builder.query({
+      async queryFn({ page = 1, pageSize = 15 } = {}) {
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await supabase
+          .from("user_app_rating")
+          .select(
+            `user_id, rating, created_at,
+             user:user_id ( id, full_name, first_name, last_name, phone )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false })
+          .range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminFeedback", id: "RATINGS" }],
     }),
   };
 }

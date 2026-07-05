@@ -88,15 +88,19 @@ async function ensureAppUserProfileUncached(user) {
   return data;
 }
 
-// A profile is "complete" once the student has picked their University,
-// Program, Branch, current semester, and given a phone number.
+// Profile is complete once every required "My details" field is saved —
+// then the student can open Top Questions, Key Topics, and other pages.
 export function isDetailsComplete(profile) {
+  const hasCollege = Boolean(profile?.college_id || profile?.college_other_name?.trim());
   return Boolean(
-    profile?.university_id &&
+    profile?.first_name?.trim() &&
+      profile?.last_name?.trim() &&
+      hasCollege &&
+      profile?.university_id &&
       profile?.program_id &&
       profile?.branch_id &&
       profile?.current_sem &&
-      profile?.phone,
+      profile?.phone?.trim(),
   );
 }
 
@@ -109,6 +113,7 @@ export async function saveStudentDetails({
   firstName,
   lastName,
   collegeId,
+  collegeOtherName,
   universityId,
   programId,
   branchId,
@@ -120,12 +125,15 @@ export async function saveStudentDetails({
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in.");
 
+  const trimmedOtherCollege = collegeOtherName?.trim() || null;
+
   const { data, error } = await supabase
     .from("app_user")
     .update({
       first_name: firstName || null,
       last_name: lastName || null,
-      college_id: collegeId || null,
+      college_id: trimmedOtherCollege ? null : collegeId || null,
+      college_other_name: trimmedOtherCollege,
       university_id: universityId,
       program_id: programId,
       branch_id: branchId,

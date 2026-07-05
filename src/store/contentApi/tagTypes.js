@@ -11,4 +11,7 @@ export const CONTENT_API_TAG_TYPES = [
   "MyPayments",
   "SearchInsights",
   "PaywallSettings",
+  "AppRating",
+  "UserFeedback",
+  "AdminFeedback",
 ];

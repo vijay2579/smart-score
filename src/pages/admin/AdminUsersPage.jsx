@@ -198,7 +198,9 @@ export default function AdminUsersPage() {
                         {[user.program?.name, user.branch?.name].filter(Boolean).join(" • ") || "—"}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{user.college?.canonical_name ?? "—"}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {user.college?.canonical_name ?? user.college_other_name ?? "—"}
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         <span className={`${BADGE} ${user.is_verified ? BADGE_VARIANTS.green : BADGE_VARIANTS.neutral}`}>

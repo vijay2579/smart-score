@@ -7,6 +7,10 @@ import useStudentDetailsCatalog, { collegeLabel } from "../hooks/useStudentDetai
 import { ROUTES } from "../routes/paths";
 import { isDetailsComplete } from "../lib/auth";
 import { hasCompletedTour, markTourPending } from "../lib/onboardingTour";
+import {
+  isOtherCollegeOption,
+  OTHER_COLLEGE_OPTION,
+} from "../utils/collegeFormUtils";
 import Loader from "../components/core/Loader";
 import SearchableSelect from "../components/core/SearchableSelect";
 import AppButton from "../components/core/AppButton";
@@ -38,6 +42,8 @@ export default function DetailsPage() {
   const [lastName, setLastName] = useState("");
   const [collegeId, setCollegeId] = useState("");
   const [collegeDisplay, setCollegeDisplay] = useState("");
+  const [collegeIsOther, setCollegeIsOther] = useState(false);
+  const [collegeOtherName, setCollegeOtherName] = useState("");
   const [collegeFocused, setCollegeFocused] = useState(false);
   const [universityDisplay, setUniversityDisplay] = useState("");
   const [programDisplay, setProgramDisplay] = useState("");
@@ -55,8 +61,17 @@ export default function DetailsPage() {
 
     setFirstName(profile.first_name ?? "");
     setLastName(profile.last_name ?? "");
-    setCollegeId(profile.college_id ?? "");
-    setCollegeDisplay(collegeLabel(profile.college));
+    if (profile.college_other_name?.trim()) {
+      setCollegeIsOther(true);
+      setCollegeOtherName(profile.college_other_name.trim());
+      setCollegeId("");
+      setCollegeDisplay(OTHER_COLLEGE_OPTION.canonical_name);
+    } else {
+      setCollegeIsOther(false);
+      setCollegeOtherName("");
+      setCollegeId(profile.college_id ?? "");
+      setCollegeDisplay(collegeLabel(profile.college));
+    }
     initCatalogFromProfile(profile);
     setUniversityDisplay(profile.university?.name ?? "");
     setProgramDisplay(profile.program?.name ?? "");
@@ -72,10 +87,12 @@ export default function DetailsPage() {
     setLocalError("");
     setCatalogError("");
 
+    const hasCollege = collegeIsOther ? collegeOtherName.trim() : collegeId;
+
     if (
       !firstName.trim() ||
       !lastName.trim() ||
-      !collegeId ||
+      !hasCollege ||
       !universityId ||
       !programId ||
       !branchId ||
@@ -92,7 +109,8 @@ export default function DetailsPage() {
       const nextProfile = await saveStudentDetails({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        collegeId: collegeId || null,
+        collegeId: collegeIsOther ? null : collegeId || null,
+        collegeOtherName: collegeIsOther ? collegeOtherName.trim() : null,
         universityId,
         programId,
         branchId,
@@ -118,6 +136,34 @@ export default function DetailsPage() {
   }
 
   const displayError = localError || catalogError || error;
+  const detailsComplete = isDetailsComplete(profile);
+
+  const fetchCollegeOptions = async (query) => {
+    const results = await fetchColleges(query);
+    return [...results, OTHER_COLLEGE_OPTION];
+  };
+
+  function handleCollegeChange(college) {
+    if (!college) {
+      setCollegeIsOther(false);
+      setCollegeOtherName("");
+      setCollegeId("");
+      setCollegeDisplay("");
+      return;
+    }
+
+    if (isOtherCollegeOption(college)) {
+      setCollegeIsOther(true);
+      setCollegeId("");
+      setCollegeDisplay(OTHER_COLLEGE_OPTION.canonical_name);
+      return;
+    }
+
+    setCollegeIsOther(false);
+    setCollegeOtherName("");
+    setCollegeId(college.id ?? "");
+    setCollegeDisplay(collegeLabel(college));
+  }
 
   if (loadingCatalog) {
     return (
@@ -138,6 +184,15 @@ export default function DetailsPage() {
                 This helps us show the right question papers for your course.
               </p>
             </div>
+
+            {!detailsComplete && (
+              <div className="details-form__notice" role="status">
+                <strong>Complete your profile to unlock the app.</strong> Fill in every field marked
+                with <span className="text-red-500">*</span>, then tap <strong>Update</strong>. After
+                that you can open Top Questions, Key Topics, Paper Archive, and other pages from the
+                sidebar.
+              </div>
+            )}
 
             {displayError && <div className={`${BANNER_ERROR} mb-3`}>{displayError}</div>}
 
@@ -202,25 +257,39 @@ export default function DetailsPage() {
                 <SearchableSelect
                   id="college-input"
                   displayValue={collegeDisplay}
-                  onChange={(college) => {
-                    setCollegeId(college?.id ?? "");
-                    setCollegeDisplay(college ? collegeLabel(college) : "");
-                  }}
+                  onChange={handleCollegeChange}
                   onFocus={() => setCollegeFocused(true)}
                   onBlur={() => setCollegeFocused(false)}
-                  fetchOptions={fetchColleges}
+                  fetchOptions={fetchCollegeOptions}
                   getOptionKey={(c) => c.id}
                   getOptionLabel={collegeLabel}
                   getOptionDescription={(college) =>
-                    [college.short_name, college.city, college.kea_code ? `KEA ${college.kea_code}` : null]
-                      .filter(Boolean)
-                      .join(" • ")
+                    isOtherCollegeOption(college)
+                      ? "Type your college name below"
+                      : [college.short_name, college.city, college.kea_code ? `KEA ${college.kea_code}` : null]
+                          .filter(Boolean)
+                          .join(" • ")
                   }
                   placeholder="Search by college name, short name, city or KEA code"
                   selectionAsPlaceholder
-                  required
+                  required={!collegeIsOther}
                   className="mt-1"
                 />
+
+                {collegeIsOther && (
+                  <label className={`${FORM_LABEL} details-form__other-college`}>
+                    Your college name <span className="text-red-500">*</span>
+                    <input
+                      type="text"
+                      value={collegeOtherName}
+                      onChange={(e) => setCollegeOtherName(e.target.value)}
+                      placeholder="e.g. ABC Institute of Technology, Bengaluru"
+                      autoComplete="organization"
+                      required
+                      className={`${FORM_INPUT} mt-1`}
+                    />
+                  </label>
+                )}
               </div>
 
               <div>

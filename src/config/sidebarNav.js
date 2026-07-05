@@ -5,6 +5,7 @@ import {
   ChartIcon,
   CoinIcon,
   DashboardIcon,
+  FeedbackIcon,
   GlobeIcon,
   KeywordIcon,
   PaperIcon,
@@ -41,6 +42,7 @@ export const ADMIN_NAV_ITEMS = [
   { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+  { to: ROUTES.adminFeedback, label: "Feedback", icon: FeedbackIcon },
   { to: ROUTES.adminPayments, label: "Payments", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Credit payments", icon: CoinIcon },
 ];

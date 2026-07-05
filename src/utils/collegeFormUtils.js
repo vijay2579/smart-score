@@ -2,6 +2,20 @@ export const SEMESTERS = Array.from({ length: 8 }, (_, i) => i + 1);
 
 export const SEMESTER_OPTIONS = SEMESTERS.map((sem) => ({ value: sem, label: `Semester ${sem}` }));
 
+export const OTHER_COLLEGE_ID = "__other__";
+
+export const OTHER_COLLEGE_OPTION = {
+  id: OTHER_COLLEGE_ID,
+  canonical_name: "Other — my college isn't listed",
+  short_name: null,
+  city: null,
+  kea_code: null,
+};
+
+export function isOtherCollegeOption(college) {
+  return college?.id === OTHER_COLLEGE_ID;
+}
+
 export function collegeLabel(college) {
   return college?.canonical_name ?? "";
 }

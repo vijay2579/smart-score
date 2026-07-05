@@ -3,7 +3,10 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
+import AppRatingPrompt from "../components/core/AppRatingPrompt";
+import FeedbackWidget from "../components/core/FeedbackWidget";
 import TourFloatingButton from "../components/core/TourFloatingButton";
+import useAppRatingPrompt from "../hooks/useAppRatingPrompt";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
 import { useOnboardingTour } from "../context/OnboardingTourContext";
@@ -23,6 +26,8 @@ export default function AppLayout() {
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
   const profileComplete = isDetailsComplete(profile);
+  const { visible: ratingPromptVisible, dismiss: dismissRatingPrompt, closeAfterSubmit: closeRatingAfterSubmit } =
+    useAppRatingPrompt();
 
   useEffect(() => {
     registerSidebarOpener(() => setSidebarOpen(true));
@@ -78,6 +83,12 @@ export default function AppLayout() {
         </main>
       </div>
       <TourFloatingButton />
+      {!profile?.is_admin && <FeedbackWidget />}
+      <AppRatingPrompt
+        open={ratingPromptVisible}
+        onDismiss={dismissRatingPrompt}
+        onRated={closeRatingAfterSubmit}
+      />
     </div>
   );
 }

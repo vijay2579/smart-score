@@ -42,6 +42,7 @@ const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
+const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -189,6 +190,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminSettingsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminFeedback}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminFeedbackPage />
                 </Suspense>
               }
             />

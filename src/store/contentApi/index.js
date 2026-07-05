@@ -4,6 +4,7 @@ import { buildBookmarkEndpoints } from "./endpoints/bookmarks";
 import { buildPaperEndpoints } from "./endpoints/papers";
 import { buildQuestionEndpoints } from "./endpoints/questions";
 import { buildSearchEndpoints } from "./endpoints/search";
+import { buildFeedbackEndpoints } from "./endpoints/feedback";
 import { buildSettingsEndpoints } from "./endpoints/settings";
 import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
@@ -27,6 +28,7 @@ export const contentApi = createApi({
     ...buildAdminEndpoints(builder),
     ...buildSearchEndpoints(builder),
     ...buildSettingsEndpoints(builder),
+    ...buildFeedbackEndpoints(builder),
   }),
 });
 
@@ -72,4 +74,11 @@ export const {
   useVerifyCreditPaymentMutation,
   useGetPaywallSettingsQuery,
   useSavePaywallSettingsMutation,
+  useGetMyAppRatingQuery,
+  useSubmitAppRatingMutation,
+  useGetMyFeedbackQuery,
+  useSubmitFeedbackMutation,
+  useGetAdminFeedbackSummaryQuery,
+  useGetAdminFeedbackQuery,
+  useGetAdminRatingsQuery,
 } = contentApi;

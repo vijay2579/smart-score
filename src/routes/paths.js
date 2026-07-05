@@ -17,6 +17,8 @@ export const ROUTES = {
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",
   adminSettings: "/admin/settings",
+  adminFeedback: "/admin/feedback",
+  feedback: "/feedback",
 };
 
 /** Student-facing nav / page title — paste official units or modules to match questions. */

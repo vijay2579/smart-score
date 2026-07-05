@@ -1,0 +1,116 @@
+@use "../variables" as v;
+
+.admin-feedback-page {
+  &__header {
+    margin-bottom: 1rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 800;
+    color: v.$slate-900;
+  }
+
+  &__lead {
+    margin: 0.35rem 0 0;
+    font-size: 0.875rem;
+    color: v.$slate-600;
+  }
+
+  &__summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  &__stat {
+    border-radius: 0.875rem;
+    border: 1px solid v.$slate-200;
+    background: #fff;
+    padding: 0.875rem 1rem;
+  }
+
+  &__stat-label {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: v.$slate-500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  &__stat-value {
+    margin: 0.35rem 0 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: v.$slate-900;
+  }
+
+  &__section {
+    margin-top: 1.25rem;
+  }
+
+  &__section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  &__section-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: v.$slate-900;
+  }
+
+  &__filter {
+    border-radius: 0.5rem;
+    border: 1px solid v.$slate-300;
+    background: #fff;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.8125rem;
+    color: v.$slate-700;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  &__item {
+    border-radius: 0.875rem;
+    border: 1px solid v.$slate-200;
+    background: #fff;
+    padding: 0.875rem 1rem;
+  }
+
+  &__item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.75rem;
+    color: v.$slate-500;
+  }
+
+  &__item-message {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: v.$slate-800;
+    white-space: pre-wrap;
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-feedback-page__summary {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,218 @@
+@use "../variables" as v;
+
+.feedback-widget {
+  &__tab {
+    position: fixed;
+    right: 0;
+    top: calc(50% - 4.5rem);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.625rem 0.5rem 0.625rem 0.625rem;
+    border: 1px solid rgba(v.$blue-200, 0.95);
+    border-right: none;
+    border-radius: 0.875rem 0 0 0.875rem;
+    background:
+      radial-gradient(ellipse 120% 100% at 100% 50%, rgba(v.$blue-100, 0.95) 0%, transparent 58%),
+      linear-gradient(180deg, #ffffff 0%, v.$color-accent-surface 100%);
+    color: v.$blue-700;
+    box-shadow:
+      -4px 0 20px -8px rgba(v.$blue-600, 0.28),
+      0 2px 8px -4px rgba(15, 23, 42, 0.12);
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition:
+      transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 0.22s ease,
+      padding-right 0.22s ease,
+      color 0.22s ease;
+
+    &:hover {
+      padding-right: 0.75rem;
+      color: v.$blue-800;
+      box-shadow:
+        -6px 0 28px -6px rgba(v.$blue-600, 0.35),
+        0 4px 12px -4px rgba(15, 23, 42, 0.14);
+    }
+
+    &:focus-visible {
+      outline: 2px solid v.$blue-500;
+      outline-offset: 2px;
+    }
+  }
+
+  &__tab-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+  }
+
+  &__tab-label {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+
+  &__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    border: 0;
+    background: rgba(15, 23, 42, 0.25);
+    cursor: pointer;
+  }
+
+  &__panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    width: min(100vw, 22rem);
+    height: 100dvh;
+    border-left: 1px solid v.$slate-200;
+    background: #fff;
+    box-shadow: -12px 0 40px -16px rgba(15, 23, 42, 0.25);
+  }
+
+  &__panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1rem 0.75rem;
+    border-bottom: 1px solid v.$slate-100;
+    background: v.$slate-50;
+  }
+
+  &__panel-title {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    color: v.$slate-900;
+  }
+
+  &__panel-lead {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: v.$slate-600;
+  }
+
+  &__panel-close {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: v.$slate-600;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px v.$slate-200;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+  }
+
+  &__panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem;
+  }
+
+  &__categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.875rem;
+  }
+
+  &__category {
+    border-radius: 999px;
+    border: 1px solid v.$slate-200;
+    background: #fff;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: v.$slate-600;
+    cursor: pointer;
+
+    &--active {
+      border-color: v.$blue-300;
+      background: v.$blue-50;
+      color: v.$blue-700;
+    }
+  }
+
+  &__textarea {
+    min-height: 6.5rem;
+    resize: vertical;
+  }
+
+  &__loading {
+    margin-top: 1rem;
+    display: flex;
+    justify-content: center;
+  }
+
+  &__history {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  &__history-title {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: v.$slate-800;
+  }
+
+  &__history-item {
+    border-radius: 0.75rem;
+    border: 1px solid v.$slate-200;
+    background: v.$slate-50;
+    padding: 0.75rem;
+  }
+
+  &__history-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.75rem;
+    color: v.$slate-500;
+
+    span:first-child {
+      font-weight: 600;
+      color: v.$slate-700;
+    }
+  }
+
+  &__history-message {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: v.$slate-800;
+    white-space: pre-wrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .feedback-widget__tab {
+    top: auto;
+    bottom: 9rem;
+    transform: none;
+    border-radius: 0.75rem 0 0 0.75rem;
+  }
+}

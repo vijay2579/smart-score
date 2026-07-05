@@ -1,0 +1,95 @@
+@use "../variables" as v;
+
+.app-rating-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+
+  &__backdrop {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: pointer;
+  }
+
+  &__dialog {
+    position: relative;
+    width: min(100%, 24rem);
+    border-radius: 1rem;
+    border: 1px solid v.$slate-200;
+    background: #fff;
+    padding: 1.25rem 1.25rem 1rem;
+    box-shadow: 0 24px 48px -20px rgba(15, 23, 42, 0.35);
+  }
+
+  &__close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 999px;
+    background: v.$slate-100;
+    color: v.$slate-600;
+    cursor: pointer;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    &:hover {
+      background: v.$slate-200;
+    }
+  }
+
+  &__title {
+    margin: 0 2rem 0 0;
+    font-size: 1.125rem;
+    font-weight: 800;
+    color: v.$slate-900;
+  }
+
+  &__lead {
+    margin: 0.4rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: v.$slate-600;
+  }
+
+  &__error {
+    margin-top: 0.75rem;
+  }
+
+  &__form {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: v.$slate-500;
+  }
+
+  &__actions {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+
+    > * {
+      flex: 1;
+    }
+  }
+}

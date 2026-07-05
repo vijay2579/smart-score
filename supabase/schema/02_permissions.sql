@@ -6,6 +6,11 @@
 --   2. Run this file (02_permissions.sql)
 -- in the Supabase SQL editor as postgres.
 --
+-- Existing live database (column-only changes):
+--   Run 03_additive_updates.sql — no permission changes needed when
+--   new columns are added to tables already covered below (e.g.
+--   app_user.college_other_name uses existing own_profile policy).
+--
 -- Contains: GRANTs, RLS policies, is_admin_user(), and app RPCs
 -- (search credits: get_my_search_credits, consume_search_credit,
 -- add_search_credits, complete_search_credit_order).
@@ -93,7 +98,8 @@ GRANT SELECT ON public.model_question_paper TO authenticated;
 -- Views are separate grantable objects from their underlying tables.
 GRANT SELECT ON public.question_with_appearances TO authenticated;
 
--- Student profile + its catalog dropdowns.
+-- Student profile (My details) — includes college_id and
+-- college_other_name; both use existing own_profile RLS below.
 GRANT SELECT, INSERT, UPDATE ON public.app_user TO authenticated;
 
 -- Per-user tables — RLS (below) restricts rows to auth.uid(), but the
@@ -102,6 +108,8 @@ GRANT SELECT, INSERT, UPDATE ON public.app_user TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_bookmark TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_progress TO authenticated;
 GRANT SELECT, INSERT ON public.content_report TO authenticated;
+GRANT SELECT, INSERT ON public.user_app_rating TO authenticated;
+GRANT SELECT, INSERT ON public.user_feedback TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
 -- Students can see their own subscriptions/orders (RLS: own_subscriptions,
@@ -149,6 +157,8 @@ ALTER TABLE public.subscription ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_bookmark ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.content_report ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_app_rating ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.syllabus_search_report ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_profile" ON public.app_user;
@@ -219,6 +229,30 @@ CREATE POLICY "own_progress" ON public.user_progress
 DROP POLICY IF EXISTS "own_reports" ON public.content_report;
 CREATE POLICY "own_reports" ON public.content_report
   FOR ALL USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_app_rating_select" ON public.user_app_rating;
+CREATE POLICY "own_app_rating_select" ON public.user_app_rating
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_app_rating_insert" ON public.user_app_rating;
+CREATE POLICY "own_app_rating_insert" ON public.user_app_rating
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "admin_read_all_app_ratings" ON public.user_app_rating;
+CREATE POLICY "admin_read_all_app_ratings" ON public.user_app_rating
+  FOR SELECT USING (public.is_admin_user());
+
+DROP POLICY IF EXISTS "own_feedback_select" ON public.user_feedback;
+CREATE POLICY "own_feedback_select" ON public.user_feedback
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_feedback_insert" ON public.user_feedback;
+CREATE POLICY "own_feedback_insert" ON public.user_feedback
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "admin_read_all_feedback" ON public.user_feedback;
+CREATE POLICY "admin_read_all_feedback" ON public.user_feedback
+  FOR SELECT USING (public.is_admin_user());
 
 DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report
