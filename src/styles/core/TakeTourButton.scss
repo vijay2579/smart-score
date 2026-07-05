@@ -1,0 +1,43 @@
+@use "../variables" as v;
+
+.take-tour-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(v.$blue-300, 0.85);
+  background: linear-gradient(180deg, #fff 0%, v.$color-accent-surface 100%);
+  color: v.$blue-700;
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 8px -4px rgba(v.$blue-600, 0.2);
+  transition:
+    border-color v.$anim-fast ease,
+    color v.$anim-fast ease,
+    box-shadow v.$anim-fast ease,
+    transform v.$anim-fast ease;
+
+  &:hover {
+    border-color: v.$blue-400;
+    color: v.$blue-800;
+    box-shadow: 0 4px 12px -6px rgba(v.$blue-600, 0.28);
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid v.$blue-500;
+    outline-offset: 2px;
+  }
+
+  &__icon {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+}

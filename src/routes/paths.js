@@ -21,5 +21,14 @@ export const ROUTES = {
 /** Student-facing nav / page title — paste official units or modules to match questions. */
 export const UNIT_SEARCH_LABEL = "Units & Modules";
 export const UNIT_SEARCH_TITLE = "Units & modules";
-export const INSIGHTS_LABEL = "Insights";
-export const INSIGHTS_TITLE = "Insights";
+
+/** Saved syllabus-search analytics (sidebar + list page). */
+export const INSIGHTS_LABEL = "Reports";
+export const INSIGHTS_TITLE = "Search reports";
+
+/** Canonical onboarding report shown on the dashboard for users without their own reports. */
+export const DASHBOARD_PREVIEW_REPORT_ID = "64c29b13-72b4-423b-b93e-875bc19dbd57";
+
+/** Sidebar section group labels. */
+export const PAST_PAPERS_NAV_LABEL = "Past year papers";
+export const AI_INSIGHTS_NAV_LABEL = "Useful AI insights";

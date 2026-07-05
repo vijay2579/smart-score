@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useUpgradeModal } from "../../hooks/useUpgradeModal";
-import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL } from "../../routes/paths";
+import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 
 function DashboardIcon(props) {
@@ -309,13 +309,12 @@ function GlobeIcon(props) {
   );
 }
 
-// Overview stays top-level. Study tools are grouped under External
-// Preparations (past-paper analytics). Internal Preparations is a
-// sibling section reserved for in-house prep content.
+// Overview stays top-level. Past year papers = university exam analytics.
+// Useful AI insights = syllabus search + saved analytics reports (internals & finals).
 const OVERVIEW_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
 const SUBSCRIPTIONS_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
 
-const EXTERNAL_PREP_ITEMS = [
+const PAST_PAPER_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
   { to: ROUTES.mostTopics, label: "Key Topics", icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: "Keyword Trends", icon: KeywordIcon },
@@ -324,13 +323,13 @@ const EXTERNAL_PREP_ITEMS = [
   { to: ROUTES.bookmarks, label: "Saved", icon: BookmarkIcon },
 ];
 
-const INTERNAL_PREP_ITEMS = [
+const AI_INSIGHT_ITEMS = [
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
 ];
 
-const EXTERNAL_PREP_PATHS = EXTERNAL_PREP_ITEMS.map((item) => item.to);
-const INTERNAL_PREP_PATHS = INTERNAL_PREP_ITEMS.map((item) => item.to);
+const PAST_PAPER_PATHS = PAST_PAPER_ITEMS.map((item) => item.to);
+const AI_INSIGHT_PATHS = AI_INSIGHT_ITEMS.map((item) => item.to);
 
 function CollapseToggleIcon({ collapsed }) {
   return (
@@ -457,14 +456,14 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
   const [openSections, setOpenSections] = useState({
-    internal: true,
-    external: true,
+    aiInsights: true,
+    pastPapers: true,
   });
 
   useEffect(() => {
     setOpenSections((current) => ({
-      internal: current.internal || INTERNAL_PREP_PATHS.includes(pathname),
-      external: current.external || EXTERNAL_PREP_PATHS.includes(pathname),
+      aiInsights: current.aiInsights || AI_INSIGHT_PATHS.includes(pathname),
+      pastPapers: current.pastPapers || PAST_PAPER_PATHS.includes(pathname),
     }));
   }, [pathname]);
 
@@ -513,22 +512,22 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
         )}
 
         <NavSection
-          id="internal"
-          label="Internal Preparations"
+          id="ai-insights"
+          label={AI_INSIGHTS_NAV_LABEL}
           icon={BookOpenIcon}
-          items={INTERNAL_PREP_ITEMS}
-          open={openSections.internal}
+          items={AI_INSIGHT_ITEMS}
+          open={openSections.aiInsights}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}
         />
 
         <NavSection
-          id="external"
-          label="External Preparations"
+          id="past-papers"
+          label={PAST_PAPERS_NAV_LABEL}
           icon={GlobeIcon}
-          items={EXTERNAL_PREP_ITEMS}
-          open={openSections.external}
+          items={PAST_PAPER_ITEMS}
+          open={openSections.pastPapers}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}

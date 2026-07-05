@@ -76,14 +76,14 @@ function InsightsHero({ reports, overview }) {
       <header className="insights-page__hero">
         <span className="insights-page__accent" aria-hidden="true" />
         <div>
-          <p className="insights-page__eyebrow">AI exam prep</p>
+          <p className="insights-page__eyebrow">AI study reports</p>
           <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
           <p className="insights-page__lead">
-            Paste a unit from{" "}
+            Run a search on{" "}
             <Link to={ROUTES.syllabusSearch} className="insights-page__link">
               {UNIT_SEARCH_LABEL}
             </Link>{" "}
-            and get a full analytics report — saved here for one week.
+            — internals, unit tests, or finals — and your full analytics report is saved here for one week.
           </p>
         </div>
 
@@ -256,7 +256,7 @@ export default function InsightsPage() {
   });
 
   const overview = useMemo(() => buildInsightsOverview(reports), [reports]);
-  const errorMessage = error?.message || (error ? "Couldn't load your insights." : null);
+  const errorMessage = error?.message || (error ? "Couldn't load your reports." : null);
 
   return (
     <PageShell>
@@ -267,7 +267,7 @@ export default function InsightsPage() {
           <header className="insights-page__hero insights-page__hero--loading">
             <span className="insights-page__accent" aria-hidden="true" />
             <div>
-              <p className="insights-page__eyebrow">AI exam prep</p>
+              <p className="insights-page__eyebrow">AI study reports</p>
               <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
             </div>
           </header>
@@ -283,9 +283,9 @@ export default function InsightsPage() {
 
         {!isLoading && !errorMessage && reports.length === 0 && (
           <div className={`${EMPTY_STATE} insights-page__empty`}>
-            <p>No insights yet.</p>
+            <p>No reports yet.</p>
             <p className="insights-page__empty-hint">
-              Paste a full unit description on{" "}
+              Run a search on{" "}
               <Link to={ROUTES.syllabusSearch} className="insights-page__link">
                 {UNIT_SEARCH_LABEL}
               </Link>{" "}

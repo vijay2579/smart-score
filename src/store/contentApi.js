@@ -1129,6 +1129,16 @@ export const contentApi = createApi({
       providesTags: [{ type: "SearchInsights", id: "LIST" }],
     }),
 
+    getDashboardPreviewReport: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.rpc("get_dashboard_preview_report");
+        if (error) return { error };
+        if (!data) return { data: null };
+        return { data: normalizeSearchInsightRow(data) };
+      },
+      providesTags: [{ type: "SearchInsights", id: "DASHBOARD_PREVIEW" }],
+    }),
+
     getSearchInsightById: builder.query({
       async queryFn({ userId, reportId }) {
         if (!userId || !reportId) return { error: { message: "Report not found" } };
@@ -1423,6 +1433,7 @@ export const {
   useGetAdminCreditPaymentsQuery,
   useSearchBySyllabusMutation,
   useGetMySearchInsightsQuery,
+  useGetDashboardPreviewReportQuery,
   useGetSearchInsightByIdQuery,
   useGetMySearchCreditsQuery,
   useGetSearchCreditPacksQuery,

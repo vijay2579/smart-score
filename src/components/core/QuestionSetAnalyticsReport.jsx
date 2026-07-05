@@ -83,7 +83,7 @@ function ReportTabShell({
   );
 }
 
-function GuideTabsPanel({ panels }) {
+function GuideTabsPanel({ panels, sectionId }) {
   const [activeKey, setActiveKey] = useState(panels[0]?.key ?? "");
 
   useEffect(() => {
@@ -101,7 +101,11 @@ function GuideTabsPanel({ panels }) {
   }));
 
   return (
-    <section className="qs-report__section qs-report__section--wide" aria-label="Study guidance">
+    <section
+      id={sectionId}
+      className="qs-report__section qs-report__section--wide"
+      aria-label="Study guidance"
+    >
       <h3 className="qs-report__section-title">Study guidance</h3>
       <ReportTabShell
         idPrefix="qs-guide"
@@ -122,6 +126,32 @@ function GuideTabsPanel({ panels }) {
           );
         }}
       </ReportTabShell>
+    </section>
+  );
+}
+
+function CoveragePanel({ coverageSimulator, sectionId, className = "" }) {
+  if (coverageSimulator.totalQuestions <= 0) return null;
+
+  return (
+    <section
+      id={sectionId}
+      className={`qs-report__section qs-report__section--wide qs-report__section--coverage${className ? ` ${className}` : ""}`}
+      aria-label="Coverage"
+    >
+      <h3 className="qs-report__section-title">Cover the exam with less</h3>
+      <p className="qs-report__section-lead">{coverageSimulator.headline}</p>
+      <div className="qs-report__hour-budgets">
+        {coverageSimulator.hourBudgets.map((budget) => (
+          <article key={budget.hours} className="qs-report__hour-budget">
+            <span>{budget.hours}h study</span>
+            <strong>{budget.coveragePct}%</strong>
+            <em>
+              ~{budget.questionCount} Q · {budget.marksCovered}/{coverageSimulator.totalMarks} marks
+            </em>
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
@@ -178,7 +208,7 @@ function TopicWeightMini({ topics }) {
   );
 }
 
-function StudyPlansPanel({ studyPlans, questionLabels }) {
+function StudyPlansPanel({ studyPlans, questionLabels, sectionId }) {
   const [activeKey, setActiveKey] = useState("oneDay");
   const activePlan = studyPlans[activeKey];
 
@@ -192,7 +222,11 @@ function StudyPlansPanel({ studyPlans, questionLabels }) {
   }));
 
   return (
-    <section className="qs-report__section qs-report__section--wide" aria-label="Study schedule">
+    <section
+      id={sectionId}
+      className="qs-report__section qs-report__section--wide"
+      aria-label="Study schedule"
+    >
       <h3 className="qs-report__section-title">Hour-by-hour study plans</h3>
       <ReportTabShell
         idPrefix="qs-plan"
@@ -288,7 +322,10 @@ export default function QuestionSetAnalyticsReport({
   subjectLabel = "",
   className = "",
   showMatchedQuestions = true,
+  variant = "full",
 }) {
+  const isPreview = variant === "preview";
+  const isDashboard = variant === "dashboard";
   const analytics = useMemo(() => computeQuestionSetAnalytics(questions), [questions]);
   const priorityTiers = useMemo(
     () => mergeAiQuestionPriorities(analytics.priorityTiers, aiReport?.questionPriorities),
@@ -348,10 +385,10 @@ export default function QuestionSetAnalyticsReport({
 
   return (
     <section
-      className={`qs-report${className ? ` ${className}` : ""}`}
+      className={`qs-report${isPreview ? " qs-report--preview" : ""}${isDashboard ? " qs-report--dashboard" : ""}${className ? ` ${className}` : ""}`}
       aria-label="Question set analytics report"
     >
-      <header className="qs-report__hero">
+      <header id={isDashboard ? "report-overview" : undefined} className="qs-report__hero">
         <div className="qs-report__hero-row">
           <span className="qs-report__badge">
             <SparkleIcon className="qs-report__badge-icon" />
@@ -387,7 +424,19 @@ export default function QuestionSetAnalyticsReport({
         )}
       </header>
 
-      <section className="qs-report__section qs-report__section--wide" aria-label="Time crunch">
+      {!isPreview && (
+        <CoveragePanel
+          coverageSimulator={coverageSimulator}
+          sectionId={isDashboard ? "report-coverage" : undefined}
+          className={isDashboard ? "qs-report__section--after-hero" : ""}
+        />
+      )}
+
+      <section
+        id={isDashboard ? "report-time" : undefined}
+        className="qs-report__section qs-report__section--wide"
+        aria-label="Time crunch"
+      >
         <h3 className="qs-report__section-title">Time crunch — 1, 2, or 3 days</h3>
         <p className="qs-report__section-lead">
           {replaceQuestionIdsInText(timeCrunchLine, questionLabels)}
@@ -425,46 +474,38 @@ export default function QuestionSetAnalyticsReport({
         </div>
       </section>
 
-      <div className="qs-report__priority-columns">
+      <div id={isDashboard ? "report-priority" : undefined} className="qs-report__priority-columns">
         <PriorityQuestionList tier="high" items={priorityTiers.high} questionLabels={questionLabels} />
         <PriorityQuestionList tier="medium" items={priorityTiers.medium} questionLabels={questionLabels} />
         <PriorityQuestionList tier="low" items={priorityTiers.low} questionLabels={questionLabels} />
       </div>
 
-      <div className="qs-report__breakdown-row">
+      <div id={isDashboard ? "report-breakdown" : undefined} className="qs-report__breakdown-row">
         <MiniBars title="Marks breakdown" items={analytics.marksBreakdown} labelKey="label" />
         <MiniBars title="Question types" items={analytics.typeBreakdown} labelKey="label" />
         <TopicWeightMini topics={analytics.topicBreakdown} />
       </div>
 
-      {coverageSimulator.totalQuestions > 0 && (
-        <section className="qs-report__section qs-report__section--wide" aria-label="Coverage">
-          <h3 className="qs-report__section-title">Cover the exam with less</h3>
-          <p className="qs-report__section-lead">{coverageSimulator.headline}</p>
-          <div className="qs-report__hour-budgets">
-            {coverageSimulator.hourBudgets.map((budget) => (
-              <article key={budget.hours} className="qs-report__hour-budget">
-                <span>{budget.hours}h study</span>
-                <strong>{budget.coveragePct}%</strong>
-                <em>
-                  ~{budget.questionCount} Q · {budget.marksCovered}/{coverageSimulator.totalMarks} marks
-                </em>
-              </article>
-            ))}
-          </div>
-        </section>
+      {!isPreview && (
+        <StudyPlansPanel
+          studyPlans={studyPlans}
+          questionLabels={questionLabels}
+          sectionId={isDashboard ? "report-plans" : undefined}
+        />
       )}
 
-      <StudyPlansPanel studyPlans={studyPlans} questionLabels={questionLabels} />
-
-      {guidePanels.length > 0 && <GuideTabsPanel panels={guidePanels} />}
+      {guidePanels.length > 0 && (
+        <GuideTabsPanel panels={guidePanels} sectionId={isDashboard ? "report-guide" : undefined} />
+      )}
 
       {showMatchedQuestions && (
-        <ReportMatchedQuestions
-          questions={questions}
-          priorityTiers={priorityTiers}
-          aiPrioritiesById={aiPrioritiesById}
-        />
+        <div id={isDashboard ? "report-questions" : undefined}>
+          <ReportMatchedQuestions
+            questions={questions}
+            priorityTiers={priorityTiers}
+            aiPrioritiesById={aiPrioritiesById}
+          />
+        </div>
       )}
     </section>
   );
