@@ -6,6 +6,9 @@
 --   2. Run 02_permissions.sql
 -- against a brand-new Supabase project or a fully reset database.
 --
+-- Existing live database (no full reset):
+--   Run 03_additive_updates.sql instead — safe, idempotent ALTERs only.
+--
 -- This file is PURE STRUCTURE — extensions, tables, indexes, seeds,
 -- the search-vector trigger, ingestion RPCs, the convenience view,
 -- and the model-papers cache table + storage bucket.
@@ -34,6 +37,8 @@ DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
+DROP TABLE IF EXISTS user_feedback CASCADE;
+DROP TABLE IF EXISTS user_app_rating CASCADE;
 DROP TABLE IF EXISTS content_report CASCADE;
 DROP TABLE IF EXISTS search_credit_order CASCADE;
 DROP TABLE IF EXISTS user_search_credit CASCADE;
@@ -337,9 +342,11 @@ CREATE INDEX idx_colleges_kea ON engineering_colleges(kea_code);
 
 -- app_user: college_id is BIGINT (not UUID) since it points at
 -- engineering_colleges, which is BIGSERIAL-keyed unlike the
--- UUID-keyed university/program/branch catalogs. first_name/
--- last_name/is_verified are collected via the "My details" page
--- (src/components/DetailsForm.jsx) — is_verified always resets to
+-- UUID-keyed university/program/branch catalogs.
+-- college_other_name stores a free-text college when the student
+-- picks "Other" on My details (college_id is null in that case).
+-- first_name/last_name/is_verified are collected via the "My details"
+-- page (src/pages/DetailsPage.jsx) — is_verified always resets to
 -- false whenever details are (re)saved. is_admin gates the
 -- /admin/* panel (see 02_permissions.sql's is_admin_user() helper
 -- and RLS policies).
@@ -349,6 +356,7 @@ CREATE TABLE app_user (
     program_id UUID REFERENCES program(id),
     branch_id UUID REFERENCES branch(id),
     college_id BIGINT REFERENCES engineering_colleges(id),
+    college_other_name TEXT,
     full_name VARCHAR(150),
     first_name TEXT,
     last_name TEXT,
@@ -645,6 +653,25 @@ CREATE TABLE content_report (
     status VARCHAR(20) DEFAULT 'open' CHECK (status IN ('open', 'investigating', 'fixed', 'ignored')),
     created_at TIMESTAMP DEFAULT NOW()
 );
+
+-- One star rating (1–5) per student — enforced by PRIMARY KEY on user_id.
+CREATE TABLE user_app_rating (
+    user_id UUID PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
+    rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Repeatable suggestions, complaints, and general feedback from students.
+CREATE TABLE user_feedback (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    category VARCHAR(20) NOT NULL CHECK (category IN ('suggestion', 'complaint', 'other')),
+    message TEXT NOT NULL CHECK (char_length(trim(message)) >= 10),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_user_feedback_user_created ON user_feedback(user_id, created_at DESC);
+CREATE INDEX idx_user_feedback_created ON user_feedback(created_at DESC);
 
 CREATE TABLE ai_processing_log (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
