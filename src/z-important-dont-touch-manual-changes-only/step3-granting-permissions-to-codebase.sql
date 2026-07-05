@@ -102,6 +102,7 @@ GRANT SELECT, INSERT, UPDATE ON public.app_user TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_bookmark TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_progress TO authenticated;
 GRANT SELECT, INSERT ON public.content_report TO authenticated;
+GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
 -- Students can see their own subscriptions/orders (RLS: own_subscriptions,
 -- own_orders) but never write them directly — writes are service-role
@@ -143,6 +144,7 @@ ALTER TABLE public.subscription ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_bookmark ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.content_report ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.syllabus_search_report ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_profile" ON public.app_user;
 CREATE POLICY "own_profile" ON public.app_user
@@ -212,6 +214,22 @@ CREATE POLICY "own_progress" ON public.user_progress
 DROP POLICY IF EXISTS "own_reports" ON public.content_report;
 CREATE POLICY "own_reports" ON public.content_report
   FOR ALL USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report
+  FOR SELECT USING (
+    auth.uid() = user_id
+    AND is_active = true
+    AND expires_at > now()
+  );
+
+DROP POLICY IF EXISTS "service_writes_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "service_writes_syllabus_search_reports" ON public.syllabus_search_report
+  FOR INSERT WITH CHECK (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "service_updates_syllabus_search_reports" ON public.syllabus_search_report;
+CREATE POLICY "service_updates_syllabus_search_reports" ON public.syllabus_search_report
+  FOR UPDATE USING (auth.role() = 'service_role');
 
 -- ── Public catalog/content tables ───────────────────────────────
 -- These are meant to be public catalog/content data (no student-
@@ -471,17 +489,6 @@ BEGIN
   IF v_per_subject IS NULL THEN v_per_subject := 5; END IF;
   IF v_limit IS NULL THEN v_limit := 1; END IF;
 
-  IF v_is_admin THEN
-    RETURN jsonb_build_object(
-      'balance', 999999,
-      'included_granted', 0,
-      'included_limit', v_limit,
-      'credits_per_subject', v_per_subject,
-      'is_paid_user', true,
-      'is_admin', true
-    );
-  END IF;
-
   SELECT EXISTS (
     SELECT 1
     FROM public.subscription s
@@ -519,7 +526,7 @@ BEGIN
     'included_limit', v_limit,
     'credits_per_subject', v_per_subject,
     'is_paid_user', COALESCE(v_is_paid, false),
-    'is_admin', false
+    'is_admin', v_is_admin
   );
 END;
 $$;
@@ -542,10 +549,6 @@ BEGIN
   END IF;
 
   PERFORM public.get_my_search_credits();
-
-  IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = v_uid), false) THEN
-    RETURN jsonb_build_object('ok', true, 'balance', 999999);
-  END IF;
 
   UPDATE public.user_search_credit usc
   SET balance = usc.balance - 1, updated_at = now()
@@ -582,7 +585,7 @@ BEGIN
   END IF;
 
   IF COALESCE((SELECT is_admin FROM public.app_user WHERE id = p_user_id), false) THEN
-    RETURN jsonb_build_object('ok', true, 'balance', 999999);
+    RETURN jsonb_build_object('ok', true, 'balance', NULL);
   END IF;
 
   SELECT COALESCE(s.free_included_credits, 1) INTO v_limit
@@ -766,6 +769,83 @@ $$;
 REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) TO service_role;
+
+-- Marks expired Units & Modules reports inactive so RLS hides them.
+CREATE OR REPLACE FUNCTION public.deactivate_expired_syllabus_search_reports()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count INTEGER;
+BEGIN
+  UPDATE public.syllabus_search_report
+  SET is_active = false, updated_at = now()
+  WHERE is_active = true
+    AND expires_at <= now();
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.deactivate_expired_syllabus_search_reports() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.deactivate_expired_syllabus_search_reports() TO service_role;
+
+-- Dashboard onboarding preview: one canonical syllabus report readable by any
+-- authenticated user (ignores owner and expiry for the fixed demo id).
+CREATE OR REPLACE FUNCTION public.get_dashboard_preview_report()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_row public.syllabus_search_report%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  SELECT *
+  INTO v_row
+  FROM public.syllabus_search_report r
+  WHERE r.id = '64c29b13-72b4-423b-b93e-875bc19dbd57'::uuid
+    AND r.is_active = true
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'subject_id', v_row.subject_id,
+    'subject_name', v_row.subject_name,
+    'headline', COALESCE(v_row.headline, v_row.ai_report->>'headline'),
+    'syllabus_text', v_row.syllabus_text,
+    'extracted_topics', COALESCE(v_row.extracted_topics, ARRAY[]::text[]),
+    'extracted_keywords', COALESCE(v_row.extracted_keywords, ARRAY[]::text[]),
+    'question_count', v_row.question_count,
+    'questions', COALESCE(v_row.questions, '[]'::jsonb),
+    'ai_report', v_row.ai_report,
+    'expires_at', v_row.expires_at,
+    'created_at', v_row.created_at,
+    'model_used', v_row.model_used
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_dashboard_preview_report() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_dashboard_preview_report() TO service_role;
+
+-- If the dashboard preview is empty, ensure the canonical row exists and stays active:
+-- UPDATE public.syllabus_search_report
+-- SET is_active = true, expires_at = '2099-01-01'::timestamptz
+-- WHERE id = '64c29b13-72b4-423b-b93e-875bc19dbd57'::uuid;
 
 
 -- ============================================================
