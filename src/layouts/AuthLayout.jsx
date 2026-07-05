@@ -1,16 +1,9 @@
 import { Link, Outlet } from "react-router-dom";
+import { SparkleIcon } from "../components/icons";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/AuthLayout.scss";
 import "../styles/core/SmartScoreLogo.scss";
-
-function SparkleIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
-    </svg>
-  );
-}
 
 function TargetIcon(props) {
   return (

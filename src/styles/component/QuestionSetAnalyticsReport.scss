@@ -6,14 +6,14 @@
   gap: 0.875rem;
   margin-bottom: 1rem;
   border-radius: 1rem;
-  border: 1px solid #e8eef5;
+  border: 1px solid v.$color-surface-border;
   background: transparent;
   padding: 1rem 1.125rem 1.125rem;
-  color: #1e293b;
+  color: v.$color-text-primary;
 
   &__hero {
     padding-bottom: 0.75rem;
-    border-bottom: 1px solid #eef2f6;
+    border-bottom: 1px solid v.$color-surface-divider;
   }
 
   &__hero-row {
@@ -29,20 +29,20 @@
     align-items: center;
     gap: 0.35rem;
     border-radius: 999px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid v.$color-chip-border;
     background: transparent;
     padding: 0.2rem 0.55rem;
     font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #334155;
+    color: v.$color-text-secondary;
   }
 
   &__badge-icon {
     width: 0.6rem;
     height: 0.6rem;
-    color: #475569;
+    color: v.$color-text-muted;
   }
 
   &__outlook {
@@ -50,9 +50,9 @@
     padding: 0.15rem 0.55rem;
     font-size: 0.625rem;
     font-weight: 600;
-    border: 1px solid #e2e8f0;
+    border: 1px solid v.$color-chip-border;
     background: transparent;
-    color: #334155;
+    color: v.$color-text-secondary;
 
     &--green {
       background: #f0fdf4;
@@ -68,8 +68,8 @@
 
     &--blue {
       background: transparent;
-      border-color: #e2e8f0;
-      color: #334155;
+      border-color: v.$color-chip-border;
+      color: v.$color-text-secondary;
     }
   }
 

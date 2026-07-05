@@ -1,5 +1,4 @@
-/** Shared inline SVG icons — import from here instead of duplicating in pages. */
-
+/** Admin tables, filter bars — stroke search glyph. */
 export function SearchIcon(props) {
   return (
     <svg
@@ -18,7 +17,7 @@ export function SearchIcon(props) {
   );
 }
 
-export function ChevronIcon({ open = false, ...props }) {
+export function ChevronIcon({ open = false, className = "", ...props }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -28,7 +27,7 @@ export function ChevronIcon({ open = false, ...props }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={open ? "rotate-180" : undefined}
+      className={[open ? "rotate-180" : "", className].filter(Boolean).join(" ") || undefined}
       {...props}
     >
       <path d="m6 9 6 6 6-6" />
@@ -36,10 +35,11 @@ export function ChevronIcon({ open = false, ...props }) {
   );
 }
 
+/** Shared sparkle glyph for AI-branded UI (reports, credits, model papers). */
 export function SparkleIcon(props) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
-      <path d="M12 2l1.2 4.2L17.5 7.5 13.2 8.7 12 13l-1.2-4.3L6.5 7.5l4.3-1.3L12 2zm7 9l.8 2.8L22.5 15l-2.7.8L19 18.5l-.8-2.7L15.5 15l2.7-.8L19 11zm-14 0l.8 2.8L8.5 15l-2.7.8L5 18.5l-.8-2.7L1.5 15l2.7-.8L5 11z" />
+      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
     </svg>
   );
 }

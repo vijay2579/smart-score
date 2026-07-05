@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { SparkleIcon } from "../components/icons";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import { useAuth } from "../hooks/useAuth";
@@ -57,14 +58,6 @@ const PAYMENT_STATUS = {
   failed: { label: "Failed", tone: "red" },
   expired: { label: "Expired", tone: "neutral" },
 };
-
-function SparkleIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
-    </svg>
-  );
-}
 
 function ShieldIcon(props) {
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SparkleIcon } from "../icons";
 import ReportMatchedQuestions from "./ReportMatchedQuestions";
 import {
   computeQuestionSetAnalytics,
@@ -15,14 +16,6 @@ import {
 } from "../../utils/questionContent";
 import { buildReportGuidePanels } from "../../utils/reportGuideBullets";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
-
-function SparkleIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
-    </svg>
-  );
-}
 
 function StatPill({ value, label }) {
   return (

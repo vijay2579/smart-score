@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import { SparkleIcon } from "../components/icons";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import { useAuth } from "../hooks/useAuth";
@@ -16,14 +17,6 @@ const REPORT_FEATURES = [
   { label: "Coverage map", detail: "How much exam you cover with less study" },
   { label: "Exam strategy", detail: "Quick wins, gaps, and attempt order" },
 ];
-
-function SparkleIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
-    </svg>
-  );
-}
 
 function HeroStat({ value, label, tone = "blue" }) {
   return (

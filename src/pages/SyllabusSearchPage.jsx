@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
-import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
@@ -28,42 +27,13 @@ import {
   EMPTY_STATE,
   FORM_INPUT,
 } from "../styles/ui";
-import { formatCurrency } from "../utils/currency";
+import SyllabusSearchCreditsPanel from "../components/syllabus/SyllabusSearchCreditsPanel";
+import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
 
 const MAX_CHARS = 8_000;
 /** Stable empty list — `?? []` would allocate a new array every render and
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
-
-const AI_NAMES = ["Gemini", "Claude", "Sonnet", "Manus"];
-
-function SyllabusSearchProgress() {
-  return (
-    <div
-      className="syllabus-search__progress"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <span className="syllabus-search__spinner" aria-hidden="true" />
-      <p className="syllabus-search__progress-status">
-        <span className="syllabus-search__progress-names">
-          {AI_NAMES.map((name, index) => (
-            <span key={name}>
-              <strong>{name}</strong>
-              {index < AI_NAMES.length - 2
-                ? ", "
-                : index === AI_NAMES.length - 2
-                  ? " & "
-                  : ""}
-            </span>
-          ))}
-        </span>{" "}
-        are analysing your syllabus and building your report…
-      </p>
-    </div>
-  );
-}
 
 export default function SyllabusSearchPage() {
   const { profile } = useAuth();
@@ -230,87 +200,24 @@ export default function SyllabusSearchPage() {
     error?.message ||
     (error ? "Couldn't analyse that text. Please try again." : null);
 
-  const creditsLine = hasCredits
-    ? `${balance} credit${balance === 1 ? "" : "s"} left · 1 credit per search`
-    : "No credits left · buy a pack to continue";
-
   return (
     <PageShell>
       <form className="syllabus-search" onSubmit={handleSearch}>
         <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
 
         {!isAdmin && profile?.id && !creditsLoading && (
-          <div
-            className={`syllabus-search__credits${hasCredits ? "" : " syllabus-search__credits--empty"}`}
-          >
-            <div className="syllabus-search__credits-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
-            </div>
-            <p className="syllabus-search__credits-line">{creditsLine}</p>
-            <AppButton
-              type="button"
-              variant={showBuyCredits ? "secondary" : "primary"}
-              size="sm"
-              pill
-              className="syllabus-search__buy-btn"
-              onClick={() => setShowBuyCredits((open) => !open)}
-              aria-expanded={showBuyCredits}
-            >
-              {showBuyCredits
-                ? "Hide packs"
-                : hasCredits
-                  ? "Buy more credits"
-                  : "Buy credits"}
-            </AppButton>
-          </div>
-        )}
-
-        {!isAdmin && showBuyCredits && (
-          <div className="syllabus-search__packs">
-            <p className="syllabus-search__packs-title">Pick a pack</p>
-            {packs.length === 0 ? (
-              <p className="syllabus-search__packs-empty">
-                No credit packs are available yet.
-              </p>
-            ) : (
-              <div className="syllabus-search__packs-grid">
-                {packs.map((pack) => (
-                  <AppButton
-                    key={pack.id}
-                    type="button"
-                    variant="outline"
-                    className="syllabus-search__pack"
-                    disabled={checkoutBusy}
-                    onClick={() => handleBuyPack(pack)}
-                  >
-                    <span className="syllabus-search__pack-credits">
-                      {pack.credits} credits
-                    </span>
-                    <span className="syllabus-search__pack-price">
-                      {formatCurrency(pack.amount, pack.currency)}
-                    </span>
-                  </AppButton>
-                ))}
-              </div>
-            )}
-            {(openingPayment || verifyingPayment) && (
-              <div
-                className="syllabus-search__checkout-loader"
-                role="status"
-                aria-live="polite"
-              >
-                <Loader
-                  label={
-                    openingPayment ? "Opening payment…" : "Confirming payment…"
-                  }
-                  size="md"
-                />
-              </div>
-            )}
-            {buyError && <p className={`${BANNER_ERROR} mt-3`}>{buyError}</p>}
-          </div>
+          <SyllabusSearchCreditsPanel
+            balance={balance}
+            hasCredits={hasCredits}
+            showBuyCredits={showBuyCredits}
+            onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
+            packs={packs}
+            checkoutBusy={checkoutBusy}
+            openingPayment={openingPayment}
+            verifyingPayment={verifyingPayment}
+            buyError={buyError}
+            onBuyPack={handleBuyPack}
+          />
         )}
 
         <div
