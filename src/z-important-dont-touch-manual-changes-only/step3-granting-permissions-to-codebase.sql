@@ -131,6 +131,11 @@ GRANT SELECT, INSERT, UPDATE ON public.subject_pricing_defaults TO authenticated
 -- together, save X%"); RLS below restricts writes to admins only.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.pricing_discount_tier TO authenticated;
 
+-- paywall_settings: free-preview caps + payments master switch
+-- (admin → Settings). Every signed-in user reads; admins upsert.
+GRANT SELECT ON public.paywall_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.paywall_settings TO authenticated;
+
 
 -- ============================================================
 -- (e) Row Level Security
@@ -401,6 +406,26 @@ DROP POLICY IF EXISTS "Admins manage pricing defaults" ON public.subject_pricing
 CREATE POLICY "Admins manage pricing defaults"
   ON public.subject_pricing_defaults FOR ALL
   TO authenticated
+  USING (public.is_admin_user())
+  WITH CHECK (public.is_admin_user());
+
+
+-- ── Paywall / free-preview settings ───────────────────────────
+-- Table: paywall_settings (see 01_schema.sql). Grants for
+-- `authenticated` are in section (d) above. postgres/service_role
+-- need an explicit grant when this table is added after the blanket
+-- GRANT ALL ON ALL TABLES block at the top of this file.
+GRANT ALL ON public.paywall_settings TO postgres, service_role;
+
+ALTER TABLE public.paywall_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Anyone authenticated can view paywall settings" ON public.paywall_settings;
+CREATE POLICY "Anyone authenticated can view paywall settings"
+  ON public.paywall_settings FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Admins manage paywall settings" ON public.paywall_settings;
+CREATE POLICY "Admins manage paywall settings"
+  ON public.paywall_settings FOR ALL TO authenticated
   USING (public.is_admin_user())
   WITH CHECK (public.is_admin_user());
 
