@@ -118,6 +118,11 @@ $filter-bar-breakpoint: 768px;
     width: 100%;
     min-width: 0;
     flex-shrink: 0;
+    position: relative;
+
+    &--mismatch-open {
+      z-index: 2;
+    }
 
     @media (min-width: $filter-bar-breakpoint) {
       // Half of the row (gap is 0.875rem → 0.4375rem each side).

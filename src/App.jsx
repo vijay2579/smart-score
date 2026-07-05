@@ -7,6 +7,7 @@ import { PaperArchiveProvider } from "./context/PaperArchiveContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
+import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { useAuth } from "./context/AuthContext";
 import AiCreditBadge from "./components/core/AiCreditBadge";
 import AppLayout from "./layouts/AppLayout";
@@ -196,6 +197,7 @@ function App() {
       <AuthProvider>
         <OnboardingTourProvider>
           <SelectedSubjectProvider>
+            <SyllabusSearchAlertProvider>
             <QuestionFiltersProvider>
               <PaperArchiveProvider>
                 <UpgradeModalProvider>
@@ -203,6 +205,7 @@ function App() {
                 </UpgradeModalProvider>
               </PaperArchiveProvider>
             </QuestionFiltersProvider>
+            </SyllabusSearchAlertProvider>
           </SelectedSubjectProvider>
         </OnboardingTourProvider>
       </AuthProvider>

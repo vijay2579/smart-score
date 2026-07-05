@@ -30,6 +30,8 @@ export function buildSearchEndpoints(builder) {
         const rawQuestions = Array.isArray(data?.questions) ? data.questions : [];
         return {
           data: {
+            subjectMismatch: Boolean(data?.subjectMismatch),
+            detectedSubjectHint: data?.detectedSubjectHint ?? null,
             extractedTopics: data?.extractedTopics ?? [],
             extractedKeywords: data?.extractedKeywords ?? [],
             topics: data?.topics ?? [],
@@ -43,10 +45,13 @@ export function buildSearchEndpoints(builder) {
           },
         };
       },
-      invalidatesTags: [
-        { type: "SearchCredits", id: "ME" },
-        { type: "SearchInsights", id: "LIST" },
-      ],
+      invalidatesTags: (result) =>
+        result?.subjectMismatch
+          ? [{ type: "SearchCredits", id: "ME" }]
+          : [
+              { type: "SearchCredits", id: "ME" },
+              { type: "SearchInsights", id: "LIST" },
+            ],
     }),
 
     getMySearchInsights: builder.query({

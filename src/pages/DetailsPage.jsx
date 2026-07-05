@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { useOnboardingTour } from "../context/OnboardingTourContext";
 import useStudentDetailsCatalog, { collegeLabel } from "../hooks/useStudentDetailsCatalog";
 import { ROUTES } from "../routes/paths";
 import { isDetailsComplete } from "../lib/auth";
-import { markTourPending } from "../lib/onboardingTour";
+import { hasCompletedTour, markTourPending } from "../lib/onboardingTour";
 import Loader from "../components/core/Loader";
 import SearchableSelect from "../components/core/SearchableSelect";
 import AppButton from "../components/core/AppButton";
@@ -14,8 +15,9 @@ import "../styles/component/DetailsForm.scss";
 
 export default function DetailsPage() {
   const navigate = useNavigate();
-  const { profile, saveStudentDetails, error, clearError } = useAuth();
+  const { profile, user, saveStudentDetails, error, clearError } = useAuth();
   const { showToast } = useToast();
+  const { startTour } = useOnboardingTour();
   const {
     loadingCatalog,
     catalogError,
@@ -85,6 +87,7 @@ export default function DetailsPage() {
     }
 
     setSubmitting(true);
+    const wasComplete = isDetailsComplete(profile);
     try {
       const nextProfile = await saveStudentDetails({
         firstName: firstName.trim(),
@@ -97,9 +100,14 @@ export default function DetailsPage() {
         phone: phone.trim(),
       });
       showToast("Your details have been saved.");
-      if (isDetailsComplete(nextProfile)) {
+
+      const justCompletedDetails = !wasComplete && isDetailsComplete(nextProfile);
+      if (justCompletedDetails) {
         markTourPending();
         navigate(ROUTES.dashboard, { replace: true, state: { startTour: true } });
+        if (user?.id && !hasCompletedTour(user.id)) {
+          window.setTimeout(() => startTour(), 700);
+        }
       }
     } catch (err) {
       setLocalError(err.message);

@@ -1,4 +1,5 @@
-const AI_NAMES = ["Gemini", "Claude", "Sonnet", "Manus"];
+import { Link } from "react-router-dom";
+import { INSIGHTS_LABEL, ROUTES } from "../../routes/paths";
 
 export default function SyllabusSearchProgress() {
   return (
@@ -10,19 +11,14 @@ export default function SyllabusSearchProgress() {
     >
       <span className="syllabus-search__spinner" aria-hidden="true" />
       <p className="syllabus-search__progress-status">
-        <span className="syllabus-search__progress-names">
-          {AI_NAMES.map((name, index) => (
-            <span key={name}>
-              <strong>{name}</strong>
-              {index < AI_NAMES.length - 2
-                ? ", "
-                : index === AI_NAMES.length - 2
-                  ? " & "
-                  : ""}
-            </span>
-          ))}
-        </span>{" "}
-        are analysing your syllabus and building your report…
+        Generating your report using a combination of AI models working together…
+      </p>
+      <p className="syllabus-search__progress-hint">
+        Usually takes less than a minute. When it&apos;s ready, it will appear below and in{" "}
+        <Link to={ROUTES.insights} className="syllabus-search__progress-link">
+          {INSIGHTS_LABEL}
+        </Link>
+        .
       </p>
     </div>
   );

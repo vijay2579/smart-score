@@ -28,6 +28,12 @@ export default function SearchableSelect({
   selectionAsPlaceholder = false,
   /** Optional custom option row — receives the option object. */
   renderOption,
+  /** Optional ref to the underlying text input (for programmatic focus). */
+  inputRef: externalInputRef,
+  /** Increment to programmatically focus and open the menu (e.g. after picking a related field). */
+  openSignal = 0,
+  /** Shown when the menu is open, the query is empty, and fetch returned no rows. */
+  emptyListMessage = "No options available.",
 }) {
   const [query, setQuery] = useState(displayValue ?? "");
   const [prevDisplayValue, setPrevDisplayValue] = useState(displayValue);
@@ -39,6 +45,13 @@ export default function SearchableSelect({
   const containerRef = useRef(null);
   const popupRef = useRef(null);
   const inputRef = useRef(null);
+
+  function setInputRef(node) {
+    inputRef.current = node;
+    if (!externalInputRef) return;
+    if (typeof externalInputRef === "function") externalInputRef(node);
+    else externalInputRef.current = node;
+  }
 
   // Keep the input's text synced to the (externally-controlled) selected
   // label whenever it changes — done during render, per React's guidance
@@ -60,6 +73,7 @@ export default function SearchableSelect({
     if (!open) return undefined;
 
     let active = true;
+    const delay = query.trim() ? 250 : 0;
     const timer = setTimeout(async () => {
       setLoading(true);
       const results = await fetchOptions(query);
@@ -67,13 +81,29 @@ export default function SearchableSelect({
         setOptions(results);
         setLoading(false);
       }
-    }, 250);
+    }, delay);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
   }, [query, open, fetchOptions]);
+
+  useEffect(() => {
+    if (!openSignal || disabled) return undefined;
+
+    setFocused(true);
+    if (selectionAsPlaceholder) {
+      setQuery("");
+    }
+    setOpen(true);
+
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [openSignal, disabled, selectionAsPlaceholder]);
 
   // The popup is portaled to <body> (see below) so it's never clipped
   // by an ancestor's `overflow: hidden`/`auto` — its position is
@@ -160,7 +190,7 @@ export default function SearchableSelect({
     >
       <div className={`searchable-select__field${showClear ? " searchable-select__field--clearable" : ""}`}>
         <input
-          ref={inputRef}
+          ref={setInputRef}
           id={id}
           type="text"
           value={inputValue}
@@ -185,9 +215,11 @@ export default function SearchableSelect({
             onFocus?.();
           }}
           onClick={() => {
-            if (disabled || !selectionAsPlaceholder || !displayValue) return;
+            if (disabled) return;
             setFocused(true);
-            setQuery("");
+            if (selectionAsPlaceholder && displayValue) {
+              setQuery("");
+            }
             setOpen(true);
           }}
           onBlur={() => {
@@ -230,7 +262,7 @@ export default function SearchableSelect({
             )}
             {!loading && options.length === 0 && (
               <p className="searchable-select__menu-status">
-                {query ? "No matches found." : "Start typing to search…"}
+                {query.trim() ? "No matches found." : emptyListMessage}
               </p>
             )}
             {!loading &&

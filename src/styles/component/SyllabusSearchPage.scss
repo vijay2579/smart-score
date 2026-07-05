@@ -378,20 +378,30 @@
 
   &__progress-status {
     margin: 0;
-    max-width: 24rem;
+    max-width: 26rem;
     font-size: 0.9375rem;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.45;
-    color: #334155;
+    color: #1e3a8a;
   }
 
-  &__progress-names {
-    display: inline;
-    color: #1e3a8a;
+  &__progress-hint {
+    margin: 0;
+    max-width: 26rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: #475569;
+  }
 
-    strong {
-      font-weight: 800;
-      color: #1d4ed8;
+  &__progress-link {
+    font-weight: 800;
+    color: v.$blue-700;
+    text-decoration: none;
+
+    &:hover {
+      color: v.$blue-800;
+      text-decoration: underline;
     }
   }
 

@@ -15,6 +15,7 @@ import {
   useSubjectAccess,
 } from "../hooks/useSubjectAccess";
 import { useToast } from "../context/ToastContext";
+import { useSyllabusSearchAlert } from "../context/SyllabusSearchAlertContext";
 import { UNIT_SEARCH_TITLE, ROUTES, INSIGHTS_LABEL } from "../routes/paths";
 import {
   useGetMySearchCreditsQuery,
@@ -50,6 +51,7 @@ export default function SyllabusSearchPage() {
   const [tipEmphasis, setTipEmphasis] = useState(false);
   const [result, setResult] = useState(null);
   const textareaRef = useRef(null);
+  const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [searchBySyllabus, { isLoading, error }] =
     useSearchBySyllabusMutation();
@@ -86,6 +88,8 @@ export default function SyllabusSearchPage() {
     setResult(null);
     setText("");
   }, [subject?.id]);
+
+  useEffect(() => () => dismissSubjectMismatch(), [dismissSubjectMismatch]);
 
   const workingQuestions = useMemo(
     () => (isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions),
@@ -159,17 +163,37 @@ export default function SyllabusSearchPage() {
     event.preventDefault();
     if (!canSearch) return;
 
+    dismissSubjectMismatch();
+
     try {
       const data = await searchBySyllabus({
         subjectId: subject.id,
         text: text.trim(),
       }).unwrap();
+
+      if (data?.subjectMismatch) {
+        setResult(null);
+        clearFilters();
+        showSubjectMismatch(
+          data.message ||
+            "These topics do not appear to be from the selected subject. Search credits are very expensive — please select the correct subject before searching again.",
+        );
+        return;
+      }
+
       clearFilters();
       setResult(data);
+      if (data?.reportId) {
+        showToast(
+          `Your AI report is ready! It's also saved in ${INSIGHTS_LABEL} — open it anytime from the sidebar.`,
+          { duration: 5500 },
+        );
+      }
     } catch {
       setResult(null);
+      dismissSubjectMismatch();
     } finally {
-      // Refresh credits after search (edge function deducts one credit).
+      // Refresh credits after search when a credit may have been used.
       // Keep results visible even if this refetch fails.
       try {
         await refetchCredits();
@@ -328,7 +352,7 @@ export default function SyllabusSearchPage() {
                 size="sm"
                 className="syllabus-search__submit"
               >
-                Find questions
+                Generate AI report
               </AppButton>
             </div>
           </>
@@ -359,9 +383,16 @@ export default function SyllabusSearchPage() {
             <>
               {result.reportId && (
                 <p className="syllabus-search__saved">
-                  Report saved to{" "}
-                  <Link to={`${ROUTES.insights}/${result.reportId}`} className="syllabus-search__saved-link">
+                  Saved to{" "}
+                  <Link to={ROUTES.insights} className="syllabus-search__saved-link">
                     {INSIGHTS_LABEL}
+                  </Link>
+                  {" — "}
+                  <Link
+                    to={`${ROUTES.insights}/${result.reportId}`}
+                    className="syllabus-search__saved-link"
+                  >
+                    open this report
                   </Link>
                   {result.expiresAt
                     ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`

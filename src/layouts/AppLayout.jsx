@@ -22,15 +22,15 @@ export default function AppLayout() {
   const { user, profile, loading } = useAuth();
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
+  const profileComplete = isDetailsComplete(profile);
 
   useEffect(() => {
     registerSidebarOpener(() => setSidebarOpen(true));
   }, [registerSidebarOpener]);
 
   useEffect(() => {
-    if (loading || active || !user?.id || !profile) return;
+    if (loading || active || !user?.id || !profileComplete) return;
     if (pathname !== ROUTES.dashboard) return;
-    if (!isDetailsComplete(profile)) return;
 
     if (hasCompletedTour(user.id)) {
       clearPendingTour();
@@ -42,17 +42,18 @@ export default function AppLayout() {
 
     const timer = window.setTimeout(() => {
       startTour();
+      clearPendingTour();
       if (locationState?.startTour) {
         navigate(pathname, { replace: true, state: null });
       }
-    }, 450);
+    }, 500);
 
     return () => window.clearTimeout(timer);
   }, [
     loading,
     active,
     user?.id,
-    profile,
+    profileComplete,
     pathname,
     locationState?.startTour,
     startTour,

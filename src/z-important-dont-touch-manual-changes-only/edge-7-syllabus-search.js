@@ -36,8 +36,18 @@ const EXTRACT_SCHEMA = {
       items: { type: "string" },
       description: "Important concepts, terms, or techniques found in the paste",
     },
+    subjectRelevant: {
+      type: "boolean",
+      description:
+        "True if the paste is primarily about the given subject; false if it clearly belongs to a different academic subject",
+    },
+    detectedSubjectHint: {
+      type: "string",
+      description:
+        "When subjectRelevant is false, the subject the paste most likely belongs to (e.g. Operating Systems)",
+    },
   },
-  required: ["topics", "keywords"],
+  required: ["topics", "keywords", "subjectRelevant"],
 };
 
 const PLAN_DAY_SCHEMA = {
@@ -191,6 +201,7 @@ function normalize(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** RPC may return JSONB object or a legacy array of rows. */
 function parseRpcRow(data: unknown): Record<string, unknown> | null {
   let row: unknown = data;
   if (Array.isArray(data)) row = data[0];
@@ -205,6 +216,8 @@ function parseRpcRow(data: unknown): Record<string, unknown> | null {
   return null;
 }
 
+/** Deduct one credit via service-role RPC (reliable; does not use auth.uid()). */
+// deno-lint-ignore no-explicit-any
 async function consumeOneCredit(db: any, userId: string) {
   const { data, error } = await db.rpc("consume_search_credit_for", { p_user_id: userId });
   if (error) throw httpError(500, error.message);
@@ -233,6 +246,8 @@ function cleanTerms(candidates: unknown) {
   return terms;
 }
 
+// True when two labels refer to the same concept: exact match, or one
+// contains the other (for "Normalization" vs "Database Normalization").
 function termsOverlap(a: string, b: string) {
   const left = normalize(a);
   const right = normalize(b);
@@ -298,7 +313,17 @@ Rules:
 4. Stay relevant to "${subjectName}" only — ignore other subjects if mentioned.
 5. Deduplicate near-identical phrases.
 6. If the paste is empty of academic content, return empty arrays.
-7. Do not explain — only return the JSON fields.`;
+7. Set subjectRelevant to false when the paste is clearly about a different academic subject than "${subjectName}" (e.g. OS syllabus pasted while subject is DBMS). Set detectedSubjectHint to that other subject name.
+8. Set subjectRelevant to true when content fits "${subjectName}" or is ambiguous but plausibly related — only use false when the mismatch is clear.
+9. Do not explain — only return the JSON fields.`;
+}
+
+function buildSubjectMismatchMessage(subjectName: string, detectedHint?: string) {
+  const hint = typeof detectedHint === "string" ? detectedHint.trim() : "";
+  const subjectPart = hint
+    ? `These topics look like they are from ${hint}, not ${subjectName}.`
+    : `These topics do not appear to be from ${subjectName}.`;
+  return `${subjectPart} Search credits are very expensive — please select the correct subject before searching again.`;
 }
 
 type MatchedQuestion = {
@@ -495,6 +520,8 @@ Deno.serve(async (req) => {
 
     const db = createClient(supabaseUrl, serviceRoleKey);
 
+    // Scope every lookup to this student's university + branch + the
+    // subject they selected — never search other subjects or orgs.
     const { data: profile, error: profileError } = await db
       .from("app_user")
       .select("id, university_id, branch_id")
@@ -519,6 +546,8 @@ Deno.serve(async (req) => {
       throw httpError(403, "Subject is not available for your university and branch");
     }
 
+    // Credits: grant free included amount via RPC, then trust balance on
+    // user_search_credit (RPC shape mismatches used to report balance 0).
     const { data: creditRows, error: creditError } = await userClient.rpc("get_my_search_credits");
     if (creditError) throw httpError(500, creditError.message);
     const creditInfo = parseRpcRow(creditRows);
@@ -534,11 +563,33 @@ Deno.serve(async (req) => {
       throw httpError(402, "No search credits left. Buy more credits to continue.");
     }
 
+    // ── Step 1: Gemini extracts topics/keywords from the paste ──
     const subjectName = subject.full_name || subject.canonical_name;
     const aiResult = await callGemini(geminiKey, buildExtractPrompt(subjectName, syllabusText));
     const extractedTopics = cleanTerms(aiResult?.topics);
     const extractedKeywords = cleanTerms(aiResult?.keywords);
     const searchTerms = [...extractedTopics, ...extractedKeywords];
+
+    if (aiResult?.subjectRelevant === false) {
+      return jsonResponse({
+        subjectMismatch: true,
+        extractedTopics,
+        extractedKeywords,
+        topics: [],
+        keywords: [],
+        questions: [],
+        detectedSubjectHint:
+          typeof aiResult?.detectedSubjectHint === "string"
+            ? aiResult.detectedSubjectHint.trim()
+            : null,
+        message: buildSubjectMismatchMessage(
+          subjectName,
+          typeof aiResult?.detectedSubjectHint === "string"
+            ? aiResult.detectedSubjectHint
+            : undefined,
+        ),
+      });
+    }
 
     if (searchTerms.length === 0) {
       const creditsRemaining = await consumeOneCredit(db, userData.user.id);
@@ -553,6 +604,7 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ── Step 2: Query ONLY this subject's bank ──
     const { data: topics, error: topicError } = await db
       .from("topic")
       .select("id, name, subject_id")
@@ -609,6 +661,7 @@ Deno.serve(async (req) => {
           }
         }
 
+        // Also allow a hit on concept / question text for extracted terms.
         const concept = q.concept ? String(q.concept) : "";
         const questionText = q.question_text ? String(q.question_text) : "";
         return searchTerms.some(
@@ -623,6 +676,7 @@ Deno.serve(async (req) => {
         topic_name: topicNameById.get(q.topic_id) ?? "",
       }));
 
+    // Collect keywords that actually appeared on matched questions.
     for (const q of matchedQuestions) {
       for (const keyword of q.keywords ?? []) {
         const value = String(keyword).trim();
@@ -646,6 +700,7 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ── Step 3: Gemini analyses the matched set ──
     let aiReport: Record<string, unknown> | null = null;
     try {
       aiReport = await analyzeQuestionSet(
@@ -660,6 +715,7 @@ Deno.serve(async (req) => {
       console.error("syllabus-search analysis step failed", analysisErr);
     }
 
+    // ── Step 4: Persist report (available to user for 7 days) ──
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const headline =
       typeof aiReport?.headline === "string" ? aiReport.headline : null;

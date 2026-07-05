@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import AppButton from "./AppButton";
 import MultiSelectFilter from "./MultiSelectFilter";
@@ -15,6 +15,8 @@ import { FREE_PAPERS_COUNT, FREE_QUESTION_LIMIT, useSubjectAccess } from "../../
 import { useGetBookmarksQuery, useGetMostAppearedQuestionsQuery } from "../../store/contentApi";
 import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
+import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
+import SubjectMismatchPopover from "../syllabus/SubjectMismatchPopover";
 import "../../styles/core/GlobalFilterBar.scss";
 
 function XIcon(props) {
@@ -66,6 +68,9 @@ export default function GlobalFilterBar() {
   } = useQuestionFilterSelections();
   const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
+  const subjectAnchorRef = useRef(null);
+  const [sessionFocusRequest, setSessionFocusRequest] = useState(0);
+  const { subjectMismatchMessage, dismissSubjectMismatch } = useSyllabusSearchAlert();
 
   const isBookmarksPage = pathname === ROUTES.bookmarks;
   const isPaperArchivePage = pathname === ROUTES.browsePaper;
@@ -125,6 +130,12 @@ export default function GlobalFilterBar() {
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
 
+  function handlePaperArchiveSubjectChange(nextSubject) {
+    if (nextSubject?.id) {
+      setSessionFocusRequest((count) => count + 1);
+    }
+  }
+
   return (
     <section
       className={`global-filter-bar shrink-0${
@@ -134,8 +145,26 @@ export default function GlobalFilterBar() {
     >
       <div className="global-filter-bar__inner">
         <div className="global-filter-bar__row">
-          <div className="global-filter-bar__subject">
-            <SubjectPicker bar className="h-full w-full" />
+          <div
+            ref={subjectAnchorRef}
+            className={`global-filter-bar__subject${
+              isSyllabusSearchPage && subjectMismatchMessage
+                ? " global-filter-bar__subject--mismatch-open"
+                : ""
+            }`}
+          >
+            <SubjectPicker
+              bar
+              className="h-full w-full"
+              onChange={isPaperArchivePage ? handlePaperArchiveSubjectChange : undefined}
+            />
+            {isSyllabusSearchPage && subjectMismatchMessage && (
+              <SubjectMismatchPopover
+                anchorRef={subjectAnchorRef}
+                message={subjectMismatchMessage}
+                onDismiss={dismissSubjectMismatch}
+              />
+            )}
           </div>
 
           {isPaperArchivePage && (
@@ -143,13 +172,13 @@ export default function GlobalFilterBar() {
               <div className="global-filter-bar__picker-card">
                 <span className="global-filter-bar__picker-label">Session</span>
                 <PaperPicker
-                  key={subject?.id ?? "none"}
                   bar
                   subjectId={subject?.id}
                   paper={paper}
                   onChange={setPaper}
                   limit={isLocked ? FREE_PAPERS_COUNT : undefined}
                   className="w-full"
+                  focusRequest={sessionFocusRequest}
                 />
               </div>
             </div>

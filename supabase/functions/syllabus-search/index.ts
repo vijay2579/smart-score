@@ -36,8 +36,18 @@ const EXTRACT_SCHEMA = {
       items: { type: "string" },
       description: "Important concepts, terms, or techniques found in the paste",
     },
+    subjectRelevant: {
+      type: "boolean",
+      description:
+        "True if the paste is primarily about the given subject; false if it clearly belongs to a different academic subject",
+    },
+    detectedSubjectHint: {
+      type: "string",
+      description:
+        "When subjectRelevant is false, the subject the paste most likely belongs to (e.g. Operating Systems)",
+    },
   },
-  required: ["topics", "keywords"],
+  required: ["topics", "keywords", "subjectRelevant"],
 };
 
 const PLAN_DAY_SCHEMA = {
@@ -303,7 +313,17 @@ Rules:
 4. Stay relevant to "${subjectName}" only — ignore other subjects if mentioned.
 5. Deduplicate near-identical phrases.
 6. If the paste is empty of academic content, return empty arrays.
-7. Do not explain — only return the JSON fields.`;
+7. Set subjectRelevant to false when the paste is clearly about a different academic subject than "${subjectName}" (e.g. OS syllabus pasted while subject is DBMS). Set detectedSubjectHint to that other subject name.
+8. Set subjectRelevant to true when content fits "${subjectName}" or is ambiguous but plausibly related — only use false when the mismatch is clear.
+9. Do not explain — only return the JSON fields.`;
+}
+
+function buildSubjectMismatchMessage(subjectName: string, detectedHint?: string) {
+  const hint = typeof detectedHint === "string" ? detectedHint.trim() : "";
+  const subjectPart = hint
+    ? `These topics look like they are from ${hint}, not ${subjectName}.`
+    : `These topics do not appear to be from ${subjectName}.`;
+  return `${subjectPart} Search credits are very expensive — please select the correct subject before searching again.`;
 }
 
 type MatchedQuestion = {
@@ -549,6 +569,27 @@ Deno.serve(async (req) => {
     const extractedTopics = cleanTerms(aiResult?.topics);
     const extractedKeywords = cleanTerms(aiResult?.keywords);
     const searchTerms = [...extractedTopics, ...extractedKeywords];
+
+    if (aiResult?.subjectRelevant === false) {
+      return jsonResponse({
+        subjectMismatch: true,
+        extractedTopics,
+        extractedKeywords,
+        topics: [],
+        keywords: [],
+        questions: [],
+        detectedSubjectHint:
+          typeof aiResult?.detectedSubjectHint === "string"
+            ? aiResult.detectedSubjectHint.trim()
+            : null,
+        message: buildSubjectMismatchMessage(
+          subjectName,
+          typeof aiResult?.detectedSubjectHint === "string"
+            ? aiResult.detectedSubjectHint
+            : undefined,
+        ),
+      });
+    }
 
     if (searchTerms.length === 0) {
       const creditsRemaining = await consumeOneCredit(db, userData.user.id);

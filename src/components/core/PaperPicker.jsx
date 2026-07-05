@@ -28,14 +28,17 @@ export default function PaperPicker({
   className = "",
   compact = false,
   bar = false,
+  focusRequest = 0,
 }) {
-  const { data: allPapers = [], isFetching: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
+  const { data: allPapers = [], isLoading: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId,
   });
 
   const papers = limit ? allPapers.slice(0, limit) : allPapers;
   const isLimited = limit && allPapers.length > limit;
   const displayValue = paper ? paperLabel(paper) : "";
+  const sessionDisabled = !subjectId || loadingPapers;
+  const openSignal = focusRequest > 0 && !sessionDisabled ? focusRequest : 0;
 
   const fetchPaperOptions = useCallback(
     async (search) => {
@@ -62,10 +65,17 @@ export default function PaperPicker({
         ) : null}
       </div>
     ),
-    placeholder:
-      !subjectId ? "Pick a subject first" : loadingPapers ? "Loading papers…" : "Search by year or session",
+    placeholder: !subjectId
+      ? "Pick a subject first"
+      : loadingPapers
+        ? "Loading sessions…"
+        : papers.length === 0
+          ? "No sessions available"
+          : "Pick a session or search by year",
     selectionAsPlaceholder: true,
-    disabled: !subjectId || loadingPapers || papers.length === 0,
+    disabled: sessionDisabled,
+    openSignal,
+    emptyListMessage: papers.length === 0 ? "No sessions found for this subject." : "No matching sessions.",
   };
 
   return (
