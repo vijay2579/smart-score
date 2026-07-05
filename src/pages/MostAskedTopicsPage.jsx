@@ -5,18 +5,20 @@ import QuestionCard from "../components/core/QuestionCard";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
-import { FREE_QUESTIONS_PER_SECTION, FREE_TOPICS_COUNT, useSubjectAccess } from "../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
 import { CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
 
 function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle, subject, hasAccess, isPaidSubject, pricing }) {
+  const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByTopicQuery(
     { topicId: topic.id, topicName: topic.name },
     { skip: !isOpen },
   );
 
-  const visibleQuestions = hasAccess ? questions : questions.slice(0, FREE_QUESTIONS_PER_SECTION);
-  const showPaywall = isPaidSubject && !hasAccess && questions.length > FREE_QUESTIONS_PER_SECTION;
+  const visibleQuestions = hasAccess ? questions : questions.slice(0, freeQuestionsPerSection);
+  const showPaywall = isPaidSubject && !hasAccess && questions.length > freeQuestionsPerSection;
 
   return (
     <AccordionRow
@@ -44,6 +46,7 @@ function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle, subject, hasA
 
 export default function MostAskedTopicsPage() {
   const { subject } = useSelectedSubject();
+  const { freeTopicsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const isLocked = isPaidSubject && !hasAccess;
   const [expansion, setExpansion] = useState({ subjectId: null, topicId: null });
@@ -52,8 +55,8 @@ export default function MostAskedTopicsPage() {
   });
 
   const maxAppearances = topics[0]?.totalAppearances || 1;
-  const visibleTopics = isLocked ? topics.slice(0, FREE_TOPICS_COUNT) : topics;
-  const showListPaywall = isLocked && topics.length > FREE_TOPICS_COUNT;
+  const visibleTopics = isLocked ? topics.slice(0, freeTopicsCount) : topics;
+  const showListPaywall = isLocked && topics.length > freeTopicsCount;
 
   return (
     <QuestionListPageShell

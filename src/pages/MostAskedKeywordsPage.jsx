@@ -17,7 +17,8 @@ import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
-import { FREE_KEYWORDS_COUNT, FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
 import { EMPTY_STATE, CONTENT_CARD } from "../styles/ui";
 
@@ -99,13 +100,14 @@ function KeywordRow({
   isPaidSubject,
   pricing,
 }) {
+  const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByKeywordQuery(
     { subjectId, keyword: keyword.keyword },
     { skip: !isOpen },
   );
 
-  const visibleQuestions = hasAccess ? questions : questions.slice(0, FREE_QUESTIONS_PER_SECTION);
-  const showPaywall = isPaidSubject && !hasAccess && questions.length > FREE_QUESTIONS_PER_SECTION;
+  const visibleQuestions = hasAccess ? questions : questions.slice(0, freeQuestionsPerSection);
+  const showPaywall = isPaidSubject && !hasAccess && questions.length > freeQuestionsPerSection;
 
   return (
     <AccordionRow
@@ -133,6 +135,7 @@ function KeywordRow({
 
 export default function MostAskedKeywordsPage() {
   const { subject } = useSelectedSubject();
+  const { freeKeywordsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const isLocked = isPaidSubject && !hasAccess;
   const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
@@ -141,12 +144,10 @@ export default function MostAskedKeywordsPage() {
   });
 
   const maxAppearances = keywords[0]?.totalAppearances || 1;
-  // The accordion itself only ever lists the top FREE_KEYWORDS_COUNT
-  // keywords for a locked subject — the rest aren't rendered at all.
-  // The charts below still summarize every keyword, since they only
-  // ever show aggregate counts, never individual question content.
-  const visibleKeywords = isLocked ? keywords.slice(0, FREE_KEYWORDS_COUNT) : keywords;
-  const showListPaywall = isLocked && keywords.length > FREE_KEYWORDS_COUNT;
+  // The accordion itself only ever lists the top free preview keywords
+  // for a locked subject — the rest aren't rendered at all.
+  const visibleKeywords = isLocked ? keywords.slice(0, freeKeywordsCount) : keywords;
+  const showListPaywall = isLocked && keywords.length > freeKeywordsCount;
 
   const barData = useMemo(
     () => [...keywords].slice(0, BAR_TOP_N).sort((a, b) => a.totalAppearances - b.totalAppearances),

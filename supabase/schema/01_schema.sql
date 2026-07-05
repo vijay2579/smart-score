@@ -39,6 +39,7 @@ DROP TABLE IF EXISTS search_credit_order CASCADE;
 DROP TABLE IF EXISTS user_search_credit CASCADE;
 DROP TABLE IF EXISTS search_credit_pack CASCADE;
 DROP TABLE IF EXISTS search_credit_settings CASCADE;
+DROP TABLE IF EXISTS paywall_settings CASCADE;
 DROP TABLE IF EXISTS subject_pricing CASCADE;
 DROP TABLE IF EXISTS subject_pricing_defaults CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
@@ -532,6 +533,30 @@ CREATE TABLE search_credit_settings (
 
 INSERT INTO search_credit_settings (id, credits_per_subject, free_included_credits)
 VALUES (1, 5, 1);
+
+-- Free-preview caps + payments master switch (admin-editable).
+-- Permissions: 02_permissions.sql section (d) + "Paywall / free-preview settings".
+CREATE TABLE paywall_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    payments_enabled BOOLEAN NOT NULL DEFAULT true,
+    free_question_limit INTEGER NOT NULL DEFAULT 10 CHECK (free_question_limit >= 0),
+    free_topics_count INTEGER NOT NULL DEFAULT 3 CHECK (free_topics_count >= 0),
+    free_keywords_count INTEGER NOT NULL DEFAULT 3 CHECK (free_keywords_count >= 0),
+    free_questions_per_section INTEGER NOT NULL DEFAULT 5 CHECK (free_questions_per_section >= 0),
+    free_papers_count INTEGER NOT NULL DEFAULT 3 CHECK (free_papers_count >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO paywall_settings (
+    id,
+    payments_enabled,
+    free_question_limit,
+    free_topics_count,
+    free_keywords_count,
+    free_questions_per_section,
+    free_papers_count
+)
+VALUES (1, true, 10, 3, 3, 5, 3);
 
 CREATE TABLE search_credit_pack (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

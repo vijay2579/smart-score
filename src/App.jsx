@@ -8,6 +8,7 @@ import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
+import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import { useAuth } from "./context/AuthContext";
 import AiCreditBadge from "./components/core/AiCreditBadge";
 import AppLayout from "./layouts/AppLayout";
@@ -40,6 +41,7 @@ const AdminPricingPage = lazy(() => import("./pages/admin/AdminPricingPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
+const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -182,6 +184,14 @@ function AppRoutes() {
                 </Suspense>
               }
             />
+            <Route
+              path={ROUTES.adminSettings}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminSettingsPage />
+                </Suspense>
+              }
+            />
           </Route>
         </Route>
       </Route>
@@ -197,6 +207,7 @@ function App() {
       <AuthProvider>
         <OnboardingTourProvider>
           <SelectedSubjectProvider>
+            <PaywallSettingsProvider>
             <SyllabusSearchAlertProvider>
             <QuestionFiltersProvider>
               <PaperArchiveProvider>
@@ -206,6 +217,7 @@ function App() {
               </PaperArchiveProvider>
             </QuestionFiltersProvider>
             </SyllabusSearchAlertProvider>
+            </PaywallSettingsProvider>
           </SelectedSubjectProvider>
         </OnboardingTourProvider>
       </AuthProvider>

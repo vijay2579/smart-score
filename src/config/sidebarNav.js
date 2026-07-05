@@ -1,7 +1,7 @@
-import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL } from "../routes/paths";
+import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL, STARRED_QUESTIONS_LABEL } from "../routes/paths";
 import {
   BookOpenIcon,
-  BookmarkIcon,
+  StarIcon,
   ChartIcon,
   CoinIcon,
   DashboardIcon,
@@ -12,6 +12,7 @@ import {
   PredictIcon,
   RepeatIcon,
   SearchIcon,
+  SettingsIcon,
   TopicIcon,
   UsersIcon,
 } from "../components/icons/sidebar";
@@ -25,7 +26,7 @@ export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostKeywords, label: "Keyword Trends", icon: KeywordIcon },
   { to: ROUTES.predicted, label: "Model Papers", icon: PredictIcon },
   { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
-  { to: ROUTES.bookmarks, label: "Saved", icon: BookmarkIcon },
+  { to: ROUTES.bookmarks, label: STARRED_QUESTIONS_LABEL, icon: StarIcon },
 ];
 
 export const AI_INSIGHT_NAV_ITEMS = [
@@ -38,6 +39,7 @@ export const AI_INSIGHT_PATHS = AI_INSIGHT_NAV_ITEMS.map((item) => item.to);
 
 export const ADMIN_NAV_ITEMS = [
   { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
+  { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
   { to: ROUTES.adminPayments, label: "Payments", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Credit payments", icon: CoinIcon },

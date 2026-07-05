@@ -85,7 +85,7 @@ export function buildTourSteps({ firstName, isAdmin }) {
       bullets: [
         "Top Questions — highest-repeat questions first",
         "Key Topics & Keyword Trends — where marks cluster",
-        "Paper Archive & Saved — browse papers and bookmark questions",
+        "Paper Archive & Starred questions — browse papers and star questions to revise",
       ],
       icon: "globe",
     },

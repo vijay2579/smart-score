@@ -11,7 +11,8 @@ import { usePaperArchive } from "../../context/PaperArchiveContext";
 import { useAuth } from "../../context/AuthContext";
 import useFacetedQuestionFilters from "../../hooks/useFacetedQuestionFilters";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
-import { FREE_PAPERS_COUNT, FREE_QUESTION_LIMIT, useSubjectAccess } from "../../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetBookmarksQuery, useGetMostAppearedQuestionsQuery } from "../../store/contentApi";
 import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
@@ -48,11 +49,12 @@ function FilterChip({ label, onRemove }) {
 
 // Sticky subject + question filters shown below the header on every
 // analytics page. Filter selections live in QuestionFiltersContext so
-// they persist while navigating between Top Questions, Saved, etc.
+// they persist while navigating between Top Questions, Starred questions, etc.
 export default function GlobalFilterBar() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const { subject } = useSelectedSubject();
+  const { freeQuestionLimit, freePapersCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
   const {
     selectedMarks,
@@ -111,7 +113,7 @@ export default function GlobalFilterBar() {
     }
 
     if (!subject) return [];
-    return isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions;
+    return isLocked ? questions.slice(0, freeQuestionLimit) : questions;
   }, [
     isBookmarksPage,
     isSubjectOnlyBar,
@@ -121,6 +123,7 @@ export default function GlobalFilterBar() {
     bookmarks,
     questions,
     isLocked,
+    freeQuestionLimit,
   ]);
 
   const { marksOptions, topicOptions, typeOptions, appearanceOptions, chips } =
@@ -176,7 +179,7 @@ export default function GlobalFilterBar() {
                   subjectId={subject?.id}
                   paper={paper}
                   onChange={setPaper}
-                  limit={isLocked ? FREE_PAPERS_COUNT : undefined}
+                  limit={isLocked ? freePapersCount : undefined}
                   className="w-full"
                   focusRequest={sessionFocusRequest}
                 />

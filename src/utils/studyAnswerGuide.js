@@ -1,4 +1,4 @@
-import { formatQuestionType } from "./questionContent";
+import { formatQuestionPreview, formatQuestionType, parseQuestionContent } from "./questionContent";
 
 function splitToBullets(text) {
   if (!text || typeof text !== "string") return [];
@@ -10,6 +10,15 @@ function splitToBullets(text) {
     .filter((line) => line.length > 2);
 
   return lines.length > 0 ? lines : [text.trim()];
+}
+
+/** Normalize hint content for popover bullet lists. */
+export function normalizeHintBullets(hint) {
+  if (Array.isArray(hint)) {
+    return hint.map((line) => String(line).trim()).filter(Boolean);
+  }
+  if (!hint) return [];
+  return splitToBullets(String(hint));
 }
 
 function marksStructureGuide(marks, typeLabel, topic) {
@@ -70,4 +79,87 @@ export function buildStudyAnswerGuide({ question, aiReason, solutionText }) {
   }
 
   return structure;
+}
+
+function wordBudget(marks) {
+  return Math.max(30, Math.min(380, Math.round((Number(marks) || 5) * 22)));
+}
+
+function trimWords(text, maxWords) {
+  const words = String(text).trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(" ");
+  return `${words.slice(0, maxWords).join(" ")}…`;
+}
+
+function questionStem(question) {
+  const structured =
+    parseQuestionContent(question?.content) ?? parseQuestionContent(question?.question_text);
+  if (structured) {
+    const parts = [structured.context, structured.instruction, structured.stem].filter(Boolean);
+    if (structured.sub_parts?.length) {
+      parts.push(structured.sub_parts.map((part) => `${part.label}) ${part.text}`).join(" "));
+    }
+    const combined = parts.join(" ").trim();
+    if (combined) return combined;
+  }
+  const plain = String(question?.question_text ?? "").trim();
+  return plain.startsWith("{") ? formatQuestionPreview(question, 160) : plain;
+}
+
+/**
+ * Crisp model answer prose — prefers stored solution, then concept/keywords, then stem-based sketch.
+ */
+export function buildModelAnswer({ question, solutionText, aiReason }) {
+  const marks = Number(question?.marks) || 0;
+  const budget = wordBudget(marks);
+  const trimmedSolution = solutionText?.trim();
+
+  if (trimmedSolution) {
+    const prose = trimmedSolution.replace(/\n+/g, " ").replace(/\s+/g, " ").trim();
+    return trimWords(prose, budget);
+  }
+
+  const topic = question?.topic_name?.trim();
+  const stem = questionStem(question);
+  const concept = question?.concept?.trim();
+  const keywords = (question?.keywords ?? []).map((k) => String(k).trim()).filter(Boolean).slice(0, 5);
+  const parts = [];
+
+  if (aiReason?.trim()) {
+    parts.push(aiReason.trim().replace(/\.$/, "") + ".");
+  }
+
+  if (concept) {
+    parts.push(concept.endsWith(".") ? concept : `${concept}.`);
+  }
+
+  if (keywords.length > 0) {
+    parts.push(
+      `Cover ${keywords.join(", ")}${topic ? ` as they apply to ${topic}` : ""} in exam-ready language.`,
+    );
+  }
+
+  if (marks <= 2) {
+    parts.push(
+      `Answer “${stem}” in one or two precise sentences — definition or result only, no padding.`,
+    );
+  } else if (marks <= 5) {
+    parts.push(
+      `For ${marks} marks: one-line direct answer, ${marks <= 3 ? "two" : "three"} labelled supporting points, and a one-line close.`,
+    );
+  } else if (marks <= 10) {
+    parts.push(
+      `For ${marks} marks: short introduction, numbered main explanation with diagram labels if needed, one mini-example, and a two-line conclusion.`,
+    );
+  } else {
+    parts.push(
+      `For ${marks} marks: theory (~${Math.round(marks * 0.25)}m), detailed core (~${Math.round(marks * 0.45)}m), application (~${Math.round(marks * 0.2)}m), and conclusion (~${Math.max(1, Math.round(marks * 0.1))}m).`,
+    );
+  }
+
+  if (parts.length === 0) {
+    parts.push(`Model answer sketch for: ${stem}`);
+  }
+
+  return trimWords(parts.join(" "), budget);
 }

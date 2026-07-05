@@ -1,18 +1,22 @@
+import { useMemo, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
+import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useGetSearchInsightByIdQuery } from "../store/contentApi";
 import { daysUntil, formatDate } from "../utils/date";
+import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
 
 export default function InsightReportPage() {
   const { reportId } = useParams();
   const { user } = useAuth();
+  const reportContainerRef = useRef(null);
   const { data: report, isLoading, error } = useGetSearchInsightByIdQuery(
     { userId: user?.id, reportId },
     { skip: !user?.id || !reportId },
@@ -34,6 +38,14 @@ export default function InsightReportPage() {
         .filter(Boolean)
         .join(" · ")
     : "";
+
+  const reportSections = useMemo(
+    () =>
+      buildReportSectionNav({
+        hasGuide: Boolean(report?.aiReport),
+      }),
+    [report?.aiReport],
+  );
 
   return (
     <PageShell>
@@ -58,12 +70,16 @@ export default function InsightReportPage() {
         )}
 
         {!isLoading && report && (
-          <>
+          <div
+            ref={reportContainerRef}
+            className="insights-page__report-frame report-with-section-nav"
+          >
+            <ReportSectionNav containerRef={reportContainerRef} sections={reportSections} />
+
             <SearchQueryPanel
+              sectionId={REPORT_SECTION_IDS.query}
               syllabusText={report.syllabusText}
               subjectName={report.subjectName}
-              extractedTopics={report.extractedTopics}
-              extractedKeywords={report.extractedKeywords}
               meta={reportMeta}
               className="insights-page__query"
             />
@@ -71,8 +87,6 @@ export default function InsightReportPage() {
             <QuestionSetAnalyticsReport
               questions={report.questions}
               aiReport={report.aiReport}
-              extractedTopics={report.extractedTopics}
-              extractedKeywords={report.extractedKeywords}
               subjectLabel={report.subjectName}
               className="insights-page__report"
             />
@@ -80,7 +94,7 @@ export default function InsightReportPage() {
             {report.questions.length === 0 && (
               <div className={EMPTY_STATE}>No questions were saved in this report.</div>
             )}
-          </>
+          </div>
         )}
       </div>
     </PageShell>

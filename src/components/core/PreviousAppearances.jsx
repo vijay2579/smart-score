@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Loader from "./Loader";
+import PdfViewerModal from "./PdfViewerModal";
+import QuestionText from "./QuestionText";
+import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
+import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
+import "../../styles/core/QuestionCard.scss";
+
+const POPOVER_WIDTH = 512;
+const POPOVER_GAP = 12;
+
+function paperLabel(paper) {
+  if (!paper) return null;
+  return [paper.session, paper.year].filter(Boolean).join(" ");
+}
+
+function HistoryLabel({ open, showChevron = true }) {
+  return (
+    <>
+      Previous appearances
+      {showChevron && <ChevronIcon open={open} />}
+    </>
+  );
+}
+
+function useIsMobile() {
+  const query = "(max-width: 767px)";
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(query).matches : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = (event) => setIsMobile(event.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
+
+function ChevronIcon({ open }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
+  return (
+    <>
+      {isFetching && <Loader size="sm" label="Loading exam history…" />}
+      {!isFetching && appearances.length === 0 && (
+        <p className="question-card__history-empty">No paper-level history recorded yet.</p>
+      )}
+      {!isFetching &&
+        appearances.map((appearance) => (
+          <div key={appearance.id} className="question-card__history-item">
+            <div className="question-card__history-meta">
+              <div className="question-card__history-chips">
+                {paperLabel(appearance.question_paper) && (
+                  <span className="question-card__history-chip">{paperLabel(appearance.question_paper)}</span>
+                )}
+                {appearance.question_number && (
+                  <span className="question-card__history-chip">Q. {appearance.question_number}</span>
+                )}
+                {question.marks != null && (
+                  <span className="question-card__history-chip">{question.marks} marks</span>
+                )}
+                {appearance.similarity_score != null && (
+                  <span className="question-card__history-chip">
+                    {Math.round(appearance.similarity_score * 100)}% match
+                  </span>
+                )}
+              </div>
+              {appearance.question_paper?.pdf_url && (
+                <ViewOriginalPaperLink
+                  pdfUrl={appearance.question_paper.pdf_url}
+                  title={paperLabel(appearance.question_paper)}
+                  onOpen={() =>
+                    onViewPaper({
+                      pdfUrl: appearance.question_paper.pdf_url,
+                      title: paperLabel(appearance.question_paper),
+                    })
+                  }
+                  className="question-card__paper-link shrink-0"
+                />
+              )}
+            </div>
+            <QuestionText
+              text={appearance.question_text || question.question_text}
+              content={appearance.content}
+              marks={question.marks}
+              size="xs"
+              className="question-card__history-text"
+            />
+          </div>
+        ))}
+    </>
+  );
+}
+
+export default function PreviousAppearances({
+  question,
+  showOccurrenceCount = true,
+  chipClassName = "question-card__chip",
+  historyChipClassName = "question-card__chip question-card__chip--interactive question-card__chip--history",
+  mobileHistoryClassName = "question-card__mobile-history",
+}) {
+  const isMobile = useIsMobile();
+  const [hovering, setHovering] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [popoverPosition, setPopoverPosition] = useState(null);
+  const [viewingPaper, setViewingPaper] = useState(null);
+  const closeTimeoutRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  const shouldLoadAppearances = isMobile ? mobileOpen : hovering;
+
+  const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(question?.id, {
+    skip: !question?.id || !shouldLoadAppearances,
+  });
+
+  function openPopover() {
+    setMobileOpen(false);
+
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const fitsRight = rect.right + POPOVER_GAP + POPOVER_WIDTH <= window.innerWidth - 16;
+      setPopoverPosition({
+        top: rect.top + rect.height / 2,
+        left: fitsRight ? rect.right + POPOVER_GAP : Math.max(16, rect.left - POPOVER_WIDTH - POPOVER_GAP),
+      });
+    }
+    setHovering(true);
+  }
+
+  function scheduleClosePopover() {
+    closeTimeoutRef.current = setTimeout(() => setHovering(false), 200);
+  }
+
+  useEffect(() => {
+    if (!isMobile) setMobileOpen(false);
+  }, [isMobile]);
+
+  useEffect(
+    () => () => {
+      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    },
+    [],
+  );
+
+  if (!question?.id) return null;
+
+  return (
+    <div className="previous-appearances">
+      <span className="previous-appearances__chips">
+        {showOccurrenceCount && question.occurrence_count != null && (
+          <span className={chipClassName}>Appeared {question.occurrence_count}×</span>
+        )}
+
+        {isMobile ? (
+          <button
+            type="button"
+            onClick={() => setMobileOpen((value) => !value)}
+            aria-expanded={mobileOpen}
+            className={historyChipClassName}
+          >
+            <HistoryLabel open={mobileOpen} showChevron={false} />
+          </button>
+        ) : (
+          <div
+            ref={triggerRef}
+            className="question-card__history-trigger-wrap"
+            onMouseEnter={openPopover}
+            onMouseLeave={scheduleClosePopover}
+          >
+            <span className={historyChipClassName}>
+              <HistoryLabel open={hovering} />
+            </span>
+
+            {hovering &&
+              popoverPosition &&
+              createPortal(
+                <div
+                  className="question-card__popover"
+                  style={{ top: popoverPosition.top, left: popoverPosition.left }}
+                  onMouseEnter={openPopover}
+                  onMouseLeave={scheduleClosePopover}
+                >
+                  <AppearanceHistory
+                    question={question}
+                    appearances={appearances}
+                    isFetching={isFetching}
+                    onViewPaper={setViewingPaper}
+                  />
+                </div>,
+                document.body,
+              )}
+          </div>
+        )}
+      </span>
+
+      {isMobile && mobileOpen && (
+        <div className={`previous-appearances__mobile-history ${mobileHistoryClassName}`}>
+          <AppearanceHistory
+            question={question}
+            appearances={appearances}
+            isFetching={isFetching}
+            onViewPaper={setViewingPaper}
+          />
+        </div>
+      )}
+
+      {viewingPaper && (
+        <PdfViewerModal
+          pdfUrl={viewingPaper.pdfUrl}
+          title={viewingPaper.title}
+          onClose={() => setViewingPaper(null)}
+        />
+      )}
+    </div>
+  );
+}

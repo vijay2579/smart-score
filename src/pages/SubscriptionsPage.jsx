@@ -4,7 +4,7 @@ import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import { useAuth } from "../context/AuthContext";
 import { useUpgradeModal } from "../context/UpgradeModalContext";
-import paywallLimits from "../config/paywallLimits.json";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import {
   useGetDiscountTiersQuery,
   useGetMyPaymentsQuery,
@@ -42,8 +42,8 @@ const BENEFITS = [
   },
   {
     tone: "indigo",
-    title: "Saved & filters",
-    detail: "Bookmark questions and filter by marks, topics, and type freely.",
+    title: "Starred questions & filters",
+    detail: "Star questions to save for revision and filter by marks, topics, and type freely.",
   },
   {
     tone: "violet",
@@ -125,7 +125,7 @@ function SubscriptionCard({ subscription }) {
 export default function SubscriptionsPage() {
   const { profile } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
-  const paymentsEnabled = paywallLimits.paymentsEnabled !== false;
+  const { paymentsEnabled } = usePaywallSettings();
 
   const { data: subscriptions, isLoading: subsLoading, isError: subsError } = useGetMySubscriptionsQuery(
     profile?.id,

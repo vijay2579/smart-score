@@ -298,9 +298,16 @@
   }
 
   &__textarea {
-    min-height: 9rem;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 11rem;
     resize: vertical;
-    line-height: 1.5;
+    line-height: 1.6;
+    font-size: 0.9375rem;
+    font-family: inherit;
+    white-space: pre-wrap;
+    word-break: break-word;
 
     &::placeholder {
       color: #94a3b8;

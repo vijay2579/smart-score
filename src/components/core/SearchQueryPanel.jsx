@@ -1,20 +1,70 @@
 import { useMemo, useState } from "react";
+import { formatSyllabusQueryLines, normalizeSyllabusQueryText } from "../../utils/formatSyllabusQueryText";
 import "../../styles/component/SearchQueryPanel.scss";
 
 const COLLAPSE_CHAR_LIMIT = 480;
-const COLLAPSED_PREVIEW_LINES = 6;
+const COLLAPSED_PREVIEW_LINES = 12;
 
-function TermGroup({ label, terms }) {
-  if (!terms?.length) return null;
+function SyllabusQueryBody({ lines, collapsed }) {
+  const visibleLines = useMemo(() => {
+    if (!collapsed) return lines;
+
+    let count = 0;
+    const result = [];
+
+    for (const line of lines) {
+      if (line.type !== "blank") count += 1;
+      if (count > COLLAPSED_PREVIEW_LINES) break;
+      result.push(line);
+    }
+
+    if (result.length < lines.length) {
+      result.push({ type: "ellipsis", text: "…" });
+    }
+
+    return result;
+  }, [collapsed, lines]);
 
   return (
-    <div className="search-query-panel__term-group">
-      <span className="search-query-panel__term-label">{label}</span>
-      <ul className="search-query-panel__term-list">
-        {terms.map((term) => (
-          <li key={term}>{term}</li>
-        ))}
-      </ul>
+    <div className="search-query-panel__formatted">
+      {visibleLines.map((line, index) => {
+        if (line.type === "ellipsis") {
+          return (
+            <p key={`ellipsis-${index}`} className="search-query-panel__line search-query-panel__line--ellipsis">
+              {line.text}
+            </p>
+          );
+        }
+
+        if (line.type === "blank") {
+          return <div key={`blank-${index}`} className="search-query-panel__spacer" aria-hidden="true" />;
+        }
+
+        if (line.type === "heading") {
+          return (
+            <p key={`heading-${index}`} className="search-query-panel__line search-query-panel__line--heading">
+              {line.text}
+            </p>
+          );
+        }
+
+        if (line.type === "bullet" || line.type === "numbered") {
+          return (
+            <p key={`bullet-${index}`} className="search-query-panel__line search-query-panel__line--bullet">
+              <span className="search-query-panel__bullet-marker" aria-hidden="true">
+                {line.marker}
+              </span>
+              <span>{line.text}</span>
+            </p>
+          );
+        }
+
+        return (
+          <p key={`text-${index}`} className="search-query-panel__line">
+            {line.text}
+          </p>
+        );
+      })}
     </div>
   );
 }
@@ -25,31 +75,23 @@ function TermGroup({ label, terms }) {
 export default function SearchQueryPanel({
   syllabusText = "",
   subjectName = "",
-  extractedTopics = [],
-  extractedKeywords = [],
   meta = "",
   className = "",
+  sectionId,
 }) {
   const [expanded, setExpanded] = useState(false);
-  const cleanText = syllabusText.trim();
+  const cleanText = useMemo(() => normalizeSyllabusQueryText(syllabusText), [syllabusText]);
+  const lines = useMemo(() => formatSyllabusQueryLines(cleanText), [cleanText]);
 
-  const isLong = cleanText.length > COLLAPSE_CHAR_LIMIT;
+  const isLong = cleanText.length > COLLAPSE_CHAR_LIMIT || lines.length > COLLAPSED_PREVIEW_LINES;
   const showToggle = isLong;
   const isCollapsed = isLong && !expanded;
-
-  const previewText = useMemo(() => {
-    if (!isCollapsed) return cleanText;
-    const lines = cleanText.split(/\r?\n/);
-    if (lines.length > COLLAPSED_PREVIEW_LINES) {
-      return `${lines.slice(0, COLLAPSED_PREVIEW_LINES).join("\n")}\n…`;
-    }
-    return `${cleanText.slice(0, COLLAPSE_CHAR_LIMIT).trim()}…`;
-  }, [cleanText, isCollapsed]);
 
   if (!cleanText) return null;
 
   return (
     <section
+      id={sectionId}
       className={`search-query-panel${className ? ` ${className}` : ""}`}
       aria-label="Search query"
     >
@@ -66,17 +108,10 @@ export default function SearchQueryPanel({
         </div>
       </header>
 
-      {(extractedTopics.length > 0 || extractedKeywords.length > 0) && (
-        <div className="search-query-panel__extracted">
-          <TermGroup label="Topics matched" terms={extractedTopics.slice(0, 10)} />
-          <TermGroup label="Keywords matched" terms={extractedKeywords.slice(0, 10)} />
-        </div>
-      )}
-
       <div
         className={`search-query-panel__body${isCollapsed ? " search-query-panel__body--clamped" : ""}`}
       >
-        <pre className="search-query-panel__text">{previewText}</pre>
+        <SyllabusQueryBody lines={lines} collapsed={isCollapsed} />
       </div>
 
       {showToggle && (

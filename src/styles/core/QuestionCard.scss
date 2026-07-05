@@ -184,6 +184,22 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
+
+    .previous-appearances {
+      display: contents;
+    }
+
+    .previous-appearances__chips {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .previous-appearances__mobile-history {
+      flex-basis: 100%;
+      width: 100%;
+    }
   }
 
   &__chip {

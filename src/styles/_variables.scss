@@ -76,3 +76,11 @@ $color-history-chip-hover-text: $blue-700;
 
 $anim-fast: 0.3s;
 $anim-base: 0.4s;
+
+// Report typography — readable sizes (avoid sub-12px body copy)
+$report-font-caption: 0.75rem;
+$report-font-small: 0.8125rem;
+$report-font-secondary: 0.875rem;
+$report-font-body: 1rem;
+$report-font-emphasis: 1.0625rem;
+$report-font-headline: 1.25rem;

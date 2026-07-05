@@ -36,7 +36,7 @@ export function buildPaperEndpoints(builder) {
         const { data, error } = await supabase
           .from("question_appearance")
           .select(
-            `id, question_number, question_text, similarity_score,
+            `id, question_number, question_text, content, similarity_score,
              question:question_id ( id, content, marks, question_type, difficulty, topic:topic_id ( id, name ) )`,
           )
           .eq("question_paper_id", paperId)

@@ -59,7 +59,7 @@ export function buildQuestionEndpoints(builder) {
         const { data, error } = await supabase
           .from("question_appearance")
           .select(
-            "id, question_number, question_text, similarity_score, question_paper:question_paper_id ( id, year, session, pdf_url )",
+            "id, question_number, question_text, content, similarity_score, question_paper:question_paper_id ( id, year, session, pdf_url )",
           )
           .eq("question_id", questionId)
           .order("created_at", { ascending: true });

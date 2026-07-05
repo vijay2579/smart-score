@@ -5,15 +5,14 @@ import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
+import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useRazorpayCreditCheckout } from "../hooks/useRazorpayCreditCheckout";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
-import {
-  FREE_QUESTION_LIMIT,
-  useSubjectAccess,
-} from "../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useToast } from "../context/ToastContext";
 import { useSyllabusSearchAlert } from "../context/SyllabusSearchAlertContext";
 import { UNIT_SEARCH_TITLE, ROUTES, INSIGHTS_LABEL } from "../routes/paths";
@@ -30,6 +29,8 @@ import {
 } from "../styles/ui";
 import SyllabusSearchCreditsPanel from "../components/syllabus/SyllabusSearchCreditsPanel";
 import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
+import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
+import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
 const MAX_CHARS = 8_000;
 /** Stable empty list — `?? []` would allocate a new array every render and
@@ -41,6 +42,7 @@ export default function SyllabusSearchPage() {
   const isAdmin = Boolean(profile?.is_admin);
   const { showToast } = useToast();
   const { subject } = useSelectedSubject();
+  const { freeQuestionLimit } = usePaywallSettings();
   const {
     hasAccess,
     isPaidSubject,
@@ -51,6 +53,7 @@ export default function SyllabusSearchPage() {
   const [tipEmphasis, setTipEmphasis] = useState(false);
   const [result, setResult] = useState(null);
   const textareaRef = useRef(null);
+  const reportContainerRef = useRef(null);
   const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [searchBySyllabus, { isLoading, error }] =
@@ -92,8 +95,8 @@ export default function SyllabusSearchPage() {
   useEffect(() => () => dismissSubjectMismatch(), [dismissSubjectMismatch]);
 
   const workingQuestions = useMemo(
-    () => (isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions),
-    [isLocked, questions],
+    () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
+    [isLocked, questions, freeQuestionLimit],
   );
 
   // Publish search results to the global filter bar only after a search has run.
@@ -121,8 +124,16 @@ export default function SyllabusSearchPage() {
     selectedTypes.length > 0 ||
     selectedAppearances.length > 0;
   const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
+  const showReportSections = Boolean(result && visibleQuestions.length > 0);
+  const reportSections = useMemo(
+    () =>
+      buildReportSectionNav({
+        hasGuide: Boolean(result?.aiReport),
+      }),
+    [result?.aiReport],
+  );
 
-  const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
+  const showPaywall = isLocked && questions.length > freeQuestionLimit;
   const canSearch =
     Boolean(subject?.id) &&
     profileReady &&
@@ -159,6 +170,25 @@ export default function SyllabusSearchPage() {
     }
   }, [text]);
 
+  function handlePaste(event) {
+    const pasted = event.clipboardData?.getData("text");
+    if (!pasted) return;
+
+    event.preventDefault();
+    const textarea = event.currentTarget;
+    const { selectionStart, selectionEnd } = textarea;
+    const nextValue = normalizeSyllabusQueryText(
+      `${text.slice(0, selectionStart)}${pasted}${text.slice(selectionEnd)}`,
+    ).slice(0, MAX_CHARS);
+
+    setText(nextValue);
+
+    const cursor = Math.min(selectionStart + pasted.length, nextValue.length);
+    window.requestAnimationFrame(() => {
+      textarea.setSelectionRange(cursor, cursor);
+    });
+  }
+
   async function handleSearch(event) {
     event.preventDefault();
     if (!canSearch) return;
@@ -193,8 +223,6 @@ export default function SyllabusSearchPage() {
       setResult(null);
       dismissSubjectMismatch();
     } finally {
-      // Refresh credits after search when a credit may have been used.
-      // Keep results visible even if this refetch fails.
       try {
         await refetchCredits();
       } catch {
@@ -335,6 +363,7 @@ export default function SyllabusSearchPage() {
               id="syllabus-paste"
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+              onPaste={handlePaste}
               onFocus={() => setTipEmphasis(true)}
               rows={7}
               placeholder="Paste full units or modules from your syllabus — topics, subtopics, and details for best matches…"
@@ -363,24 +392,20 @@ export default function SyllabusSearchPage() {
 
       {!isLoading && result && (
         <div className="syllabus-search__results mt-4">
-          <SearchQueryPanel
-            syllabusText={text.trim()}
-            subjectName={subject?.full_name || subject?.canonical_name}
-            extractedTopics={result.extractedTopics}
-            extractedKeywords={result.extractedKeywords}
-            className="syllabus-search__query"
-          />
-          {questions.length === 0 ? (
-            <div className={EMPTY_STATE}>
-              {result.message ||
-                "No questions matched those topics for this subject."}
-            </div>
-          ) : visibleQuestions.length === 0 ? (
-            <div className={EMPTY_STATE}>
-              No questions match the selected filters.
-            </div>
-          ) : (
-            <>
+          {showReportSections && (
+            <div
+              ref={reportContainerRef}
+              className="syllabus-search__report-frame report-with-section-nav"
+            >
+              <ReportSectionNav containerRef={reportContainerRef} sections={reportSections} />
+
+              <SearchQueryPanel
+                sectionId={REPORT_SECTION_IDS.query}
+                syllabusText={text.trim()}
+                subjectName={subject?.full_name || subject?.canonical_name}
+                className="syllabus-search__query"
+              />
+
               {result.reportId && (
                 <p className="syllabus-search__saved">
                   Saved to{" "}
@@ -399,23 +424,42 @@ export default function SyllabusSearchPage() {
                     : " · available for 7 days"}
                 </p>
               )}
+
               <QuestionSetAnalyticsReport
                 questions={workingQuestions}
                 aiReport={result.aiReport}
-                extractedTopics={result.extractedTopics}
-                extractedKeywords={result.extractedKeywords}
                 subjectLabel={subject?.full_name || subject?.canonical_name}
                 className="syllabus-search__report"
               />
-            </>
+
+              {showPaywall && !accessLoading && (
+                <SubjectPaywall
+                  subject={subject}
+                  pricing={pricing}
+                  className="mt-4"
+                />
+              )}
+            </div>
           )}
 
-          {showPaywall && !accessLoading && (
-            <SubjectPaywall
-              subject={subject}
-              pricing={pricing}
-              className="mt-4"
-            />
+          {!showReportSections && (
+            <>
+              <SearchQueryPanel
+                syllabusText={text.trim()}
+                subjectName={subject?.full_name || subject?.canonical_name}
+                className="syllabus-search__query"
+              />
+              {questions.length === 0 ? (
+                <div className={EMPTY_STATE}>
+                  {result.message ||
+                    "No questions matched those topics for this subject."}
+                </div>
+              ) : (
+                <div className={EMPTY_STATE}>
+                  No questions match the selected filters.
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

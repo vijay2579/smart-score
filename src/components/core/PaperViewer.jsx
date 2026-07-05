@@ -1,5 +1,6 @@
 import { useAuth } from "../../context/AuthContext";
-import { FREE_QUESTIONS_PER_SECTION, useSubjectAccess } from "../../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
 import { groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
@@ -21,6 +22,7 @@ function paperLabel(paper) {
 export default function PaperViewer({ paperId, paper, subject }) {
   const { profile } = useAuth();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
+  const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: appearances = [], isFetching: loadingQuestions } = useGetPaperQuestionsQuery(paperId, {
     skip: !paperId,
   });
@@ -38,8 +40,8 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const universityName = profile?.university?.short_name || profile?.university?.name;
   const groups = groupPaperQuestions(appearances);
   const allItems = groups.flatMap((group) => group.items);
-  const visibleItems = hasAccess ? allItems : allItems.slice(0, FREE_QUESTIONS_PER_SECTION);
-  const showPaywall = isPaidSubject && !hasAccess && allItems.length > FREE_QUESTIONS_PER_SECTION;
+  const visibleItems = hasAccess ? allItems : allItems.slice(0, freeQuestionsPerSection);
+  const showPaywall = isPaidSubject && !hasAccess && allItems.length > freeQuestionsPerSection;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -73,7 +75,7 @@ export default function PaperViewer({ paperId, paper, subject }) {
             question={{
               id: appearance.question?.id,
               question_text: appearance.question_text || appearance.question?.question_text || "—",
-              content: appearance.question?.content,
+              content: appearance.content,
               marks: appearance.question?.marks,
               difficulty: appearance.question?.difficulty,
               topic_name: appearance.question?.topic?.name,

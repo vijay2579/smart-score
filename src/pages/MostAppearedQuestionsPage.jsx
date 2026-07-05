@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import QuestionCard from "../components/core/QuestionCard";
+import ReportQuestionList from "../components/report/ReportQuestionList";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
-import { FREE_QUESTION_LIMIT, useSubjectAccess } from "../hooks/useSubjectAccess";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
-import { CONTENT_CARD_QUESTIONS } from "../styles/ui";
 
 export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
+  const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
 
   const { data: questions = [], isFetching } = useGetMostAppearedQuestionsQuery(
@@ -19,11 +20,11 @@ export default function MostAppearedQuestionsPage() {
 
   const isLocked = isPaidSubject && !hasAccess;
   const workingQuestions = useMemo(
-    () => (isLocked ? questions.slice(0, FREE_QUESTION_LIMIT) : questions),
-    [isLocked, questions],
+    () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
+    [isLocked, questions, freeQuestionLimit],
   );
   const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
-  const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
+  const showPaywall = isLocked && questions.length > freeQuestionLimit;
 
   return (
     <QuestionListPageShell
@@ -37,10 +38,8 @@ export default function MostAppearedQuestionsPage() {
       hasVisibleItems={filteredQuestions.length > 0}
       footer={showPaywall && !accessLoading ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
     >
-      <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
-        {filteredQuestions.map((question, index) => (
-          <QuestionCard key={question.id} question={question} rank={index + 1} />
-        ))}
+      <div className="report-question-list-page">
+        <ReportQuestionList questions={filteredQuestions} />
       </div>
     </QuestionListPageShell>
   );

@@ -4,6 +4,7 @@ import { buildBookmarkEndpoints } from "./endpoints/bookmarks";
 import { buildPaperEndpoints } from "./endpoints/papers";
 import { buildQuestionEndpoints } from "./endpoints/questions";
 import { buildSearchEndpoints } from "./endpoints/search";
+import { buildSettingsEndpoints } from "./endpoints/settings";
 import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
@@ -25,6 +26,7 @@ export const contentApi = createApi({
     ...buildSubscriptionEndpoints(builder),
     ...buildAdminEndpoints(builder),
     ...buildSearchEndpoints(builder),
+    ...buildSettingsEndpoints(builder),
   }),
 });
 
@@ -68,4 +70,6 @@ export const {
   useSaveSearchCreditPacksMutation,
   useCreateCreditOrderMutation,
   useVerifyCreditPaymentMutation,
+  useGetPaywallSettingsQuery,
+  useSavePaywallSettingsMutation,
 } = contentApi;

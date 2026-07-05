@@ -16,6 +16,7 @@ export const ROUTES = {
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",
+  adminSettings: "/admin/settings",
 };
 
 /** Student-facing nav / page title — paste official units or modules to match questions. */
@@ -25,6 +26,9 @@ export const UNIT_SEARCH_TITLE = "Units & modules";
 /** Saved syllabus-search analytics (sidebar + list page). */
 export const INSIGHTS_LABEL = "Reports";
 export const INSIGHTS_TITLE = "Search reports";
+
+/** Starred questions students save to revise later (sidebar + list page). */
+export const STARRED_QUESTIONS_LABEL = "Starred questions";
 
 /** Sidebar section group labels. */
 export const PAST_PAPERS_NAV_LABEL = "Past year papers";

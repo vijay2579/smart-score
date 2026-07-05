@@ -35,10 +35,10 @@ export default function BookmarksPage() {
     <QuestionListPageShell
       subject={subject}
       isLoading={isFetching}
-      loadingLabel="Loading bookmarks…"
-      noSubjectMessage="Select a subject to browse your saved questions."
-      emptyMessage="Nothing saved for this subject yet — tap the star on any question to keep it here."
-      filteredEmptyMessage="No saved questions match the selected filters."
+      loadingLabel="Loading starred questions…"
+      noSubjectMessage="Select a subject to browse your starred questions."
+      emptyMessage="Nothing starred yet — tap the ★ on any question to save it here for revision."
+      filteredEmptyMessage="No starred questions match the selected filters."
       hasSourceItems={subjectQuestions.length > 0}
       hasVisibleItems={visibleBookmarks.length > 0}
     >
