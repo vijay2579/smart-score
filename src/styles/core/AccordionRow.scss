@@ -1,18 +1,130 @@
 @use "../variables" as v;
 
-// Slim, unobtrusive scrollbar for the expanded question list, echoing
-// the sidebar nav's — keeps a capped-height list from feeling like a
-// plain clipped overflow.
-.accordion-row__scroll {
-  scrollbar-width: thin;
-  scrollbar-color: v.$color-border transparent;
+$accordion-content-height: 26rem;
 
-  &::-webkit-scrollbar {
-    width: 6px;
+.accordion-list {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid v.$slate-200;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.accordion-row {
+  border-bottom: 1px solid v.$slate-100;
+
+  &:last-child {
+    border-bottom: 0;
   }
 
-  &::-webkit-scrollbar-thumb {
-    background: v.$color-border;
+  &--open {
+    background: v.$slate-50;
+  }
+
+  &__trigger {
+    display: flex;
+    width: 100%;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.9375rem 1.125rem;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+
+    &:hover {
+      background: rgba(v.$slate-100, 0.65);
+    }
+  }
+
+  &--open &__trigger {
+    background: #fff;
+    border-bottom: 1px solid v.$slate-200;
+  }
+
+  &__rank {
+    display: grid;
+    place-items: center;
+    width: 2.0625rem;
+    height: 2.0625rem;
+    flex-shrink: 0;
     border-radius: 999px;
+    background: v.$slate-100;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: v.$slate-600;
+  }
+
+  &__title {
+    min-width: 0;
+    flex: 1;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: v.$slate-900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__stats {
+    flex-shrink: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: v.$slate-500;
+    white-space: nowrap;
+  }
+
+  &__chevron {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    color: v.$slate-400;
+    transition: transform v.$anim-fast ease;
+
+    &--open {
+      transform: rotate(180deg);
+      color: v.$slate-600;
+    }
+  }
+
+  &__panel {
+    background: #fff;
+  }
+
+  &__content {
+    height: $accordion-content-height;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.375rem 0.5rem;
+    scrollbar-width: thin;
+    scrollbar-color: v.$slate-300 transparent;
+
+    &::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: v.$slate-300;
+      border-radius: 999px;
+    }
+  }
+
+  &__state {
+    min-height: calc(#{$accordion-content-height} - 0.75rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .accordion-row__stats {
+    display: none;
   }
 }

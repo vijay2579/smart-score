@@ -20,7 +20,7 @@ export const BANNER_WARNING =
 
 export const PAGE_CONTAINER = "mx-auto max-w-5xl px-4 py-3 sm:py-4";
 
-export const PAGE_SHELL = "w-full pl-4 pr-4 py-3 sm:py-4";
+export const PAGE_SHELL = "w-full min-h-full bg-white pl-4 pr-4 py-3 sm:py-4";
 
 export const CONTENT_CARD = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
 

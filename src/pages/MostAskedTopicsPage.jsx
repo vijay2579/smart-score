@@ -1,16 +1,16 @@
 import { useState } from "react";
 import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
-import QuestionCard from "../components/core/QuestionCard";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
+import ReportQuestionList from "../components/report/ReportQuestionList";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
-import { CONTENT_CARD, EMPTY_STATE } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
 
-function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle, subject, hasAccess, isPaidSubject, pricing }) {
+function TopicRow({ topic, rank, isOpen, onToggle, subject, hasAccess, isPaidSubject, pricing }) {
   const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByTopicQuery(
     { topicId: topic.id, topicName: topic.name },
@@ -25,20 +25,25 @@ function TopicRow({ topic, rank, maxAppearances, isOpen, onToggle, subject, hasA
       rank={rank}
       title={topic.name}
       badgeText={`${topic.totalAppearances} appearances`}
-      progressRatio={topic.totalAppearances / maxAppearances}
       subtitle={`${topic.questionCount} distinct questions`}
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      {isFetching && <Loader label="Loading questions…" className="py-3" />}
-      {!isFetching && questions.length === 0 && (
-        <div className={EMPTY_STATE}>No questions found for this topic yet.</div>
+      {isFetching && (
+        <div className="accordion-row__state">
+          <Loader label="Loading questions…" />
+        </div>
       )}
-      {!isFetching &&
-        questions.length > 0 &&
-        visibleQuestions.map((question, index) => (
-          <QuestionCard key={question.id} question={question} rank={index + 1} />
-        ))}
+      {!isFetching && questions.length === 0 && (
+        <div className="accordion-row__state">
+          <div className={EMPTY_STATE}>No questions found for this topic yet.</div>
+        </div>
+      )}
+      {!isFetching && visibleQuestions.length > 0 && (
+        <div className="report-question-list-page">
+          <ReportQuestionList questions={visibleQuestions} showRank={false} />
+        </div>
+      )}
       {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-3" />}
     </AccordionRow>
   );
@@ -54,7 +59,6 @@ export default function MostAskedTopicsPage() {
     skip: !subject?.id,
   });
 
-  const maxAppearances = topics[0]?.totalAppearances || 1;
   const visibleTopics = isLocked ? topics.slice(0, freeTopicsCount) : topics;
   const showListPaywall = isLocked && topics.length > freeTopicsCount;
 
@@ -69,13 +73,12 @@ export default function MostAskedTopicsPage() {
       hasVisibleItems={visibleTopics.length > 0}
       footer={showListPaywall ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
     >
-      <div className={CONTENT_CARD}>
+      <div className="accordion-list">
         {visibleTopics.map((topic, index) => (
           <TopicRow
             key={topic.id}
             topic={topic}
             rank={index + 1}
-            maxAppearances={maxAppearances}
             isOpen={expansion.subjectId === subject?.id && expansion.topicId === topic.id}
             onToggle={() =>
               setExpansion((current) =>
