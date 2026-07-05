@@ -1,40 +1,18 @@
 import { useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
+import AdminSearchInput, {
+  ADMIN_ORDER_STATUS_BADGE,
+  ADMIN_PAGE_SIZE,
+  ADMIN_STATUS_FILTER_OPTIONS,
+  useAdminPageReset,
+} from "../../components/admin/adminTableUtils";
+import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminCreditPaymentsQuery, useGetSearchCreditPacksQuery } from "../../store/contentApi";
-import { BADGE, BADGE_VARIANTS, BANNER_ERROR, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatCurrency } from "../../utils/currency";
-
-const PAGE_SIZE = 15;
-
-const STATUS_BADGE = {
-  pending: BADGE_VARIANTS.amber,
-  completed: BADGE_VARIANTS.green,
-  failed: BADGE_VARIANTS.red,
-  expired: BADGE_VARIANTS.neutral,
-};
-
-const STATUS_FILTER_OPTIONS = [
-  { value: "pending", label: "Pending" },
-  { value: "completed", label: "Completed" },
-  { value: "failed", label: "Failed" },
-  { value: "expired", label: "Expired" },
-];
-
-function SearchIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m21 21-4.35-4.35" />
-    </svg>
-  );
-}
-
-function formatDate(value) {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-}
+import { formatDateOrDash } from "../../utils/date";
 
 // Admin console for syllabus-search credit pack purchases
 // (search_credit_order), matching the subject payments page layout.
@@ -46,12 +24,7 @@ export default function AdminCreditPaymentsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  function resetToFirstPage(setter) {
-    return (value) => {
-      setter(value);
-      setPage(1);
-    };
-  }
+  const resetToFirstPage = useAdminPageReset(setPage);
 
   const { data: packs = [] } = useGetSearchCreditPacksQuery();
 
@@ -65,7 +38,7 @@ export default function AdminCreditPaymentsPage() {
 
   const { data, isLoading, isFetching, isError } = useGetAdminCreditPaymentsQuery({
     page,
-    pageSize: PAGE_SIZE,
+    pageSize: ADMIN_PAGE_SIZE,
     search,
     statuses: selectedStatuses.length > 0 ? selectedStatuses : undefined,
     credits: selectedCredits.length > 0 ? selectedCredits : undefined,
@@ -78,23 +51,18 @@ export default function AdminCreditPaymentsPage() {
 
   return (
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      {isError && <p className={BANNER_ERROR}>Couldn't load credit payments. Please refresh the page.</p>}
+      <Banner>{isError ? "Couldn't load credit payments. Please refresh the page." : null}</Banner>
 
       <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2">
-        <div className="relative w-64 shrink-0">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-            placeholder="Search by buyer name or phone…"
-            className={`${FORM_INPUT} pl-9 text-sm`}
-          />
-        </div>
+        <AdminSearchInput
+          value={search}
+          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+          placeholder="Search by buyer name or phone…"
+        />
 
         <MultiSelectFilter
           label="Status"
-          options={STATUS_FILTER_OPTIONS}
+          options={ADMIN_STATUS_FILTER_OPTIONS}
           selected={selectedStatuses}
           onChange={resetToFirstPage(setSelectedStatuses)}
         />
@@ -165,11 +133,11 @@ export default function AdminCreditPaymentsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`${BADGE} ${STATUS_BADGE[order.status] ?? BADGE_VARIANTS.neutral}`}>
+                      <span className={`${BADGE} ${ADMIN_ORDER_STATUS_BADGE[order.status] ?? BADGE_VARIANTS.neutral}`}>
                         {order.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{formatDate(order.created_at)}</td>
+                    <td className="px-4 py-3 text-slate-500">{formatDateOrDash(order.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -177,7 +145,7 @@ export default function AdminCreditPaymentsPage() {
           </div>
 
           <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
           </div>
         </div>
       )}

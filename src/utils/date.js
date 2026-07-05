@@ -8,6 +8,11 @@ export function formatDate(iso) {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** Admin tables show an em dash when a date is missing. */
+export function formatDateOrDash(iso) {
+  return iso ? formatDate(iso) : "—";
+}
+
 export function daysUntil(iso) {
   if (!iso) return null;
   return Math.max(Math.ceil((new Date(iso).getTime() - Date.now()) / MS_PER_DAY), 0);

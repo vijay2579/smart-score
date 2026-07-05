@@ -405,20 +405,6 @@ export function resolveStudyPlans(aiReport, timeBudget, priorityTiers) {
   return plans;
 }
 
-/** @deprecated use resolveStudyPlans */
-export function resolveOneDayPlan(aiReport) {
-  const raw = pickLegacyStudyPlan("oneDay", aiReport);
-  const normalized = normalizeStudyPlan(raw, "oneDay", true);
-  if (!normalized?.days?.length) return null;
-  const day = normalized.days[0];
-  return {
-    label: day.label,
-    title: day.title,
-    hours: day.hours,
-    blocks: day.blocks,
-  };
-}
-
 function pickLegacyStudyPlan(key, aiReport) {
   if (!aiReport) return null;
 

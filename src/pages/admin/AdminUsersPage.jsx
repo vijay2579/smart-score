@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
+import AdminSearchInput, { ADMIN_PAGE_SIZE } from "../../components/admin/adminTableUtils";
+import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import SearchableSelect from "../../components/core/SearchableSelect";
 import { useGetAdminUsersQuery } from "../../store/contentApi";
-import { BADGE, BADGE_VARIANTS, BANNER_ERROR, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { formatDateOrDash } from "../../utils/date";
 import { supabase } from "../../utils/supabase";
-
-const PAGE_SIZE = 15;
 
 const ALL_UNIVERSITIES_OPTION = { id: "", name: "All universities" };
 
@@ -29,20 +30,6 @@ function filterOptionsByLabel(options, query) {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return options;
   return options.filter((option) => option.label.toLowerCase().includes(trimmed));
-}
-
-function SearchIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m21 21-4.35-4.35" />
-    </svg>
-  );
-}
-
-function formatDate(value) {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
 function fullName(user) {
@@ -122,7 +109,7 @@ export default function AdminUsersPage() {
 
   const { data, isLoading, isFetching, isError } = useGetAdminUsersQuery({
     page,
-    pageSize: PAGE_SIZE,
+    pageSize: ADMIN_PAGE_SIZE,
     search,
     universityId: universityId || undefined,
     isVerified: verifiedFilter === "all" ? undefined : verifiedFilter === "verified",
@@ -134,19 +121,14 @@ export default function AdminUsersPage() {
 
   return (
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      {isError && <p className={BANNER_ERROR}>Couldn't load students. Please refresh the page.</p>}
+      <Banner>{isError ? "Couldn't load students. Please refresh the page." : null}</Banner>
 
       <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2">
-        <div className="relative w-64 shrink-0">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-            placeholder="Search by name or phone…"
-            className={`${FORM_INPUT} pl-9 text-sm`}
-          />
-        </div>
+        <AdminSearchInput
+          value={search}
+          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+          placeholder="Search by name or phone…"
+        />
 
         <div className="w-56 shrink-0">
           <SearchableSelect
@@ -225,7 +207,7 @@ export default function AdminUsersPage() {
                         {user.is_admin && <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Admin</span>}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{formatDate(user.created_at)}</td>
+                    <td className="px-4 py-3 text-slate-500">{formatDateOrDash(user.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -233,7 +215,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
           </div>
         </div>
       )}

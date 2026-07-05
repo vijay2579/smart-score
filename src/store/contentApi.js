@@ -1,39 +1,6 @@
 import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
 import { invokeEdgeFunction, supabase } from "../utils/supabase";
-
-function normalizeSyllabusQuestion(q) {
-  return {
-    ...q,
-    marks: q.marks != null ? Number(q.marks) : q.marks,
-    occurrence_count:
-      q.occurrence_count != null ? Number(q.occurrence_count) : q.occurrence_count,
-    topic_name: q.topic_name ?? "",
-  };
-}
-
-function normalizeSearchInsightRow(row) {
-  if (!row) return null;
-  const rawQuestions = Array.isArray(row.questions) ? row.questions : [];
-  const aiReport = row.ai_report ?? null;
-
-  return {
-    id: row.id,
-    subjectId: row.subject_id,
-    subjectName: row.subject_name,
-    headline: row.headline || aiReport?.headline || null,
-    summary: aiReport?.summary || null,
-    scoreOutlook: aiReport?.scoreOutlook || null,
-    syllabusText: row.syllabus_text,
-    extractedTopics: row.extracted_topics ?? [],
-    extractedKeywords: row.extracted_keywords ?? [],
-    questionCount: Number(row.question_count) || rawQuestions.length,
-    questions: rawQuestions.map(normalizeSyllabusQuestion),
-    aiReport,
-    expiresAt: row.expires_at,
-    createdAt: row.created_at,
-    modelUsed: row.model_used ?? null,
-  };
-}
+import { normalizeSearchInsightRow, normalizeSyllabusQuestion } from "./contentApi/normalizers";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
 // than a shared `query` + `baseQuery`, since each one is a distinct
@@ -305,85 +272,6 @@ export const contentApi = createApi({
           .map((q) => ({ ...q, topic_name: topicById.get(q.topic_id) ?? "" }));
 
         return { data: matches };
-      },
-    }),
-
-    // ── Predicted High-Probability Questions ─────────────────────
-    // Blends the AI pipeline's own importance score with an in-app
-    // "due to repeat" heuristic: questions that have appeared more
-    // than once but weren't in the most recent year's paper get a
-    // bonus, since a pattern of repetition that skipped only the
-    // latest exam is a classic signal it's due again.
-    getPredictedQuestions: builder.query({
-      async queryFn(subjectId) {
-        if (!subjectId) return { data: { latestYear: null, questions: [] } };
-
-        const { data: topics, error: topicError } = await supabase
-          .from("topic")
-          .select("id, name")
-          .eq("subject_id", subjectId);
-        if (topicError) return { error: topicError };
-
-        const topicIds = (topics ?? []).map((t) => t.id);
-        if (topicIds.length === 0) return { data: { latestYear: null, questions: [] } };
-        const topicById = new Map(topics.map((t) => [t.id, t.name]));
-
-        const { data: aliases, error: aliasError } = await supabase
-          .from("subject_alias")
-          .select("id")
-          .eq("subject_id", subjectId);
-        if (aliasError) return { error: aliasError };
-        const aliasIds = (aliases ?? []).map((a) => a.id);
-
-        let latestYear = null;
-        let latestYearQuestionIds = new Set();
-
-        if (aliasIds.length > 0) {
-          const { data: papers, error: paperError } = await supabase
-            .from("question_paper")
-            .select("id, year")
-            .in("subject_alias_id", aliasIds);
-          if (paperError) return { error: paperError };
-
-          latestYear = (papers ?? []).reduce((max, p) => (p.year > max ? p.year : max), 0) || null;
-          const latestPaperIds = (papers ?? [])
-            .filter((p) => p.year === latestYear)
-            .map((p) => p.id);
-
-          if (latestPaperIds.length > 0) {
-            const { data: appearances, error: appearanceError } = await supabase
-              .from("question_appearance")
-              .select("question_id")
-              .in("question_paper_id", latestPaperIds);
-            if (appearanceError) return { error: appearanceError };
-            latestYearQuestionIds = new Set((appearances ?? []).map((a) => a.question_id));
-          }
-        }
-
-        const { data: questions, error: questionError } = await supabase
-          .from("question")
-          .select("id, question_text, content, marks, topic_id, occurrence_count, ai_importance_score")
-          .in("topic_id", topicIds)
-          .eq("is_active", true);
-        if (questionError) return { error: questionError };
-
-        const DUE_BONUS = 20;
-        const ranked = (questions ?? [])
-          .map((q) => {
-            const appearedRecently = latestYearQuestionIds.has(q.id);
-            const isDue = (q.occurrence_count ?? 0) >= 2 && !appearedRecently;
-            const predictionScore = Number(q.ai_importance_score ?? 0) + (isDue ? DUE_BONUS : 0);
-            return {
-              ...q,
-              topic_name: topicById.get(q.topic_id) ?? "",
-              isDue,
-              predictionScore,
-            };
-          })
-          .sort((a, b) => b.predictionScore - a.predictionScore)
-          .slice(0, 50);
-
-        return { data: { latestYear, questions: ranked } };
       },
     }),
 
@@ -774,31 +662,6 @@ export const contentApi = createApi({
       ],
     }),
 
-    // Upserts a single subject's flat amount + validity window — both
-    // admin-typed directly, with no per-subject discount (the
-    // multi-subject discount lives entirely in pricing_discount_tier
-    // above and is computed at checkout time, not stored here).
-    saveSubjectPricing: builder.mutation({
-      async queryFn({ subjectId, baseAmount, validityDays, currency = "INR" }) {
-        const { error } = await supabase.from("subject_pricing").upsert(
-          {
-            subject_id: subjectId,
-            base_amount: baseAmount,
-            validity_days: validityDays,
-            currency,
-            is_active: true,
-          },
-          { onConflict: "subject_id" },
-        );
-        if (error) return { error };
-        return { data: true };
-      },
-      invalidatesTags: (result, error, { subjectId }) => [
-        { type: "SubjectPricing", id: subjectId },
-        { type: "SubjectPricing", id: "ADMIN_LIST" },
-      ],
-    }),
-
     // Loads the defaults used for newly inserted subjects (DB trigger).
     getSubjectPricingDefaults: builder.query({
       async queryFn() {
@@ -1129,16 +992,6 @@ export const contentApi = createApi({
       providesTags: [{ type: "SearchInsights", id: "LIST" }],
     }),
 
-    getDashboardPreviewReport: builder.query({
-      async queryFn() {
-        const { data, error } = await supabase.rpc("get_dashboard_preview_report");
-        if (error) return { error };
-        if (!data) return { data: null };
-        return { data: normalizeSearchInsightRow(data) };
-      },
-      providesTags: [{ type: "SearchInsights", id: "DASHBOARD_PREVIEW" }],
-    }),
-
     getSearchInsightById: builder.query({
       async queryFn({ userId, reportId }) {
         if (!userId || !reportId) return { error: { message: "Report not found" } };
@@ -1406,7 +1259,6 @@ export const {
   useGetQuestionsByTopicQuery,
   useGetMostAskedKeywordsQuery,
   useGetQuestionsByKeywordQuery,
-  useGetPredictedQuestionsQuery,
   useGetBookmarksQuery,
   useAddBookmarkMutation,
   useRemoveBookmarkMutation,
@@ -1424,7 +1276,6 @@ export const {
   useGetDiscountTiersQuery,
   useSaveDiscountTiersMutation,
   useGetAdminSubjectsPricingQuery,
-  useSaveSubjectPricingMutation,
   useGetSubjectPricingDefaultsQuery,
   useApplyDefaultSubjectPricingMutation,
   useGetAdminUsersQuery,
@@ -1433,7 +1284,6 @@ export const {
   useGetAdminCreditPaymentsQuery,
   useSearchBySyllabusMutation,
   useGetMySearchInsightsQuery,
-  useGetDashboardPreviewReportQuery,
   useGetSearchInsightByIdQuery,
   useGetMySearchCreditsQuery,
   useGetSearchCreditPacksQuery,

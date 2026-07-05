@@ -1,8 +1,8 @@
-import PageShell from "../components/core/PageShell";
 import { useState } from "react";
 import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
 import QuestionCard from "../components/core/QuestionCard";
+import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../hooks/useSelectedSubject";
 import { FREE_QUESTIONS_PER_SECTION, FREE_TOPICS_COUNT, useSubjectAccess } from "../hooks/useSubjectAccess";
@@ -56,41 +56,38 @@ export default function MostAskedTopicsPage() {
   const showListPaywall = isLocked && topics.length > FREE_TOPICS_COUNT;
 
   return (
-    <PageShell>
-      {!subject && <div className={EMPTY_STATE}>Select a subject to see its highest-yield topics.</div>}
-      {subject && isFetching && (
-        <div className={`${EMPTY_STATE} flex items-center justify-center`}>
-          <Loader label="Loading topics…" />
-        </div>
-      )}
-      {subject && !isFetching && topics.length === 0 && (
-        <div className={EMPTY_STATE}>No topics found for this subject yet.</div>
-      )}
-      {subject && !isFetching && topics.length > 0 && (
-        <div className={CONTENT_CARD}>
-          {visibleTopics.map((topic, index) => (
-            <TopicRow
-              key={topic.id}
-              topic={topic}
-              rank={index + 1}
-              maxAppearances={maxAppearances}
-              isOpen={expansion.subjectId === subject?.id && expansion.topicId === topic.id}
-              onToggle={() =>
-                setExpansion((current) =>
-                  current.subjectId === subject?.id && current.topicId === topic.id
-                    ? { subjectId: subject?.id ?? null, topicId: null }
-                    : { subjectId: subject?.id ?? null, topicId: topic.id },
-                )
-              }
-              subject={subject}
-              hasAccess={hasAccess}
-              isPaidSubject={isPaidSubject}
-              pricing={pricing}
-            />
-          ))}
-        </div>
-      )}
-      {showListPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" />}
-    </PageShell>
+    <QuestionListPageShell
+      subject={subject}
+      isLoading={isFetching}
+      loadingLabel="Loading topics…"
+      noSubjectMessage="Select a subject to see its highest-yield topics."
+      emptyMessage="No topics found for this subject yet."
+      hasSourceItems={topics.length > 0}
+      hasVisibleItems={visibleTopics.length > 0}
+      footer={showListPaywall ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
+    >
+      <div className={CONTENT_CARD}>
+        {visibleTopics.map((topic, index) => (
+          <TopicRow
+            key={topic.id}
+            topic={topic}
+            rank={index + 1}
+            maxAppearances={maxAppearances}
+            isOpen={expansion.subjectId === subject?.id && expansion.topicId === topic.id}
+            onToggle={() =>
+              setExpansion((current) =>
+                current.subjectId === subject?.id && current.topicId === topic.id
+                  ? { subjectId: subject?.id ?? null, topicId: null }
+                  : { subjectId: subject?.id ?? null, topicId: topic.id },
+              )
+            }
+            subject={subject}
+            hasAccess={hasAccess}
+            isPaidSubject={isPaidSubject}
+            pricing={pricing}
+          />
+        ))}
+      </div>
+    </QuestionListPageShell>
   );
 }

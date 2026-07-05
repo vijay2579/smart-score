@@ -1,17 +1,17 @@
 import { lazy, Suspense } from "react";
-import TakeTourButton from "./core/TakeTourButton";
+import TakeTourButton from "../components/core/TakeTourButton";
 import { AI_INSIGHTS_NAV_LABEL } from "../routes/paths";
 import { PAGE_SHELL } from "../styles/ui";
 import "../styles/component/Dashboard.scss";
 
-const DashboardReportPreview = lazy(() => import("./dashboard/DashboardReportPreview"));
+const DashboardReportPreview = lazy(() => import("../components/dashboard/DashboardReportPreview"));
 
 const AI_INSIGHTS_SECTION = {
   key: AI_INSIGHTS_NAV_LABEL,
   detail: "Paste syllabus → matched questions + full analytics report",
 };
 
-export default function Dashboard() {
+export default function DashboardPage() {
   return (
     <div className={`dashboard ${PAGE_SHELL}`}>
       <section

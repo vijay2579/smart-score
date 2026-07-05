@@ -1,24 +1,10 @@
 // Reusable Tailwind utility strings shared across form components.
-// Keeps class lists DRY without reaching for `@apply` (which would
-// fight the "utilities in JSX" approach) or duplicating the same long
-// string in every form.
 export const FORM_LABEL = "block text-sm font-semibold text-slate-700 mb-1";
 
 export const FORM_INPUT =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 " +
   "transition focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 " +
   "disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
-
-export const BTN_PRIMARY =
-  "app-btn app-btn--primary w-full";
-
-export const BTN_SECONDARY =
-  "app-btn app-btn--secondary";
-
-export const BTN_GOOGLE =
-  "app-btn app-btn--outline w-full";
-
-export const LINK_BUTTON = "app-btn app-btn--link";
 
 /** Prefer `<AppButton />` from `../components/core/AppButton` for new UI. */
 export { default as AppButton } from "../components/core/AppButton";
@@ -34,21 +20,11 @@ export const BANNER_WARNING =
 
 export const PAGE_CONTAINER = "mx-auto max-w-5xl px-4 py-3 sm:py-4";
 
-// Full-width page shell used on analytics/list pages — 1rem inset from
-// the sidebar (left) and viewport edge (right), minimal vertical pad.
 export const PAGE_SHELL = "w-full pl-4 pr-4 py-3 sm:py-4";
 
-// Primary content card on those pages (question lists, accordions, etc.).
 export const CONTENT_CARD = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
 
-// Softer shell for stacked question cards (inner cards carry the visual weight).
 export const CONTENT_CARD_QUESTIONS = "question-list-shell";
-
-export const PAGE_TITLE = "text-2xl font-bold text-slate-900";
-
-export const PAGE_SUBTITLE = "mt-1 text-sm text-slate-500";
-
-export const CARD = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
 export const BADGE = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
@@ -61,4 +37,5 @@ export const BADGE_VARIANTS = {
   violet: "bg-violet-50 text-violet-700",
 };
 
-export const EMPTY_STATE = "rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500";
+export const EMPTY_STATE =
+  "rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500";
