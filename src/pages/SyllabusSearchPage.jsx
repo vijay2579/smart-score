@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
-import QuestionCard from "../components/core/QuestionCard";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
@@ -26,16 +25,10 @@ import {
 import "../styles/component/SyllabusSearchPage.scss";
 import {
   BANNER_ERROR,
-  CONTENT_CARD_QUESTIONS,
   EMPTY_STATE,
   FORM_INPUT,
 } from "../styles/ui";
 import { formatCurrency } from "../utils/currency";
-import {
-  buildQuestionPriorityTiers,
-  mergeAiQuestionPriorities,
-  sortQuestionsByPriority,
-} from "../utils/questionSetAnalytics";
 
 const MAX_CHARS = 8_000;
 /** Stable empty list — `?? []` would allocate a new array every render and
@@ -154,17 +147,6 @@ export default function SyllabusSearchPage() {
     selectedTypes.length > 0 ||
     selectedAppearances.length > 0;
   const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
-
-  const priorityOrder = useMemo(() => {
-    if (!result?.questions?.length) return [];
-    const base = buildQuestionPriorityTiers(workingQuestions);
-    return mergeAiQuestionPriorities(base, result?.aiReport?.questionPriorities).order;
-  }, [workingQuestions, result?.aiReport?.questionPriorities, result?.questions?.length]);
-
-  const prioritizedQuestions = useMemo(
-    () => sortQuestionsByPriority(visibleQuestions, priorityOrder),
-    [visibleQuestions, priorityOrder],
-  );
 
   const showPaywall = isLocked && questions.length > FREE_QUESTION_LIMIT;
   const canSearch =
@@ -487,23 +469,6 @@ export default function SyllabusSearchPage() {
                 subjectLabel={subject?.full_name || subject?.canonical_name}
                 className="syllabus-search__report"
               />
-              <p className="syllabus-search__count">
-                {questions.length} question{questions.length === 1 ? "" : "s"}{" "}
-                matched · sorted high → low priority
-                {isLocked ? ` · showing ${FREE_QUESTION_LIMIT} free` : ""}
-                {result.creditsRemaining != null && !isAdmin
-                  ? ` · ${result.creditsRemaining} credit${result.creditsRemaining === 1 ? "" : "s"} left`
-                  : ""}
-              </p>
-              <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
-                {prioritizedQuestions.map((question, index) => (
-                  <QuestionCard
-                    key={question.id}
-                    question={question}
-                    rank={index + 1}
-                  />
-                ))}
-              </div>
             </>
           )}
 

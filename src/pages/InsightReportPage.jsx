@@ -1,20 +1,13 @@
-import { useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
-import QuestionCard from "../components/core/QuestionCard";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import { useAuth } from "../hooks/useAuth";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useGetSearchInsightByIdQuery } from "../store/contentApi";
 import { daysUntil, formatDate } from "../utils/date";
-import {
-  buildQuestionPriorityTiers,
-  mergeAiQuestionPriorities,
-  sortQuestionsByPriority,
-} from "../utils/questionSetAnalytics";
-import { CONTENT_CARD_QUESTIONS, EMPTY_STATE } from "../styles/ui";
+import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
 
 export default function InsightReportPage() {
@@ -41,13 +34,6 @@ export default function InsightReportPage() {
         .filter(Boolean)
         .join(" · ")
     : "";
-
-  const prioritizedQuestions = useMemo(() => {
-    if (!report?.questions?.length) return [];
-    const base = buildQuestionPriorityTiers(report.questions);
-    const order = mergeAiQuestionPriorities(base, report?.aiReport?.questionPriorities).order;
-    return sortQuestionsByPriority(report.questions, order);
-  }, [report]);
 
   return (
     <PageShell>
@@ -91,23 +77,7 @@ export default function InsightReportPage() {
               className="insights-page__report"
             />
 
-            {report.questions.length > 0 ? (
-              <>
-                <p className="insights-page__count">
-                  {report.questionCount} matched question
-                  {report.questionCount === 1 ? "" : "s"} · sorted high → low priority
-                </p>
-                <div className={`${CONTENT_CARD_QUESTIONS} question-list`}>
-                  {prioritizedQuestions.map((question, index) => (
-                    <QuestionCard
-                      key={question.id}
-                      question={question}
-                      rank={index + 1}
-                    />
-                  ))}
-                </div>
-              </>
-            ) : (
+            {report.questions.length === 0 && (
               <div className={EMPTY_STATE}>No questions were saved in this report.</div>
             )}
           </>
