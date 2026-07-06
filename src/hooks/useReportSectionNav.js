@@ -42,10 +42,23 @@ export default function useReportSectionNav({ containerRef, sections }) {
     };
 
     root.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => onScroll())
+        : null;
+    resizeObserver?.observe(root);
+    if (sectionNavRef.current) {
+      resizeObserver?.observe(sectionNavRef.current);
+    }
+
     syncActiveSection();
 
     return () => {
       root.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      resizeObserver?.disconnect();
       cancelAnimationFrame(rafId);
     };
   }, [containerRef, sections]);

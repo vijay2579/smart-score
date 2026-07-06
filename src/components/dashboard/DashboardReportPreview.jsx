@@ -7,6 +7,7 @@ import { DASHBOARD_SAMPLE_REPORT } from "../../data/dashboardReportDemo";
 import { ROUTES, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import { REPORT_SECTION_IDS, buildReportSectionNav } from "../../utils/reportSectionNav";
 import "../../styles/component/DashboardReportPreview.scss";
+import "../../styles/component/ReportQuestionList.scss";
 
 const REPORT_SECTIONS = buildReportSectionNav({
   hasGuide: true,
@@ -14,12 +15,11 @@ const REPORT_SECTIONS = buildReportSectionNav({
 
 export default function DashboardReportPreview() {
   const sample = DASHBOARD_SAMPLE_REPORT;
-  const previewRef = useRef(null);
+  const reportAreaRef = useRef(null);
 
   return (
     <div
-      ref={previewRef}
-      className="dashboard-report-preview report-with-section-nav"
+      className="dashboard-report-preview"
       aria-label="Sample AI analytics report"
       data-tour="dashboard-ai-insights"
     >
@@ -51,29 +51,31 @@ export default function DashboardReportPreview() {
         </Link>
       </div>
 
-      <ReportSectionNav
-        containerRef={previewRef}
-        sections={REPORT_SECTIONS}
-        tourId="dashboard-section-picker"
-      />
+      <div ref={reportAreaRef} className="dashboard-report-preview__report-area report-with-section-nav">
+        <ReportSectionNav
+          containerRef={reportAreaRef}
+          sections={REPORT_SECTIONS}
+          tourId="dashboard-section-picker"
+        />
 
-      <div className="dashboard-report-preview__frame">
-        <div id={REPORT_SECTION_IDS.query} className="dashboard-report-preview__query-wrap">
-          <SearchQueryPanel
-            syllabusText={sample.syllabusText}
-            subjectName={sample.subjectName}
-            meta={sample.queryMeta}
-            className="dashboard-report-preview__query"
+        <div className="dashboard-report-preview__frame">
+          <div id={REPORT_SECTION_IDS.query} className="dashboard-report-preview__query-wrap">
+            <SearchQueryPanel
+              syllabusText={sample.syllabusText}
+              subjectName={sample.subjectName}
+              meta={sample.queryMeta}
+              className="dashboard-report-preview__query"
+            />
+          </div>
+
+          <QuestionSetAnalyticsReport
+            variant="dashboard"
+            questions={sample.questions}
+            aiReport={sample.aiReport}
+            subjectLabel={sample.subjectName}
+            className="dashboard-report-preview__report"
           />
         </div>
-
-        <QuestionSetAnalyticsReport
-          variant="dashboard"
-          questions={sample.questions}
-          aiReport={sample.aiReport}
-          subjectLabel={sample.subjectName}
-          className="dashboard-report-preview__report"
-        />
       </div>
     </div>
   );

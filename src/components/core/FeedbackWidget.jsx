@@ -2,11 +2,15 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import AppButton from "./AppButton";
 import Loader from "./Loader";
+import StarRating from "./StarRating";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { useGetMyFeedbackQuery, useSubmitFeedbackMutation } from "../../store/contentApi";
-import { BANNER_ERROR, FORM_INPUT, FORM_LABEL } from "../../styles/ui";
-import { formatDate } from "../../utils/date";
+import {
+  useGetMyAppRatingQuery,
+  useSubmitAppRatingMutation,
+  useSubmitFeedbackMutation,
+} from "../../store/contentApi";
+import { BANNER_ERROR, FORM_INPUT } from "../../styles/ui";
 import { FeedbackIcon } from "../icons/sidebar";
 import "../../styles/core/FeedbackWidget.scss";
 
@@ -16,40 +20,86 @@ const FEEDBACK_CATEGORIES = [
   { id: "other", label: "Other" },
 ];
 
-const CATEGORY_LABELS = Object.fromEntries(FEEDBACK_CATEGORIES.map((c) => [c.id, c.label]));
-
 function FeedbackPanel({ open, onClose }) {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { data: myFeedback = [], isFetching } = useGetMyFeedbackQuery(user?.id, {
+  const { data: myRating, isFetching: ratingLoading } = useGetMyAppRatingQuery(user?.id, {
     skip: !user?.id || !open,
   });
-  const [submitFeedback, { isLoading: submitting }] = useSubmitFeedbackMutation();
+  const [submitRating, { isLoading: ratingSubmitting }] = useSubmitAppRatingMutation();
+  const [submitFeedback, { isLoading: feedbackSubmitting }] = useSubmitFeedbackMutation();
 
+  const hasRated = Boolean(myRating?.rating);
+  const savedRating = myRating?.rating ?? 0;
+
+  const [selectedRating, setSelectedRating] = useState(0);
   const [category, setCategory] = useState("suggestion");
   const [message, setMessage] = useState("");
-  const [localError, setLocalError] = useState("");
+  const [ratingError, setRatingError] = useState("");
+  const [feedbackError, setFeedbackError] = useState("");
 
-  async function handleSubmit(event) {
+  const pendingRating = hasRated ? 0 : selectedRating;
+
+  async function submitPendingRating(ratingValue) {
+    if (!ratingValue || hasRated) return true;
+
+    try {
+      await submitRating({ userId: user.id, rating: ratingValue }).unwrap();
+      setSelectedRating(0);
+      return true;
+    } catch (err) {
+      setRatingError(err?.message ?? "Could not save your rating.");
+      return false;
+    }
+  }
+
+  async function handleRatingSubmit(event) {
     event.preventDefault();
-    setLocalError("");
+    setRatingError("");
+
+    if (!selectedRating) {
+      setRatingError("Please choose a star rating before submitting.");
+      return;
+    }
+
+    const saved = await submitPendingRating(selectedRating);
+    if (saved) {
+      showToast("Thanks for rating Smart Score — it really motivates us!");
+    }
+  }
+
+  async function handleFeedbackSubmit(event) {
+    event.preventDefault();
+    setFeedbackError("");
+    setRatingError("");
 
     const trimmed = message.trim();
     if (trimmed.length < 10) {
-      setLocalError("Please write at least 10 characters.");
+      setFeedbackError("Please write at least 10 characters.");
       return;
     }
 
     try {
+      if (pendingRating > 0) {
+        const ratingSaved = await submitPendingRating(pendingRating);
+        if (!ratingSaved) return;
+      }
+
       await submitFeedback({ userId: user.id, category, message: trimmed }).unwrap();
       setMessage("");
-      showToast("Thanks — we received your feedback.");
+      showToast(
+        pendingRating > 0
+          ? "Thanks — we received your feedback and rating!"
+          : "Thanks — we received your feedback.",
+      );
     } catch (err) {
-      setLocalError(err?.message ?? "Could not send feedback.");
+      setFeedbackError(err?.message ?? "Could not send feedback.");
     }
   }
 
   if (!open) return null;
+
+  const isLoading = ratingLoading;
 
   return createPortal(
     <>
@@ -62,9 +112,10 @@ function FeedbackPanel({ open, onClose }) {
       <aside className="feedback-widget__panel" aria-label="Send feedback">
         <header className="feedback-widget__panel-head">
           <div>
-            <h2 className="feedback-widget__panel-title">Feedback</h2>
+            <h2 className="feedback-widget__panel-title">We love hearing from you</h2>
             <p className="feedback-widget__panel-lead">
-              Suggestions, complaints, or anything we should fix.
+              Your feedback helps us improve Smart Score for every student. A quick rating keeps our
+              team motivated to build more for you.
             </p>
           </div>
           <button type="button" className="feedback-widget__panel-close" aria-label="Close" onClick={onClose}>
@@ -75,63 +126,107 @@ function FeedbackPanel({ open, onClose }) {
         </header>
 
         <div className="feedback-widget__panel-body">
-          {localError && <div className={`${BANNER_ERROR} mb-3`}>{localError}</div>}
-
-          <form onSubmit={handleSubmit}>
-            <div className="feedback-widget__categories" role="group" aria-label="Feedback type">
-              {FEEDBACK_CATEGORIES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`feedback-widget__category${
-                    category === item.id ? " feedback-widget__category--active" : ""
-                  }`}
-                  onClick={() => setCategory(item.id)}
-                  aria-pressed={category === item.id}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            <label className={`${FORM_LABEL} block`}>
-              Your message <span className="text-red-500">*</span>
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Describe your suggestion or complaint…"
-                className={`${FORM_INPUT} feedback-widget__textarea mt-1 w-full`}
-                required
-                minLength={10}
-              />
-            </label>
-
-            <div className="mt-3">
-              <AppButton type="submit" fullWidth disabled={submitting}>
-                {submitting ? "Sending…" : "Send feedback"}
-              </AppButton>
-            </div>
-          </form>
-
-          {isFetching && (
+          {isLoading ? (
             <div className="feedback-widget__loading">
               <Loader size="sm" label="Loading…" />
             </div>
-          )}
+          ) : (
+            <>
+              <div className="feedback-widget__panel-scroll">
+                <section className="feedback-widget__rating" aria-labelledby="feedback-widget-rating-title">
+                  <h3 id="feedback-widget-rating-title" className="feedback-widget__section-title">
+                    Rate Smart Score
+                  </h3>
+                  <p className="feedback-widget__section-lead">
+                    {hasRated
+                      ? "You already rated us — thank you! Every star helps us stay motivated."
+                      : "How is Smart Score helping you? Your rating only takes a second and means a lot to us."}
+                  </p>
 
-          {!isFetching && myFeedback.length > 0 && (
-            <div className="feedback-widget__history">
-              <h3 className="feedback-widget__history-title">Your recent messages</h3>
-              {myFeedback.map((item) => (
-                <article key={item.id} className="feedback-widget__history-item">
-                  <div className="feedback-widget__history-meta">
-                    <span>{CATEGORY_LABELS[item.category] ?? item.category}</span>
-                    <span>{formatDate(item.created_at)}</span>
+                  {ratingError && (
+                    <div className={`${BANNER_ERROR} feedback-widget__section-error`}>{ratingError}</div>
+                  )}
+
+                  {hasRated ? (
+                    <div className="feedback-widget__rating-saved">
+                      <StarRating value={savedRating} disabled size="sm" />
+                      <p className="feedback-widget__rating-note">Rated {savedRating} out of 5 stars</p>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleRatingSubmit} className="feedback-widget__rating-form">
+                      <StarRating
+                        value={selectedRating}
+                        onChange={setSelectedRating}
+                        disabled={ratingSubmitting}
+                        size="sm"
+                      />
+                      <p className="feedback-widget__rating-hint">1 = needs work · 5 = love it</p>
+                      <AppButton
+                        type="submit"
+                        size="sm"
+                        fullWidth
+                        disabled={ratingSubmitting || !selectedRating}
+                      >
+                        {ratingSubmitting ? "Saving…" : "Submit rating"}
+                      </AppButton>
+                    </form>
+                  )}
+                </section>
+
+                <section className="feedback-widget__form-section" aria-labelledby="feedback-widget-message-title">
+                  <h3 id="feedback-widget-message-title" className="feedback-widget__section-title">
+                    Share your feedback
+                  </h3>
+                  <p className="feedback-widget__section-lead">
+                    Suggestions, complaints, or anything we should fix — we read every message.
+                  </p>
+
+                  {feedbackError && (
+                    <div className={`${BANNER_ERROR} feedback-widget__section-error`}>{feedbackError}</div>
+                  )}
+
+                  <div className="feedback-widget__categories" role="group" aria-label="Feedback type">
+                    {FEEDBACK_CATEGORIES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`feedback-widget__category${
+                          category === item.id ? " feedback-widget__category--active" : ""
+                        }`}
+                        onClick={() => setCategory(item.id)}
+                        aria-pressed={category === item.id}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
                   </div>
-                  <p className="feedback-widget__history-message">{item.message}</p>
-                </article>
-              ))}
-            </div>
+
+                  <label className="feedback-widget__field-label block">
+                    Your message <span className="text-red-500">*</span>
+                    <textarea
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="Describe your suggestion or complaint…"
+                      className={`${FORM_INPUT} feedback-widget__textarea mt-1 w-full`}
+                      required
+                      minLength={10}
+                    />
+                  </label>
+
+                  {!hasRated && pendingRating > 0 && (
+                    <p className="feedback-widget__rating-inline-note">
+                      Your {pendingRating}-star rating will be submitted with this message.
+                    </p>
+                  )}
+                </section>
+              </div>
+
+              <footer className="feedback-widget__panel-footer">
+                <AppButton type="button" fullWidth disabled={feedbackSubmitting} onClick={handleFeedbackSubmit}>
+                  {feedbackSubmitting ? "Sending…" : "Send feedback"}
+                </AppButton>
+              </footer>
+            </>
           )}
         </div>
       </aside>

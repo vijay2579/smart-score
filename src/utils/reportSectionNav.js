@@ -12,6 +12,7 @@ export const REPORT_SECTION_IDS = {
 
 export const SCROLL_SPY_LOCK_MS = 1000;
 const SCROLL_OFFSET_GAP = 10;
+const SECTION_ACTIVATION_BUFFER = 40;
 
 export function buildReportSectionNav({
   isPreview = false,
@@ -44,34 +45,26 @@ export function buildReportSectionNav({
 }
 
 export function getScrollParent(element) {
-  const candidates = [];
   let node = element;
 
   while (node) {
     const { overflowY } = window.getComputedStyle(node);
     if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
-      candidates.push(node);
+      return node;
     }
     node = node.parentElement;
   }
 
-  return candidates[candidates.length - 1] ?? null;
+  return document.scrollingElement ?? document.documentElement;
 }
 
-function getScrollMarker(scrollRoot, sectionNavEl) {
+export function getScrollMarker(_scrollRoot, sectionNavEl) {
   if (!sectionNavEl) return 72 + SCROLL_OFFSET_GAP;
-
-  if (scrollRoot) {
-    const rootRect = scrollRoot.getBoundingClientRect();
-    const navRect = sectionNavEl.getBoundingClientRect();
-    return Math.max(navRect.bottom - rootRect.top, sectionNavEl.offsetHeight) + SCROLL_OFFSET_GAP;
-  }
-
   return sectionNavEl.offsetHeight + SCROLL_OFFSET_GAP;
 }
 
 export function resolveActiveSection(scrollRoot, sectionNavEl, sections) {
-  const marker = getScrollMarker(scrollRoot, sectionNavEl);
+  const marker = getScrollMarker(scrollRoot, sectionNavEl) + SECTION_ACTIVATION_BUFFER;
   const rootRect = scrollRoot?.getBoundingClientRect();
   let activeId = sections[0]?.id;
 

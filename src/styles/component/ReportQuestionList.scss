@@ -1,13 +1,12 @@
 @use "../variables" as v;
 
 .report-question-list-page,
-.report-question-list {
+.qs-report--dashboard {
   width: 100%;
-}
 
-// Compact list spacing — shared by Top Questions, Starred, and accordion panels
-.report-question-list-page {
-  .qs-report--question-list .qs-report__matched-list {
+  .qs-report--question-list .qs-report__matched-list,
+  .qs-report__matched-list,
+  .qs-report__matched-list--priority-tab {
     gap: 0.375rem;
   }
 
@@ -52,5 +51,6 @@
     padding: 0.35rem 0 0.35rem 0.5rem;
     font-size: 0.875rem;
     line-height: 1.5;
+    border-left-width: 2px;
   }
 }
