@@ -21,6 +21,8 @@ import {
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
 export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
 
+export const LECTURER_NAV_ITEM = { to: ROUTES.lecturerDashboard, label: "Lecturer hub", icon: TopicIcon };
+
 export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
   { to: ROUTES.mostTopics, label: "Key Topics", icon: TopicIcon },
@@ -41,6 +43,8 @@ export const AI_INSIGHT_PATHS = AI_INSIGHT_NAV_ITEMS.map((item) => item.to);
 export const ADMIN_NAV_ITEMS = [
   { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
+  { to: ROUTES.adminLecturerSettings, label: "Lecturer settings", icon: SettingsIcon },
+  { to: ROUTES.adminLecturers, label: "Lecturers", icon: UsersIcon },
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
   { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },

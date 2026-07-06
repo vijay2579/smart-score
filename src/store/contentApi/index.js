@@ -6,6 +6,8 @@ import { buildQuestionEndpoints } from "./endpoints/questions";
 import { buildSearchEndpoints } from "./endpoints/search";
 import { buildFeedbackEndpoints } from "./endpoints/feedback";
 import { buildPaymentQueryEndpoints } from "./endpoints/paymentQueries";
+import { buildLecturerSettingsEndpoints } from "./endpoints/lecturerSettings";
+import { buildLecturerEndpoints } from "./endpoints/lecturer";
 import { buildSettingsEndpoints } from "./endpoints/settings";
 import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
@@ -31,10 +33,13 @@ export const contentApi = createApi({
     ...buildSettingsEndpoints(builder),
     ...buildFeedbackEndpoints(builder),
     ...buildPaymentQueryEndpoints(builder),
+    ...buildLecturerSettingsEndpoints(builder),
+    ...buildLecturerEndpoints(builder),
   }),
 });
 
 export const {
+  useGetSubjectOptionsQuery,
   useLazyGetSubjectOptionsQuery,
   useGetMostAppearedQuestionsQuery,
   useGetQuestionAppearancesQuery,
@@ -89,4 +94,23 @@ export const {
   useGetAdminPaymentQueriesQuery,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
+  useGetLecturerSettingsQuery,
+  useSaveLecturerSettingsMutation,
+  useGetLecturerProfileQuery,
+  useGetMyLecturerSubjectsQuery,
+  useGetMyLecturerPublishedCountQuery,
+  useGetLecturerAnswersForReviewQuery,
+  useGetMyLecturerAnswersQuery,
+  useGetPublishedLecturerAnswersForQuestionQuery,
+  useSubmitLecturerAnswerMutation,
+  useReviseLecturerAnswerMutation,
+  useSubmitLecturerReviewMutation,
+  useToggleLecturerAnswerLikeMutation,
+  useRecordLecturerAnswerViewMutation,
+  useGetLecturerNotificationsQuery,
+  useMarkLecturerNotificationsReadMutation,
+  useAddLecturerAnswerCommentMutation,
+  useGetAdminLecturersQuery,
+  useUpdateAdminLecturerMutation,
+  useGetAdminLecturerRoyaltiesQuery,
 } = contentApi;

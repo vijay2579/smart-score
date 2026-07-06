@@ -1,87 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { supabase } from "../utils/supabase";
-import {
-  SEMESTER_OPTIONS,
-  collegeDescription,
-  collegeLabel,
-  filterByQuery,
-} from "../utils/collegeFormUtils";
-
-export { collegeDescription, collegeLabel };
+import { SEMESTER_OPTIONS, filterByQuery } from "../utils/collegeFormUtils";
+import useAcademicCatalog from "./useAcademicCatalog";
 
 export default function useStudentDetailsCatalog() {
-  const [universities, setUniversities] = useState([]);
-  const [programs, setPrograms] = useState([]);
-  const [branches, setBranches] = useState([]);
   const [universityId, setUniversityId] = useState("");
   const [programId, setProgramId] = useState("");
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
 
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadUniversities() {
-      const { data, error: fetchError } = await supabase
-        .from("university")
-        .select("id, name, short_name")
-        .eq("is_active", true)
-        .order("name");
-
-      if (!mounted) return;
-      if (fetchError) {
-        setCatalogError(fetchError.message);
-      } else {
-        setUniversities(data ?? []);
-      }
-      setLoadingCatalog(false);
-    }
-
-    loadUniversities();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!universityId) return;
-
-    let mounted = true;
-    supabase
-      .from("program")
-      .select("id, name, code")
-      .eq("university_id", universityId)
-      .eq("is_active", true)
-      .order("name")
-      .then(({ data, error: fetchError }) => {
-        if (!mounted) return;
-        if (fetchError) setCatalogError(fetchError.message);
-        else setPrograms(data ?? []);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [universityId]);
-
-  useEffect(() => {
-    if (!programId) return;
-
-    let mounted = true;
-    supabase
-      .from("branch")
-      .select("id, name, code")
-      .eq("program_id", programId)
-      .eq("is_active", true)
-      .order("name")
-      .then(({ data, error: fetchError }) => {
-        if (!mounted) return;
-        if (fetchError) setCatalogError(fetchError.message);
-        else setBranches(data ?? []);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [programId]);
+  const {
+    fetchUniversityOptions,
+    fetchProgramOptions,
+    fetchBranchOptions,
+    universitiesLoading,
+    catalogError,
+    setCatalogError,
+  } = useAcademicCatalog(universityId, programId);
 
   const fetchColleges = useCallback(async (query) => {
     let request = supabase
@@ -98,65 +31,37 @@ export default function useStudentDetailsCatalog() {
       );
     }
 
-    const { data, error: fetchError } = await request;
-    if (fetchError) {
-      setCatalogError(fetchError.message);
+    const { data, error } = await request;
+    if (error) {
+      setCatalogError(error.message);
       return [];
     }
     return data ?? [];
-  }, []);
-
-  const fetchUniversityOptions = useCallback(
-    async (query) => filterByQuery(universities, query, ["name", "short_name"]),
-    [universities],
-  );
-
-  const fetchProgramOptions = useCallback(
-    async (query) => filterByQuery(programs, query, ["name", "code"]),
-    [programs],
-  );
-
-  const fetchBranchOptions = useCallback(
-    async (query) => filterByQuery(branches, query, ["name", "code"]),
-    [branches],
-  );
+  }, [setCatalogError]);
 
   const fetchSemesterOptions = useCallback(
     async (query) => filterByQuery(SEMESTER_OPTIONS, query, ["label"]),
     [],
   );
 
-  function handleUniversityChange(university) {
+  const handleUniversityChange = useCallback((university) => {
     setUniversityId(university?.id ?? "");
     setProgramId("");
-    setPrograms([]);
-    setBranches([]);
     return university;
-  }
+  }, []);
 
-  function handleProgramChange(program) {
+  const handleProgramChange = useCallback((program) => {
     setProgramId(program?.id ?? "");
-    setBranches([]);
     return program;
-  }
+  }, []);
 
-  function initCatalogFromProfile(profile) {
-    setUniversityId(profile.university_id ?? "");
-    setProgramId(profile.program_id ?? "");
-  }
-
-  const initCatalogFromProfileStable = useCallback((profile) => {
+  const initCatalogFromProfile = useCallback((profile) => {
     setUniversityId(profile.university_id ?? "");
     setProgramId(profile.program_id ?? "");
   }, []);
 
   return {
-    universities,
-    programs,
-    branches,
-    universityId,
-    programId,
-    loadingCatalog,
+    loadingCatalog: universitiesLoading,
     catalogError,
     setCatalogError,
     fetchColleges,
@@ -166,6 +71,8 @@ export default function useStudentDetailsCatalog() {
     fetchSemesterOptions,
     handleUniversityChange,
     handleProgramChange,
-    initCatalogFromProfile: initCatalogFromProfileStable,
+    initCatalogFromProfile,
+    universityId,
+    programId,
   };
 }

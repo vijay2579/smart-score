@@ -100,4 +100,46 @@
     margin-bottom: 0.5rem;
     width: 100%;
   }
+
+  &__field {
+    min-width: 0;
+  }
+
+  &__field-error {
+    margin: 0.35rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: #dc2626;
+  }
+
+  &__form-error {
+    margin-bottom: 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    padding: 0.65rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: #b91c1c;
+  }
+
+  &__input--invalid {
+    border-color: #fca5a5 !important;
+    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35);
+  }
+
+  &__control--invalid {
+    .app-btn--filter {
+      border-color: #fca5a5;
+      box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35);
+    }
+  }
+
+  &__subject-select {
+    .app-btn--filter {
+      width: 100%;
+      justify-content: space-between;
+      padding-inline: 0.875rem;
+    }
+  }
 }

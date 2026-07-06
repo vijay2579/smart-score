@@ -1,0 +1,45 @@
+# Lecturer module isolation
+
+The lecturer answers system is **additive and optional**. It must not break or alter existing student, admin, or payment flows.
+
+## Database and backend
+
+- **Never modify** `app_user`, `01_schema.sql`, `02_permissions.sql`, or existing edge functions for lecturer features.
+- All lecturer schema lives in **`supabase/schema/03_lecturer_system.sql`** only (new tables, RLS, RPCs).
+- Student data continues to use `app_user` via `saveStudentDetails` in `src/lib/auth.js`.
+
+### Keep `03_lecturer_system.sql` in sync (required)
+
+Whenever you add or change lecturer database shape, **update this file in the same change** — never suggest standalone SQL without also editing `03_lecturer_system.sql`.
+
+For every new column or table:
+
+1. Add it to the **`CREATE TABLE IF NOT EXISTS`** block (fresh installs).
+2. Add an **`ALTER TABLE … ADD COLUMN IF NOT EXISTS`** (or equivalent upgrade `DO` block) immediately after, for databases created from an older version of this file.
+3. Mirror defaults in **`src/config/lecturerDefaults.js`** and **`src/lib/lecturerSettings.js`** (`normalizeLecturerSettings`, `lecturerSettingsToRow`, `validateLecturerSettings`).
+4. The file ends with **`NOTIFY pgrst, 'reload schema';`** — tell the user to re-run the script (or at least the new `ALTER` + `NOTIFY` lines) in Supabase SQL Editor after deploy.
+5. Do **not** put lecturer schema in `01_schema.sql`, `02_permissions.sql`, or `src/z-important-dont-touch-manual-changes-only/`.
+
+## Frontend boundaries
+
+| Area | Location | Rule |
+|------|----------|------|
+| Account / CRUD | `src/lib/lecturerAccount.js`, `src/lib/lecturer/*.js` | Lecturer tables only |
+| Settings | `src/context/LecturerSettingsContext.jsx`, `src/lib/lecturerSettings.js` | Defaults to disabled; errors must not break app |
+| UI | `src/components/lecturer/`, `src/pages/lecturer/`, admin lecturer pages | Keep out of core student components |
+| Routes | `RequireLecturer.jsx`, `/lecturer`, admin lecturer paths | Separate guards from student routes |
+| Student reports | `LecturerAnswersSlot.jsx` | Optional slot; renders nothing when feature disabled |
+
+## Safe integration points
+
+1. **AuthContext** — load lecturer profile **after** student profile; lecturer fetch failures return `null`, never block login.
+2. **RequireCompleteDetails** — use `isAppOnboardingComplete` from `src/lib/lecturer/onboarding.js`; students without a lecturer account use `isDetailsComplete(profile)` only.
+3. **DetailsPage** — student path uses `saveStudentDetails`; lecturer fields live in `LecturerDetailsFields.jsx`.
+4. **ReportQuestionItem** — use `LecturerAnswersSlot`, not `LecturerAnswersPanel` directly.
+5. **LecturerSettingsProvider** — scoped to `AppLayout` (authenticated shell), not sign-in or global root.
+
+## Before merging lecturer work
+
+- Confirm `npm run build` passes.
+- Confirm student sign-in and onboarding work **without** running `03_lecturer_system.sql`.
+- Do not wire lecturer logic into paywall, subscriptions, or `app_user` permissions.

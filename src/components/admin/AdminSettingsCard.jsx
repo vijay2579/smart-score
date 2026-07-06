@@ -20,13 +20,15 @@ export default function AdminSettingsCard({
   description,
   children,
   className = "",
+  compact = false,
 }) {
   const palette = ICON_TONES[tone] ?? ICON_TONES.blue;
+  const headerPad = compact ? "px-4 py-3" : "px-5 py-4";
 
   return (
     <div className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`.trim()}>
       <div
-        className={`flex items-start gap-3 border-b border-slate-100 bg-gradient-to-br ${palette.shell} px-5 py-4`}
+        className={`flex items-start gap-3 border-b border-slate-100 bg-gradient-to-br ${palette.shell} ${headerPad}`}
       >
         {Icon ? (
           <div

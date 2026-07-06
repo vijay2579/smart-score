@@ -9,6 +9,7 @@ import SubjectPaywall from "../components/core/SubjectPaywall";
 import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
+import { isAcademicProfileReady } from "../lib/subjectBranch";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useRazorpayCreditCheckout } from "../hooks/useRazorpayCreditCheckout";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
@@ -41,7 +42,7 @@ const MAX_CHARS = 8_000;
 const EMPTY_QUESTIONS = [];
 
 export default function SyllabusSearchPage() {
-  const { profile } = useAuth();
+  const { profile, lecturer } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
   const { showToast } = useToast();
   const { subject } = useSelectedSubject();
@@ -80,7 +81,7 @@ export default function SyllabusSearchPage() {
     clearError: clearBuyError,
   } = useRazorpayCreditCheckout();
 
-  const profileReady = Boolean(profile?.university_id && profile?.branch_id);
+  const profileReady = isAcademicProfileReady(profile, lecturer);
   const questions = result?.questions ?? EMPTY_QUESTIONS;
   const isLocked = isPaidSubject && !hasAccess;
   const balance = credits?.balance ?? 0;

@@ -2,6 +2,8 @@ import PreviousAppearances from "./PreviousAppearances";
 import BookmarkButton from "./BookmarkButton";
 import ReportMetaTile from "../report/ReportMetaTile";
 import QuestionText from "./QuestionText";
+import LecturerAnswerComposerSlot from "../lecturer/LecturerAnswerComposerSlot";
+import LecturerAnswersSlot from "../lecturer/LecturerAnswersSlot";
 import { formatQuestionType, isCompoundQuestion } from "../../utils/questionContent";
 import { formatStudyMinutes } from "../../utils/questionSetAnalytics";
 
@@ -17,6 +19,7 @@ export default function ReportQuestionItem({
   tier,
   studyMinutes,
   howToAnswer,
+  subjectId,
 }) {
   const marks = Number(question.marks) || 0;
   const typeLabel = formatQuestionType(question.question_type);
@@ -58,14 +61,23 @@ export default function ReportQuestionItem({
         <p className="qs-report__matched-topic">{question.topic_name}</p>
       )}
 
-      <div className="qs-report__matched-question">
-        <QuestionText
-          text={question.question_text}
-          content={question.content}
-          marks={question.marks}
-          size="sm"
-        />
+      <div className="qs-report__matched-question-row">
+        <div className="qs-report__matched-question">
+          <QuestionText
+            text={question.question_text}
+            content={question.content}
+            marks={question.marks}
+            size="sm"
+          />
+        </div>
+        {question.id && subjectId ? (
+          <LecturerAnswerComposerSlot question={question} subjectId={subjectId} />
+        ) : null}
       </div>
+
+      {question.id && subjectId ? (
+        <LecturerAnswersSlot questionId={question.id} subjectId={subjectId} />
+      ) : null}
     </li>
   );
 }

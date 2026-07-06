@@ -520,8 +520,8 @@ Deno.serve(async (req) => {
 
     const db = createClient(supabaseUrl, serviceRoleKey);
 
-    // Scope every lookup to this student's university + branch + the
-    // subject they selected — never search other subjects or orgs.
+    // Scope every lookup to this user's university + branch + the
+    // subject they selected — student app_user, or lecturer profile.
     const { data: profile, error: profileError } = await db
       .from("app_user")
       .select("id, university_id, branch_id")
@@ -529,7 +529,23 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (profileError) throw httpError(500, profileError.message);
     if (!profile) throw httpError(403, "Profile not found");
-    if (!profile.university_id || !profile.branch_id) {
+
+    let universityId = profile.university_id;
+    let branchId = profile.branch_id;
+
+    const { data: lecturerRow, error: lecturerError } = await db
+      .from("lecturers")
+      .select("university_id, branch_id")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (lecturerError) throw httpError(500, lecturerError.message);
+
+    if ((!universityId || !branchId) && lecturerRow?.university_id && lecturerRow?.branch_id) {
+      universityId = lecturerRow.university_id;
+      branchId = lecturerRow.branch_id;
+    }
+
+    if (!universityId || !branchId) {
       throw httpError(400, "Set your university and branch in Profile before searching");
     }
 
@@ -537,13 +553,27 @@ Deno.serve(async (req) => {
       .from("subject")
       .select("id, canonical_name, full_name, university_id, branch_id")
       .eq("id", subjectId)
-      .eq("university_id", profile.university_id)
-      .eq("branch_id", profile.branch_id)
+      .eq("university_id", universityId)
+      .eq("branch_id", branchId)
       .eq("is_active", true)
       .maybeSingle();
     if (subjectError) throw httpError(500, subjectError.message);
     if (!subject) {
       throw httpError(403, "Subject is not available for your university and branch");
+    }
+
+    if (lecturerRow) {
+      const { data: lecturerSubject, error: lecturerSubjectError } = await db
+        .from("lecturer_subject")
+        .select("subject_id")
+        .eq("user_id", userData.user.id)
+        .eq("subject_id", subjectId)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (lecturerSubjectError) throw httpError(500, lecturerSubjectError.message);
+      if (!lecturerSubject) {
+        throw httpError(403, "Subject is not in your lecturer specializations");
+      }
     }
 
     // Credits: grant free included amount via RPC, then trust balance on
@@ -638,7 +668,7 @@ Deno.serve(async (req) => {
         "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id, university_id",
       )
       .in("topic_id", topicIds)
-      .eq("university_id", profile.university_id)
+      .eq("university_id", universityId)
       .eq("is_active", true)
       .order("occurrence_count", { ascending: false })
       .limit(800);

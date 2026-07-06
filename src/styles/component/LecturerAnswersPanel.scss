@@ -1,0 +1,134 @@
+@use "../variables" as v;
+
+.lecturer-answers-panel {
+  margin-top: 0.75rem;
+}
+
+.lecturer-answers-panel__title {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: v.$color-text-muted;
+}
+
+.lecturer-answers-panel__paywall {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  color: v.$color-text-muted;
+}
+
+.lecturer-answers-panel__blurred {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: v.$slate-400;
+  font-style: italic;
+}
+
+.lecturer-answers-panel--loading {
+  padding: 0.5rem 0;
+}
+
+.lecturer-answer-accordion {
+  overflow: hidden;
+  border-radius: 0.5rem;
+  border: 1px solid v.$color-border;
+}
+
+.lecturer-answer-accordion__item {
+  border-bottom: 1px solid v.$color-border;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.lecturer-answer-accordion__trigger {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: v.$color-text-primary;
+  }
+}
+
+.lecturer-answer-accordion__item--open .lecturer-answer-accordion__trigger {
+  border-bottom: 1px solid v.$color-border;
+}
+
+.lecturer-answer-accordion__head {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.lecturer-answer-accordion__name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: v.$color-text-primary;
+}
+
+.lecturer-answer-accordion__college {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: v.$color-text-secondary;
+}
+
+.lecturer-answer-accordion__details {
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: v.$color-text-muted;
+}
+
+.lecturer-answer-accordion__chevron {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: v.$slate-400;
+  transition: transform v.$anim-fast ease;
+
+  &--open {
+    transform: rotate(180deg);
+    color: v.$slate-600;
+  }
+}
+
+.lecturer-answer-accordion__panel {
+  padding: 0.85rem 0.9rem 0.95rem;
+}
+
+.lecturer-answer-accordion__bio {
+  margin: 0 0 0.65rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: v.$color-text-secondary;
+}
+
+.lecturer-answer-accordion__footer {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid v.$color-border;
+}
+
+@media (max-width: 639px) {
+  .lecturer-answer-accordion__details {
+    font-size: 0.6875rem;
+  }
+}

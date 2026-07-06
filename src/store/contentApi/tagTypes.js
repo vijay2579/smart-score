@@ -17,4 +17,12 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminFeedback",
   "UserPaymentQuery",
   "AdminPaymentQueries",
+  "LecturerSettings",
+  "LecturerProfile",
+  "LecturerSubjects",
+  "LecturerPublishedCount",
+  "LecturerAnswers",
+  "LecturerNotifications",
+  "AdminLecturers",
+  "AdminLecturerRoyalties",
 ];

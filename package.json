@@ -10,9 +10,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ckeditor/ckeditor5-react": "^11.2.0",
     "@reduxjs/toolkit": "^2.12.0",
     "@supabase/supabase-js": "^2.108.1",
     "@tailwindcss/vite": "^4.3.2",
+    "ckeditor5": "^48.3.0",
+    "dompurify": "^3.4.11",
     "jspdf": "^4.2.1",
     "pdfjs-dist": "^6.1.200",
     "react": "^19.2.6",

@@ -4,6 +4,7 @@ import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
 import AppRatingPrompt from "../components/core/AppRatingPrompt";
+import { LecturerSettingsProvider } from "../context/LecturerSettingsContext";
 import useAppRatingPrompt from "../hooks/useAppRatingPrompt";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
@@ -64,6 +65,7 @@ export default function AppLayout() {
   ]);
 
   return (
+    <LecturerSettingsProvider>
     <div className="flex h-screen flex-col overflow-x-hidden bg-slate-50">
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
       <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-x-clip overflow-hidden">
@@ -86,5 +88,6 @@ export default function AppLayout() {
         onRated={closeRatingAfterSubmit}
       />
     </div>
+    </LecturerSettingsProvider>
   );
 }

@@ -22,6 +22,7 @@ import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireAdmin from "./routes/RequireAdmin";
+import RequireLecturer from "./routes/RequireLecturer";
 import RequireCompleteDetails from "./routes/RequireCompleteDetails";
 import { ROUTES } from "./routes/paths";
 
@@ -44,6 +45,9 @@ const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
+const AdminLecturerSettingsPage = lazy(() => import("./pages/admin/AdminLecturerSettingsPage"));
+const AdminLecturersPage = lazy(() => import("./pages/admin/AdminLecturersPage"));
+const LecturerDashboardPage = lazy(() => import("./pages/lecturer/LecturerDashboardPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -149,6 +153,17 @@ function AppRoutes() {
             />
           </Route>
 
+          <Route element={<RequireLecturer />}>
+            <Route
+              path={ROUTES.lecturerDashboard}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <LecturerDashboardPage />
+                </Suspense>
+              }
+            />
+          </Route>
+
           <Route element={<RequireAdmin />}>
             {/* /admin alone is easy to type/guess — alias it to the
                 actual admin page instead of falling through to the
@@ -199,6 +214,22 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminFeedbackPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminLecturerSettings}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminLecturerSettingsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminLecturers}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminLecturersPage />
                 </Suspense>
               }
             />

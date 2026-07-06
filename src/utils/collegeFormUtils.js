@@ -26,6 +26,30 @@ export function collegeDescription(college) {
     .join(" • ");
 }
 
+export function applyCollegeSelection(college, setters) {
+  const { setIsOther, setOtherName, setId, setDisplay } = setters;
+
+  if (!college) {
+    setIsOther(false);
+    setOtherName("");
+    setId("");
+    setDisplay("");
+    return;
+  }
+
+  if (isOtherCollegeOption(college)) {
+    setIsOther(true);
+    setId("");
+    setDisplay(OTHER_COLLEGE_OPTION.canonical_name);
+    return;
+  }
+
+  setIsOther(false);
+  setOtherName("");
+  setId(college.id ?? "");
+  setDisplay(college.canonical_name ?? "");
+}
+
 export function filterByQuery(list, query, fields) {
   const q = query.trim().toLowerCase();
   if (!q) return list;

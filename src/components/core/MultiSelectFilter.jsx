@@ -32,6 +32,11 @@ export default function MultiSelectFilter({
   disabled = false,
   fill = false,
   accent = "marks",
+  showSearch = false,
+  onQueryChange,
+  onOpen,
+  searchPlaceholder,
+  loading = false,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -84,6 +89,10 @@ export default function MultiSelectFilter({
   }, [open, options.length, query]);
 
   useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
+
+  useEffect(() => {
     function handleClickOutside(event) {
       const inContainer = containerRef.current && containerRef.current.contains(event.target);
       const inPopup = popupRef.current && popupRef.current.contains(event.target);
@@ -98,9 +107,11 @@ export default function MultiSelectFilter({
   }, []);
 
   const trimmedQuery = query.trim().toLowerCase();
-  const filteredOptions = trimmedQuery
-    ? options.filter((option) => option.label.toLowerCase().includes(trimmedQuery))
-    : options;
+  const filteredOptions = onQueryChange
+    ? options
+    : trimmedQuery
+      ? options.filter((option) => option.label.toLowerCase().includes(trimmedQuery))
+      : options;
 
   function toggle(value) {
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
@@ -114,11 +125,16 @@ export default function MultiSelectFilter({
         type="button"
         onClick={() => {
           setOpen((value) => {
-            if (!value) setPopupPosition(null);
-            return !value;
+            const nextOpen = !value;
+            if (!value) {
+              setPopupPosition(null);
+              if (onOpen) onOpen();
+              else if (onQueryChange) onQueryChange(query);
+            }
+            return nextOpen;
           });
         }}
-        disabled={disabled || options.length === 0}
+        disabled={disabled || (!onQueryChange && options.length === 0)}
         className={
           fill
             ? `global-filter-bar__filter-btn${isActive ? " global-filter-bar__filter-btn--active" : ""}`
@@ -155,19 +171,26 @@ export default function MultiSelectFilter({
             }}
             className="filter-dropdown z-[60]"
           >
-            {options.length > 6 && (
+            {(showSearch || options.length > 6) && (
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${label.toLowerCase()}…`}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuery(next);
+                  if (onQueryChange) onQueryChange(next);
+                }}
+                placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}…`}
                 autoFocus
                 className={`${FORM_INPUT} filter-dropdown__search`}
               />
             )}
 
             <div className="filter-dropdown__list">
-              {filteredOptions.length === 0 && (
+              {loading && filteredOptions.length === 0 && (
+                <p className="filter-dropdown__empty">Loading…</p>
+              )}
+              {!loading && filteredOptions.length === 0 && (
                 <p className="filter-dropdown__empty">No matches.</p>
               )}
               {filteredOptions.map((option) => {

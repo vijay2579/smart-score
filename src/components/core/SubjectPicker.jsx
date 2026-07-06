@@ -1,6 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
+import useLecturerSubjectOptions from "../../hooks/useLecturerSubjectOptions";
+import { hasLecturerAccount } from "../../lib/lecturerAccount";
+import { getSubjectBranchId } from "../../lib/subjectBranch";
 import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
@@ -36,35 +39,65 @@ function BookIcon(props) {
 // `bar` is the global filter strip: labelled card at 40% width with
 // premium styling (see GlobalFilterBar.scss).
 export default function SubjectPicker({ onChange, className = "", compact = false, bar = false }) {
-  const { profile } = useAuth();
+  const { profile, lecturer } = useAuth();
   const { subject, setSubject } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
+  const branchId = getSubjectBranchId(profile, lecturer);
+  const isLecturer = hasLecturerAccount(lecturer);
+  const { options: lecturerOptions, searchOptions, isLoading: lecturerSubjectsLoading, hasSubjects } =
+    useLecturerSubjectOptions();
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
-  const fetchOptions = useCallback(
+  const fetchStudentOptions = useCallback(
     async (search) => {
-      if (!profile?.branch_id) return [];
+      if (!branchId) return [];
       try {
-        const results = await fetchSubjectOptions({ branchId: profile.branch_id, search }).unwrap();
+        const results = await fetchSubjectOptions({ branchId, search }).unwrap();
         setLoadError("");
         return results;
       } catch (err) {
-        // Surface the real reason (e.g. a permission error) instead of
-        // silently showing an empty list — that's indistinguishable
-        // from "no subjects exist" otherwise.
         console.error("Failed to load subjects", err);
         setLoadError(err?.message || "Couldn't load subjects. Please try again.");
         return [];
       }
     },
-    [fetchSubjectOptions, profile],
+    [fetchSubjectOptions, branchId],
   );
+
+  const fetchLecturerOptions = useCallback(
+    async (search) => {
+      if (!hasSubjects) return [];
+      try {
+        const results = await searchOptions(search);
+        setLoadError("");
+        return results;
+      } catch (err) {
+        console.error("Failed to load lecturer subjects", err);
+        setLoadError(err?.message || "Couldn't load your subjects. Please try again.");
+        return [];
+      }
+    },
+    [hasSubjects, searchOptions],
+  );
+
+  const fetchOptions = isLecturer ? fetchLecturerOptions : fetchStudentOptions;
+
+  useEffect(() => {
+    if (!isLecturer || !subject || lecturerSubjectsLoading) return;
+    const allowed = new Set(lecturerOptions.map((option) => option.id));
+    if (!allowed.has(subject.id)) {
+      setSubject(null);
+      onChange?.(null);
+    }
+  }, [isLecturer, lecturerOptions, lecturerSubjectsLoading, subject, setSubject, onChange]);
 
   function handleChange(nextSubject) {
     setSubject(nextSubject ?? null);
     onChange?.(nextSubject ?? null);
   }
+
+  const pickerReady = isLecturer ? hasSubjects : Boolean(branchId);
 
   return (
     <div className={className}>
@@ -116,12 +149,14 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         </label>
       )}
 
-      {!profile?.branch_id && (
+      {!pickerReady && !lecturerSubjectsLoading && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
-          Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
+          {isLecturer
+            ? "Add subject specializations in My details to see your subjects here."
+            : "Your branch isn\u2019t set yet — update it from \"My details\" to see your subjects."}
         </p>
       )}
-      {profile?.branch_id && loadError && (
+      {pickerReady && loadError && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>{loadError}</p>
       )}
     </div>

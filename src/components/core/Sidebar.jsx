@@ -11,6 +11,7 @@ import {
   AI_INSIGHT_PATHS,
   BookOpenIcon,
   GlobeIcon,
+  LECTURER_NAV_ITEM,
   OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
@@ -22,6 +23,7 @@ import {
   SidebarSectionChevron,
   UpgradeIcon,
 } from "../icons/sidebar";
+import { hasLecturerAccount } from "../../lib/lecturerAccount";
 
 function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, onClose, collapsed, dataTour }) {
   return (
@@ -118,7 +120,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
 function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse, showCollapseToggle = false, ...rest }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, lecturer, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
   const [openSections, setOpenSections] = useState({
     aiInsights: true,
@@ -197,6 +199,16 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           onClose={onClose}
           collapsed={collapsed}
         />
+
+        {hasLecturerAccount(lecturer) ? (
+          <SidebarNavLink
+            to={LECTURER_NAV_ITEM.to}
+            icon={LECTURER_NAV_ITEM.icon}
+            label={LECTURER_NAV_ITEM.label}
+            onClose={onClose}
+            collapsed={collapsed}
+          />
+        ) : null}
 
         {profile?.is_admin && (
           <div className="sidebar__admin-divider">

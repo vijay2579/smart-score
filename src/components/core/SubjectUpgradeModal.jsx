@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
+import useLecturerSubjectOptions from "../../hooks/useLecturerSubjectOptions";
+import { getSubjectBranchId } from "../../lib/subjectBranch";
 import { useRazorpayCheckout } from "../../hooks/useRazorpayCheckout";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
@@ -136,7 +138,9 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
 }
 
 export default function SubjectUpgradeModal({ initialSubject = null, onClose }) {
-  const { profile } = useAuth();
+  const { profile, lecturer } = useAuth();
+  const branchId = getSubjectBranchId(profile, lecturer);
+  const { isLecturer, searchOptions: searchLecturerOptions, hasSubjects } = useLecturerSubjectOptions();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
   const { data: unlockedSubjects = [] } = useGetMyUnlockedSubjectsQuery(profile?.id, { skip: !profile?.id });
   const { data: tiers = [] } = useGetDiscountTiersQuery();
@@ -149,9 +153,14 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
 
   const fetchOptions = useCallback(
     async (search) => {
-      if (!profile?.branch_id) return [];
       try {
-        const results = await fetchSubjectOptions({ branchId: profile.branch_id, search }).unwrap();
+        const results = isLecturer
+          ? hasSubjects
+            ? await searchLecturerOptions(search)
+            : []
+          : branchId
+            ? await fetchSubjectOptions({ branchId, search }).unwrap()
+            : [];
         const alreadyAdded = new Set(selectedSubjects.map((s) => s.id));
         const alreadyUnlocked = new Set(unlockedSubjects.map((u) => u.subject_id));
         return results.filter((option) => !alreadyAdded.has(option.id) && !alreadyUnlocked.has(option.id));
@@ -160,7 +169,15 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
         return [];
       }
     },
-    [fetchSubjectOptions, profile, selectedSubjects, unlockedSubjects],
+    [
+      isLecturer,
+      hasSubjects,
+      searchLecturerOptions,
+      fetchSubjectOptions,
+      branchId,
+      selectedSubjects,
+      unlockedSubjects,
+    ],
   );
 
   const handlePriceInfo = useCallback((subjectId, info) => {
@@ -269,7 +286,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
               </div>
             </label>
 
-            {!profile?.branch_id && (
+            {!branchId && (
               <p className="checkout-modal__hint">
                 Your branch isn&apos;t set yet — update it from Profile to see your subjects.
               </p>

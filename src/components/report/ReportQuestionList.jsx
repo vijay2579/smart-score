@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import useQuestionSolutions from "../../hooks/useQuestionSolutions";
 import { buildStudyAnswerGuide } from "../../utils/studyAnswerGuide";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import ReportQuestionItem from "../core/ReportQuestionItem";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
 import "../../styles/component/ReportQuestionList.scss";
@@ -12,6 +13,8 @@ export default function ReportQuestionList({
   showRank = true,
   className = "",
 }) {
+  const { subject } = useSelectedSubject();
+  const subjectId = subject?.id ?? null;
   const solutionsById = useQuestionSolutions(questions);
 
   const tierById = useMemo(() => {
@@ -67,6 +70,7 @@ export default function ReportQuestionList({
             tier={tier}
             studyMinutes={studyMinutesById.get(question.id) ?? null}
             howToAnswer={howToAnswer}
+            subjectId={question.subject_id ?? subjectId}
           />
         );
       })}

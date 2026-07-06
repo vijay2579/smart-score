@@ -7,6 +7,7 @@ import {
   signInWithGoogle,
   signOut,
 } from "../lib/auth";
+import { fetchLecturerAccount, saveLecturerDetails } from "../lib/lecturerAccount";
 
 export const AuthContext = createContext(null);
 
@@ -21,6 +22,7 @@ export function useAuth() {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [lecturer, setLecturer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -31,7 +33,13 @@ export function AuthProvider({ children }) {
     } catch (err) {
       setError(err.message);
       setProfile(null);
+      setLecturer(null);
+      return;
     }
+
+    // Lecturer data is optional — never block student sign-in if tables are missing.
+    const nextLecturer = await fetchLecturerAccount(user.id);
+    setLecturer(nextLecturer);
   }
 
   useEffect(() => {
@@ -60,6 +68,7 @@ export function AuthProvider({ children }) {
         await loadProfile(nextSession.user);
       } else {
         setProfile(null);
+        setLecturer(null);
       }
 
       setLoading(false);
@@ -75,6 +84,7 @@ export function AuthProvider({ children }) {
     () => ({
       session,
       profile,
+      lecturer,
       user: session?.user ?? null,
       loading,
       error,
@@ -87,6 +97,7 @@ export function AuthProvider({ children }) {
         setError(null);
         await signOut();
         setProfile(null);
+        setLecturer(null);
       },
       saveStudentDetails: async (payload) => {
         setError(null);
@@ -96,8 +107,16 @@ export function AuthProvider({ children }) {
         });
         return nextProfile;
       },
+      saveLecturerDetails: async (payload) => {
+        setError(null);
+        const nextLecturer = await saveLecturerDetails(payload);
+        flushSync(() => {
+          setLecturer(nextLecturer);
+        });
+        return nextLecturer;
+      },
     }),
-    [session, profile, loading, error],
+    [session, profile, lecturer, loading, error],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

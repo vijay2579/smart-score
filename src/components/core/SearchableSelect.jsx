@@ -235,7 +235,7 @@ export default function SearchableSelect({
           <button
             type="button"
             className="searchable-select__clear"
-            aria-label="Clear subject"
+            aria-label="Clear selection"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleClear}
           >
