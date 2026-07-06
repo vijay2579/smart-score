@@ -1,23 +1,65 @@
 import { useMemo } from "react";
-import { SparkleIcon } from "../components/icons";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
+import { SparkleIcon } from "../components/icons";
+import PaymentHistoryTable from "../components/subscriptions/PaymentHistoryTable";
 import { useAuth } from "../context/AuthContext";
 import { useUpgradeModal } from "../context/UpgradeModalContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import {
   useGetDiscountTiersQuery,
+  useGetMyCreditPaymentsQuery,
   useGetMyPaymentsQuery,
+  useGetMyPaymentQueriesQuery,
   useGetMySearchCreditsQuery,
   useGetMySubscriptionsQuery,
 } from "../store/contentApi";
 import { BANNER_ERROR, PAGE_SHELL } from "../styles/ui";
-import { formatCurrency } from "../utils/currency";
+import { formatPaymentAmount } from "../utils/currency";
 import { daysUntil, formatDate } from "../utils/date";
+import { buildPaymentQueryByPaymentLookup } from "../utils/paymentQueryStatus";
+import SubjectLines from "../components/core/SubjectLines";
 import "../styles/component/SubscriptionsPage.scss";
 
 const EXPIRING_SOON_DAYS = 14;
-const SUMMARY_LIST_LIMIT = 5;
+
+function ActiveSubscriptionCard({ subscription }) {
+  const remaining = daysUntil(subscription.expires_at);
+  const expiringSoon = remaining <= EXPIRING_SOON_DAYS;
+  const expiredToday = remaining === 0;
+
+  let statusLabel = `${remaining} days left`;
+  let statusTone = "healthy";
+
+  if (expiredToday) {
+    statusLabel = "Expires today";
+    statusTone = "urgent";
+  } else if (expiringSoon) {
+    statusLabel = `${remaining} days left`;
+    statusTone = "warn";
+  }
+
+  return (
+    <article className={`subs-active-card subs-active-card--${statusTone}`}>
+      <div className="subs-active-card__accent" aria-hidden="true" />
+      <div className="subs-active-card__body">
+        <div className="subs-active-card__main">
+          <SubjectLines
+            subject={subscription.subject}
+            codeClassName="subs-active-card__code"
+            nameClassName="subs-active-card__name"
+          />
+          <p className="subs-active-card__expiry">
+            Until <strong>{formatDate(subscription.expires_at)}</strong>
+          </p>
+        </div>
+        <span className={`subs-active-card__badge subs-active-card__badge--${statusTone}`}>
+          {statusLabel}
+        </span>
+      </div>
+    </article>
+  );
+}
 
 const BENEFITS = [
   {
@@ -52,57 +94,11 @@ const BENEFITS = [
   },
 ];
 
-const PAYMENT_STATUS = {
-  pending: { label: "Pending", tone: "amber" },
-  completed: { label: "Paid", tone: "green" },
-  failed: { label: "Failed", tone: "red" },
-  expired: { label: "Expired", tone: "neutral" },
-};
-
 function ShieldIcon(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
     </svg>
-  );
-}
-
-function subjectsFromOrder(order) {
-  return (order.payment_order_item ?? [])
-    .map((item) => item.subject?.canonical_name)
-    .filter(Boolean);
-}
-
-function ActiveSubscriptionRow({ subscription }) {
-  const remaining = daysUntil(subscription.expires_at);
-  const expiringSoon = remaining <= EXPIRING_SOON_DAYS;
-
-  return (
-    <li className={`subs-mini-row${expiringSoon ? " subs-mini-row--warn" : ""}`}>
-      <span className="subs-mini-row__primary">{subscription.subject?.canonical_name ?? "Subject"}</span>
-      <span className="subs-mini-row__secondary">
-        {remaining === 0 ? "Today" : `${remaining}d`}
-      </span>
-    </li>
-  );
-}
-
-function PaymentMiniRow({ order }) {
-  const status = PAYMENT_STATUS[order.status] ?? PAYMENT_STATUS.pending;
-  const subjects = subjectsFromOrder(order);
-  const amount = order.amount_paid ?? order.amount_total;
-  const label = subjects.length > 0 ? subjects.join(", ") : "Unlock";
-
-  return (
-    <li className="subs-mini-row">
-      <span className="subs-mini-row__primary" title={label}>
-        {formatDate(order.created_at)} · {label}
-      </span>
-      <span className="subs-mini-row__meta">
-        <span className="subs-mini-row__amount">{formatCurrency(amount, order.currency ?? "INR")}</span>
-        <span className={`subs-mini-row__pill subs-mini-row__pill--${status.tone}`}>{status.label}</span>
-      </span>
-    </li>
   );
 }
 
@@ -114,7 +110,7 @@ function SubscriptionCard({ subscription }) {
   return (
     <article className="subs-card subs-card--past">
       <div className="subs-card__head">
-        <p className="subs-card__code">{subscription.subject?.canonical_name ?? "Subject"}</p>
+        <SubjectLines subject={subscription.subject} codeClassName="subs-card__code" nameClassName="subs-card__name" />
         <span className={`subs-card__status subs-card__status--${statusMeta.tone}`}>{statusMeta.label}</span>
       </div>
       <p className="subs-card__foot">Ended {formatDate(subscription.expires_at)}</p>
@@ -123,7 +119,7 @@ function SubscriptionCard({ subscription }) {
 }
 
 export default function SubscriptionsPage() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
   const { paymentsEnabled } = usePaywallSettings();
 
@@ -135,25 +131,45 @@ export default function SubscriptionsPage() {
     profile?.id,
     { skip: !profile?.id },
   );
+  const { data: creditPayments = [], isLoading: creditPaymentsLoading, isError: creditPaymentsError } =
+    useGetMyCreditPaymentsQuery(profile?.id, { skip: !profile?.id });
+  const { data: paymentQueries = [] } = useGetMyPaymentQueriesQuery(profile?.id, { skip: !profile?.id });
   const { data: credits } = useGetMySearchCreditsQuery(undefined, { skip: !profile?.id });
   const { data: discountTiers = [] } = useGetDiscountTiersQuery();
 
   const active = subscriptions?.active ?? [];
   const expired = subscriptions?.expired ?? [];
+
+  const allPayments = useMemo(() => {
+    const subscriptionRows = payments.map((order) => ({ kind: "subscription", ...order }));
+    const creditRows = creditPayments.map((order) => ({ kind: "credit", ...order }));
+    return [...subscriptionRows, ...creditRows].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+  }, [payments, creditPayments]);
+
   const completedPayments = useMemo(
-    () => payments.filter((order) => order.status === "completed"),
-    [payments],
+    () => allPayments.filter((order) => order.status === "completed"),
+    [allPayments],
   );
+
+  const paymentQueryLookup = useMemo(
+    () => buildPaymentQueryByPaymentLookup(paymentQueries),
+    [paymentQueries],
+  );
+
   const totalSpent = useMemo(
-    () => completedPayments.reduce((sum, order) => sum + Number(order.amount_paid ?? order.amount_total ?? 0), 0),
+    () =>
+      completedPayments.reduce((sum, order) => sum + Number(order.amount_paid ?? order.amount_total ?? 0), 0),
     [completedPayments],
   );
+
   const maxDiscount = useMemo(
     () => (discountTiers.length > 0 ? Math.max(...discountTiers.map((tier) => tier.discountPercent)) : 0),
     [discountTiers],
   );
 
-  const loading = subsLoading || paymentsLoading;
+  const loading = subsLoading || paymentsLoading || creditPaymentsLoading;
   const firstName = profile?.first_name?.trim();
 
   if (loading) {
@@ -168,7 +184,7 @@ export default function SubscriptionsPage() {
 
   return (
     <div className={`subscriptions-page ${PAGE_SHELL}`}>
-      {(subsError || paymentsError) && (
+      {(subsError || paymentsError || creditPaymentsError) && (
         <p className={BANNER_ERROR}>Couldn&apos;t load all subscription data. Try refreshing the page.</p>
       )}
 
@@ -199,7 +215,7 @@ export default function SubscriptionsPage() {
             <span className="subs-stat__label">Active</span>
           </div>
           <div className="subs-stat subs-stat--spent">
-            <span className="subs-stat__value">{profile?.is_admin ? "—" : formatCurrency(totalSpent)}</span>
+            <span className="subs-stat__value">{profile?.is_admin ? "—" : formatPaymentAmount(totalSpent)}</span>
             <span className="subs-stat__label">Spent</span>
           </div>
           <div className="subs-stat subs-stat--credits">
@@ -229,51 +245,54 @@ export default function SubscriptionsPage() {
         )}
       </header>
 
-      <div className="subs-summary">
-        <section className="subs-panel" aria-labelledby="subs-active-title">
-          <div className="subs-panel__head">
-            <h2 id="subs-active-title" className="subs-panel__title">
-              Active subscriptions
-            </h2>
-            <span className="subs-panel__count">{active.length}</span>
+      <section className="subs-active" aria-labelledby="subs-active-title">
+        <div className="subs-section-head">
+          <h2 id="subs-active-title" className="subs-section-head__title">
+            Active subscriptions
+          </h2>
+          <p className="subs-section-head__detail">
+            {active.length === 0
+              ? "Unlock a subject to get full access to questions, papers, and insights."
+              : `${active.length} subject${active.length === 1 ? "" : "s"} unlocked right now.`}
+          </p>
+        </div>
+
+        {active.length === 0 ? (
+          <div className="subs-active__empty">
+            <p>No active unlocks yet.</p>
+            {!profile?.is_admin && paymentsEnabled && (
+              <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()}>
+                Unlock a subject
+              </AppButton>
+            )}
           </div>
-
-          {active.length === 0 ? (
-            <p className="subs-panel__empty">No active unlocks yet.</p>
-          ) : (
-            <ul className="subs-panel__list">
-              {active.slice(0, SUMMARY_LIST_LIMIT).map((subscription) => (
-                <ActiveSubscriptionRow key={subscription.id} subscription={subscription} />
-              ))}
-              {active.length > SUMMARY_LIST_LIMIT && (
-                <li className="subs-panel__more">+{active.length - SUMMARY_LIST_LIMIT} more</li>
-              )}
-            </ul>
-          )}
-        </section>
-
-        <section className="subs-panel" aria-labelledby="subs-payments-title">
-          <div className="subs-panel__head">
-            <h2 id="subs-payments-title" className="subs-panel__title">
-              Payment history
-            </h2>
-            <span className="subs-panel__count">{completedPayments.length}</span>
+        ) : (
+          <div className="subs-active__grid">
+            {active.map((subscription) => (
+              <ActiveSubscriptionCard key={subscription.id} subscription={subscription} />
+            ))}
           </div>
+        )}
+      </section>
 
-          {completedPayments.length === 0 ? (
-            <p className="subs-panel__empty">No successful payments yet.</p>
-          ) : (
-            <ul className="subs-panel__list">
-              {completedPayments.slice(0, SUMMARY_LIST_LIMIT).map((order) => (
-                <PaymentMiniRow key={order.id} order={order} />
-              ))}
-              {completedPayments.length > SUMMARY_LIST_LIMIT && (
-                <li className="subs-panel__more">+{completedPayments.length - SUMMARY_LIST_LIMIT} more</li>
-              )}
-            </ul>
-          )}
-        </section>
-      </div>
+      <section className="subs-billing" aria-labelledby="subs-billing-title">
+        <div className="subs-section-head">
+          <h2 id="subs-billing-title" className="subs-section-head__title">
+            Billing & invoices
+          </h2>
+          <p className="subs-section-head__detail">
+            Successful subject unlocks and credit purchases. Download a tax invoice for any payment below.
+          </p>
+        </div>
+
+        <PaymentHistoryTable
+          payments={completedPayments}
+          profile={profile}
+          user={user}
+          paymentQueryLookup={paymentQueryLookup}
+          creditsPerSubject={credits?.creditsPerSubject ?? 0}
+        />
+      </section>
 
       <section className="subs-benefits" aria-labelledby="subs-benefits-title">
         <div className="subs-section-head">

@@ -22,7 +22,7 @@ export function useRazorpayCheckout() {
     const subjectIds = subjects.map((s) => s.id).filter(Boolean);
     if (subjectIds.length === 0) return;
 
-    setStatus("processing");
+    setStatus("preparing");
     setError(null);
 
     try {
@@ -32,7 +32,9 @@ export function useRazorpayCheckout() {
         order,
         description: describeCart(subjects),
         profile,
+        onOpen: () => setStatus("awaiting_payment"),
         onVerify: async (response) => {
+          setStatus("verifying");
           try {
             const result = await verifyPayment({
               subjectIds,
@@ -48,7 +50,7 @@ export function useRazorpayCheckout() {
             setError(getErrorMessage(err));
           }
         },
-        onDismiss: () => setStatus((current) => (current === "error" ? current : "idle")),
+        onDismiss: () => setStatus((current) => (current === "error" || current === "verifying" ? current : "idle")),
         onFailed: (message) => {
           setStatus("error");
           setError(message);

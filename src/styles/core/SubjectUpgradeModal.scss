@@ -318,11 +318,12 @@
     justify-content: space-between;
     font-size: 0.75rem;
     color: #64748b;
+  }
 
-    &--savings {
-      font-weight: 700;
-      color: #059669;
-    }
+  &__discount-amount {
+    font-weight: 700;
+    color: #059669;
+    white-space: nowrap;
   }
 
   &__total-box {
@@ -495,11 +496,18 @@
     gap: 0.25rem;
   }
 
-  &__full-name {
+  &__code {
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.3;
     color: #334155;
+  }
+
+  &__name {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: #64748b;
   }
 
   &__amount {

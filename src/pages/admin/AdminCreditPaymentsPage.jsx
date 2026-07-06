@@ -11,7 +11,7 @@ import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminCreditPaymentsQuery, useGetSearchCreditPacksQuery } from "../../store/contentApi";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
-import { formatCurrency } from "../../utils/currency";
+import { formatPaymentAmount } from "../../utils/currency";
 import { formatDateOrDash } from "../../utils/date";
 
 // Admin console for syllabus-search credit pack purchases
@@ -125,10 +125,10 @@ export default function AdminCreditPaymentsPage() {
                       {order.credits} credit{Number(order.credits) === 1 ? "" : "s"}
                     </td>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{formatCurrency(order.amount_paid, order.currency)}</p>
+                      <p className="font-semibold text-slate-900">{formatPaymentAmount(order.amount_paid, order.currency)}</p>
                       {Number(order.amount_paid) !== Number(order.amount_total) && (
                         <p className="text-xs text-slate-400 line-through">
-                          {formatCurrency(order.amount_total, order.currency)}
+                          {formatPaymentAmount(order.amount_total, order.currency)}
                         </p>
                       )}
                     </td>

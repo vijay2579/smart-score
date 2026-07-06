@@ -111,7 +111,7 @@ export function buildSubscriptionEndpoints(builder) {
           .from("payment_order")
           .select(
             `id, amount_total, amount_paid, currency, discount_percent, status,
-             gateway_order_id, gateway_payment_id, created_at,
+             payment_gateway, gateway_order_id, gateway_payment_id, created_at,
              payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
           )
           .eq("user_id", userId)
@@ -122,6 +122,27 @@ export function buildSubscriptionEndpoints(builder) {
         return { data: data ?? [] };
       },
       providesTags: [{ type: "MyPayments", id: "LIST" }],
+    }),
+
+    getMyCreditPayments: builder.query({
+      async queryFn(userId) {
+        if (!userId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("search_credit_order")
+          .select(
+            `id, credits, amount_total, amount_paid, currency, status,
+             payment_gateway, gateway_order_id, gateway_payment_id, created_at,
+             pack:pack_id ( id, credits, amount )`,
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+      providesTags: [{ type: "MyCreditPayments", id: "LIST" }],
     }),
 
     // Kicks off a single Razorpay order covering every subject in
@@ -159,6 +180,7 @@ export function buildSubscriptionEndpoints(builder) {
         { type: "Subscription", id: "LIST" },
         { type: "Subscription", id: "MY_LIST" },
         { type: "MyPayments", id: "LIST" },
+        { type: "MyCreditPayments", id: "LIST" },
         { type: "SearchCredits", id: "ME" },
       ],
     }),

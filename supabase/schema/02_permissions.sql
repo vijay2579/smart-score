@@ -6,10 +6,10 @@
 --   2. Run this file (02_permissions.sql)
 -- in the Supabase SQL editor as postgres.
 --
--- Existing live database (column-only changes):
---   Run 03_additive_updates.sql — no permission changes needed when
---   new columns are added to tables already covered below (e.g.
---   app_user.college_other_name uses existing own_profile policy).
+-- Existing live database (incremental update):
+--   Re-run only the new grants/policies for objects added in 01_schema.sql.
+--   New columns on tables already covered below (e.g. app_user) use
+--   existing policies — no permission changes needed for those alone.
 --
 -- Contains: GRANTs, RLS policies, is_admin_user(), and app RPCs
 -- (search credits: get_my_search_credits, consume_search_credit,
@@ -110,6 +110,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_progress TO authenticated;
 GRANT SELECT, INSERT ON public.content_report TO authenticated;
 GRANT SELECT, INSERT ON public.user_app_rating TO authenticated;
 GRANT SELECT, INSERT ON public.user_feedback TO authenticated;
+GRANT SELECT, INSERT ON public.user_payment_query TO authenticated;
+GRANT UPDATE (status) ON public.user_payment_query TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
 -- Students can see their own subscriptions/orders (RLS: own_subscriptions,
@@ -159,6 +161,7 @@ ALTER TABLE public.user_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.content_report ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_app_rating ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_payment_query ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.syllabus_search_report ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_profile" ON public.app_user;
@@ -253,6 +256,27 @@ CREATE POLICY "own_feedback_insert" ON public.user_feedback
 DROP POLICY IF EXISTS "admin_read_all_feedback" ON public.user_feedback;
 CREATE POLICY "admin_read_all_feedback" ON public.user_feedback
   FOR SELECT USING (public.is_admin_user());
+
+DROP POLICY IF EXISTS "own_payment_query_select" ON public.user_payment_query;
+CREATE POLICY "own_payment_query_select" ON public.user_payment_query
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_payment_query_insert" ON public.user_payment_query;
+CREATE POLICY "own_payment_query_insert" ON public.user_payment_query
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "admin_read_all_payment_queries" ON public.user_payment_query;
+CREATE POLICY "admin_read_all_payment_queries" ON public.user_payment_query
+  FOR SELECT USING (public.is_admin_user());
+
+DROP POLICY IF EXISTS "admin_update_payment_query_status" ON public.user_payment_query;
+CREATE POLICY "admin_update_payment_query_status" ON public.user_payment_query
+  FOR UPDATE USING (public.is_admin_user())
+  WITH CHECK (public.is_admin_user());
+
+-- Payment-help attachments use the private `payment-query-attachments` bucket.
+-- Client uploads/downloads go through Edge Functions (service role) — do NOT
+-- add storage.objects policies here; the SQL editor role cannot own that table.
 
 DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report

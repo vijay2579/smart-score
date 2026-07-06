@@ -13,3 +13,42 @@ export function formatCurrency(amount, currency = "INR") {
     return `${currency} ${amount}`;
   }
 }
+
+/** PDF-safe INR — avoids Intl currency glyphs that Helvetica cannot render. */
+export function formatPdfCurrency(amount, currency = "INR", { rupeeSymbol = true } = {}) {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return "—";
+
+  const grouped = Math.round(Math.abs(value)).toLocaleString("en-IN", {
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+  });
+  const sign = value < 0 ? "-" : "";
+
+  if (currency === "INR") {
+    return rupeeSymbol ? `${sign}₹ ${grouped}` : `${sign}Rs. ${grouped}`;
+  }
+
+  return `${sign}${currency} ${grouped}`;
+}
+
+/** Payment / invoice display — always shows two decimal places (e.g. ₹ 29.00). */
+export function formatInvoiceAmount(amount, currency = "INR") {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return "—";
+
+  const grouped = Math.abs(value).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const sign = value < 0 ? "-" : "";
+
+  if (currency === "INR") {
+    return `${sign}₹ ${grouped}`;
+  }
+
+  return `${sign}${currency} ${grouped}`;
+}
+
+/** Alias for payment history, admin consoles, and billing tables. */
+export const formatPaymentAmount = formatInvoiceAmount;

@@ -5,9 +5,11 @@ import { useRazorpayCheckout } from "../../hooks/useRazorpayCheckout";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetDiscountTiersQuery, useGetMyUnlockedSubjectsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
-import { formatCurrency } from "../../utils/currency";
+import { formatPaymentAmount } from "../../utils/currency";
 import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing";
+import PaymentProcessingOverlay from "./PaymentProcessingOverlay";
 import AppButton from "./AppButton";
+import SubjectLines from "./SubjectLines";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
 
@@ -97,7 +99,11 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
   return (
     <li className="checkout-cart-item">
       <div className="checkout-cart-item__main">
-        <p className="checkout-cart-item__full-name">{subject.full_name}</p>
+        <SubjectLines
+          subject={subject}
+          codeClassName="checkout-cart-item__code"
+          nameClassName="checkout-cart-item__name"
+        />
 
         {!isLoading && needsPayment && formatValidity(pricing?.validity_days) && (
           <p className="checkout-modal__callout checkout-modal__callout--access">
@@ -110,7 +116,7 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
 
       <div className="checkout-cart-item__trailing">
         {!isLoading && needsPayment && amount != null && (
-          <span className="checkout-cart-item__amount">{formatCurrency(amount, currency)}</span>
+          <span className="checkout-cart-item__amount">{formatPaymentAmount(amount, currency)}</span>
         )}
         {!isLoading && needsPayment && amount == null && (
           <span className="checkout-cart-item__status checkout-cart-item__status--muted">TBD</span>
@@ -137,8 +143,9 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   const [selectedSubjects, setSelectedSubjects] = useState(() => (initialSubject ? [initialSubject] : []));
   const [priceMap, setPriceMap] = useState({});
   const [paymentStatus, setPaymentStatus] = useState("idle");
-  const { unlockSubjects, error, clearError } = useRazorpayCheckout();
+  const { unlockSubjects, status: checkoutStatus, error, clearError } = useRazorpayCheckout();
   const isProcessing = paymentStatus === "processing";
+  const isVerifying = checkoutStatus === "verifying";
 
   const fetchOptions = useCallback(
     async (search) => {
@@ -210,6 +217,13 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   }
 
   return createPortal(
+    <>
+      {isVerifying && (
+        <PaymentProcessingOverlay
+          label="Confirming your payment…"
+          detail="Please wait while we unlock your subjects. This usually takes a few seconds."
+        />
+      )}
     <div
       className="checkout-modal"
       onMouseDown={(e) => {
@@ -301,11 +315,13 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                       <div className="checkout-modal__discount-block">
                         <div className="checkout-modal__discount-row">
                           <span>Subtotal</span>
-                          <span>{formatCurrency(subtotal, currency)}</span>
+                          <span>{formatPaymentAmount(subtotal, currency)}</span>
                         </div>
-                        <div className="checkout-modal__discount-row checkout-modal__discount-row--savings">
+                        <div className="checkout-modal__discount-row">
                           <span>Bundle discount ({discountPercent}%)</span>
-                          <span>−{formatCurrency(discountAmount, currency)}</span>
+                          <span className="checkout-modal__discount-amount">
+                            −{formatPaymentAmount(discountAmount, currency)}
+                          </span>
                         </div>
                       </div>
                     )}
@@ -321,7 +337,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                 <div className="checkout-modal__total-box">
                   <div className="checkout-modal__total-row">
                     <span className="checkout-modal__total-label">Total due</span>
-                    <span className="checkout-modal__total-amount">{anyLoading ? "…" : formatCurrency(totalAmount, currency)}</span>
+                    <span className="checkout-modal__total-amount">{anyLoading ? "…" : formatPaymentAmount(totalAmount, currency)}</span>
                   </div>
                   <p className="checkout-modal__gst-note">Inclusive of GST — no hidden fees.</p>
                 </div>
@@ -352,7 +368,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                       ? "Processing…"
                       : payableSubjects.length === 0
                         ? "Add subjects to continue"
-                        : `Pay ${formatCurrency(totalAmount, currency)}`}
+                        : `Pay ${formatPaymentAmount(totalAmount, currency)}`}
                   </AppButton>
                 )}
 
@@ -370,7 +386,8 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
           </aside>
         </div>
       </div>
-    </div>,
+    </div>
+    </>,
     document.body,
   );
 }

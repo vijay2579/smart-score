@@ -6,6 +6,7 @@ import { QuestionFiltersProvider } from "./context/QuestionFiltersContext";
 import { PaperArchiveProvider } from "./context/PaperArchiveContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
+import { PaymentHelpProvider } from "./context/PaymentHelpContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
@@ -221,7 +222,9 @@ function App() {
             <QuestionFiltersProvider>
               <PaperArchiveProvider>
                 <UpgradeModalProvider>
+                <PaymentHelpProvider>
                   <AppRoutes />
+                </PaymentHelpProvider>
                 </UpgradeModalProvider>
               </PaperArchiveProvider>
             </QuestionFiltersProvider>

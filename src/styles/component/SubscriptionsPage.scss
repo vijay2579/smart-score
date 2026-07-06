@@ -237,135 +237,270 @@ $subs-bp-mobile: 639px;
   }
 }
 
-// ── 50/50 summary boxes ─────────────────────────────────────────
-.subs-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.625rem;
-  min-height: 0;
+// ── Active subscriptions ────────────────────────────────────────
+.subs-active {
+  border-radius: 0.875rem;
+  border: 1px solid rgba(v.$blue-200, 0.85);
+  background: #fff;
+  padding: 0.875rem 1rem 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 
-  @media (max-width: $subs-bp-mobile) {
-    grid-template-columns: 1fr;
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.625rem;
+    border-radius: 0.75rem;
+    border: 1px dashed rgba(v.$blue-200, 0.9);
+    background: rgba(v.$blue-50, 0.35);
+    padding: 1rem 1.125rem;
+    font-size: 0.8125rem;
+    color: #64748b;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    gap: 0.4375rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (min-width: 1100px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 }
 
-.subs-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 6.5rem;
-  max-height: 8.5rem;
-  border-radius: 0.875rem;
-  border: 1px solid rgba(v.$blue-200, 0.8);
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+.subs-active-card {
+  position: relative;
   overflow: hidden;
+  border-radius: 0.625rem;
+  border: 1px solid rgba(v.$blue-200, 0.75);
+  background: linear-gradient(160deg, #fff 0%, rgba(v.$blue-50, 0.45) 100%);
+  padding: 0.4375rem 0.5rem 0.4375rem 0.6875rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 
-  &__head {
+  &__accent {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: linear-gradient(180deg, v.$blue-400 0%, v.$blue-600 100%);
+  }
+
+  &--warn {
+    border-color: rgba(#fbbf24, 0.45);
+    background: linear-gradient(160deg, #fff 0%, rgba(#fffbeb, 0.85) 100%);
+
+    .subs-active-card__accent {
+      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+    }
+  }
+
+  &--urgent {
+    border-color: rgba(#f87171, 0.45);
+    background: linear-gradient(160deg, #fff 0%, rgba(#fef2f2, 0.85) 100%);
+
+    .subs-active-card__accent {
+      background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+    }
+  }
+
+  &__body {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    flex-shrink: 0;
-    padding: 0.4375rem 0.625rem;
-    border-bottom: 1px solid rgba(v.$blue-100, 0.95);
-    background: rgba(v.$blue-50, 0.45);
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 0.75rem;
-    font-weight: 800;
-    color: #0f172a;
-  }
-
-  &__count {
-    flex-shrink: 0;
-    border-radius: 999px;
-    background: rgba(v.$blue-100, 0.9);
-    padding: 0.05rem 0.4rem;
-    font-size: 0.625rem;
-    font-weight: 700;
-    color: v.$blue-700;
-  }
-
-  &__list {
-    margin: 0;
-    padding: 0.25rem 0;
-    list-style: none;
-    overflow-y: auto;
-    flex: 1;
     min-height: 0;
   }
 
-  &__empty {
-    margin: 0;
-    padding: 0.625rem 0.75rem;
-    font-size: 0.6875rem;
-    color: #94a3b8;
-  }
+  &__main {
+    min-width: 0;
+    flex: 1;
 
-  &__more {
-    padding: 0.25rem 0.625rem 0.375rem;
-    font-size: 0.625rem;
-    font-weight: 600;
-    color: v.$blue-600;
-  }
-}
-
-.subs-mini-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.3125rem 0.625rem;
-  font-size: 0.6875rem;
-  line-height: 1.3;
-
-  & + & {
-    border-top: 1px solid rgba(241, 245, 249, 0.95);
-  }
-
-  &--warn {
-    background: rgba(255, 251, 235, 0.65);
-
-    .subs-mini-row__secondary {
-      color: #b45309;
-      font-weight: 700;
+    .subject-lines {
+      gap: 0;
     }
   }
 
-  &__primary {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 600;
-    color: #334155;
-  }
-
-  &__secondary {
-    flex-shrink: 0;
-    font-weight: 700;
-    color: #64748b;
-  }
-
-  &__meta {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-shrink: 0;
-  }
-
-  &__amount {
-    font-weight: 700;
+  &__code {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    line-height: 1.2;
     color: #0f172a;
   }
 
-  &__pill {
+  &__name {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__badge {
+    flex-shrink: 0;
+    align-self: center;
     border-radius: 999px;
-    padding: 0.05rem 0.35rem;
+    padding: 0.125rem 0.4rem;
     font-size: 0.5625rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+
+    &--healthy {
+      background: #ecfdf5;
+      color: #047857;
+    }
+
+    &--warn {
+      background: #fffbeb;
+      color: #b45309;
+    }
+
+    &--urgent {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+  }
+
+  &__expiry {
+    margin: 0.125rem 0 0;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    color: #64748b;
+
+    strong {
+      font-weight: 600;
+      color: #334155;
+    }
+  }
+}
+
+// ── Billing & invoices ──────────────────────────────────────────
+.subs-billing {
+  border-radius: 0.875rem;
+  border: 1px solid rgba(v.$blue-200, 0.85);
+  background: #fff;
+  padding: 0.875rem 1rem 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  &__empty {
+    margin: 0;
+    padding: 1rem 0.25rem;
+    font-size: 0.8125rem;
+    color: #94a3b8;
+  }
+
+  &__table-wrap {
+    overflow-x: auto;
+    margin-top: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  &__table {
+    width: 100%;
+    min-width: 40rem;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+
+    th {
+      padding: 0.5rem 0.625rem;
+      text-align: left;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #64748b;
+      border-bottom: 1px solid #e2e8f0;
+      background: rgba(v.$blue-50, 0.5);
+    }
+
+    td {
+      padding: 0.625rem;
+      vertical-align: middle;
+      color: #334155;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr:hover {
+      background: rgba(v.$blue-50, 0.35);
+    }
+  }
+
+  &__type {
+    display: inline-flex;
+    border-radius: 999px;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+
+    &--subscription {
+      background: rgba(v.$blue-100, 0.9);
+      color: v.$blue-700;
+    }
+
+    &--credit {
+      background: rgba(#ede9fe, 0.95);
+      color: v.$violet-700;
+    }
+  }
+
+  &__desc {
+    max-width: 16rem;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  &__desc-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  &__desc-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  &__credit-note {
+    margin: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #047857;
+  }
+
+  &__desc-name {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  &__amount {
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+
+  &__status {
+    display: inline-flex;
+    border-radius: 999px;
+    padding: 0.15rem 0.45rem;
+    font-size: 0.6875rem;
     font-weight: 700;
 
     &--green {
@@ -386,6 +521,230 @@ $subs-bp-mobile: 639px;
     &--neutral {
       background: #f1f5f9;
       color: #475569;
+    }
+
+    &--blue {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+  }
+
+  &__dispute {
+    min-width: 11rem;
+    max-width: 14rem;
+  }
+
+  &__dispute-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+  }
+
+  &__dispute-message {
+    margin: 0;
+    font-size: 0.6875rem;
+    line-height: 1.45;
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  &__dispute-empty {
+    color: #cbd5e1;
+    font-weight: 600;
+  }
+
+  &__action {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  &__row-actions {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  &__dispute-link {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #b91c1c;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      color: #991b1b;
+    }
+  }
+
+  &__invoice-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  &__icon-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 !important;
+  }
+
+  &__invoice-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+
+  &__download {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  &__download-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  &__dash {
+    color: #cbd5e1;
+  }
+}
+
+@media (max-width: $subs-bp-mobile) {
+  .subs-billing {
+    padding: 0.75rem 0.75rem 0.875rem;
+
+    &__table-wrap {
+      overflow: visible;
+      margin-top: 0.375rem;
+    }
+
+    &__table {
+      min-width: 0;
+      display: block;
+      font-size: 0.8125rem;
+
+      thead {
+        display: none;
+      }
+
+      tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.625rem;
+      }
+
+      tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "date amount"
+          "type type"
+          "desc desc"
+          "dispute dispute"
+          "invoice invoice";
+        gap: 0.375rem 0.75rem;
+        padding: 0.75rem;
+        border: 1px solid rgba(v.$blue-200, 0.75);
+        border-radius: 0.75rem;
+        background: linear-gradient(160deg, #fff 0%, rgba(v.$blue-50, 0.35) 100%);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+        &:hover {
+          background: linear-gradient(160deg, #fff 0%, rgba(v.$blue-50, 0.35) 100%);
+        }
+      }
+
+      td {
+        display: block;
+        padding: 0;
+        border: 0;
+      }
+
+      td::before {
+        display: none;
+      }
+
+      td[data-label="Date"] {
+        grid-area: date;
+        align-self: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #475569;
+      }
+
+      td[data-label="Amount"] {
+        grid-area: amount;
+        align-self: center;
+        text-align: right;
+        font-size: 0.9375rem;
+      }
+
+      td[data-label="Type"] {
+        grid-area: type;
+      }
+
+      td[data-label="Description"] {
+        grid-area: desc;
+        max-width: none;
+        font-size: 0.8125rem;
+        line-height: 1.35;
+      }
+
+      td[data-label="Dispute status"] {
+        grid-area: dispute;
+        min-width: 0;
+        max-width: none;
+        padding-top: 0.25rem;
+      }
+
+      td[data-label="Invoice"] {
+        grid-area: invoice;
+        margin-top: 0.25rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid rgba(v.$blue-100, 0.95);
+      }
+    }
+
+    &__row-actions {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+      gap: 0.5rem;
+    }
+
+    &__invoice-btn,
+    &__icon-btn {
+      width: 100%;
+      justify-content: center;
+    }
+
+    &__icon-btn {
+      width: 100%;
+      min-width: 0;
+      height: 2.25rem;
+    }
+
+    &__dispute-link {
+      width: 100%;
+      text-align: center;
+      padding: 0.15rem 0;
+    }
+
+    &__desc-stack {
+      gap: 0.25rem;
     }
   }
 }
@@ -458,19 +817,6 @@ $subs-bp-mobile: 639px;
   }
 }
 
-.subs-active__grid {
-  display: grid;
-  gap: 0.625rem;
-
-  @media (min-width: 640px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (min-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .subs-card {
   border-radius: 0.75rem;
   border: 1px solid rgba(203, 213, 225, 0.9);
@@ -496,6 +842,12 @@ $subs-bp-mobile: 639px;
     font-size: 0.8125rem;
     font-weight: 700;
     color: #0f172a;
+  }
+
+  &__name {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: #64748b;
   }
 
   &__status {
@@ -552,9 +904,5 @@ $subs-bp-mobile: 639px;
     &__label {
       width: auto;
     }
-  }
-
-  .subs-panel {
-    max-height: 7.5rem;
   }
 }

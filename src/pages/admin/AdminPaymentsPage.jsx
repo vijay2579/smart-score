@@ -15,7 +15,7 @@ import {
   useGetDiscountTiersQuery,
 } from "../../store/contentApi";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
-import { formatCurrency } from "../../utils/currency";
+import { formatPaymentAmount } from "../../utils/currency";
 import { formatDateOrDash } from "../../utils/date";
 
 function subjectsLabel(order) {
@@ -157,9 +157,9 @@ export default function AdminPaymentsPage() {
                     </td>
                     <td className="max-w-xs px-4 py-3 text-slate-600">{subjectsLabel(order)}</td>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{formatCurrency(order.amount_paid, order.currency)}</p>
+                      <p className="font-semibold text-slate-900">{formatPaymentAmount(order.amount_paid, order.currency)}</p>
                       {Number(order.amount_paid) !== Number(order.amount_total) && (
-                        <p className="text-xs text-slate-400 line-through">{formatCurrency(order.amount_total, order.currency)}</p>
+                        <p className="text-xs text-slate-400 line-through">{formatPaymentAmount(order.amount_total, order.currency)}</p>
                       )}
                     </td>
                     <td className="px-4 py-3 text-slate-600">{Number(order.discount_percent) > 0 ? `${order.discount_percent}%` : "—"}</td>

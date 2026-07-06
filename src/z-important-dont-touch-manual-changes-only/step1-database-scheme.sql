@@ -6,8 +6,9 @@
 --   2. Run 02_permissions.sql
 -- against a brand-new Supabase project or a fully reset database.
 --
--- Existing live database (no full reset):
---   Run 03_additive_updates.sql instead — safe, idempotent ALTERs only.
+-- Existing live database (incremental update):
+--   Apply only the new/changed sections from this file, then any matching
+--   grants/policies from 02_permissions.sql for those objects.
 --
 -- This file is PURE STRUCTURE — extensions, tables, indexes, seeds,
 -- the search-vector trigger, ingestion RPCs, the convenience view,
@@ -37,6 +38,7 @@ DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
+DROP TABLE IF EXISTS user_payment_query CASCADE;
 DROP TABLE IF EXISTS user_feedback CASCADE;
 DROP TABLE IF EXISTS user_app_rating CASCADE;
 DROP TABLE IF EXISTS content_report CASCADE;
@@ -673,6 +675,26 @@ CREATE TABLE user_feedback (
 CREATE INDEX idx_user_feedback_user_created ON user_feedback(user_id, created_at DESC);
 CREATE INDEX idx_user_feedback_created ON user_feedback(created_at DESC);
 
+-- Payment disputes, activation issues, refund requests, and related queries.
+CREATE TABLE user_payment_query (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    category VARCHAR(30) NOT NULL CHECK (category IN ('dispute', 'not_activated', 'wrong_amount', 'refund', 'other')),
+    message TEXT NOT NULL CHECK (char_length(trim(message)) >= 10),
+    order_reference TEXT,
+    attachment_path TEXT,
+    linked_payment_kind VARCHAR(20) CHECK (linked_payment_kind IS NULL OR linked_payment_kind IN ('subscription', 'credit')),
+    linked_payment_id UUID,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'in_progress', 'resolved', 'dismissed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_user_payment_query_status ON user_payment_query(status);
+
+CREATE INDEX idx_user_payment_query_user_created ON user_payment_query(user_id, created_at DESC);
+CREATE INDEX idx_user_payment_query_created ON user_payment_query(created_at DESC);
+
 CREATE TABLE ai_processing_log (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     question_paper_id UUID REFERENCES question_paper(id),
@@ -1260,4 +1282,16 @@ CREATE INDEX IF NOT EXISTS model_question_paper_subject_id_idx
 -- {subject canonical_name}/model-paper-{1|2|3}.pdf
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('model-papers', 'model-papers', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- Private bucket for payment-help receipts/screenshots (max 3 MB enforced in app).
+-- Create via Dashboard → Storage if this INSERT fails (name: payment-query-attachments, private).
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'payment-query-attachments',
+  'payment-query-attachments',
+  false,
+  3145728,
+  ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif']::text[]
+)
 ON CONFLICT (id) DO NOTHING;

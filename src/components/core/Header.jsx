@@ -5,6 +5,7 @@ import { ROUTES } from "../../routes/paths";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
 import FeedbackWidget from "./FeedbackWidget";
+import PaymentQueryWidget from "./PaymentQueryWidget";
 import "../../styles/core/Header.scss";
 import "../../styles/core/SmartScoreLogo.scss";
 
@@ -117,6 +118,7 @@ export default function Header({ onToggleSidebar }) {
 
       <div className="app-header__right">
         {!profile?.is_admin && <FeedbackWidget />}
+        {!profile?.is_admin && <PaymentQueryWidget />}
         <TakeTourButton variant="header" />
         <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
         <button

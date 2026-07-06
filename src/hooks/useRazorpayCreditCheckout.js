@@ -25,7 +25,7 @@ export function useRazorpayCreditCheckout() {
         profile,
         onOpen: () => setStatus("awaiting_payment"),
         onVerify: async (response) => {
-          setStatus("processing");
+          setStatus("verifying");
           try {
             const result = await verifyCreditPayment({
               dbOrderId: order.dbOrderId,
@@ -40,7 +40,7 @@ export function useRazorpayCreditCheckout() {
             setError(getErrorMessage(err));
           }
         },
-        onDismiss: () => setStatus((current) => (current === "error" ? current : "idle")),
+        onDismiss: () => setStatus((current) => (current === "error" || current === "verifying" ? current : "idle")),
         onFailed: (message) => {
           setStatus("error");
           setError(message);

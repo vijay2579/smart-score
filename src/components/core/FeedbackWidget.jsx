@@ -10,7 +10,7 @@ import {
   useSubmitAppRatingMutation,
   useSubmitFeedbackMutation,
 } from "../../store/contentApi";
-import { BANNER_ERROR, FORM_INPUT } from "../../styles/ui";
+import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/FeedbackWidget.scss";
 
 const FEEDBACK_CATEGORIES = [
@@ -18,6 +18,15 @@ const FEEDBACK_CATEGORIES = [
   { id: "complaint", label: "Complaint" },
   { id: "other", label: "Other" },
 ];
+
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="feedback-widget__field-error" role="alert">
+      {message}
+    </p>
+  );
+}
 
 function FeedbackPanel({ open, onClose }) {
   const { user } = useAuth();
@@ -91,14 +100,21 @@ function FeedbackPanel({ open, onClose }) {
           ? "Thanks — we received your feedback and rating!"
           : "Thanks — we received your feedback.",
       );
+      onClose();
     } catch (err) {
       setFeedbackError(err?.message ?? "Could not send feedback.");
     }
   }
 
+  function handleClose() {
+    if (feedbackSubmitting || ratingSubmitting) return;
+    onClose();
+  }
+
   if (!open) return null;
 
   const isLoading = ratingLoading;
+  const isBusy = feedbackSubmitting || ratingSubmitting;
 
   return createPortal(
     <>
@@ -106,7 +122,7 @@ function FeedbackPanel({ open, onClose }) {
         type="button"
         className="feedback-widget__backdrop"
         aria-label="Close feedback panel"
-        onClick={onClose}
+        onClick={handleClose}
       />
       <aside className="feedback-widget__panel" aria-label="Send feedback">
         <header className="feedback-widget__panel-head">
@@ -117,14 +133,29 @@ function FeedbackPanel({ open, onClose }) {
               team motivated to build more for you.
             </p>
           </div>
-          <button type="button" className="feedback-widget__panel-close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="feedback-widget__panel-close"
+            aria-label="Close"
+            onClick={handleClose}
+            disabled={isBusy}
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </header>
 
-        <div className="feedback-widget__panel-body">
+        <div className={`feedback-widget__panel-body${isBusy ? " feedback-widget__panel-body--busy" : ""}`}>
+          {isBusy && (
+            <div className="feedback-widget__panel-overlay" role="status" aria-live="polite">
+              <Loader
+                size="md"
+                label={feedbackSubmitting ? "Sending your feedback…" : "Saving your rating…"}
+              />
+            </div>
+          )}
+
           {isLoading ? (
             <div className="feedback-widget__loading">
               <Loader size="sm" label="Loading…" />
@@ -141,10 +172,6 @@ function FeedbackPanel({ open, onClose }) {
                       ? "You already rated us — thank you! Every star helps us stay motivated."
                       : "How is Smart Score helping you? Your rating only takes a second and means a lot to us."}
                   </p>
-
-                  {ratingError && (
-                    <div className={`${BANNER_ERROR} feedback-widget__section-error`}>{ratingError}</div>
-                  )}
 
                   {hasRated ? (
                     <div className="feedback-widget__rating-saved">
@@ -168,6 +195,7 @@ function FeedbackPanel({ open, onClose }) {
                       >
                         {ratingSubmitting ? "Saving…" : "Submit rating"}
                       </AppButton>
+                      <FieldError id="feedback-rating-error" message={ratingError} />
                     </form>
                   )}
                 </section>
@@ -179,10 +207,6 @@ function FeedbackPanel({ open, onClose }) {
                   <p className="feedback-widget__section-lead">
                     Suggestions, complaints, or anything we should fix — we read every message.
                   </p>
-
-                  {feedbackError && (
-                    <div className={`${BANNER_ERROR} feedback-widget__section-error`}>{feedbackError}</div>
-                  )}
 
                   <div className="feedback-widget__categories" role="group" aria-label="Feedback type">
                     {FEEDBACK_CATEGORIES.map((item) => (
@@ -200,17 +224,26 @@ function FeedbackPanel({ open, onClose }) {
                     ))}
                   </div>
 
-                  <label className="feedback-widget__field-label block">
-                    Your message <span className="text-red-500">*</span>
+                  <div className="feedback-widget__field">
+                    <p className="feedback-widget__section-title feedback-widget__field-heading">
+                      Your message <span className="feedback-widget__field-required">*</span>
+                    </p>
                     <textarea
                       value={message}
-                      onChange={(e) => setMessage(e.target.value)}
+                      onChange={(e) => {
+                        setMessage(e.target.value);
+                        setFeedbackError("");
+                      }}
                       placeholder="Describe your suggestion or complaint…"
-                      className={`${FORM_INPUT} feedback-widget__textarea mt-1 w-full`}
-                      required
-                      minLength={10}
+                      className={`${FORM_INPUT} feedback-widget__textarea w-full${
+                        feedbackError ? " feedback-widget__input--invalid" : ""
+                      }`}
+                      aria-invalid={Boolean(feedbackError)}
+                      aria-describedby={feedbackError ? "feedback-message-error" : undefined}
+                      disabled={feedbackSubmitting}
                     />
-                  </label>
+                    <FieldError id="feedback-message-error" message={feedbackError} />
+                  </div>
 
                   {!hasRated && pendingRating > 0 && (
                     <p className="feedback-widget__rating-inline-note">

@@ -358,7 +358,10 @@ export function buildSearchEndpoints(builder) {
         if (data?.error) return { error: { message: data.error } };
         return { data };
       },
-      invalidatesTags: [{ type: "SearchCredits", id: "ME" }],
+      invalidatesTags: [
+        { type: "SearchCredits", id: "ME" },
+        { type: "MyCreditPayments", id: "LIST" },
+      ],
     }),
   };
 }

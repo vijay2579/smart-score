@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
+import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
@@ -85,7 +86,7 @@ export default function SyllabusSearchPage() {
   const balance = credits?.balance ?? 0;
   const hasCredits = balance > 0;
   const openingPayment = buyStatus === "preparing";
-  const verifyingPayment = buyStatus === "processing";
+  const verifyingPayment = buyStatus === "verifying";
   const checkoutBusy =
     openingPayment || buyStatus === "awaiting_payment" || verifyingPayment;
 
@@ -256,6 +257,12 @@ export default function SyllabusSearchPage() {
 
   return (
     <PageShell>
+      {verifyingPayment && (
+        <PaymentProcessingOverlay
+          label="Confirming your payment…"
+          detail="Please wait while we add your search credits. This usually takes a few seconds."
+        />
+      )}
       <form className="syllabus-search" onSubmit={handleSearch}>
         <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
 

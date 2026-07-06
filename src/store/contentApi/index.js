@@ -5,6 +5,7 @@ import { buildPaperEndpoints } from "./endpoints/papers";
 import { buildQuestionEndpoints } from "./endpoints/questions";
 import { buildSearchEndpoints } from "./endpoints/search";
 import { buildFeedbackEndpoints } from "./endpoints/feedback";
+import { buildPaymentQueryEndpoints } from "./endpoints/paymentQueries";
 import { buildSettingsEndpoints } from "./endpoints/settings";
 import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
@@ -29,6 +30,7 @@ export const contentApi = createApi({
     ...buildSearchEndpoints(builder),
     ...buildSettingsEndpoints(builder),
     ...buildFeedbackEndpoints(builder),
+    ...buildPaymentQueryEndpoints(builder),
   }),
 });
 
@@ -52,6 +54,7 @@ export const {
   useGetMyUnlockedSubjectsQuery,
   useGetMySubscriptionsQuery,
   useGetMyPaymentsQuery,
+  useGetMyCreditPaymentsQuery,
   useCreatePaymentOrderMutation,
   useVerifyPaymentMutation,
   useGetDiscountTiersQuery,
@@ -81,4 +84,9 @@ export const {
   useGetAdminFeedbackSummaryQuery,
   useGetAdminFeedbackQuery,
   useGetAdminRatingsQuery,
+  useGetMyPaymentQueriesQuery,
+  useSubmitPaymentQueryMutation,
+  useGetAdminPaymentQueriesQuery,
+  useUpdateAdminPaymentQueryStatusMutation,
+  useLazyGetAdminLinkedPaymentOrderQuery,
 } = contentApi;

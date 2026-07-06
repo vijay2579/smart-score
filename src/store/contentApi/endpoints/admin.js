@@ -1,4 +1,17 @@
 import { supabase } from "../../../utils/supabase";
+import {
+  isMissingLinkedPaymentColumnError,
+  isMissingStatusColumnError,
+  paymentQueryStatusOrDefault,
+  PAYMENT_QUERY_STATUS_IDS,
+} from "./paymentQueries";
+
+function normalizeAdminPaymentQueryRows(rows) {
+  return (rows ?? []).map((row) => ({
+    ...row,
+    status: paymentQueryStatusOrDefault(row.status),
+  }));
+}
 
 export function buildAdminEndpoints(builder) {
   return {
@@ -286,30 +299,103 @@ export function buildAdminEndpoints(builder) {
 
     getAdminFeedbackSummary: builder.query({
       async queryFn() {
-        const [ratingsResult, feedbackCountResult] = await Promise.all([
-          supabase.from("user_app_rating").select("rating"),
-          supabase.from("user_feedback").select("id", { count: "exact", head: true }),
+        const [ratingsResult, feedbackResult, paymentQueryResult] = await Promise.all([
+          supabase.from("user_app_rating").select("rating, created_at"),
+          supabase.from("user_feedback").select("category, created_at"),
+          supabase.from("user_payment_query").select("category, created_at"),
         ]);
 
         if (ratingsResult.error) return { error: ratingsResult.error };
-        if (feedbackCountResult.error) return { error: feedbackCountResult.error };
+        if (feedbackResult.error) return { error: feedbackResult.error };
+        if (paymentQueryResult.error) return { error: paymentQueryResult.error };
 
         const ratings = ratingsResult.data ?? [];
+        const feedbackRows = feedbackResult.data ?? [];
+        const paymentRows = paymentQueryResult.data ?? [];
+
         const totalRatings = ratings.length;
         const averageRating =
           totalRatings > 0
             ? Math.round((ratings.reduce((sum, row) => sum + row.rating, 0) / totalRatings) * 10) / 10
             : null;
 
+        const feedbackByCategory = { suggestion: 0, complaint: 0, other: 0 };
+        for (const row of feedbackRows) {
+          if (row.category in feedbackByCategory) {
+            feedbackByCategory[row.category] += 1;
+          }
+        }
+
+        const paymentByCategory = {
+          dispute: 0,
+          not_activated: 0,
+          wrong_amount: 0,
+          refund: 0,
+          other: 0,
+        };
+        for (const row of paymentRows) {
+          if (row.category in paymentByCategory) {
+            paymentByCategory[row.category] += 1;
+          }
+        }
+
+        const ratingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        for (const row of ratings) {
+          if (row.rating >= 1 && row.rating <= 5) {
+            ratingDistribution[row.rating] += 1;
+          }
+        }
+
+        const activityDays = 14;
+        const dayKeys = [];
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        for (let i = activityDays - 1; i >= 0; i -= 1) {
+          const day = new Date(today);
+          day.setDate(day.getDate() - i);
+          dayKeys.push(day.toISOString().slice(0, 10));
+        }
+
+        const activityByDay = Object.fromEntries(
+          dayKeys.map((key) => [key, { date: key, feedback: 0, payments: 0, ratings: 0 }]),
+        );
+
+        for (const row of feedbackRows) {
+          const key = row.created_at?.slice(0, 10);
+          if (activityByDay[key]) activityByDay[key].feedback += 1;
+        }
+        for (const row of paymentRows) {
+          const key = row.created_at?.slice(0, 10);
+          if (activityByDay[key]) activityByDay[key].payments += 1;
+        }
+        for (const row of ratings) {
+          const key = row.created_at?.slice(0, 10);
+          if (activityByDay[key]) activityByDay[key].ratings += 1;
+        }
+
+        const activityTrend = dayKeys.map((key) => {
+          const bucket = activityByDay[key];
+          const dateObj = new Date(`${key}T12:00:00`);
+          return {
+            ...bucket,
+            label: dateObj.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+          };
+        });
+
         return {
           data: {
             totalRatings,
             averageRating,
-            totalFeedback: feedbackCountResult.count ?? 0,
+            totalFeedback: feedbackRows.length,
+            totalPaymentQueries: paymentRows.length,
+            feedbackByCategory,
+            paymentByCategory,
+            ratingDistribution,
+            activityTrend,
           },
         };
       },
-      providesTags: [{ type: "AdminFeedback", id: "SUMMARY" }],
+      providesTags: [{ type: "AdminFeedback", id: "SUMMARY" }, { type: "AdminPaymentQueries", id: "SUMMARY" }],
     }),
 
     getAdminFeedback: builder.query({
@@ -353,6 +439,129 @@ export function buildAdminEndpoints(builder) {
         return { data: { rows: data ?? [], totalCount: count ?? 0 } };
       },
       providesTags: [{ type: "AdminFeedback", id: "RATINGS" }],
+    }),
+
+    getAdminPaymentQueries: builder.query({
+      async queryFn({ page = 1, pageSize = 15, category = "all", status = "all" } = {}) {
+        const from = (page - 1) * pageSize;
+
+        function buildRequest(selectFields, applyStatusFilter) {
+          let request = supabase
+            .from("user_payment_query")
+            .select(selectFields, { count: "exact" })
+            .order("created_at", { ascending: false });
+
+          if (category && category !== "all") {
+            request = request.eq("category", category);
+          }
+          if (applyStatusFilter && status && status !== "all") {
+            request = request.eq("status", status);
+          }
+
+          return request.range(from, from + pageSize - 1);
+        }
+
+        const fullSelect = `id, category, message, order_reference, attachment_path, status, linked_payment_kind, linked_payment_id, created_at,
+             user:user_id ( id, full_name, first_name, last_name, phone )`;
+
+        let { data, error, count } = await buildRequest(fullSelect, true);
+
+        if (error && isMissingLinkedPaymentColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, status, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            true,
+          ));
+        }
+
+        if (error && isMissingStatusColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, linked_payment_kind, linked_payment_id, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            false,
+          ));
+        }
+
+        if (error && isMissingLinkedPaymentColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            false,
+          ));
+        }
+
+        if (error) return { error };
+
+        let rows = normalizeAdminPaymentQueryRows(data);
+        if (status && status !== "all") {
+          rows = rows.filter((row) => row.status === status);
+        }
+
+        return { data: { rows, totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminPaymentQueries", id: "LIST" }],
+    }),
+
+    updateAdminPaymentQueryStatus: builder.mutation({
+      async queryFn({ id, status }) {
+        if (!id) return { error: { message: "Dispute id is required." } };
+        if (!PAYMENT_QUERY_STATUS_IDS.includes(status)) {
+          return { error: { message: "Invalid status." } };
+        }
+
+        const { data, error } = await supabase
+          .from("user_payment_query")
+          .update({ status })
+          .eq("id", id)
+          .select("id, status")
+          .single();
+
+        if (error) {
+          if (isMissingStatusColumnError(error)) {
+            return { error: { message: "Status column is not available yet. Run the latest database migration." } };
+          }
+          return { error };
+        }
+
+        return { data: { ...data, status: paymentQueryStatusOrDefault(data.status) } };
+      },
+      invalidatesTags: [{ type: "AdminPaymentQueries", id: "LIST" }, "UserPaymentQuery"],
+    }),
+
+    getAdminLinkedPaymentOrder: builder.query({
+      async queryFn({ paymentId, kind }) {
+        if (!paymentId) return { error: { message: "Payment id is required." } };
+
+        if (kind === "credit") {
+          const { data, error } = await supabase
+            .from("search_credit_order")
+            .select(
+              `id, credits, amount_total, amount_paid, currency, status,
+               payment_gateway, gateway_order_id, gateway_payment_id, created_at,
+               pack:pack_id ( id, credits, amount )`,
+            )
+            .eq("id", paymentId)
+            .maybeSingle();
+
+          if (error) return { error };
+          if (!data) return { error: { message: "Credit payment not found." } };
+          return { data: { kind: "credit", order: data } };
+        }
+
+        const { data, error } = await supabase
+          .from("payment_order")
+          .select(
+            `id, amount_total, amount_paid, currency, discount_percent, status,
+             payment_gateway, gateway_order_id, gateway_payment_id, created_at,
+             payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+          )
+          .eq("id", paymentId)
+          .maybeSingle();
+
+        if (error) return { error };
+        if (!data) return { error: { message: "Subscription payment not found." } };
+        return { data: { kind: "subscription", order: data } };
+      },
     }),
   };
 }
