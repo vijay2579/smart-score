@@ -1,5 +1,4 @@
 import { lazy, Suspense } from "react";
-import TakeTourButton from "../components/core/TakeTourButton";
 import { AI_INSIGHTS_NAV_LABEL } from "../routes/paths";
 import { PAGE_SHELL } from "../styles/ui";
 import "../styles/component/Dashboard.scss";
@@ -25,7 +24,6 @@ export default function DashboardPage() {
             <span className="dashboard-toolkit__label-sep" aria-hidden="true">·</span>
             <span className="dashboard-toolkit__label-detail">{AI_INSIGHTS_SECTION.detail}</span>
           </p>
-          <TakeTourButton className="dashboard-toolkit__tour" />
         </div>
         <Suspense fallback={<div className="dashboard-report-preview dashboard-report-preview--loading">Loading sample report…</div>}>
           <DashboardReportPreview />

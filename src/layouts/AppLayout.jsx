@@ -4,8 +4,6 @@ import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
 import AppRatingPrompt from "../components/core/AppRatingPrompt";
-import FeedbackWidget from "../components/core/FeedbackWidget";
-import TourFloatingButton from "../components/core/TourFloatingButton";
 import useAppRatingPrompt from "../hooks/useAppRatingPrompt";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
@@ -82,8 +80,6 @@ export default function AppLayout() {
           </div>
         </main>
       </div>
-      <TourFloatingButton />
-      {!profile?.is_admin && <FeedbackWidget />}
       <AppRatingPrompt
         open={ratingPromptVisible}
         onDismiss={dismissRatingPrompt}

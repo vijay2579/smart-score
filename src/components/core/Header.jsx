@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { ROUTES } from "../../routes/paths";
 import SmartScoreLogo from "./SmartScoreLogo";
+import TakeTourButton from "./TakeTourButton";
+import FeedbackWidget from "./FeedbackWidget";
 import "../../styles/core/Header.scss";
 import "../../styles/core/SmartScoreLogo.scss";
 
@@ -59,7 +61,7 @@ function LogoutIcon(props) {
 
 export default function Header({ onToggleSidebar }) {
   const navigate = useNavigate();
-  const { user, signOut } = useAuth();
+  const { user, profile, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const profileRef = useRef(null);
 
@@ -113,7 +115,10 @@ export default function Header({ onToggleSidebar }) {
         </Link>
       </div>
 
-      <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
+      <div className="app-header__right">
+        {!profile?.is_admin && <FeedbackWidget />}
+        <TakeTourButton variant="header" />
+        <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
         <button
           type="button"
           onClick={() => setMenuOpen((open) => !open)}
@@ -143,6 +148,7 @@ export default function Header({ onToggleSidebar }) {
             </button>
           </div>
         )}
+        </div>
       </div>
     </header>
   );

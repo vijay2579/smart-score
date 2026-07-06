@@ -7,6 +7,7 @@ import { DASHBOARD_SAMPLE_REPORT } from "../../data/dashboardReportDemo";
 import { ROUTES, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import { REPORT_SECTION_IDS, buildReportSectionNav } from "../../utils/reportSectionNav";
 import "../../styles/component/DashboardReportPreview.scss";
+import "../../styles/component/ReportFrameCompact.scss";
 import "../../styles/component/ReportQuestionList.scss";
 
 const REPORT_SECTIONS = buildReportSectionNav({
@@ -51,20 +52,21 @@ export default function DashboardReportPreview() {
         </Link>
       </div>
 
-      <div ref={reportAreaRef} className="dashboard-report-preview__report-area report-with-section-nav">
+      <div ref={reportAreaRef} className="dashboard-report-preview__report-area report-with-section-nav report-frame--compact">
         <ReportSectionNav
           containerRef={reportAreaRef}
           sections={REPORT_SECTIONS}
           tourId="dashboard-section-picker"
         />
 
-        <div className="dashboard-report-preview__frame">
-          <div id={REPORT_SECTION_IDS.query} className="dashboard-report-preview__query-wrap">
-            <SearchQueryPanel
-              syllabusText={sample.syllabusText}
+        <div className="dashboard-report-preview__frame report-frame--compact__frame">
+              <div className="report-frame--compact__query-wrap">
+                <SearchQueryPanel
+                  sectionId={REPORT_SECTION_IDS.query}
+                  syllabusText={sample.syllabusText}
               subjectName={sample.subjectName}
               meta={sample.queryMeta}
-              className="dashboard-report-preview__query"
+              className="report-frame--compact__query"
             />
           </div>
 
@@ -73,7 +75,7 @@ export default function DashboardReportPreview() {
             questions={sample.questions}
             aiReport={sample.aiReport}
             subjectLabel={sample.subjectName}
-            className="dashboard-report-preview__report"
+            className="report-frame--compact__report"
           />
         </div>
       </div>

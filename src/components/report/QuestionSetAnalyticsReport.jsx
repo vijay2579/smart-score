@@ -1,5 +1,6 @@
 import CoveragePanel from "./CoveragePanel";
 import GuideTabsPanel from "./GuideTabsPanel";
+import MatchedQuestionsSection from "./MatchedQuestionsSection";
 import PriorityQuestionsPanel from "./PriorityQuestionsPanel";
 import ReportBreakdownCharts from "./ReportBreakdownCharts";
 import ReportHeroHeader from "./ReportHeroHeader";
@@ -62,13 +63,22 @@ export default function QuestionSetAnalyticsReport({
         sectionId={enableSectionAnchors ? "report-time" : undefined}
       />
 
-      <PriorityQuestionsPanel
-        priorityTiers={priorityTiers}
-        timeBudget={timeBudget}
-        questions={questions}
-        aiPrioritiesById={aiPrioritiesById}
-        sectionId={enableSectionAnchors ? "report-priority" : undefined}
-      />
+      {isDashboard ? (
+        <MatchedQuestionsSection
+          priorityTiers={priorityTiers}
+          questions={questions}
+          aiPrioritiesById={aiPrioritiesById}
+          sectionId={enableSectionAnchors ? "report-priority" : undefined}
+        />
+      ) : (
+        <PriorityQuestionsPanel
+          priorityTiers={priorityTiers}
+          timeBudget={timeBudget}
+          questions={questions}
+          aiPrioritiesById={aiPrioritiesById}
+          sectionId={enableSectionAnchors ? "report-priority" : undefined}
+        />
+      )}
 
       <ReportBreakdownCharts
         marksBreakdown={analytics.marksBreakdown}

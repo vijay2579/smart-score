@@ -42,6 +42,19 @@ export default function TakeTourButton({ variant = "inline", className = "" }) {
     window.setTimeout(() => startTour(), 450);
   }
 
+  if (variant === "header") {
+    return (
+      <button
+        type="button"
+        className={`app-header__text-btn${className ? ` ${className}` : ""}`}
+        onClick={handleClick}
+        aria-label="Take the app tour"
+      >
+        Take tour
+      </button>
+    );
+  }
+
   if (variant === "fab") {
     return (
       <button

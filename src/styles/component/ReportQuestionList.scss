@@ -1,10 +1,6 @@
 @use "../variables" as v;
 
-.report-question-list-page,
-.qs-report--dashboard {
-  width: 100%;
-
-  .qs-report--question-list .qs-report__matched-list,
+@mixin compact-question-list-items {
   .qs-report__matched-list,
   .qs-report__matched-list--priority-tab {
     gap: 0.375rem;
@@ -53,4 +49,18 @@
     line-height: 1.5;
     border-left-width: 2px;
   }
+}
+
+.report-question-list-page {
+  width: 100%;
+
+  @include compact-question-list-items;
+}
+
+.report-question-list-page .qs-report.qs-report--question-list {
+  @include compact-question-list-items;
+}
+
+.qs-report.qs-report--dashboard {
+  @include compact-question-list-items;
 }

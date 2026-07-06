@@ -22,6 +22,8 @@ import {
   useSearchBySyllabusMutation,
 } from "../store/contentApi";
 import "../styles/component/SyllabusSearchPage.scss";
+import "../styles/component/ReportFrameCompact.scss";
+import "../styles/component/ReportQuestionList.scss";
 import {
   BANNER_ERROR,
   EMPTY_STATE,
@@ -395,50 +397,55 @@ export default function SyllabusSearchPage() {
           {showReportSections && (
             <div
               ref={reportContainerRef}
-              className="syllabus-search__report-frame report-with-section-nav"
+              className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
             >
               <ReportSectionNav containerRef={reportContainerRef} sections={reportSections} />
 
-              <SearchQueryPanel
-                sectionId={REPORT_SECTION_IDS.query}
-                syllabusText={text.trim()}
-                subjectName={subject?.full_name || subject?.canonical_name}
-                className="syllabus-search__query"
-              />
+              <div className="report-frame--compact__frame">
+                <div className="report-frame--compact__query-wrap">
+                  <SearchQueryPanel
+                    sectionId={REPORT_SECTION_IDS.query}
+                    syllabusText={text.trim()}
+                    subjectName={subject?.full_name || subject?.canonical_name}
+                    className="report-frame--compact__query"
+                  />
+                </div>
 
-              {result.reportId && (
-                <p className="syllabus-search__saved">
-                  Saved to{" "}
-                  <Link to={ROUTES.insights} className="syllabus-search__saved-link">
-                    {INSIGHTS_LABEL}
-                  </Link>
-                  {" — "}
-                  <Link
-                    to={`${ROUTES.insights}/${result.reportId}`}
-                    className="syllabus-search__saved-link"
-                  >
-                    open this report
-                  </Link>
-                  {result.expiresAt
-                    ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
-                    : " · available for 7 days"}
-                </p>
-              )}
+                {result.reportId && (
+                  <p className="syllabus-search__saved">
+                    Saved to{" "}
+                    <Link to={ROUTES.insights} className="syllabus-search__saved-link">
+                      {INSIGHTS_LABEL}
+                    </Link>
+                    {" — "}
+                    <Link
+                      to={`${ROUTES.insights}/${result.reportId}`}
+                      className="syllabus-search__saved-link"
+                    >
+                      open this report
+                    </Link>
+                    {result.expiresAt
+                      ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                      : " · available for 7 days"}
+                  </p>
+                )}
 
-              <QuestionSetAnalyticsReport
-                questions={workingQuestions}
-                aiReport={result.aiReport}
-                subjectLabel={subject?.full_name || subject?.canonical_name}
-                className="syllabus-search__report"
-              />
-
-              {showPaywall && !accessLoading && (
-                <SubjectPaywall
-                  subject={subject}
-                  pricing={pricing}
-                  className="mt-4"
+                <QuestionSetAnalyticsReport
+                  variant="dashboard"
+                  questions={workingQuestions}
+                  aiReport={result.aiReport}
+                  subjectLabel={subject?.full_name || subject?.canonical_name}
+                  className="report-frame--compact__report"
                 />
-              )}
+
+                {showPaywall && !accessLoading && (
+                  <SubjectPaywall
+                    subject={subject}
+                    pricing={pricing}
+                    className="mt-4"
+                  />
+                )}
+              </div>
             </div>
           )}
 

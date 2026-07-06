@@ -11,7 +11,6 @@ import {
   useSubmitFeedbackMutation,
 } from "../../store/contentApi";
 import { BANNER_ERROR, FORM_INPUT } from "../../styles/ui";
-import { FeedbackIcon } from "../icons/sidebar";
 import "../../styles/core/FeedbackWidget.scss";
 
 const FEEDBACK_CATEGORIES = [
@@ -242,13 +241,12 @@ export default function FeedbackWidget() {
     <>
       <button
         type="button"
-        className="feedback-widget__tab"
+        className="app-header__text-btn"
         aria-expanded={open}
         aria-controls="feedback-widget-panel"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(true)}
       >
-        <FeedbackIcon className="feedback-widget__tab-icon" />
-        <span className="feedback-widget__tab-label">Feedback</span>
+        Feedback
       </button>
 
       <FeedbackPanel open={open} onClose={() => setOpen(false)} />

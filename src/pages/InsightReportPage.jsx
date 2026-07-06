@@ -12,6 +12,8 @@ import { daysUntil, formatDate } from "../utils/date";
 import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
+import "../styles/component/ReportFrameCompact.scss";
+import "../styles/component/ReportQuestionList.scss";
 
 export default function InsightReportPage() {
   const { reportId } = useParams();
@@ -72,28 +74,33 @@ export default function InsightReportPage() {
         {!isLoading && report && (
           <div
             ref={reportContainerRef}
-            className="insights-page__report-frame report-with-section-nav"
+            className="insights-page__report-frame report-with-section-nav report-frame--compact"
           >
             <ReportSectionNav containerRef={reportContainerRef} sections={reportSections} />
 
-            <SearchQueryPanel
-              sectionId={REPORT_SECTION_IDS.query}
-              syllabusText={report.syllabusText}
-              subjectName={report.subjectName}
-              meta={reportMeta}
-              className="insights-page__query"
-            />
+            <div className="report-frame--compact__frame">
+              <div className="report-frame--compact__query-wrap">
+                <SearchQueryPanel
+                  sectionId={REPORT_SECTION_IDS.query}
+                  syllabusText={report.syllabusText}
+                  subjectName={report.subjectName}
+                  meta={reportMeta}
+                  className="report-frame--compact__query"
+                />
+              </div>
 
-            <QuestionSetAnalyticsReport
-              questions={report.questions}
-              aiReport={report.aiReport}
-              subjectLabel={report.subjectName}
-              className="insights-page__report"
-            />
+              <QuestionSetAnalyticsReport
+                variant="dashboard"
+                questions={report.questions}
+                aiReport={report.aiReport}
+                subjectLabel={report.subjectName}
+                className="report-frame--compact__report"
+              />
 
-            {report.questions.length === 0 && (
-              <div className={EMPTY_STATE}>No questions were saved in this report.</div>
-            )}
+              {report.questions.length === 0 && (
+                <div className={EMPTY_STATE}>No questions were saved in this report.</div>
+              )}
+            </div>
           </div>
         )}
       </div>
