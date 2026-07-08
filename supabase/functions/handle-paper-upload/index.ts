@@ -140,6 +140,55 @@ function parseSessionToken(raw: string): string | null {
   return SESSION_MAP[firstToken] ?? null;
 }
 
+// Gemini occasionally returns almost-valid JSON (extra trailing brace,
+// markdown fences, preamble text). Extract the first balanced object.
+function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
+
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf("{");
+    if (start === -1) {
+      throw new Error(`No JSON object found in Gemini response: ${cleaned.slice(0, 300)}`);
+    }
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+
+    for (let i = start; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === "\"") {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === "\"") {
+        inString = true;
+        continue;
+      }
+
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          return JSON.parse(cleaned.slice(start, i + 1)) as T;
+        }
+      }
+    }
+
+    throw new Error(`Gemini metadata response was not valid JSON: ${cleaned.slice(0, 300)}`);
+  }
+}
+
 // ------------------------------------------------------------
 // Semester normalization: "V", "5th", "Fifth", "5" → 5
 // ------------------------------------------------------------
@@ -151,6 +200,16 @@ const WORD_MAP: Record<string, number> = {
   sixth: 6, seventh: 7, eighth: 8,
 };
 
+function tryParseSemesterToken(value: string): number | null {
+  if (WORD_MAP[value] !== undefined) return WORD_MAP[value];
+  if (ROMAN_MAP[value] !== undefined) return ROMAN_MAP[value];
+
+  const digitMatch = value.match(/^(\d+)(st|nd|rd|th)?$/);
+  if (digitMatch) return parseInt(digitMatch[1], 10);
+
+  return null;
+}
+
 function parseSemester(raw: string | number): number | null {
   if (typeof raw === "number") return raw;
   const trimmed = raw.trim().toLowerCase();
@@ -159,13 +218,25 @@ function parseSemester(raw: string | number): number | null {
   // ordinal words ("fourth", "fifth", "eighth") end in "th", and
   // "third" ends in "rd" — stripping ordinal suffixes before this
   // check would mangle them (e.g. "fifth" → "fif" → no match).
-  if (WORD_MAP[trimmed] !== undefined) return WORD_MAP[trimmed];
-  if (ROMAN_MAP[trimmed] !== undefined) return ROMAN_MAP[trimmed];
+  const direct = tryParseSemesterToken(trimmed);
+  if (direct !== null) return direct;
 
-  // Only strip an ordinal suffix when it's actually attached to
-  // digits (e.g. "5th", "3rd") — never from a bare word.
-  const digitMatch = trimmed.match(/^(\d+)(st|nd|rd|th)?$/);
-  if (digitMatch) return parseInt(digitMatch[1], 10);
+  // Phrases like "First Semester", "1st Sem", "Semester II".
+  const withoutSemesterSuffix = trimmed
+    .replace(/\s*(semester|sem\.?)\s*$/i, "")
+    .trim();
+  const fromPrefix = tryParseSemesterToken(withoutSemesterSuffix);
+  if (fromPrefix !== null) return fromPrefix;
+
+  const firstWord = withoutSemesterSuffix.split(/\s+/)[0] ?? "";
+  const fromFirstWord = tryParseSemesterToken(firstWord);
+  if (fromFirstWord !== null) return fromFirstWord;
+
+  const semesterPrefixMatch = trimmed.match(/(?:semester|sem\.?)\s+([a-z0-9]+)/i);
+  if (semesterPrefixMatch) {
+    const fromAfterPrefix = tryParseSemesterToken(semesterPrefixMatch[1]);
+    if (fromAfterPrefix !== null) return fromAfterPrefix;
+  }
 
   return null;
 }
@@ -618,7 +689,9 @@ async function downloadPdfBytes(supabase: any, bucket: string, path: string): Pr
 // Extracts just page 1 into a new mini-PDF to keep Gemini calls
 // small/cheap — the header metadata we need lives on page 1.
 async function extractFirstPageBase64(pdfBytes: Uint8Array): Promise<string> {
-  const srcDoc = await PDFDocument.load(pdfBytes);
+  // VTU scans often carry owner-password encryption (print/copy lock) with no
+  // open password — pdf-lib rejects those unless ignoreEncryption is set.
+  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const outDoc = await PDFDocument.create();
   const [firstPage] = await outDoc.copyPages(srcDoc, [0]);
   outDoc.addPage(firstPage);
@@ -706,9 +779,11 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
 
   let parsed: ExtractedMetadata;
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(`Gemini metadata response was not valid JSON: ${text}`);
+    parsed = parseGeminiJsonObject<ExtractedMetadata>(text);
+  } catch (err) {
+    throw new Error(
+      `Gemini metadata response was not valid JSON: ${text}\n${(err as Error).message}`
+    );
   }
 
   if (!parsed.subject_name || !parsed.year || !parsed.session) {

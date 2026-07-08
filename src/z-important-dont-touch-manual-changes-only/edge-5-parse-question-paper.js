@@ -5,6 +5,10 @@
 // CURRENT SCOPE: EXTRACTION + SEMANTIC DEDUP. No AI solution
 // generation yet (deferred, same as before).
 //
+// Multi-page PDFs are split with pdf-lib and sent to Gemini one page
+// at a time — sending the whole PDF often caused questions on pages 2+
+// to be skipped.
+//
 // On any processing error, the whole pipeline is retried once
 // (after a 5s pause). After each paper is handled (success or
 // intentional skip), we wait 5s before responding.
@@ -12,6 +16,7 @@
 
 import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { createClient } from "npm:@supabase/supabase-js";
+import { PDFDocument } from "npm:pdf-lib";
 
 // ── model config ─────────────────────────────────────────────
 // FIX: "gemini-3.5-flash-lite" does not exist — there is no
@@ -114,17 +119,19 @@ async function generateWithRetry(
 
 async function generateWithModelFallback(
   genAI: GoogleGenerativeAI,
-  content: any[]
+  content: any[],
+  generationConfig: Record<string, any> = {}
 ): Promise<{ result: any; modelUsed: string }> {
+  const config = { temperature: 0.3, ...generationConfig };
   try {
     const model = genAI.getGenerativeModel({ model: PRIMARY_MODEL });
-    const result = await generateWithRetry(model, content, 3, { temperature: 0.3 });
+    const result = await generateWithRetry(model, content, 3, config);
     return { result, modelUsed: PRIMARY_MODEL };
   } catch (err: any) {
     if (isModelRetiredError(err)) {
       log(`WARNING: primary model "${PRIMARY_MODEL}" unavailable (${err.message}). Falling back to "${FALLBACK_MODEL}" — this costs significantly more per call, check PRIMARY_MODEL is a real model name if you see this repeatedly.`);
       const fallbackModel = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
-      const result = await generateWithRetry(fallbackModel, content, 3, { temperature: 0.3 });
+      const result = await generateWithRetry(fallbackModel, content, 3, config);
       return { result, modelUsed: FALLBACK_MODEL };
     }
     throw err;
@@ -272,6 +279,246 @@ function embeddingTextFor(content: ReturnType<typeof normalizeContent>): string 
   return content.stem ?? "";
 }
 
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+// VTU scans often carry owner-password encryption (print/copy lock) with no
+// open password — pdf-lib rejects those unless ignoreEncryption is set.
+async function splitPdfIntoPageBase64(pdfBytes: Uint8Array): Promise<string[]> {
+  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const pageCount = srcDoc.getPageCount();
+  const pages: string[] = [];
+
+  for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+    const outDoc = await PDFDocument.create();
+    const [page] = await outDoc.copyPages(srcDoc, [pageIndex]);
+    outDoc.addPage(page);
+    const outBytes = await outDoc.save();
+    pages.push(uint8ArrayToBase64(outBytes));
+  }
+
+  return pages;
+}
+
+function buildExtractionPrompt(params: {
+  univ: any;
+  subject: any;
+  paper: any;
+  alias: any;
+  topicContext: string;
+  pageNumber?: number;
+  totalPages?: number;
+}): string {
+  const { univ, subject, paper, alias, topicContext, pageNumber, totalPages } = params;
+  const pageScope =
+    pageNumber != null && totalPages != null && totalPages > 1
+      ? `MULTI-PAGE EXTRACTION: You are viewing page ${pageNumber} of ${totalPages} ONLY.
+Extract every exam question visible on THIS page. Skip repeated header/footer boilerplate
+(university name, "Answer any five..." instructions) unless it is part of a question.
+Do NOT skip questions because you think they belong on another page — extract everything
+printed on this page.
+If a question continues from a previous page, extract the portion visible here using the
+question number printed on this page.
+
+`
+      : "";
+
+  return `${pageScope}You are an expert at extracting structured data from university exam papers.
+
+University: ${univ.name} (${univ.short_name})
+Subject: ${subject.full_name} (${subject.canonical_name})
+Exam Year: ${paper.year} | Session: ${paper.session} | Semester: ${alias.semester}
+
+Known topics for this subject (reuse these names exactly if a question matches one):
+${topicContext}
+
+Extract ALL questions from this exam paper and return ONLY a valid JSON object.
+No explanation. No markdown. No backticks. Pure JSON only.
+
+Many questions in this paper share a setup — a table/relation schema, a
+diagram description, a scenario — followed by SEVERAL DISTINCT numbered
+asks (i, ii, iii...) that use that same setup. You MUST split these into
+separate fields instead of writing one flat paragraph, so that:
+  (a) the shared setup can be displayed once instead of repeated per-ask, and
+  (b) each ask can be compared/deduplicated independently, since two
+      questions can share the exact same schema/setup while asking
+      completely different things — treating those as "the same question"
+      because the setup text matches would be WRONG.
+
+{
+  "questions": [
+    {
+      "question_number": "3c",
+      "stem": null,
+      "context": "emp (fname, Lname, SSN, Bdate, address, gender, salary, superSSN, Dno)\\ndept (Dname, Dnumber, MgrSSN, mgrstartdate)\\n... (the shared schema/setup text, verbatim, or null if this question has no shared setup)",
+      "instruction": "Give the relation algebra expression for the following: (or null if there's no separate instruction line)",
+      "sub_parts": [
+        { "label": "i", "text": "Retrieve the name of the manager of each department.", "marks": null },
+        { "label": "ii", "text": "For each project retrieve the project number, project name and number of employee who worked on that project.", "marks": null }
+      ],
+      "marks": 10,
+      "question_type": "theory",
+      "topic_name": "matched existing topic name, or new topic name if none match",
+      "topic_unit_number": 3,
+      "is_new_topic": false,
+      "concept": "Core concept in 5 words max",
+      "keywords": ["keyword1", "keyword2", "keyword3"],
+      "difficulty": "Medium"
+    }
+  ]
+}
+
+Field rules for stem/context/instruction/sub_parts:
+- If a question is a SIMPLE single-part question with no shared setup and no
+  numbered sub-asks (e.g. "Explain ACID properties of a transaction."):
+  set "stem" to the full question text, and set "context", "instruction" to
+  null and "sub_parts" to an empty array [].
+- If a question has a shared setup (schema/scenario/diagram description)
+  followed by numbered sub-asks (i, ii, iii, ...):
+  set "stem" to null, put the shared setup verbatim in "context", put any
+  line like "Write queries in SQL" / "Give the relation algebra expression
+  for the following" in "instruction", and put each numbered ask as its own
+  entry in "sub_parts" with its roman/alpha label and text. If a mark value
+  is printed per sub-part, put it in that sub-part's "marks"; otherwise
+  leave sub-part "marks" null and rely on the question-level "marks" field.
+- Never merge the shared setup text into "stem" — "stem" is ONLY for
+  questions with no shared setup at all.
+- Two questions that happen to reuse the same or a very similar "context"
+  (e.g. the same table schema reused in a different question) are NOT the
+  same question if their "instruction"/"sub_parts" differ — extract them
+  as fully separate entries with their own question_number.
+
+CRITICAL — "OR" alternative questions:
+This paper follows the standard pattern "Answer any FIVE full questions,
+choosing ONE full question from each module," where each module presents
+TWO alternative full questions separated by the word "OR" (e.g. Question 3
+and Question 4 are alternatives — a student answers ONE of them, not both).
+
+These OR-alternative questions are ALWAYS two FULLY SEPARATE questions that
+must BOTH be extracted as their own complete entries, even when:
+  - they reuse the same or a near-identical table/relation schema in
+    "context", AND
+  - they use the identical "instruction" line (e.g. both say "Give the
+    relation algebra expression for the following"), AND
+  - they have the same number of sub_parts.
+The fact that a student only answers one of them does NOT mean they are
+"the same question" — they are two different questions with different
+sub_part asks, and BOTH must appear in your output with their own
+question_number. Do not skip, merge, summarize, or treat either one as
+redundant of the other because they look structurally similar. Judge them
+SOLELY by comparing their actual sub_parts text, which will differ even
+when everything else about them looks alike.
+
+Rules:
+- question_type: must be one of: theory, numerical, diagram, definition, essay
+- marks: must be one of: 2, 3, 4, 5, 6, 7, 8, 10, 15, 20  (these are the ONLY valid values — do not return any other number)
+- difficulty: must be one of: Easy, Medium, Hard
+- topic_name: reuse an exact name from the known topics list above whenever the question matches; only invent a new name if truly no match exists
+- is_new_topic: true only if topic_name does not closely match any name in the known topics list above
+- Extract sub-questions as separate entries (e.g. 1a and 1b as two rows)
+- Do not skip any question, including 2-mark questions
+- Before finalizing your answer, COUNT the distinct top-level question numbers you see printed on the paper (1, 2, 3, ... up to however many exist, including BOTH sides of every "OR"). Your output MUST contain sub-question entries for every one of them — if you extracted questions for number 3 but not its OR-alternate number 4 (or vice versa), go back and extract the missing one before returning your answer.`;
+}
+
+function parseGeminiQuestionsResponse(rawText: string): any[] {
+  let parsed: { questions: any[] };
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (e) {
+    throw new Error(
+      `Gemini returned invalid JSON: ${(e as Error).message}\nRaw: ${rawText.slice(0, 300)}`
+    );
+  }
+  return parsed.questions ?? [];
+}
+
+// When a question spans two pages, Gemini may return partial duplicates for
+// the same question_number — keep the richer entry.
+function mergeQuestionsByNumber(allQuestions: any[]): any[] {
+  const byNumber = new Map<string, any>();
+
+  for (const q of allQuestions) {
+    const key = String(q.question_number ?? "").trim().toLowerCase();
+    if (!key) {
+      byNumber.set(`__anon_${byNumber.size}`, q);
+      continue;
+    }
+
+    const existing = byNumber.get(key);
+    if (!existing) {
+      byNumber.set(key, q);
+      continue;
+    }
+
+    const existingLen = JSON.stringify(existing).length;
+    const newLen = JSON.stringify(q).length;
+    if (newLen > existingLen) byNumber.set(key, q);
+  }
+
+  return Array.from(byNumber.values());
+}
+
+async function extractQuestionsFromPdfPages(
+  genAI: GoogleGenerativeAI,
+  pdfBytes: Uint8Array,
+  promptParams: {
+    univ: any;
+    subject: any;
+    paper: any;
+    alias: any;
+    topicContext: string;
+  }
+): Promise<{ questions: any[]; modelUsed: string }> {
+  const pageBase64List = await splitPdfIntoPageBase64(pdfBytes);
+  log(`PDF has ${pageBase64List.length} page(s) — extracting questions per page`);
+
+  const allQuestions: any[] = [];
+  let modelUsed = PRIMARY_MODEL;
+
+  for (let pageIndex = 0; pageIndex < pageBase64List.length; pageIndex++) {
+    const pageNumber = pageIndex + 1;
+    const prompt = buildExtractionPrompt({
+      ...promptParams,
+      pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
+      totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
+    });
+
+    log(
+      `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`
+    );
+
+    const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
+      { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+      { text: prompt },
+    ], { maxOutputTokens: 16384 });
+
+    modelUsed = pageModelUsed;
+    const rawText = result.response.text().replace(/```json|```/g, "").trim();
+    log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
+
+    const pageQuestions = parseGeminiQuestionsResponse(rawText);
+    log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
+    allQuestions.push(...pageQuestions);
+  }
+
+  const mergedQuestions =
+    pageBase64List.length > 1 ? mergeQuestionsByNumber(allQuestions) : allQuestions;
+
+  if (pageBase64List.length > 1 && mergedQuestions.length !== allQuestions.length) {
+    log(
+      `Merged ${allQuestions.length} page-level question rows into ${mergedQuestions.length} unique question_number entries`
+    );
+  }
+
+  return { questions: mergedQuestions, modelUsed };
+}
+
 async function markPaperFailed(supabase: any, paperId: string, msg: string): Promise<void> {
   await supabase
     .from("question_paper")
@@ -373,12 +620,7 @@ async function processQuestionPaper(
   if (dlErr || !fileData) throw new Error(`Download failed: ${dlErr?.message}`);
 
   const arrayBuffer = await fileData.arrayBuffer();
-  const uint8Array = new Uint8Array(arrayBuffer);
-  let binaryString = "";
-  for (let i = 0; i < uint8Array.length; i++) {
-    binaryString += String.fromCharCode(uint8Array[i]);
-  }
-  const pdfB64 = btoa(binaryString);
+  const pdfBytes = new Uint8Array(arrayBuffer);
 
   log(`PDF downloaded — ${arrayBuffer.byteLength} bytes from ${downloadPath}`);
 
@@ -413,133 +655,23 @@ async function processQuestionPaper(
     .update({ file_hash: fileHash })
     .eq("id", paper_id);
 
-  // ── STEP 4: Build prompt WITH existing topic context ──────
+  // ── STEP 4 + 5: Extract questions page-by-page via Gemini ─
   const topicContext = topics.length > 0
     ? topics
         .map((t) => `  - "${t.name}" (unit: ${t.unit_number ?? "?"}, active: ${t.is_active})`)
         .join("\n")
     : "  (No topics defined yet — infer topics from paper content)";
 
-  const prompt = `You are an expert at extracting structured data from university exam papers.
-
-University: ${univ.name} (${univ.short_name})
-Subject: ${subject.full_name} (${subject.canonical_name})
-Exam Year: ${paper.year} | Session: ${paper.session} | Semester: ${alias.semester}
-
-Known topics for this subject (reuse these names exactly if a question matches one):
-${topicContext}
-
-Extract ALL questions from this exam paper and return ONLY a valid JSON object.
-No explanation. No markdown. No backticks. Pure JSON only.
-
-Many questions in this paper share a setup — a table/relation schema, a
-diagram description, a scenario — followed by SEVERAL DISTINCT numbered
-asks (i, ii, iii...) that use that same setup. You MUST split these into
-separate fields instead of writing one flat paragraph, so that:
-  (a) the shared setup can be displayed once instead of repeated per-ask, and
-  (b) each ask can be compared/deduplicated independently, since two
-      questions can share the exact same schema/setup while asking
-      completely different things — treating those as "the same question"
-      because the setup text matches would be WRONG.
-
-{
-  "questions": [
-    {
-      "question_number": "3c",
-      "stem": null,
-      "context": "emp (fname, Lname, SSN, Bdate, address, gender, salary, superSSN, Dno)\\ndept (Dname, Dnumber, MgrSSN, mgrstartdate)\\n... (the shared schema/setup text, verbatim, or null if this question has no shared setup)",
-      "instruction": "Give the relation algebra expression for the following: (or null if there's no separate instruction line)",
-      "sub_parts": [
-        { "label": "i", "text": "Retrieve the name of the manager of each department.", "marks": null },
-        { "label": "ii", "text": "For each project retrieve the project number, project name and number of employee who worked on that project.", "marks": null }
-      ],
-      "marks": 10,
-      "question_type": "theory",
-      "topic_name": "matched existing topic name, or new topic name if none match",
-      "topic_unit_number": 3,
-      "is_new_topic": false,
-      "concept": "Core concept in 5 words max",
-      "keywords": ["keyword1", "keyword2", "keyword3"],
-      "difficulty": "Medium"
-    }
-  ]
-}
-
-Field rules for stem/context/instruction/sub_parts:
-- If a question is a SIMPLE single-part question with no shared setup and no
-  numbered sub-asks (e.g. "Explain ACID properties of a transaction."):
-  set "stem" to the full question text, and set "context", "instruction" to
-  null and "sub_parts" to an empty array [].
-- If a question has a shared setup (schema/scenario/diagram description)
-  followed by numbered sub-asks (i, ii, iii, ...):
-  set "stem" to null, put the shared setup verbatim in "context", put any
-  line like "Write queries in SQL" / "Give the relation algebra expression
-  for the following" in "instruction", and put each numbered ask as its own
-  entry in "sub_parts" with its roman/alpha label and text. If a mark value
-  is printed per sub-part, put it in that sub-part's "marks"; otherwise
-  leave sub-part "marks" null and rely on the question-level "marks" field.
-- Never merge the shared setup text into "stem" — "stem" is ONLY for
-  questions with no shared setup at all.
-- Two questions that happen to reuse the same or a very similar "context"
-  (e.g. the same table schema reused in a different question) are NOT the
-  same question if their "instruction"/"sub_parts" differ — extract them
-  as fully separate entries with their own question_number.
-
-CRITICAL — "OR" alternative questions:
-This paper follows the standard pattern "Answer any FIVE full questions,
-choosing ONE full question from each module," where each module presents
-TWO alternative full questions separated by the word "OR" (e.g. Question 3
-and Question 4 are alternatives — a student answers ONE of them, not both).
-
-These OR-alternative questions are ALWAYS two FULLY SEPARATE questions that
-must BOTH be extracted as their own complete entries, even when:
-  - they reuse the same or a near-identical table/relation schema in
-    "context", AND
-  - they use the identical "instruction" line (e.g. both say "Give the
-    relation algebra expression for the following"), AND
-  - they have the same number of sub_parts.
-The fact that a student only answers one of them does NOT mean they are
-"the same question" — they are two different questions with different
-sub_part asks, and BOTH must appear in your output with their own
-question_number. Do not skip, merge, summarize, or treat either one as
-redundant of the other because they look structurally similar. Judge them
-SOLELY by comparing their actual sub_parts text, which will differ even
-when everything else about them looks alike.
-
-Rules:
-- question_type: must be one of: theory, numerical, diagram, definition, essay
-- marks: must be one of: 2, 3, 4, 5, 6, 7, 8, 10, 15, 20  (these are the ONLY valid values — do not return any other number)
-- difficulty: must be one of: Easy, Medium, Hard
-- topic_name: reuse an exact name from the known topics list above whenever the question matches; only invent a new name if truly no match exists
-- is_new_topic: true only if topic_name does not closely match any name in the known topics list above
-- Extract sub-questions as separate entries (e.g. 1a and 1b as two rows)
-- Do not skip any question, including 2-mark questions
-- Before finalizing your answer, COUNT the distinct top-level question numbers you see printed in the paper (1, 2, 3, ... up to however many exist, including BOTH sides of every "OR"). Your output MUST contain sub-question entries for every one of them — if you extracted questions for number 3 but not its OR-alternate number 4 (or vice versa), go back and extract the missing one before returning your answer.`;
-
-  // ── STEP 5: Call Gemini for extraction ────────────────────
-  log(`Calling Gemini API for extraction (model: ${PRIMARY_MODEL})...`);
-
-  const { result, modelUsed } = await generateWithModelFallback(genAI, [
-    { inlineData: { data: pdfB64, mimeType: "application/pdf" } },
-    { text: prompt },
-  ]);
+  const { questions, modelUsed } = await extractQuestionsFromPdfPages(genAI, pdfBytes, {
+    univ,
+    subject,
+    paper,
+    alias,
+    topicContext,
+  });
 
   log(`Extraction served by model: ${modelUsed}`);
-
-  const rawText = result.response.text().replace(/```json|```/g, "").trim();
-  log(`Gemini responded — ${rawText.length} chars`);
-
-  let parsed: { questions: any[] };
-  try {
-    parsed = JSON.parse(rawText);
-  } catch (e) {
-    throw new Error(
-      `Gemini returned invalid JSON: ${(e as Error).message}\nRaw: ${rawText.slice(0, 300)}`
-    );
-  }
-
-  const questions = parsed.questions ?? [];
-  log(`Parsed ${questions.length} questions`);
+  log(`Parsed ${questions.length} questions total`);
   logMissingOrAlternates(questions);
 
   const normalizedContents = questions.map((q: any) => normalizeContent(q));
