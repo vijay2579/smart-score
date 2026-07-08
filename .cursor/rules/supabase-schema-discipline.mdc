@@ -1,0 +1,22 @@
+---
+description: Merge Supabase schema and permissions into main SQL files
+alwaysApply: true
+---
+
+# Supabase schema and permissions discipline
+
+When adding or changing database schema, storage buckets, or RLS policies:
+
+1. **Update the canonical files directly** — do not add new numbered sidecar SQL files (e.g. `04_*.sql`) unless the user explicitly asks for a separate migration file.
+
+2. **Where changes go:**
+   - Tables, views, RPCs, functions, storage bucket `INSERT`s → `supabase/schema/01_schema.sql`
+   - RLS policies, grants, app-facing permissions → `supabase/schema/02_permissions.sql`
+
+3. **Storage buckets:** define the bucket in `01_schema.sql`; add any required `storage.objects` policies in `02_permissions.sql` (with `DROP POLICY IF EXISTS` before `CREATE POLICY` for idempotency).
+
+4. **Do not leave duplicate SQL** in orphan files after merging — remove or avoid creating parallel copies.
+
+5. **Protected folder:** never sync schema changes into `src/z-important-dont-touch-manual-changes-only/` unless the user explicitly requests it.
+
+Tell the user which sections of `01_schema.sql` / `02_permissions.sql` to run on live Supabase when the change is not yet applied there.

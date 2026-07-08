@@ -31,6 +31,7 @@ export default function QuestionCard({
   showBookmark = true,
   paperStyle = false,
   hideDivider = false,
+  pdfUrl,
 }) {
   const isSplitPart = paperStyle && groupLabel != null;
   const paddingClass = paperStyle ? (hideDivider ? "pt-5 pb-1.5" : "py-5") : "";
@@ -59,6 +60,8 @@ export default function QuestionCard({
             <QuestionText
               text={question.question_text}
               content={question.content}
+              pdfUrl={pdfUrl}
+              questionId={question.id}
               className="mt-1 font-serif"
             />
           </div>
@@ -81,6 +84,8 @@ export default function QuestionCard({
             text={question.question_text}
             content={question.content}
             marks={question.marks}
+            pdfUrl={pdfUrl}
+            questionId={question.id}
             className="question-card__text"
           />
 

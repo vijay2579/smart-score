@@ -4,6 +4,7 @@ import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
 import QuestionText from "./QuestionText";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
+import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import "../../styles/core/QuestionCard.scss";
 
@@ -83,13 +84,13 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                   </span>
                 )}
               </div>
-              {appearance.question_paper?.pdf_url && (
+              {resolveQuestionPaperPdfUrl(appearance.question_paper) && (
                 <ViewOriginalPaperLink
-                  pdfUrl={appearance.question_paper.pdf_url}
+                  pdfUrl={resolveQuestionPaperPdfUrl(appearance.question_paper)}
                   title={paperLabel(appearance.question_paper)}
                   onOpen={() =>
                     onViewPaper({
-                      pdfUrl: appearance.question_paper.pdf_url,
+                      pdfUrl: resolveQuestionPaperPdfUrl(appearance.question_paper),
                       title: paperLabel(appearance.question_paper),
                     })
                   }
@@ -102,6 +103,7 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
               content={appearance.content}
               marks={question.marks}
               size="xs"
+              showFigures={false}
               className="question-card__history-text"
             />
           </div>

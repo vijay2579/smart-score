@@ -278,6 +278,22 @@ CREATE POLICY "admin_update_payment_query_status" ON public.user_payment_query
 -- Client uploads/downloads go through Edge Functions (service role) — do NOT
 -- add storage.objects policies here; the SQL editor role cannot own that table.
 
+-- Question figure images (`question-images` bucket): public read for inline
+-- <img> URLs from getPublicUrl(). Uploads remain service_role only (edge fn).
+DROP POLICY IF EXISTS "question_images_public_read" ON storage.objects;
+CREATE POLICY "question_images_public_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'question-images');
+
+-- Past-paper PDFs (`question-papers` bucket): public read for PdfViewerModal /
+-- renderPdfFigureCrop. Uploads happen via Dashboard or storage webhook.
+DROP POLICY IF EXISTS "question_papers_public_read" ON storage.objects;
+CREATE POLICY "question_papers_public_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'question-papers');
+
 DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report
   FOR SELECT USING (

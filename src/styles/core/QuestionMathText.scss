@@ -1,0 +1,22 @@
+.question-math-text {
+  .katex {
+    font-size: 1.05em;
+  }
+
+  .question-math-line {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+
+    .katex {
+      white-space: nowrap;
+    }
+  }
+
+  .katex-display {
+    margin: 0.35rem 0;
+  }
+}

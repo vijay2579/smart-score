@@ -18,7 +18,7 @@ export function buildPaperEndpoints(builder) {
 
         const { data, error } = await supabase
           .from("question_paper")
-          .select("id, year, session, pdf_url, total_questions, processing_status")
+          .select("id, year, session, pdf_url, storage_path, total_questions, processing_status")
           .in("subject_alias_id", aliasIds)
           .eq("processing_status", "completed")
           .order("year", { ascending: false })

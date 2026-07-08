@@ -6,6 +6,7 @@ import { groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
 import SubjectPaywall from "./SubjectPaywall";
+import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { EMPTY_STATE } from "../../styles/ui";
 
 function paperLabel(paper) {
@@ -81,6 +82,7 @@ export default function PaperViewer({ paperId, paper, subject }) {
               topic_name: appearance.question?.topic?.name,
             }}
             showBookmark={Boolean(appearance.question?.id)}
+            pdfUrl={resolveQuestionPaperPdfUrl(paper)}
           />
         ))}
 

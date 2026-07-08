@@ -29,6 +29,7 @@ const PRIMARY_MODEL = "gemini-3.1-flash-lite";
 const FALLBACK_MODEL = "gemini-3.5-flash";
 const EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIM = 768; // must match the `vector(768)` column in the DB
+const QUESTION_IMAGES_BUCKET = "question-images";
 
 /** Pause between retry attempts and after each paper is handled. */
 const PAPER_GAP_MS = 5_000;
@@ -94,7 +95,7 @@ async function generateWithRetry(
           generationConfig = { ...generationConfig, temperature: bumpedTemp };
           content = [
             ...content,
-            { text: `\n(Note: paraphrase structure slightly, e.g. consistent spacing/punctuation normalization, while preserving exact technical meaning. Attempt ${i + 2}.)` },
+            { text: `\n(Note: retry ${i + 2}. Do NOT change any numbers, mathematical operators (+ − × ÷ =), or fraction structure. Only adjust JSON formatting/spacing if needed.)` },
           ];
           continue;
         }
@@ -227,18 +228,219 @@ function logMissingOrAlternates(questions: any[]): void {
 // Normalizes the structured extraction shape into a plain object,
 // defensively handling any missing fields Gemini might omit
 // despite the prompt's instructions.
-function normalizeContent(q: any): {
+type VisualMeta = {
+  page: number;
+  box_2d: number[];
+  type?: string;
+  description?: string | null;
+};
+
+type QuestionContent = {
   stem: string | null;
   context: string | null;
   instruction: string | null;
   sub_parts: { label: string; text: string; marks: number | null }[];
-} {
+  tables: { label: string | null; headers: string[]; rows: string[][] }[];
+  images: { url: string; alt?: string; type?: string }[];
+  visuals: VisualMeta[];
+};
+
+function normalizeQuestionTables(raw: unknown): QuestionContent["tables"] {
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((table: any) => {
+      const headers = Array.isArray(table?.headers)
+        ? table.headers.map((cell: unknown) => String(cell ?? "").trim())
+        : [];
+      const rows = Array.isArray(table?.rows)
+        ? table.rows
+            .map((row: unknown) =>
+              Array.isArray(row) ? row.map((cell: unknown) => String(cell ?? "").trim()) : null,
+            )
+            .filter((row: string[] | null): row is string[] => Boolean(row && row.length >= 2))
+        : [];
+
+      if (headers.length < 2 || rows.length === 0) return null;
+
+      return {
+        label: typeof table?.label === "string" && table.label.trim() ? table.label.trim() : null,
+        headers,
+        rows,
+      };
+    })
+    .filter((table): table is QuestionContent["tables"][number] => table !== null);
+}
+
+function normalizeQuestionNumberKey(raw: unknown): string {
+  return String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
+
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf("{");
+    if (start === -1) {
+      throw new Error(`No JSON object found in Gemini response: ${cleaned.slice(0, 300)}`);
+    }
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+
+    for (let i = start; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === "\"") inString = false;
+        continue;
+      }
+
+      if (ch === "\"") {
+        inString = true;
+        continue;
+      }
+
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) return JSON.parse(cleaned.slice(start, i + 1)) as T;
+      }
+    }
+
+    throw new Error(`Gemini response was not valid JSON: ${cleaned.slice(0, 300)}`);
+  }
+}
+
+function visualMetaKey(visual: VisualMeta): string {
+  return `${visual.page}|${visual.box_2d.join(",")}|${visual.type ?? ""}`;
+}
+
+function dedupeVisuals(visuals: VisualMeta[]): VisualMeta[] {
+  const seen = new Set<string>();
+  const result: VisualMeta[] = [];
+  for (const visual of visuals) {
+    const key = visualMetaKey(visual);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(visual);
+  }
+  return result;
+}
+
+function parseVisualMeta(raw: any, fallbackPage: number | null): VisualMeta | null {
+  const box = parseFigureBox2d(raw?.box_2d);
+  if (!box) return null;
+
+  const page = Number(raw?.page ?? fallbackPage);
+  if (!Number.isFinite(page) || page <= 0) return null;
+
+  return {
+    page,
+    box_2d: box,
+    type: typeof raw?.type === "string" ? raw.type : "other",
+    description: typeof raw?.description === "string" ? raw.description : null,
+  };
+}
+
+function collectVisualsFromQuestion(q: any): VisualMeta[] {
+  const sourcePage = Number(q._source_page);
+  const fallbackPage = Number.isFinite(sourcePage) && sourcePage > 0 ? sourcePage : null;
+  const visuals: VisualMeta[] = [];
+
+  if (Array.isArray(q.visuals)) {
+    for (const raw of q.visuals) {
+      const parsed = parseVisualMeta(raw, fallbackPage);
+      if (parsed) visuals.push(parsed);
+    }
+  }
+
+  if (Array.isArray(q._visuals)) {
+    for (const raw of q._visuals) {
+      const parsed = parseVisualMeta(raw, fallbackPage);
+      if (parsed) visuals.push(parsed);
+    }
+  }
+
+  if (q.has_figure === true) {
+    const legacy = parseVisualMeta(
+      { box_2d: q.figure_box_2d, type: "diagram", description: "Question figure", page: fallbackPage },
+      fallbackPage,
+    );
+    if (legacy) visuals.push(legacy);
+  }
+
+  if (q._question_block?.box_2d) {
+    const block = parseVisualMeta(
+      {
+        box_2d: q._question_block.box_2d,
+        type: "question_block",
+        description: "Full question area",
+        page: q._question_block.page ?? fallbackPage,
+      },
+      fallbackPage,
+    );
+    if (block) visuals.push(block);
+  }
+
+  return dedupeVisuals(visuals);
+}
+
+function parseFigureBox2d(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null;
+  const nums = raw.map((value) => Number(value));
+  if (nums.some((value) => !Number.isFinite(value))) return null;
+  return nums.map((value) => Math.max(0, Math.min(1000, value)));
+}
+
+// Widen Gemini crop boxes — they often clip diagrams/tables too tightly.
+function expandBox2d(box2d: number[], paddingRatio = 0.14): number[] {
+  const [ymin, xmin, ymax, xmax] = box2d;
+  const height = Math.max(ymax - ymin, 48);
+  const width = Math.max(xmax - xmin, 48);
+  const padY = Math.max(height * paddingRatio, 28);
+  const padX = Math.max(width * paddingRatio, 28);
+
+  return [
+    Math.max(0, Math.round(ymin - padY)),
+    Math.max(0, Math.round(xmin - padX)),
+    Math.min(1000, Math.round(ymax + padY)),
+    Math.min(1000, Math.round(xmax + padX)),
+  ];
+}
+
+function normalizeContent(q: any): QuestionContent {
   const hasStructuredFields = q.stem != null || q.context != null || q.instruction != null ||
     (Array.isArray(q.sub_parts) && q.sub_parts.length > 0);
 
+  const baseImages = Array.isArray(q.images)
+    ? q.images
+        .filter((image: any) => image && typeof image.url === "string" && image.url.trim())
+        .map((image: any) => ({
+          url: image.url.trim(),
+          alt: typeof image.alt === "string" ? image.alt : undefined,
+          type: typeof image.type === "string" ? image.type : undefined,
+        }))
+    : [];
+
+  const visuals = collectVisualsFromQuestion(q);
+
   if (!hasStructuredFields && typeof q.question_text === "string" && q.question_text.trim()) {
     log(`WARNING: question_number=${q.question_number ?? "?"} had no stem/context/instruction/sub_parts — falling back to legacy question_text as stem. Extraction prompt may not have been followed for this question.`);
-    return { stem: q.question_text, context: null, instruction: null, sub_parts: [] };
+    return {
+      stem: q.question_text,
+      context: null,
+      instruction: null,
+      sub_parts: [],
+      tables: [],
+      images: baseImages,
+      visuals,
+    };
   }
 
   return {
@@ -252,6 +454,9 @@ function normalizeContent(q: any): {
           marks: typeof sp.marks === "number" ? sp.marks : null,
         }))
       : [],
+    tables: normalizeQuestionTables(q.tables),
+    images: baseImages,
+    visuals,
   };
 }
 
@@ -268,15 +473,32 @@ function flattenContent(content: ReturnType<typeof normalizeContent>): string {
   return parts.join("\n");
 }
 
-// Text actually used for the dedup embedding. DELIBERATELY
-// EXCLUDES `context` — shared schema/setup text is often reused
-// verbatim across genuinely different questions.
-function embeddingTextFor(content: ReturnType<typeof normalizeContent>): string {
-  if (content.sub_parts.length > 0) {
-    const subpartsText = content.sub_parts.map((sp) => `${sp.label}) ${sp.text}`).join(" ");
-    return [content.instruction, subpartsText].filter(Boolean).join(" ");
-  }
-  return content.stem ?? "";
+function tablesTextFor(content: QuestionContent): string {
+  return content.tables
+    .map((table) => {
+      const label = table.label ?? "";
+      const headerLine = table.headers.join(" | ");
+      const rowLines = table.rows.map((row) => row.join(" | ")).join("\n");
+      return [label, headerLine, rowLines].filter(Boolean).join("\n");
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// Full question wording + table/image descriptors for semantic dedup.
+function embeddingTextFor(content: QuestionContent): string {
+  const parts = [
+    flattenContent(content),
+    tablesTextFor(content),
+    ...content.images.map((image) =>
+      [image.type, image.alt].filter(Boolean).join(": "),
+    ),
+    ...content.visuals.map((visual) =>
+      [visual.type, visual.description].filter(Boolean).join(": "),
+    ),
+  ].filter((part) => part && part.trim());
+
+  return parts.join("\n").trim();
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -304,6 +526,263 @@ async function splitPdfIntoPageBase64(pdfBytes: Uint8Array): Promise<string[]> {
   }
 
   return pages;
+}
+
+function sanitizeFigurePathSegment(raw: string): string {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .replace(/[^\w.-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || "figure";
+}
+
+async function tryRenderPagePng(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array | null> {
+  try {
+    const { definePDFJSModule, getDocumentProxy, renderPageAsImage } = await import("npm:unpdf");
+    await definePDFJSModule(() => import("npm:pdfjs-dist"));
+    const pdf = await getDocumentProxy(pdfBytes);
+    const pngBuffer = await renderPageAsImage(pdf, pageNumber, {
+      canvasImport: () => import("npm:@napi-rs/canvas"),
+      scale: 2.5,
+    });
+    return new Uint8Array(pngBuffer);
+  } catch (err) {
+    log(
+      `WARNING: PDF page render unavailable (${(err as Error).message}). ` +
+      `Figure metadata will be stored without uploaded images.`
+    );
+    return null;
+  }
+}
+
+async function cropPngWithBox2d(pngBytes: Uint8Array, box2d: number[]): Promise<Uint8Array | null> {
+  try {
+    const { Image } = await import("npm:@imagescript/imagescript");
+    const image = await Image.decode(pngBytes);
+    const [ymin, xmin, ymax, xmax] = expandBox2d(box2d);
+    const x = Math.floor((xmin / 1000) * image.width);
+    const y = Math.floor((ymin / 1000) * image.height);
+    const width = Math.max(1, Math.floor(((xmax - xmin) / 1000) * image.width));
+    const height = Math.max(1, Math.floor(((ymax - ymin) / 1000) * image.height));
+    const cropped = image.crop(x, y, width, height);
+    return await cropped.encode();
+  } catch (err) {
+    log(`WARNING: PNG crop failed (${(err as Error).message})`);
+    return null;
+  }
+}
+
+async function attachExtractedVisualImages(
+  supabase: any,
+  paperId: string,
+  pdfBytes: Uint8Array,
+  questions: any[],
+  normalizedContents: QuestionContent[],
+): Promise<void> {
+  const pageRenderCache = new Map<number, Uint8Array | null>();
+  let uploadedCount = 0;
+
+  for (let i = 0; i < questions.length; i++) {
+    const content = normalizedContents[i];
+    if (!content.visuals.length) continue;
+
+    const qNum = sanitizeFigurePathSegment(questions[i]?.question_number ?? `q-${i + 1}`);
+    const remainingVisuals: VisualMeta[] = [];
+
+    for (let visualIndex = 0; visualIndex < content.visuals.length; visualIndex++) {
+      const visual = content.visuals[visualIndex];
+      const pageNumber = visual.page;
+
+      if (!pageRenderCache.has(pageNumber)) {
+        pageRenderCache.set(pageNumber, await tryRenderPagePng(pdfBytes, pageNumber));
+      }
+
+      const pagePng = pageRenderCache.get(pageNumber);
+      if (!pagePng) {
+        remainingVisuals.push(visual);
+        continue;
+      }
+
+      const cropped = await cropPngWithBox2d(pagePng, visual.box_2d);
+      if (!cropped) {
+        remainingVisuals.push(visual);
+        continue;
+      }
+
+      const typeSlug = sanitizeFigurePathSegment(visual.type ?? "visual");
+      const path = `${paperId}/${qNum}-${typeSlug}-${visualIndex}.png`;
+      const { error: uploadErr } = await supabase.storage
+        .from(QUESTION_IMAGES_BUCKET)
+        .upload(path, cropped, { contentType: "image/png", upsert: true });
+
+      if (uploadErr) {
+        log(`WARNING: visual upload failed for ${path}: ${uploadErr.message}`);
+        remainingVisuals.push(visual);
+        continue;
+      }
+
+      const { data: urlData } = supabase.storage.from(QUESTION_IMAGES_BUCKET).getPublicUrl(path);
+      content.images.push({
+        url: urlData.publicUrl,
+        alt: visual.description ?? visualLabel(visual.type),
+        type: visual.type,
+      });
+      uploadedCount += 1;
+    }
+
+    content.visuals = remainingVisuals;
+  }
+
+  const metadataOnlyCount = normalizedContents.reduce(
+    (count, content) => count + content.visuals.length,
+    0,
+  );
+
+  if (uploadedCount > 0) {
+    log(`Uploaded ${uploadedCount} question visual image(s) to ${QUESTION_IMAGES_BUCKET}`);
+  }
+  if (metadataOnlyCount > 0) {
+    log(
+      `${metadataOnlyCount} visual region(s) kept as PDF crop metadata — ` +
+      `the app will render them from the source paper when needed.`
+    );
+  }
+}
+
+function visualLabel(type?: string): string {
+  switch (type) {
+    case "table":
+      return "Question table";
+    case "diagram":
+      return "Question diagram";
+    case "handwritten":
+      return "Handwritten figure";
+    case "graph":
+    case "chart":
+      return "Question chart";
+    case "question_block":
+      return "Full question area";
+    default:
+      return "Question figure";
+  }
+}
+
+function buildVisualDetectionPrompt(
+  pageNumber: number,
+  totalPages: number,
+  questionNumbers: string[],
+): string {
+  const questionHint = questionNumbers.length
+    ? `Question numbers detected on this page: ${questionNumbers.join(", ")}`
+    : "Identify question numbers from the page.";
+
+  return `Analyze page ${pageNumber} of ${totalPages} of a scanned university exam paper (may include handwriting, low-quality scans, or mixed print + sketch).
+
+${questionHint}
+
+Find EVERY visual region that belongs to an exam question. Exclude university header, footer, page number, and the general instruction block ("Answer any five full questions...") unless it is inside a specific question.
+
+You MUST include:
+- Printed tables with rows/columns (data tables, truth tables, routing tables, mark tables, relation instances)
+- Diagrams: circuit, network topology, block diagram, flowchart, UML, tree, graph, waveform, figure
+- Hand-drawn or handwritten sketches, figures, and annotations that are part of a question
+- Charts, plots, and formatted layouts where the visual structure matters
+
+Return ONLY valid JSON (no markdown):
+{
+  "visuals": [
+    {
+      "question_number": "2a",
+      "type": "table",
+      "box_2d": [120, 80, 450, 920],
+      "description": "Routing table"
+    }
+  ],
+  "question_blocks": [
+    {
+      "question_number": "3",
+      "box_2d": [200, 60, 850, 940],
+      "reason": "handwritten or illegible — student needs the full question area as an image"
+    }
+  ]
+}
+
+Rules:
+- box_2d format: [ymin, xmin, ymax, xmax] normalized 0-1000 on THIS page
+- Multiple visuals per question are expected (e.g. table + diagram)
+- Use tight boxes around each distinct visual
+- Add question_blocks when text is handwritten/illegible OR the question cannot be represented faithfully as text alone
+- Link each region to the question_number printed on the page`;
+}
+
+async function detectPageVisualRegions(
+  genAI: GoogleGenerativeAI,
+  pageBase64: string,
+  pageNumber: number,
+  totalPages: number,
+  questionNumbers: string[],
+): Promise<{ visuals: any[]; question_blocks: any[] }> {
+  try {
+    const model = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
+    const prompt = buildVisualDetectionPrompt(pageNumber, totalPages, questionNumbers);
+    const result = await generateWithRetry(
+      model,
+      [
+        { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
+        { text: prompt },
+      ],
+      2,
+      { temperature: 0.1, maxOutputTokens: 8192 },
+    );
+
+    const rawText = result.response.text().replace(/```json|```/g, "").trim();
+    const parsed = parseGeminiJsonObject<{ visuals?: any[]; question_blocks?: any[] }>(rawText);
+    return { visuals: parsed.visuals ?? [], question_blocks: parsed.question_blocks ?? [] };
+  } catch (err) {
+    log(`WARNING: visual detection failed for page ${pageNumber}: ${(err as Error).message}`);
+    return { visuals: [], question_blocks: [] };
+  }
+}
+
+function attachVisualsToPageQuestions(
+  pageQuestions: any[],
+  pageNumber: number,
+  detection: { visuals: any[]; question_blocks: any[] },
+): void {
+  const byKey = new Map<string, any>();
+  for (const question of pageQuestions) {
+    byKey.set(normalizeQuestionNumberKey(question.question_number), question);
+  }
+
+  for (const visual of detection.visuals ?? []) {
+    const box = parseFigureBox2d(visual.box_2d);
+    if (!box) continue;
+
+    const question = byKey.get(normalizeQuestionNumberKey(visual.question_number));
+    if (!question) continue;
+
+    if (!Array.isArray(question._visuals)) question._visuals = [];
+    question._visuals.push({
+      page: pageNumber,
+      box_2d: box,
+      type: visual.type ?? "other",
+      description: visual.description ?? null,
+    });
+  }
+
+  for (const block of detection.question_blocks ?? []) {
+    const box = parseFigureBox2d(block.box_2d);
+    if (!box) continue;
+
+    const question = byKey.get(normalizeQuestionNumberKey(block.question_number));
+    if (!question) continue;
+
+    question._question_block = {
+      page: pageNumber,
+      box_2d: box,
+      reason: block.reason ?? "complex_layout",
+    };
+  }
 }
 
 function buildExtractionPrompt(params: {
@@ -369,10 +848,60 @@ separate fields instead of writing one flat paragraph, so that:
       "is_new_topic": false,
       "concept": "Core concept in 5 words max",
       "keywords": ["keyword1", "keyword2", "keyword3"],
-      "difficulty": "Medium"
+      "difficulty": "Medium",
+      "visuals": [
+        { "type": "table", "box_2d": [180, 120, 520, 880], "description": "Sample data table" }
+      ],
+      "tables": [
+        {
+          "label": "Table Q2(b)",
+          "headers": ["δ", "a", "b"],
+          "rows": [
+            ["-> A", "B", "E"],
+            ["B", "C", "F"],
+            ["* C", "D", "H"]
+          ]
+        }
+      ]
     }
   ]
 }
+
+STRUCTURED TABLES (critical for transition tables, truth tables, routing tables):
+- When a question includes a printed grid/table, add a "tables" array entry with:
+  { "label": "optional caption e.g. Table Q2(b)", "headers": ["col1","col2",...], "rows": [["r1c1","r1c2",...], ...] }
+- Preserve symbols exactly: δ, ->, *, state names, etc.
+- Put ONLY non-tabular prose in "context"/"stem" — do NOT duplicate the table as pipe-separated text if you provide "tables"
+- Multiple tables per question are allowed (use separate entries in "tables")
+
+MATHEMATICAL TRANSCRIPTION (critical — sign errors destroy student trust):
+- Transcribe every +, −, ×, ÷, =, exponent, subscript, and fraction bar EXACTLY as printed.
+- Do NOT simplify, merge, re-balance, or "correct" expressions. Never swap + for − or − for +.
+- Example: if the paper shows 3/(1+i) − 1/(2−i) + 1/(1−i), output that with a MINUS between
+  the first and second terms — not three plus signs.
+- Preserve complex-number notation verbatim: a + ib, 1+i, 2−i, conjugate, etc.
+- When a symbol is unclear in the scan, re-read carefully; do NOT guess an operator to make
+  the math look cleaner. Keep the expression in visuals[] if needed.
+- Use plain ASCII + and - for operators unless the paper clearly uses another symbol.
+
+VISUAL CONTENT (critical for students — do not skip):
+- Many papers are scanned; handwriting and low-quality print are common.
+- For EACH question, list every non-trivial visual in "visuals" — multiple entries allowed:
+  • printed tables (row/column grids) — ALWAYS include the table as a visual even if you also transcribe text into "context"
+  • diagrams, circuit/network/block/flow figures, graphs, charts, waveforms
+  • hand-drawn or handwritten sketches/figures that belong to the question
+- Each visual: { "type": "table"|"diagram"|"handwritten"|"graph"|"chart"|"other", "box_2d": [ymin,xmin,ymax,xmax], "description": "brief label" }
+- box_2d coordinates normalized 0-1000 on the visible page; tight boxes around each distinct visual
+- If text is handwritten/illegible but the question number is visible, still extract the question_number and best-effort text, AND include a visual with type "handwritten" covering the full question area
+- For relation schemas: transcribe text into "context" AND include a visual if the schema is shown as a formatted table/grid on the page
+- Use an empty array [] only when the question is pure typed text with no table/diagram/handwriting
+
+COMPLETENESS (student must not miss any question):
+- Extract EVERY question and sub-part on the page: 1, 1a, 1b, 2 OR 3, etc.
+- Include BOTH sides of every "OR" pair as separate question_number entries
+- Include low-mark (2-mark) questions
+- If text is unclear, extract what you can read and rely on visuals[] for the rest — do not omit the question
+- Before returning, count distinct question numbers printed on the page and verify your output covers each one
 
 Field rules for stem/context/instruction/sub_parts:
 - If a question is a SIMPLE single-part question with no shared setup and no
@@ -427,19 +956,42 @@ Rules:
 }
 
 function parseGeminiQuestionsResponse(rawText: string): any[] {
-  let parsed: { questions: any[] };
-  try {
-    parsed = JSON.parse(rawText);
-  } catch (e) {
-    throw new Error(
-      `Gemini returned invalid JSON: ${(e as Error).message}\nRaw: ${rawText.slice(0, 300)}`
-    );
-  }
+  const parsed = parseGeminiJsonObject<{ questions?: any[] }>(rawText);
   return parsed.questions ?? [];
 }
 
+function mergeVisualArrays(primary: any[] | undefined, secondary: any[] | undefined): any[] {
+  return dedupeVisuals([
+    ...(Array.isArray(primary) ? primary : []),
+    ...(Array.isArray(secondary) ? secondary : []),
+  ] as VisualMeta[]);
+}
+
 // When a question spans two pages, Gemini may return partial duplicates for
-// the same question_number — keep the richer entry.
+// the same question_number — keep the richer entry and preserve visual metadata.
+function mergeQuestionEntries(existing: any, incoming: any): any {
+  const existingLen = JSON.stringify(existing).length;
+  const incomingLen = JSON.stringify(incoming).length;
+  const primary = incomingLen > existingLen ? incoming : existing;
+  const secondary = primary === incoming ? existing : incoming;
+
+  const mergedVisuals = mergeVisualArrays(primary._visuals, secondary._visuals);
+  const mergedGeminiVisuals = [
+    ...(Array.isArray(primary.visuals) ? primary.visuals : []),
+    ...(Array.isArray(secondary.visuals) ? secondary.visuals : []),
+  ];
+
+  return {
+    ...primary,
+    _visuals: mergedVisuals,
+    visuals: mergedGeminiVisuals.length ? mergedGeminiVisuals : primary.visuals ?? secondary.visuals,
+    _question_block: primary._question_block ?? secondary._question_block,
+    _source_page: primary._source_page ?? secondary._source_page,
+    has_figure: primary.has_figure || secondary.has_figure,
+    figure_box_2d: primary.figure_box_2d ?? secondary.figure_box_2d,
+  };
+}
+
 function mergeQuestionsByNumber(allQuestions: any[]): any[] {
   const byNumber = new Map<string, any>();
 
@@ -456,9 +1008,7 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
       continue;
     }
 
-    const existingLen = JSON.stringify(existing).length;
-    const newLen = JSON.stringify(q).length;
-    if (newLen > existingLen) byNumber.set(key, q);
+    byNumber.set(key, mergeQuestionEntries(existing, q));
   }
 
   return Array.from(byNumber.values());
@@ -502,8 +1052,30 @@ async function extractQuestionsFromPdfPages(
     const rawText = result.response.text().replace(/```json|```/g, "").trim();
     log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
 
-    const pageQuestions = parseGeminiQuestionsResponse(rawText);
+    const pageQuestions = parseGeminiQuestionsResponse(rawText).map((question) => ({
+      ...question,
+      _source_page: pageNumber,
+    }));
     log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
+
+    const questionNumbers = pageQuestions
+      .map((question) => String(question.question_number ?? "").trim())
+      .filter(Boolean);
+
+    log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
+    const detection = await detectPageVisualRegions(
+      genAI,
+      pageBase64List[pageIndex],
+      pageNumber,
+      pageBase64List.length,
+      questionNumbers,
+    );
+    attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
+    log(
+      `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
+      `${detection.question_blocks.length} full-question block(s)`
+    );
+
     allQuestions.push(...pageQuestions);
   }
 
@@ -675,6 +1247,7 @@ async function processQuestionPaper(
   logMissingOrAlternates(questions);
 
   const normalizedContents = questions.map((q: any) => normalizeContent(q));
+  await attachExtractedVisualImages(supabase, paper_id, pdfBytes, questions, normalizedContents);
   const flattenedTexts = normalizedContents.map((c) => flattenContent(c));
 
   // ── STEP 6: Generate embeddings for semantic dedup ────────

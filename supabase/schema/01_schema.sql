@@ -748,6 +748,71 @@ CREATE INDEX idx_question_content_gin ON question USING GIN (content);
 CREATE INDEX idx_question_embedding ON question
   USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
 
+-- Fingerprint tables/images/visuals inside question.content for dedup.
+CREATE OR REPLACE FUNCTION question_media_fingerprint(p_content JSONB)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  WITH
+  table_parts AS (
+    SELECT 'table:' ||
+      lower(regexp_replace(coalesce(nullif(trim(tbl->>'label'), ''), ''), '\s+', ' ', 'g')) || ':' ||
+      lower(regexp_replace(
+        coalesce((
+          SELECT string_agg(value, '|' ORDER BY ord)
+          FROM jsonb_array_elements_text(tbl->'headers') WITH ORDINALITY AS h(value, ord)
+        ), ''),
+        '\s+', ' ', 'g'
+      )) || ':' ||
+      lower(regexp_replace(
+        coalesce((
+          SELECT string_agg(row_line, ';' ORDER BY row_ord)
+          FROM (
+            SELECT row_ord,
+              (
+                SELECT string_agg(cell, '|' ORDER BY cell_ord)
+                FROM jsonb_array_elements_text(row_elem) WITH ORDINALITY AS c(cell, cell_ord)
+              ) AS row_line
+            FROM jsonb_array_elements(tbl->'rows') WITH ORDINALITY AS r(row_elem, row_ord)
+          ) rows_sub
+        ), ''),
+        '\s+', ' ', 'g'
+      )) AS part
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(p_content->'tables') = 'array' THEN p_content->'tables' ELSE '[]'::jsonb END
+    ) AS tbl
+    WHERE p_content IS NOT NULL AND p_content <> 'null'::jsonb
+  ),
+  image_parts AS (
+    SELECT 'media:' ||
+      lower(regexp_replace(coalesce(img->>'type', ''), '\s+', ' ', 'g')) || ':' ||
+      lower(regexp_replace(coalesce(img->>'alt', ''), '\s+', ' ', 'g')) AS part
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(p_content->'images') = 'array' THEN p_content->'images' ELSE '[]'::jsonb END
+    ) AS img
+    WHERE p_content IS NOT NULL AND p_content <> 'null'::jsonb
+  ),
+  visual_parts AS (
+    SELECT 'media:' ||
+      lower(regexp_replace(coalesce(vis->>'type', ''), '\s+', ' ', 'g')) || ':' ||
+      lower(regexp_replace(coalesce(vis->>'description', ''), '\s+', ' ', 'g')) AS part
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(p_content->'visuals') = 'array' THEN p_content->'visuals' ELSE '[]'::jsonb END
+    ) AS vis
+    WHERE p_content IS NOT NULL AND p_content <> 'null'::jsonb
+  ),
+  all_parts AS (
+    SELECT part FROM table_parts
+    UNION
+    SELECT part FROM image_parts
+    UNION
+    SELECT part FROM visual_parts
+  )
+  SELECT coalesce(string_agg(part, E'\n' ORDER BY part), '')
+  FROM all_parts;
+$$;
+
 -- Lets the dedup RPC find candidate questions scoped to a subject
 -- without joining through topic on every comparison row.
 CREATE INDEX idx_question_appearance_paper ON question_appearance(question_paper_id);
@@ -870,6 +935,17 @@ $$;
 -- questions that mean the same thing but are worded differently
 -- across papers/years.
 --
+-- The Edge Function builds each embedding from the FULL flattened
+-- question text (stem, context, instruction, sub_parts), structured
+-- tables, and image/visual descriptors — not stem-only — so shared
+-- setup text and differing figures/tables affect matching.
+--
+-- After a semantic match, a media fingerprint (tables + image alt/
+-- type + visual type/description) must also agree when BOTH the
+-- candidate and incoming question carry media metadata. This stops
+-- two questions with similar wording but different diagrams/tables
+-- from being auto-linked.
+--
 -- Matching is scoped to the SAME SUBJECT (via topic_id → topic.
 -- subject_id), not the same topic, since the AI's topic_name
 -- assignment for a duplicate may drift slightly between papers
@@ -960,6 +1036,8 @@ DECLARE
   v_embedding           VECTOR(768);
   v_match_question_id   UUID;
   v_match_similarity     NUMERIC;
+  v_existing_media_fp    TEXT;
+  v_incoming_media_fp    TEXT;
   v_inserted            INT := 0;
   v_linked               INT := 0;
   v_new_topics           INT := 0;
@@ -1076,6 +1154,25 @@ BEGIN
         LIMIT 1;
 
       IF v_match_similarity IS NULL OR v_match_similarity < v_similarity_threshold THEN
+        v_match_question_id := NULL;
+        v_match_similarity := NULL;
+      END IF;
+    END IF;
+
+    -- When both sides carry tables/images/visuals, require the same
+    -- media fingerprint — otherwise treat as a new question even if
+    -- the embedding is similar (e.g. shared stem, different diagram).
+    IF v_match_question_id IS NOT NULL THEN
+      v_incoming_media_fp := question_media_fingerprint(v_content);
+
+      SELECT question_media_fingerprint(content)
+        INTO v_existing_media_fp
+        FROM question
+        WHERE id = v_match_question_id;
+
+      IF v_existing_media_fp <> ''
+         AND v_incoming_media_fp <> ''
+         AND v_existing_media_fp <> v_incoming_media_fp THEN
         v_match_question_id := NULL;
         v_match_similarity := NULL;
       END IF;
@@ -1273,6 +1370,19 @@ CREATE TABLE IF NOT EXISTS public.model_question_paper (
 CREATE INDEX IF NOT EXISTS model_question_paper_subject_id_idx
   ON public.model_question_paper (subject_id);
 
+-- Public bucket for uploaded/scanned past-paper PDFs.
+-- Path layout: {university}/{program}/{branch}/{subject_code}/{filename}.pdf
+-- Requires storage.objects SELECT policy in 02_permissions.sql (question_papers_public_read).
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'question-papers',
+  'question-papers',
+  true,
+  52428800,
+  ARRAY['application/pdf']::text[]
+)
+ON CONFLICT (id) DO NOTHING;
+
 -- Public bucket: these are our own AI-generated PDFs (not copyrighted
 -- scans), so a public bucket lets `getPublicUrl()` serve them directly
 -- without needing a `storage.objects` SELECT policy. Uploads only ever
@@ -1293,5 +1403,19 @@ VALUES (
   false,
   3145728,
   ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif']::text[]
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Public bucket for cropped question figures extracted during parse-question-paper.
+-- Uploads only happen from the Edge Function using the service-role key.
+-- Path layout: {question_paper_id}/{question_number}.png
+-- Requires storage.objects SELECT policy in 02_permissions.sql (see question_images_public_read).
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'question-images',
+  'question-images',
+  true,
+  5242880,
+  ARRAY['image/png', 'image/jpeg', 'image/webp']::text[]
 )
 ON CONFLICT (id) DO NOTHING;

@@ -1,0 +1,52 @@
+@use "../variables" as *;
+
+.question-figure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.question-figure {
+  margin: 0;
+  border: 1px solid $color-border;
+  border-radius: 0.5rem;
+  background: #fff;
+  overflow: hidden;
+
+  &__caption {
+    padding: 0.35rem 0.65rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: $color-text-muted;
+    background: $color-accent-surface;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &--loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 5rem;
+    padding: 1rem;
+  }
+
+  &--xs .question-figure__img {
+    max-height: 16rem;
+  }
+
+  &--sm .question-figure__img {
+    max-height: 22rem;
+  }
+}
+
+.question-figure__img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  object-fit: contain;
+}

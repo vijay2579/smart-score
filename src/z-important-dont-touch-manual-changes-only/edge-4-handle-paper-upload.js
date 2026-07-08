@@ -141,7 +141,54 @@ function parseSessionToken(raw: string): string | null {
 }
 
 // Gemini occasionally returns almost-valid JSON (extra trailing brace,
-// markdown fences, preamble text). Extract the first balanced object.
+// markdown fences, preamble text, or truncated output missing `}`).
+// Extract the first balanced object, repairing common truncation.
+function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> | null {
+  const trimmed = fragment.trimEnd();
+  if (!trimmed.startsWith("{")) return null;
+
+  try {
+    return JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    // fall through to brace repair
+  }
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "\"") inString = false;
+      continue;
+    }
+
+    if (ch === "\"") {
+      inString = true;
+      continue;
+    }
+
+    if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+  }
+
+  if (depth <= 0) return null;
+
+  let repaired = trimmed.replace(/,\s*$/, "");
+  if (inString) repaired += "\"";
+  repaired += "}".repeat(depth);
+
+  try {
+    return JSON.parse(repaired) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
   const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
 
@@ -185,8 +232,38 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
       }
     }
 
-    throw new Error(`Gemini metadata response was not valid JSON: ${cleaned.slice(0, 300)}`);
+    const repaired = tryParseJsonObjectFragment(cleaned.slice(start));
+    if (repaired) return repaired as T;
+
+    throw new Error(`Gemini response was not valid JSON: ${cleaned.slice(0, 300)}`);
   }
+}
+
+function parseMetadataFallback(text: string): ExtractedMetadata | null {
+  const pickString = (key: string): string | null => {
+    const match = text.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`, "i"));
+    if (!match) return null;
+    return match[1].replace(/\\"/g, "\"").trim() || null;
+  };
+
+  const pickNumber = (key: string): number | null => {
+    const match = text.match(new RegExp(`"${key}"\\s*:\\s*(\\d+)`, "i"));
+    return match ? Number(match[1]) : null;
+  };
+
+  const subject_name = pickString("subject_name");
+  const session = pickString("session");
+  const year = pickNumber("year");
+  const semester = pickString("semester") ?? pickNumber("semester");
+
+  if (!subject_name || !year || !session || semester == null) return null;
+
+  return {
+    subject_name,
+    semester,
+    year,
+    session,
+  };
 }
 
 // ------------------------------------------------------------
@@ -746,11 +823,10 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0,
-        // gemini-3.5-flash defaults to "medium" thinking, which is
-        // overkill (and more expensive) for a page-1 field-extraction
-        // task. "low" keeps this fast/cheap — bump if you see accuracy
-        // issues on messy/scanned headers.
-        thinkingConfig: { thinkingLevel: "low" },
+        // Thinking tokens share maxOutputTokens on Gemini 2.5+/3.x. A small
+        // cap caused truncated JSON (missing closing `}`). Omit thinkingConfig
+        // and keep a generous budget — same approach as parse-question-paper.
+        maxOutputTokens: 4096,
       },
     }),
   });
@@ -766,8 +842,8 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
 
   // Same retry pattern as parse-question-paper: RECITATION can be
   // transient, especially on short header text — retry once.
-  if (finishReason === "RECITATION" && attempt < 3) {
-    log(`Gemini RECITATION on metadata extraction, retrying (attempt ${attempt + 1})`);
+  if ((finishReason === "RECITATION" || finishReason === "MAX_TOKENS") && attempt < 3) {
+    log(`Gemini ${finishReason} on metadata extraction, retrying (attempt ${attempt + 1})`);
     await new Promise((r) => setTimeout(r, 500 * attempt));
     return extractMetadataWithGemini(pdfBase64, attempt + 1);
   }
@@ -781,9 +857,15 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
   try {
     parsed = parseGeminiJsonObject<ExtractedMetadata>(text);
   } catch (err) {
-    throw new Error(
-      `Gemini metadata response was not valid JSON: ${text}\n${(err as Error).message}`
-    );
+    const fallback = parseMetadataFallback(text);
+    if (fallback) {
+      log(`WARNING: metadata JSON parse failed — recovered fields via fallback (${(err as Error).message})`);
+      parsed = fallback;
+    } else {
+      throw new Error(
+        `Gemini metadata response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`
+      );
+    }
   }
 
   if (!parsed.subject_name || !parsed.year || !parsed.session) {

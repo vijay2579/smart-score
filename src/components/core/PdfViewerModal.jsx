@@ -177,7 +177,8 @@ export default function PdfViewerModal({ pdfUrl, title, onClose }) {
             )}
             {status === "error" && (
               <p className="py-10 text-center text-sm text-red-600">
-                Couldn&apos;t load this paper. Please try again in a moment.
+                Couldn&apos;t load this paper. The PDF may be missing from storage or the link may
+                be outdated — try re-uploading the paper file to the question-papers bucket.
               </p>
             )}
             <div ref={containerRef} />

@@ -120,9 +120,9 @@ The app signs in with **Google OAuth** only (`src/lib/auth.js`).
 | Bucket | Created by schema? | Purpose |
 |--------|-------------------|---------|
 | `model-papers` | Yes (`01_schema.sql`) | AI-generated model paper PDFs |
-| `question-papers` | **No — create manually** | Uploaded/scanned past-paper PDFs |
+| `question-papers` | Yes (`01_schema.sql`) | Uploaded/scanned past-paper PDFs |
 
-Create `question-papers` in Dashboard → **Storage** → **New bucket**:
+Create `question-papers` in Dashboard → **Storage** → **New bucket** if the schema insert did not run:
 
 - Name: `question-papers`
 - Public: **Yes** (PDFs are served via public URLs in the app)

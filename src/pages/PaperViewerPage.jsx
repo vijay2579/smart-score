@@ -3,6 +3,7 @@ import { usePaperArchive } from "../context/PaperArchiveContext";
 import PaperViewer from "../components/core/PaperViewer";
 import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
 import { EMPTY_STATE } from "../styles/ui";
 
 function paperLabel(paper) {
@@ -12,6 +13,7 @@ function paperLabel(paper) {
 export default function PaperViewerPage() {
   const { subject } = useSelectedSubject();
   const { paper } = usePaperArchive();
+  const pdfUrl = paper ? resolveQuestionPaperPdfUrl(paper) : null;
 
   return (
     <PageShell>
@@ -19,8 +21,8 @@ export default function PaperViewerPage() {
       {subject && !paper && <div className={EMPTY_STATE}>Select a paper to view its questions.</div>}
       {subject && paper && (
         <>
-          {paper.pdf_url && (
-            <ViewOriginalPaperLink pdfUrl={paper.pdf_url} title={paperLabel(paper)} className="mb-3" />
+          {pdfUrl && (
+            <ViewOriginalPaperLink pdfUrl={pdfUrl} title={paperLabel(paper)} className="mb-3" />
           )}
           <PaperViewer paperId={paper.id} paper={paper} subject={subject} />
         </>

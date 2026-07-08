@@ -11,7 +11,13 @@ function looksLikeStructuredQuestion(value) {
     value &&
       typeof value === "object" &&
       !Array.isArray(value) &&
-      (Array.isArray(value.sub_parts) || typeof value.stem === "string" || typeof value.instruction === "string"),
+      (Array.isArray(value.sub_parts) ||
+        typeof value.stem === "string" ||
+        typeof value.instruction === "string" ||
+        (Array.isArray(value.tables) && value.tables.length > 0) ||
+        (Array.isArray(value.images) && value.images.length > 0) ||
+        (Array.isArray(value.visuals) && value.visuals.length > 0) ||
+        (value.figure && Array.isArray(value.figure.box_2d))),
   );
 }
 
