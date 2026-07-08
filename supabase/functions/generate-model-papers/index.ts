@@ -320,40 +320,64 @@ const PDF_SYMBOL_REPLACEMENTS = {
   "γ": "gamma",
   "λ": "lambda",
   "μ": "mu",
+  "ω": "omega",
+  "Ω": "Omega",
+  "θ": "theta",
+  "Θ": "Theta",
+  "φ": "phi",
+  "Φ": "Phi",
+  "ψ": "psi",
+  "Ψ": "Psi",
+  "ε": "epsilon",
+  "η": "eta",
+  "ν": "nu",
+  "ξ": "xi",
+  "ζ": "zeta",
+  "κ": "kappa",
+  "δ": "delta",
+  "∫": "integral",
+  "∂": "partial",
+  "±": "+/-",
+  "·": "*",
+  "′": "'",
+  "″": "''",
+  "°": " deg",
+  "²": "^2",
+  "³": "^3",
+  "½": "1/2",
+  "¼": "1/4",
+  "¾": "3/4",
   "•": "-",
   "…": "...",
 };
 
-function canEncode(font, ch) {
-  try {
-    font.widthOfTextAtSize(ch, 10);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function sanitizeForPdf(font, value) {
+function sanitizeForPdf(_font, value) {
   if (!value) return "";
   let text = String(value);
   for (const [symbol, replacement] of Object.entries(PDF_SYMBOL_REPLACEMENTS)) {
     if (text.includes(symbol)) text = text.split(symbol).join(replacement);
   }
 
-  let safe = "";
-  for (const ch of text) {
-    if (ch.charCodeAt(0) < 128 || canEncode(font, ch)) safe += ch;
-  }
-  return safe.replace(/[ \t]{2,}/g, " ").trim();
+  // Standard-14 fonts only support WinAnsi — keep printable ASCII after replacements.
+  return text
+    .replace(/[^\x20-\x7E\n\r\t]/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+function safeWidthOfTextAtSize(font, text, size) {
+  const safe = sanitizeForPdf(font, text);
+  return font.widthOfTextAtSize(safe, size);
 }
 
 function wrapText(text, font, size, maxWidth) {
-  const words = (text || "").split(/\s+/).filter(Boolean);
+  const safeText = sanitizeForPdf(font, text);
+  const words = safeText.split(/\s+/).filter(Boolean);
   const lines = [];
   let current = "";
   for (const word of words) {
     const attempt = current ? `${current} ${word}` : word;
-    if (current && font.widthOfTextAtSize(attempt, size) > maxWidth) {
+    if (current && safeWidthOfTextAtSize(font, attempt, size) > maxWidth) {
       lines.push(current);
       current = word;
     } else {
@@ -380,9 +404,10 @@ async function buildPaperPdf({ university, program, branch, subject, paperNumber
   }
 
   function drawCentered(text, useFont, size, gapAfter = 4) {
+    const safeText = sanitizeForPdf(font, text);
     ensureSpace(size + gapAfter);
-    const width = useFont.widthOfTextAtSize(text, size);
-    page.drawText(text, { x: (PAGE_WIDTH - width) / 2, y, size, font: useFont });
+    const width = safeWidthOfTextAtSize(useFont, safeText, size);
+    page.drawText(safeText, { x: (PAGE_WIDTH - width) / 2, y, size, font: useFont });
     y -= size + gapAfter;
   }
 
@@ -404,8 +429,6 @@ async function buildPaperPdf({ university, program, branch, subject, paperNumber
       y -= size + lineGap;
     }
   }
-
-  // Header: blank USN box (students fill this in by hand, as on a real paper)
   ensureSpace(28);
   page.drawText("USN", { x: MARGIN, y: y - 4, size: 10, font: boldFont });
   for (let i = 0; i < 10; i += 1) {
@@ -427,10 +450,10 @@ async function buildPaperPdf({ university, program, branch, subject, paperNumber
     4,
   );
   drawCentered("MODEL QUESTION PAPER", boldFont, 12, 4);
-  drawCentered(`(AI-generated \u2014 Model Paper ${paperNumber})`, font, 8.5, 6);
+  drawCentered(`(AI-generated - Model Paper ${paperNumber})`, font, 8.5, 6);
   if (program?.name || branch?.name) {
     drawCentered(
-      sanitizeForPdf(font, [program?.name, branch?.name].filter(Boolean).join(" \u2014 ")),
+      sanitizeForPdf(font, [program?.name, branch?.name].filter(Boolean).join(" - ")),
       font,
       10,
       4,

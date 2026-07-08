@@ -1,0 +1,350 @@
+import { useEffect, useMemo, useState } from "react";
+import AdminPagination from "../../components/admin/AdminPagination";
+import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
+import Banner from "../../components/core/Banner";
+import Loader from "../../components/core/Loader";
+import MultiSelectFilter from "../../components/core/MultiSelectFilter";
+import { useGetAdminPaperIssuesQuery, useGetAdminSubjectOptionsQuery } from "../../store/contentApi";
+import {
+  PAPER_ISSUE_CODE_LABELS,
+  PAPER_ISSUE_OUTCOME_LABELS,
+  PAPER_ISSUE_STAGE_FILTER_OPTIONS,
+  PAPER_ISSUE_STAGE_LABELS,
+  paperIssueMetadataSummary,
+  paperProcessingOutcomeFilterOptions,
+} from "../../utils/paperProcessingIssues";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { formatDate, formatDateTimeOrDash } from "../../utils/date";
+
+const OUTCOME_BADGE_VARIANTS = {
+  completed: BADGE_VARIANTS.green,
+  pending: BADGE_VARIANTS.amber,
+  processing: BADGE_VARIANTS.blue,
+  rejected: BADGE_VARIANTS.amber,
+  failed: BADGE_VARIANTS.red,
+  skipped: BADGE_VARIANTS.neutral,
+};
+
+function folderLabel(row) {
+  if (row.folderCanonicalName && row.folderSubjectName) {
+    return `${row.folderSubjectName} (${row.folderCanonicalName})`;
+  }
+  return row.folderCanonicalName || row.folderSubjectName || "—";
+}
+
+function examLabel(row) {
+  if (row.year && row.session) return `${row.year} ${row.session}`;
+  return paperIssueMetadataSummary(row.extractedMetadata);
+}
+
+function FilterChip({ label, onRemove }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+    >
+      <span>{label}</span>
+      <span aria-hidden="true" className="text-slate-400">×</span>
+    </button>
+  );
+}
+
+export default function AdminPaperIssuesPage() {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [selectedStages, setSelectedStages] = useState([]);
+  const [selectedOutcomes, setSelectedOutcomes] = useState([]);
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState([]);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const resetToFirstPage = useAdminPageReset(setPage);
+
+  const { data: subjects = [], isLoading: subjectsLoading } = useGetAdminSubjectOptionsQuery();
+
+  const subjectFilterOptions = useMemo(
+    () =>
+      subjects.map((subject) => ({
+        value: subject.id,
+        label: subject.canonical_name || subject.full_name,
+      })),
+    [subjects],
+  );
+
+  const outcomeFilterOptions = useMemo(
+    () => paperProcessingOutcomeFilterOptions(selectedStages),
+    [selectedStages],
+  );
+
+  useEffect(() => {
+    const allowed = new Set(outcomeFilterOptions.map((option) => option.value));
+    setSelectedOutcomes((current) => current.filter((value) => allowed.has(value)));
+  }, [outcomeFilterOptions]);
+
+  const subjectLabelById = useMemo(
+    () => new Map(subjectFilterOptions.map((option) => [option.value, option.label])),
+    [subjectFilterOptions],
+  );
+
+  const activeFilterChips = useMemo(() => {
+    const chips = [];
+
+    for (const value of selectedStages) {
+      chips.push({
+        key: `stage-${value}`,
+        label: `Stage: ${PAPER_ISSUE_STAGE_LABELS[value] ?? value}`,
+        onRemove: () => resetToFirstPage(setSelectedStages)(selectedStages.filter((item) => item !== value)),
+      });
+    }
+
+    for (const value of selectedOutcomes) {
+      chips.push({
+        key: `outcome-${value}`,
+        label: `Outcome: ${PAPER_ISSUE_OUTCOME_LABELS[value] ?? value}`,
+        onRemove: () => resetToFirstPage(setSelectedOutcomes)(selectedOutcomes.filter((item) => item !== value)),
+      });
+    }
+
+    for (const value of selectedSubjectIds) {
+      chips.push({
+        key: `subject-${value}`,
+        label: `Subject: ${subjectLabelById.get(value) ?? value}`,
+        onRemove: () => resetToFirstPage(setSelectedSubjectIds)(selectedSubjectIds.filter((item) => item !== value)),
+      });
+    }
+
+    if (dateFrom) {
+      chips.push({
+        key: "date-from",
+        label: `From: ${formatDate(dateFrom)}`,
+        onRemove: () => resetToFirstPage(setDateFrom)(""),
+      });
+    }
+
+    if (dateTo) {
+      chips.push({
+        key: "date-to",
+        label: `To: ${formatDate(dateTo)}`,
+        onRemove: () => resetToFirstPage(setDateTo)(""),
+      });
+    }
+
+    if (search.trim()) {
+      chips.push({
+        key: "search",
+        label: `Search: ${search.trim()}`,
+        onRemove: () => resetToFirstPage(setSearch)(""),
+      });
+    }
+
+    return chips;
+  }, [
+    dateFrom,
+    dateTo,
+    resetToFirstPage,
+    search,
+    selectedOutcomes,
+    selectedStages,
+    selectedSubjectIds,
+    subjectLabelById,
+  ]);
+
+  const { data, isLoading, isFetching, isError, error } = useGetAdminPaperIssuesQuery({
+    page,
+    pageSize: ADMIN_PAGE_SIZE,
+    search,
+    stages: selectedStages.length > 0 ? selectedStages : undefined,
+    outcomes: selectedOutcomes.length > 0 ? selectedOutcomes : undefined,
+    subjectIds: selectedSubjectIds.length > 0 ? selectedSubjectIds : undefined,
+    dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+    dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
+  });
+
+  const rows = data?.rows ?? [];
+  const totalCount = data?.totalCount ?? 0;
+  const missingTable =
+    isError &&
+    (error?.code === "42P01" ||
+      error?.message?.includes("paper_processing_issue") ||
+      error?.message?.includes("does not exist"));
+
+  function clearAllFilters() {
+    setPage(1);
+    setSearch("");
+    setSelectedStages([]);
+    setSelectedOutcomes([]);
+    setSelectedSubjectIds([]);
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl p-6 lg:p-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-slate-900">Paper processing</h1>
+        <p className="mt-1 max-w-3xl text-sm text-slate-600">
+          Track every PDF upload — successful processing, in-progress papers, and failures — with
+          clear details on what happened and what to fix.
+        </p>
+      </div>
+
+      <Banner>
+        {missingTable
+          ? "The paper processing log is not available yet. Run the latest database schema update, then refresh."
+          : isError
+            ? "Couldn't load paper processing history. Please refresh the page."
+            : null}
+      </Banner>
+
+      <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2">
+        <AdminSearchInput
+          value={search}
+          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+          placeholder="Search file, subject, message…"
+          className="w-72"
+        />
+
+        <MultiSelectFilter
+          label="Stage"
+          options={PAPER_ISSUE_STAGE_FILTER_OPTIONS}
+          selected={selectedStages}
+          onChange={resetToFirstPage(setSelectedStages)}
+          alwaysSearchable
+          showSelectedSummary
+        />
+
+        <MultiSelectFilter
+          label="Outcome"
+          options={outcomeFilterOptions}
+          selected={selectedOutcomes}
+          onChange={resetToFirstPage(setSelectedOutcomes)}
+          alwaysSearchable
+          showSelectedSummary
+        />
+
+        <MultiSelectFilter
+          label="Subjects"
+          options={subjectFilterOptions}
+          selected={selectedSubjectIds}
+          onChange={resetToFirstPage(setSelectedSubjectIds)}
+          disabled={subjectsLoading}
+          alwaysSearchable
+          showSelectedSummary
+        />
+
+        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
+          From
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
+            className={`${FORM_INPUT} w-40 text-sm`}
+          />
+        </label>
+
+        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
+          To
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
+            className={`${FORM_INPUT} w-40 text-sm`}
+          />
+        </label>
+      </div>
+
+      {activeFilterChips.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {activeFilterChips.map((chip) => (
+            <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+          ))}
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="text-xs font-medium text-slate-500 hover:text-slate-700"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="mt-10 flex justify-center">
+          <Loader label="Loading paper processing history…" />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className={`${EMPTY_STATE} mt-6`}>No paper uploads match your filters.</div>
+      ) : (
+        <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1040px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Date & time</th>
+                  <th className="px-4 py-3">File</th>
+                  <th className="px-4 py-3">Stage</th>
+                  <th className="px-4 py-3">Outcome</th>
+                  <th className="px-4 py-3">Result</th>
+                  <th className="px-4 py-3">Details</th>
+                  <th className="px-4 py-3">Subject</th>
+                  <th className="px-4 py-3">Exam</th>
+                  <th className="px-4 py-3">Questions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="align-top">
+                    <td className="px-4 py-3 text-slate-600">{formatDateTimeOrDash(row.createdAt)}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{row.fileName}</p>
+                      <p className="mt-1 break-all text-xs text-slate-400">{row.storagePath}</p>
+                      {row.questionPaperId && (
+                        <p className="mt-1 text-xs text-slate-500">Paper ID: {row.questionPaperId}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>
+                        {PAPER_ISSUE_STAGE_LABELS[row.stage] ?? row.stage}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`${BADGE} ${OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral}`}>
+                        {PAPER_ISSUE_OUTCOME_LABELS[row.outcome] ?? row.outcome}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{row.title}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
+                        {row.isLegacy ? " • recorded before issue tracking" : ""}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      <p>{row.message}</p>
+                      {row.technicalDetail && row.technicalDetail !== row.message && (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-xs font-medium text-slate-500">Technical details</summary>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-500">{row.technicalDetail}</p>
+                        </details>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{folderLabel(row)}</td>
+                    <td className="px-4 py-3 text-slate-600">{examLabel(row)}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {row.totalQuestions != null ? row.totalQuestions : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="border-t border-slate-100 px-4 py-3">
+            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

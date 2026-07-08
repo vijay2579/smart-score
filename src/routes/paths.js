@@ -18,6 +18,7 @@ export const ROUTES = {
   adminCreditPayments: "/admin/credit-payments",
   adminSettings: "/admin/settings",
   adminFeedback: "/admin/feedback",
+  adminPaperIssues: "/admin/paper-issues",
   feedback: "/feedback",
 };
 

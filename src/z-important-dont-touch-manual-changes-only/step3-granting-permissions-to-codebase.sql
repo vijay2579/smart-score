@@ -87,6 +87,7 @@ GRANT SELECT ON public.subject_alias TO authenticated;
 GRANT SELECT ON public.topic TO authenticated;
 GRANT SELECT ON public.question TO authenticated;
 GRANT SELECT ON public.question_paper TO authenticated;
+GRANT SELECT ON public.paper_processing_issue TO authenticated;
 GRANT SELECT ON public.question_appearance TO authenticated;
 GRANT SELECT ON public.question_solution TO authenticated;
 
@@ -269,6 +270,11 @@ DROP POLICY IF EXISTS "admin_read_all_payment_queries" ON public.user_payment_qu
 CREATE POLICY "admin_read_all_payment_queries" ON public.user_payment_query
   FOR SELECT USING (public.is_admin_user());
 
+ALTER TABLE public.paper_processing_issue ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "admin_read_all_paper_processing_issues" ON public.paper_processing_issue;
+CREATE POLICY "admin_read_all_paper_processing_issues" ON public.paper_processing_issue
+  FOR SELECT USING (public.is_admin_user());
+
 DROP POLICY IF EXISTS "admin_update_payment_query_status" ON public.user_payment_query;
 CREATE POLICY "admin_update_payment_query_status" ON public.user_payment_query
   FOR UPDATE USING (public.is_admin_user())
@@ -285,6 +291,14 @@ CREATE POLICY "question_images_public_read"
   ON storage.objects FOR SELECT
   TO public
   USING (bucket_id = 'question-images');
+
+-- Past-paper PDFs (`question-papers` bucket): public read for PdfViewerModal /
+-- renderPdfFigureCrop. Uploads happen via Dashboard or storage webhook.
+DROP POLICY IF EXISTS "question_papers_public_read" ON storage.objects;
+CREATE POLICY "question_papers_public_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'question-papers');
 
 DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report

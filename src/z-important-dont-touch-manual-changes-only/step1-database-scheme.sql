@@ -35,6 +35,7 @@ DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
 DROP FUNCTION IF EXISTS public.deactivate_expired_syllabus_search_reports() CASCADE;
 DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
 DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
+DROP TABLE IF EXISTS paper_processing_issue CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
@@ -694,6 +695,36 @@ CREATE INDEX idx_user_payment_query_status ON user_payment_query(status);
 
 CREATE INDEX idx_user_payment_query_user_created ON user_payment_query(user_id, created_at DESC);
 CREATE INDEX idx_user_payment_query_created ON user_payment_query(created_at DESC);
+
+-- paper_processing_issue: admin-visible log of PDF uploads that were
+-- rejected before insert, skipped as duplicates, or failed during
+-- question extraction. Populated by handle-paper-upload and
+-- parse-question-paper (service role inserts; admins read via RLS).
+CREATE TABLE paper_processing_issue (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    question_paper_id UUID REFERENCES question_paper(id) ON DELETE SET NULL,
+    storage_path TEXT NOT NULL,
+    file_name VARCHAR(255),
+    stage VARCHAR(20) NOT NULL CHECK (stage IN ('upload', 'extraction')),
+    outcome VARCHAR(20) NOT NULL CHECK (outcome IN ('rejected', 'failed', 'skipped')),
+    issue_code VARCHAR(50) NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    technical_detail TEXT,
+    extracted_metadata JSONB,
+    folder_subject_code VARCHAR(50),
+    folder_subject_name TEXT,
+    folder_canonical_name VARCHAR(100),
+    year SMALLINT,
+    session VARCHAR(10),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_paper_processing_issue_created ON paper_processing_issue(created_at DESC);
+CREATE INDEX idx_paper_processing_issue_stage ON paper_processing_issue(stage);
+CREATE INDEX idx_paper_processing_issue_outcome ON paper_processing_issue(outcome);
+CREATE INDEX idx_paper_processing_issue_storage_path ON paper_processing_issue(storage_path);
+CREATE INDEX idx_paper_processing_issue_paper_id ON paper_processing_issue(question_paper_id);
 
 CREATE TABLE ai_processing_log (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1369,6 +1400,19 @@ CREATE TABLE IF NOT EXISTS public.model_question_paper (
 
 CREATE INDEX IF NOT EXISTS model_question_paper_subject_id_idx
   ON public.model_question_paper (subject_id);
+
+-- Public bucket for uploaded/scanned past-paper PDFs.
+-- Path layout: {university}/{program}/{branch}/{subject_code}/{filename}.pdf
+-- Requires storage.objects SELECT policy in 02_permissions.sql (question_papers_public_read).
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'question-papers',
+  'question-papers',
+  true,
+  52428800,
+  ARRAY['application/pdf']::text[]
+)
+ON CONFLICT (id) DO NOTHING;
 
 -- Public bucket: these are our own AI-generated PDFs (not copyrighted
 -- scans), so a public bucket lets `getPublicUrl()` serve them directly

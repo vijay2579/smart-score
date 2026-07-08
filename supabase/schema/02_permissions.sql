@@ -87,6 +87,7 @@ GRANT SELECT ON public.subject_alias TO authenticated;
 GRANT SELECT ON public.topic TO authenticated;
 GRANT SELECT ON public.question TO authenticated;
 GRANT SELECT ON public.question_paper TO authenticated;
+GRANT SELECT ON public.paper_processing_issue TO authenticated;
 GRANT SELECT ON public.question_appearance TO authenticated;
 GRANT SELECT ON public.question_solution TO authenticated;
 
@@ -267,6 +268,11 @@ CREATE POLICY "own_payment_query_insert" ON public.user_payment_query
 
 DROP POLICY IF EXISTS "admin_read_all_payment_queries" ON public.user_payment_query;
 CREATE POLICY "admin_read_all_payment_queries" ON public.user_payment_query
+  FOR SELECT USING (public.is_admin_user());
+
+ALTER TABLE public.paper_processing_issue ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "admin_read_all_paper_processing_issues" ON public.paper_processing_issue;
+CREATE POLICY "admin_read_all_paper_processing_issues" ON public.paper_processing_issue
   FOR SELECT USING (public.is_admin_user());
 
 DROP POLICY IF EXISTS "admin_update_payment_query_status" ON public.user_payment_query;

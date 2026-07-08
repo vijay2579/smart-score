@@ -32,6 +32,8 @@ export default function MultiSelectFilter({
   disabled = false,
   fill = false,
   accent = "marks",
+  alwaysSearchable = false,
+  showSelectedSummary = false,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -107,6 +109,14 @@ export default function MultiSelectFilter({
   }
 
   const isActive = selected.length > 0;
+  const selectedLabels = options
+    .filter((option) => selected.includes(option.value))
+    .map((option) => option.label);
+  const buttonLabel = (() => {
+    if (!showSelectedSummary || selectedLabels.length === 0) return label;
+    if (selectedLabels.length <= 2) return `${label}: ${selectedLabels.join(", ")}`;
+    return `${label}: ${selectedLabels[0]} +${selectedLabels.length - 1}`;
+  })();
 
   return (
     <div className={`relative min-w-0 ${fill ? "flex-1" : "shrink-0"}`} ref={containerRef}>
@@ -125,7 +135,7 @@ export default function MultiSelectFilter({
             : `app-btn app-btn--filter${isActive ? " app-btn--filter-active" : ""} min-w-0`
         }
       >
-        <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate flex-1 text-left"}>{label}</span>
+        <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate flex-1 text-left"}>{buttonLabel}</span>
         <span className={fill ? "global-filter-bar__filter-btn__trail" : "ml-auto flex shrink-0 items-center gap-1"}>
           {selected.length > 0 && (
             <span
@@ -155,7 +165,7 @@ export default function MultiSelectFilter({
             }}
             className="filter-dropdown z-[60]"
           >
-            {options.length > 6 && (
+            {(alwaysSearchable || options.length > 6) && (
               <input
                 type="text"
                 value={query}

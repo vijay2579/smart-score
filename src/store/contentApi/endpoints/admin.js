@@ -1,5 +1,14 @@
 import { supabase } from "../../../utils/supabase";
 import {
+  normalizeLegacyFailedPaperRow,
+  normalizePaperIssueRow,
+  normalizeQuestionPaperRow,
+  normalizeUploadSuccessRow,
+  paperProcessingRowMatchesDateRange,
+  paperProcessingRowMatchesFilters,
+  paperProcessingRowMatchesSubject,
+} from "../../../utils/paperProcessingIssues";
+import {
   isMissingLinkedPaymentColumnError,
   isMissingStatusColumnError,
   paymentQueryStatusOrDefault,
@@ -562,6 +571,109 @@ export function buildAdminEndpoints(builder) {
         if (!data) return { error: { message: "Subscription payment not found." } };
         return { data: { kind: "subscription", order: data } };
       },
+    }),
+
+    getAdminPaperIssues: builder.query({
+      async queryFn({
+        page = 1,
+        pageSize = 15,
+        search = "",
+        stages,
+        outcomes,
+        subjectIds,
+        dateFrom,
+        dateTo,
+      } = {}) {
+        const { data: issueRows, error: issueError } = await supabase
+          .from("paper_processing_issue")
+          .select(
+            `id, question_paper_id, storage_path, file_name, stage, outcome, issue_code,
+             title, message, technical_detail, extracted_metadata, folder_subject_code,
+             folder_subject_name, folder_canonical_name, year, session, created_at`,
+          )
+          .order("created_at", { ascending: false })
+          .limit(1000);
+
+        if (issueError) return { error: issueError };
+
+        let paperQuery = supabase
+          .from("question_paper")
+          .select(`
+            id, year, session, file_name, storage_path, processing_status, processing_error,
+            total_questions, created_at, updated_at,
+            subject_alias:subject_alias_id (
+              full_name,
+              subject:subject_id ( id, canonical_name, full_name )
+            )
+          `)
+          .order("updated_at", { ascending: false })
+          .limit(1500);
+
+        if (dateFrom) paperQuery = paperQuery.gte("created_at", dateFrom);
+        if (dateTo) paperQuery = paperQuery.lte("created_at", dateTo);
+
+        const { data: paperRows, error: paperError } = await paperQuery;
+        if (paperError) return { error: paperError };
+
+        const trackedPaperIds = new Set((issueRows ?? []).map((row) => row.question_paper_id).filter(Boolean));
+        const allPapers = paperRows ?? [];
+
+        const merged = [
+          ...(issueRows ?? []).map(normalizePaperIssueRow),
+          ...allPapers.flatMap((paper) => {
+            const rows = [normalizeUploadSuccessRow(paper)];
+            if (paper.processing_status === "failed") {
+              if (!trackedPaperIds.has(paper.id)) rows.push(normalizeLegacyFailedPaperRow(paper));
+            } else {
+              rows.push(normalizeQuestionPaperRow(paper));
+            }
+            return rows;
+          }),
+        ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        const subjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0 ? subjectIds : null;
+
+        let subjectCanonicalNames = null;
+        if (subjectFilter) {
+          const { data: subjectRows, error: subjectError } = await supabase
+            .from("subject")
+            .select("id, canonical_name")
+            .in("id", subjectFilter);
+          if (subjectError) return { error: subjectError };
+          subjectCanonicalNames = new Set((subjectRows ?? []).map((subject) => subject.canonical_name));
+        }
+
+        const trimmed = search.trim().toLowerCase();
+        const filtered = merged.filter((row) => {
+          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes })) return false;
+          if (!paperProcessingRowMatchesSubject(row, subjectFilter, subjectCanonicalNames)) return false;
+          if (!paperProcessingRowMatchesDateRange(row, dateFrom, dateTo)) return false;
+          if (!trimmed) return true;
+          const haystack = [
+            row.storagePath,
+            row.fileName,
+            row.title,
+            row.message,
+            row.folderSubjectName,
+            row.folderCanonicalName,
+            row.technicalDetail,
+            row.totalQuestions != null ? String(row.totalQuestions) : null,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(trimmed);
+        });
+
+        const from = (page - 1) * pageSize;
+        return {
+          data: {
+            rows: filtered.slice(from, from + pageSize),
+            totalCount: filtered.length,
+          },
+        };
+      },
+      providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
   };
 }

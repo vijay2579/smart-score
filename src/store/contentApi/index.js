@@ -87,6 +87,7 @@ export const {
   useGetMyPaymentQueriesQuery,
   useSubmitPaymentQueryMutation,
   useGetAdminPaymentQueriesQuery,
+  useGetAdminPaperIssuesQuery,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
 } = contentApi;

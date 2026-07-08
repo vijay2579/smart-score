@@ -13,6 +13,23 @@ export function formatDateOrDash(iso) {
   return iso ? formatDate(iso) : "—";
 }
 
+/** Date + time for admin audit tables. */
+export function formatDateTime(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+export function formatDateTimeOrDash(iso) {
+  return iso ? formatDateTime(iso) : "—";
+}
+
 export function daysUntil(iso) {
   if (!iso) return null;
   return Math.max(Math.ceil((new Date(iso).getTime() - Date.now()) / MS_PER_DAY), 0);
