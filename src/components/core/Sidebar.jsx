@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 import {
@@ -120,6 +121,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
+  const { paymentsEnabled } = usePaywallSettings();
   const [openSections, setOpenSections] = useState({
     aiInsights: true,
     pastPapers: true,
@@ -218,7 +220,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
         )}
       </nav>
 
-      {!profile?.is_admin && (
+      {!profile?.is_admin && paymentsEnabled && (
         <div className="sidebar__upgrade-wrap">
           <button
             type="button"

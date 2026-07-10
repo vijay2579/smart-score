@@ -33,7 +33,7 @@ export default function AppLayout() {
 
   useEffect(() => {
     if (loading || active || !user?.id || !profileComplete) return;
-    if (pathname !== ROUTES.dashboard) return;
+    if (pathname !== ROUTES.mostAppeared && pathname !== ROUTES.dashboard) return;
 
     if (hasCompletedTour(user.id)) {
       clearPendingTour();

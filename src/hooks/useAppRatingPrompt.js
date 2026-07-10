@@ -4,6 +4,10 @@ import { useOnboardingTour } from "../context/OnboardingTourContext";
 import { isDetailsComplete } from "../lib/auth";
 import { useGetMyAppRatingQuery } from "../store/contentApi";
 import {
+  hasCompletedTour,
+  hasPendingTour,
+} from "../lib/onboardingTour";
+import {
   readRatingDismissedAt,
   shouldShowAppRatingPrompt,
   writeRatingDismissedAt,
@@ -30,6 +34,12 @@ export default function useAppRatingPrompt() {
 
   useEffect(() => {
     if (!user?.id || isFetching || !isSuccess) {
+      setVisible(false);
+      return;
+    }
+
+    // Prefer the onboarding tour over the rating prompt after first profile setup.
+    if (tourActive || hasPendingTour() || !hasCompletedTour(user.id)) {
       setVisible(false);
       return;
     }

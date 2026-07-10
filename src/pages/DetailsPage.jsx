@@ -122,7 +122,7 @@ export default function DetailsPage() {
       const justCompletedDetails = !wasComplete && isDetailsComplete(nextProfile);
       if (justCompletedDetails) {
         markTourPending();
-        navigate(ROUTES.dashboard, { replace: true, state: { startTour: true } });
+        navigate(ROUTES.mostAppeared, { replace: true, state: { startTour: true } });
         if (user?.id && !hasCompletedTour(user.id)) {
           window.setTimeout(() => startTour(), 700);
         }
