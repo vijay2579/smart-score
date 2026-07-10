@@ -18,6 +18,142 @@ import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 
+// ── Paper issue recording (self-contained for single-file deploy) ──
+type PaperIssueStage = "upload" | "extraction";
+type PaperIssueOutcome = "rejected" | "failed" | "skipped";
+
+type PaperIssueCode =
+  | "subject_mismatch"
+  | "header_unreadable"
+  | "invalid_storage_path"
+  | "duplicate_paper"
+  | "subject_not_configured"
+  | "upload_failed"
+  | "parse_trigger_failed"
+  | "duplicate_pdf"
+  | "pdf_download_failed"
+  | "extraction_failed";
+
+interface PaperIssueInput {
+  questionPaperId?: string | null;
+  storagePath: string;
+  fileName?: string | null;
+  stage: PaperIssueStage;
+  outcome: PaperIssueOutcome;
+  issueCode: PaperIssueCode;
+  title: string;
+  message: string;
+  technicalDetail?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+  folderSubjectCode?: string | null;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}
+
+function fileNameFromPath(storagePath: string): string | null {
+  const parts = storagePath.split("/");
+  return parts[parts.length - 1] || null;
+}
+
+function buildExtractionIssueFromError(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  technicalDetail: string;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const detail = params.technicalDetail;
+  const lower = detail.toLowerCase();
+
+  if (lower.includes("duplicate pdf detected")) {
+    return {
+      questionPaperId: params.questionPaperId,
+      storagePath: params.storagePath,
+      fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+      stage: "extraction",
+      outcome: "skipped",
+      issueCode: "duplicate_pdf",
+      title: "Duplicate PDF file",
+      message:
+        "This PDF has exactly the same content as a paper that was already processed. " +
+        "No questions were extracted to avoid duplicates.",
+      technicalDetail: detail,
+      folderSubjectName: params.folderSubjectName ?? null,
+      folderCanonicalName: params.folderCanonicalName ?? null,
+      year: params.year ?? null,
+      session: params.session ?? null,
+    };
+  }
+
+  if (lower.includes("download failed") || lower.includes("object not found")) {
+    return {
+      questionPaperId: params.questionPaperId,
+      storagePath: params.storagePath,
+      fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+      stage: "extraction",
+      outcome: "failed",
+      issueCode: "pdf_download_failed",
+      title: "PDF file could not be opened",
+      message:
+        "The system could not download this PDF from storage during question extraction. " +
+        "Check that the file still exists at the listed storage path.",
+      technicalDetail: detail,
+      folderSubjectName: params.folderSubjectName ?? null,
+      folderCanonicalName: params.folderCanonicalName ?? null,
+      year: params.year ?? null,
+      session: params.session ?? null,
+    };
+  }
+
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "failed",
+    issueCode: "extraction_failed",
+    title: "Question extraction failed",
+    message:
+      "We couldn't extract questions from this PDF. The scan may be unclear, the layout may be " +
+      "unsupported, or the AI service may have returned an invalid response. Check the technical " +
+      "details and try uploading a clearer copy if needed.",
+    technicalDetail: detail,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<void> {
+  const { error } = await supabase.from("paper_processing_issue").insert({
+    question_paper_id: issue.questionPaperId ?? null,
+    storage_path: issue.storagePath,
+    file_name: issue.fileName ?? fileNameFromPath(issue.storagePath),
+    stage: issue.stage,
+    outcome: issue.outcome,
+    issue_code: issue.issueCode,
+    title: issue.title,
+    message: issue.message,
+    technical_detail: issue.technicalDetail ?? null,
+    extracted_metadata: issue.extractedMetadata ?? null,
+    folder_subject_code: issue.folderSubjectCode ?? null,
+    folder_subject_name: issue.folderSubjectName ?? null,
+    folder_canonical_name: issue.folderCanonicalName ?? null,
+    year: issue.year ?? null,
+    session: issue.session ?? null,
+  });
+
+  if (error) {
+    console.warn(`[paper-issue] Could not record issue for ${issue.storagePath}: ${error.message}`);
+  }
+}
+
 // ── model config ─────────────────────────────────────────────
 // FIX: "gemini-3.5-flash-lite" does not exist — there is no
 // 3.5-flash-lite model. The correct cheap/fast model name is
@@ -348,6 +484,21 @@ function parseVisualMeta(raw: any, fallbackPage: number | null): VisualMeta | nu
   };
 }
 
+function questionHasReadableTextFromRaw(q: any): boolean {
+  const parts = [
+    q?.stem,
+    q?.context,
+    q?.instruction,
+    ...(Array.isArray(q?.sub_parts) ? q.sub_parts.map((sp) => sp?.text) : []),
+    q?.question_text,
+  ].filter((part) => typeof part === "string" && part.trim());
+  return parts.join(" ").replace(/\s+/g, " ").trim().length >= 40;
+}
+
+function shouldDropQuestionBlockVisuals(q: any): boolean {
+  return questionHasReadableTextFromRaw(q);
+}
+
 function collectVisualsFromQuestion(q: any): VisualMeta[] {
   const sourcePage = Number(q._source_page);
   const fallbackPage = Number.isFinite(sourcePage) && sourcePage > 0 ? sourcePage : null;
@@ -388,7 +539,9 @@ function collectVisualsFromQuestion(q: any): VisualMeta[] {
     if (block) visuals.push(block);
   }
 
-  return dedupeVisuals(visuals);
+  return dedupeVisuals(visuals).filter(
+    (visual) => !(shouldDropQuestionBlockVisuals(q) && visual.type === "question_block"),
+  );
 }
 
 function parseFigureBox2d(raw: unknown): number[] | null {
@@ -536,23 +689,78 @@ function sanitizeFigurePathSegment(raw: string): string {
   return cleaned || "figure";
 }
 
-async function tryRenderPagePng(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array | null> {
-  try {
-    const { definePDFJSModule, getDocumentProxy, renderPageAsImage } = await import("npm:unpdf");
-    await definePDFJSModule(() => import("npm:pdfjs-dist"));
-    const pdf = await getDocumentProxy(pdfBytes);
-    const pngBuffer = await renderPageAsImage(pdf, pageNumber, {
-      canvasImport: () => import("npm:@napi-rs/canvas"),
-      scale: 2.5,
-    });
-    return new Uint8Array(pngBuffer);
-  } catch (err) {
-    log(
-      `WARNING: PDF page render unavailable (${(err as Error).message}). ` +
-      `Figure metadata will be stored without uploaded images.`
-    );
-    return null;
+/** PDF.js 5.6+ expects newer runtime helpers missing in Supabase Edge/Deno. */
+function ensurePdfJsRuntimePolyfills(): void {
+  if (typeof Promise.withResolvers === "undefined") {
+    (Promise as any).withResolvers = function withResolvers<T>() {
+      let resolve!: (value: T | PromiseLike<T>) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
   }
+
+  if (typeof (Map.prototype as any).getOrInsertComputed === "undefined") {
+    Object.defineProperty(Map.prototype, "getOrInsertComputed", {
+      value<T>(this: Map<unknown, T>, key: unknown, callbackFn: (key: unknown) => T): T {
+        if (this.has(key)) return this.get(key) as T;
+        const value = callbackFn(key);
+        this.set(key, value);
+        return value;
+      },
+      writable: true,
+      configurable: true,
+    });
+  }
+
+  if (typeof (Uint8Array.prototype as any).toHex === "undefined") {
+    Object.defineProperty(Uint8Array.prototype, "toHex", {
+      value(this: Uint8Array): string {
+        let hex = "";
+        for (let i = 0; i < this.length; i++) {
+          hex += this[i]!.toString(16).padStart(2, "0");
+        }
+        return hex;
+      },
+      writable: true,
+      configurable: true,
+    });
+  }
+}
+
+async function tryRenderPagePng(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array | null> {
+  ensurePdfJsRuntimePolyfills();
+
+  const pdfJsImports = [
+    () => import("npm:pdfjs-dist"),
+    () => import("npm:pdfjs-dist/legacy/build/pdf.mjs"),
+  ];
+
+  let lastError: Error | null = null;
+
+  for (const pdfJsImport of pdfJsImports) {
+    try {
+      const { definePDFJSModule, getDocumentProxy, renderPageAsImage } = await import("npm:unpdf");
+      await definePDFJSModule(pdfJsImport);
+      const pdf = await getDocumentProxy(pdfBytes);
+      const pngBuffer = await renderPageAsImage(pdf, pageNumber, {
+        canvasImport: () => import("npm:@napi-rs/canvas"),
+        scale: 2.5,
+      });
+      return new Uint8Array(pngBuffer);
+    } catch (err) {
+      lastError = err as Error;
+    }
+  }
+
+  log(
+    `WARNING: PDF page render unavailable (${lastError?.message ?? "unknown error"}). ` +
+    `Figure metadata will be stored without uploaded images.`
+  );
+  return null;
 }
 
 async function cropPngWithBox2d(pngBytes: Uint8Array, box2d: number[]): Promise<Uint8Array | null> {
@@ -711,7 +919,8 @@ Rules:
 - box_2d format: [ymin, xmin, ymax, xmax] normalized 0-1000 on THIS page
 - Multiple visuals per question are expected (e.g. table + diagram)
 - Use tight boxes around each distinct visual
-- Add question_blocks when text is handwritten/illegible OR the question cannot be represented faithfully as text alone
+- Add question_blocks ONLY when text is handwritten/illegible OR the question cannot be represented faithfully as text alone
+- Do NOT add question_blocks for normal printed math/text questions that were transcribed successfully (e.g. "Evaluate" integrals, "Solve" ODEs)
 - Link each region to the question_number printed on the page`;
 }
 
@@ -1091,12 +1300,48 @@ async function extractQuestionsFromPdfPages(
   return { questions: mergedQuestions, modelUsed };
 }
 
-async function markPaperFailed(supabase: any, paperId: string, msg: string): Promise<void> {
+function paperIssueContextFromRow(paper: any, callerStoragePath?: string) {
+  const alias = paper?.subject_alias;
+  const subject = alias?.subject;
+  return {
+    storagePath: callerStoragePath ?? paper?.storage_path ?? paper?.file_name ?? "unknown",
+    fileName: paper?.file_name ?? null,
+    folderSubjectName: subject?.full_name ?? alias?.full_name ?? null,
+    folderCanonicalName: subject?.canonical_name ?? null,
+    year: paper?.year ?? null,
+    session: paper?.session ?? null,
+  };
+}
+
+async function markPaperFailed(
+  supabase: any,
+  paperId: string,
+  msg: string,
+  context?: {
+    storagePath?: string | null;
+    fileName?: string | null;
+    folderSubjectName?: string | null;
+    folderCanonicalName?: string | null;
+    year?: number | null;
+    session?: string | null;
+  },
+): Promise<void> {
+  const userMessage = buildExtractionIssueFromError({
+    questionPaperId: paperId,
+    storagePath: context?.storagePath ?? "unknown",
+    fileName: context?.fileName ?? null,
+    technicalDetail: msg,
+    folderSubjectName: context?.folderSubjectName ?? null,
+    folderCanonicalName: context?.folderCanonicalName ?? null,
+    year: context?.year ?? null,
+    session: context?.session ?? null,
+  });
+
   await supabase
     .from("question_paper")
     .update({
       processing_status: "failed",
-      processing_error: msg,
+      processing_error: userMessage.message,
       updated_at: new Date().toISOString(),
     })
     .eq("id", paperId);
@@ -1106,6 +1351,8 @@ async function markPaperFailed(supabase: any, paperId: string, msg: string): Pro
     status: "failed",
     error_message: msg,
   });
+
+  await recordPaperIssue(supabase, userMessage);
 }
 
 // ── process one paper (throws on hard failure so caller can retry) ──
@@ -1211,11 +1458,13 @@ async function processQuestionPaper(
     .neq("id", paper_id)
     .maybeSingle();
 
+  const issueContext = paperIssueContextFromRow(paper, callerStoragePath);
+
   if (existingPaper) {
     const msg = `Duplicate PDF detected — identical content already processed as question_paper id=${existingPaper.id} (${existingPaper.year} ${existingPaper.session}). Skipping re-processing to avoid duplicate question_appearance rows.`;
     log(msg);
 
-    await markPaperFailed(supabase, paper_id, msg);
+    await markPaperFailed(supabase, paper_id, msg, issueContext);
 
     return jsonResponse({ success: false, error: msg, duplicate_of: existingPaper.id }, 409);
   }
@@ -1364,7 +1613,19 @@ Deno.serve(async (req) => {
       // reclaim on the next attempt (it only accepts pending/failed).
       if (paper_id) {
         try {
-          await markPaperFailed(supabase, paper_id, msg);
+          const { data: paperRow } = await supabase
+            .from("question_paper")
+            .select(`
+              id, year, session, file_name, storage_path,
+              subject_alias (
+                full_name,
+                subject ( canonical_name, full_name )
+              )
+            `)
+            .eq("id", paper_id)
+            .maybeSingle();
+          const issueContext = paperIssueContextFromRow(paperRow, body?.storage_path);
+          await markPaperFailed(supabase, paper_id, msg, issueContext);
         } catch (markErr) {
           log(`WARNING: failed to mark paper_id=${paper_id} as failed: ${(markErr as Error).message}`);
         }

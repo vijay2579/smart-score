@@ -305,13 +305,111 @@ const PAGE_HEIGHT = 841.89;
 const MARGIN = 50;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
 
+// Standard-14 PDF fonts (Times Roman etc.) only support WinAnsiEncoding
+// (~Latin-1 + the CP1252 extras) — Gemini-generated question text can
+// easily contain math/logic/set-theory symbols (⋈, ∈, ≤, →, Greek
+// letters, …) well outside that range, which otherwise throws mid-
+// render and takes down the whole PDF. Known symbols are swapped for a
+// readable ASCII equivalent first; anything still unencodable after
+// that is dropped rather than crashing the render.
+const PDF_SYMBOL_REPLACEMENTS = {
+  "⋈": "JOIN",
+  "×": "x",
+  "÷": "/",
+  "≤": "<=",
+  "≥": ">=",
+  "≠": "!=",
+  "≈": "~=",
+  "→": "->",
+  "←": "<-",
+  "↔": "<->",
+  "⇒": "=>",
+  "⇔": "<=>",
+  "∈": " in ",
+  "∉": " not in ",
+  "⊆": " subset-of ",
+  "⊂": " proper-subset-of ",
+  "∪": " union ",
+  "∩": " intersect ",
+  "∅": "empty set",
+  "∀": "for all ",
+  "∃": "there exists ",
+  "¬": "NOT ",
+  "∧": " AND ",
+  "∨": " OR ",
+  "⊕": " XOR ",
+  "√": "sqrt",
+  "∞": "infinity",
+  "∑": "sum",
+  "∏": "product",
+  π: "pi",
+  σ: "sigma",
+  τ: "tau",
+  ρ: "rho",
+  Δ: "delta",
+  α: "alpha",
+  β: "beta",
+  γ: "gamma",
+  λ: "lambda",
+  μ: "mu",
+  ω: "omega",
+  Ω: "Omega",
+  θ: "theta",
+  Θ: "Theta",
+  φ: "phi",
+  Φ: "Phi",
+  ψ: "psi",
+  Ψ: "Psi",
+  ε: "epsilon",
+  η: "eta",
+  ν: "nu",
+  ξ: "xi",
+  ζ: "zeta",
+  κ: "kappa",
+  δ: "delta",
+  "∫": "integral",
+  "∂": "partial",
+  "±": "+/-",
+  "·": "*",
+  "′": "'",
+  "″": "''",
+  "°": " deg",
+  "²": "^2",
+  "³": "^3",
+  "½": "1/2",
+  "¼": "1/4",
+  "¾": "3/4",
+  "•": "-",
+  "…": "...",
+};
+
+function sanitizeForPdf(_font, value) {
+  if (!value) return "";
+  let text = String(value);
+  for (const [symbol, replacement] of Object.entries(PDF_SYMBOL_REPLACEMENTS)) {
+    if (text.includes(symbol)) text = text.split(symbol).join(replacement);
+  }
+
+  // Standard-14 fonts only support WinAnsi — keep printable ASCII after replacements.
+  return text
+    .replace(/[^\x20-\x7E\n\r\t]/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+function safeWidthOfTextAtSize(font, text, size) {
+  const safe = sanitizeForPdf(font, text);
+  return font.widthOfTextAtSize(safe, size);
+}
+
 function wrapText(text, font, size, maxWidth) {
-  const words = (text || "").split(/\s+/).filter(Boolean);
+  const safeText = sanitizeForPdf(font, text);
+  const words = safeText.split(/\s+/).filter(Boolean);
   const lines = [];
   let current = "";
   for (const word of words) {
     const attempt = current ? `${current} ${word}` : word;
-    if (current && font.widthOfTextAtSize(attempt, size) > maxWidth) {
+    if (current && safeWidthOfTextAtSize(font, attempt, size) > maxWidth) {
       lines.push(current);
       current = word;
     } else {
@@ -345,9 +443,10 @@ async function buildPaperPdf({
   }
 
   function drawCentered(text, useFont, size, gapAfter = 4) {
+    const safeText = sanitizeForPdf(font, text);
     ensureSpace(size + gapAfter);
-    const width = useFont.widthOfTextAtSize(text, size);
-    page.drawText(text, {
+    const width = safeWidthOfTextAtSize(useFont, safeText, size);
+    page.drawText(safeText, {
       x: (PAGE_WIDTH - width) / 2,
       y,
       size,
@@ -374,8 +473,6 @@ async function buildPaperPdf({
       y -= size + lineGap;
     }
   }
-
-  // Header: blank USN box (students fill this in by hand, as on a real paper)
   ensureSpace(28);
   page.drawText("USN", { x: MARGIN, y: y - 4, size: 10, font: boldFont });
   for (let i = 0; i < 10; i += 1) {
@@ -391,27 +488,37 @@ async function buildPaperPdf({
   y -= 26;
 
   drawCentered(
-    (university?.short_name || university?.name || "UNIVERSITY").toUpperCase(),
+    sanitizeForPdf(
+      font,
+      (
+        university?.short_name ||
+        university?.name ||
+        "UNIVERSITY"
+      ).toUpperCase(),
+    ),
     boldFont,
     13,
     4,
   );
   drawCentered("MODEL QUESTION PAPER", boldFont, 12, 4);
-  drawCentered(
-    `(AI-generated \u2014 Model Paper ${paperNumber})`,
-    font,
-    8.5,
-    6,
-  );
+  drawCentered(`(AI-generated - Model Paper ${paperNumber})`, font, 8.5, 6);
   if (program?.name || branch?.name) {
     drawCentered(
-      [program?.name, branch?.name].filter(Boolean).join(" \u2014 "),
+      sanitizeForPdf(
+        font,
+        [program?.name, branch?.name].filter(Boolean).join(" - "),
+      ),
       font,
       10,
       4,
     );
   }
-  drawCentered(subject.full_name || subject.canonical_name, boldFont, 11, 10);
+  drawCentered(
+    sanitizeForPdf(font, subject.full_name || subject.canonical_name),
+    boldFont,
+    11,
+    10,
+  );
 
   ensureSpace(16);
   page.drawText("Time: 3 Hrs", { x: MARGIN, y, size: 10, font });
@@ -441,17 +548,19 @@ async function buildPaperPdf({
       const questionNumber = (mod.moduleNumber - 1) * 2 + choiceIndex + 1;
 
       choice.subQuestions.forEach((sub) => {
+        const subLabel = sub.label ? sanitizeForPdf(font, sub.label) : "";
+        const subText = sanitizeForPdf(font, sub.text);
         const marksText = `[${sub.marks} Marks]`;
         const marksWidth = font.widthOfTextAtSize(marksText, 9.5);
         const labelWidth = 30;
         const maxTextWidth = CONTENT_WIDTH - labelWidth - marksWidth - 10;
-        const lines = wrapText(sub.text, font, 10.5, maxTextWidth);
+        const lines = wrapText(subText, font, 10.5, maxTextWidth);
 
         lines.forEach((line, lineIndex) => {
           ensureSpace(15);
           if (lineIndex === 0) {
-            const label = sub.label
-              ? `${questionNumber}. ${sub.label})`
+            const label = subLabel
+              ? `${questionNumber}. ${subLabel})`
               : `${questionNumber}.`;
             page.drawText(label, { x: MARGIN, y, size: 10.5, font: boldFont });
           }

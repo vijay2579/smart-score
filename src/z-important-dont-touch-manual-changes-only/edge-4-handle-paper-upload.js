@@ -36,9 +36,8 @@
 //      { subject_name, semester, year, session }
 //   6. Resolve subject_id: EXACT lookup on canonical_name =
 //      "<program_code>-<subject_code>", scoped to branch_id.
-//      The Gemini-extracted subject_name is used only as a
-//      non-blocking sanity check against this (see below) —
-//      it never drives resolution.
+//      The Gemini-extracted subject_name must match the folder
+//      subject before any question_paper row is created.
 //   7. Resolve subject_alias_id: subject_id + resolved scheme_id
 //      + semester, with graceful fallback (see pickBestAlias)
 //   8. Insert question_paper row (status: pending)
@@ -52,6 +51,258 @@
 
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
+
+// ── Paper issue recording (self-contained for single-file deploy) ──
+type PaperIssueStage = "upload" | "extraction";
+type PaperIssueOutcome = "rejected" | "failed" | "skipped";
+
+type PaperIssueCode =
+  | "subject_mismatch"
+  | "header_unreadable"
+  | "invalid_storage_path"
+  | "duplicate_paper"
+  | "subject_not_configured"
+  | "upload_failed"
+  | "parse_trigger_failed"
+  | "duplicate_pdf"
+  | "pdf_download_failed"
+  | "extraction_failed";
+
+interface PaperIssueInput {
+  questionPaperId?: string | null;
+  storagePath: string;
+  fileName?: string | null;
+  stage: PaperIssueStage;
+  outcome: PaperIssueOutcome;
+  issueCode: PaperIssueCode;
+  title: string;
+  message: string;
+  technicalDetail?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+  folderSubjectCode?: string | null;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}
+
+function fileNameFromPath(storagePath: string): string | null {
+  const parts = storagePath.split("/");
+  return parts[parts.length - 1] || null;
+}
+
+function buildSubjectMismatchIssue(params: {
+  storagePath: string;
+  extractedSubjectName: string;
+  folderSubjectName: string;
+  folderCanonicalName: string;
+  folderSubjectCode: string;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "rejected",
+    issueCode: "subject_mismatch",
+    title: "Wrong subject folder",
+    message:
+      `This paper is for "${params.extractedSubjectName}", but it was uploaded to the ` +
+      `"${params.folderSubjectName}" folder (${params.folderCanonicalName}). ` +
+      `Move the PDF to the correct subject folder in storage, then upload it again.`,
+    technicalDetail: `PDF header subject="${params.extractedSubjectName}"; folder subject="${params.folderSubjectName}".`,
+    extractedMetadata: params.extractedMetadata ?? null,
+    folderSubjectCode: params.folderSubjectCode,
+    folderSubjectName: params.folderSubjectName,
+    folderCanonicalName: params.folderCanonicalName,
+  };
+}
+
+function buildHeaderUnreadableIssue(params: {
+  storagePath: string;
+  reason?: string;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "rejected",
+    issueCode: "header_unreadable",
+    title: "Could not read paper details",
+    message:
+      "We couldn't read the subject name, year, or exam session from the first page of this PDF. " +
+      "Check that the scan is clear and the header block is visible, then upload again.",
+    technicalDetail: params.reason ?? null,
+    extractedMetadata: params.extractedMetadata ?? null,
+  };
+}
+
+function buildInvalidStoragePathIssue(params: {
+  storagePath: string;
+  reason?: string;
+}): PaperIssueInput {
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "rejected",
+    issueCode: "invalid_storage_path",
+    title: "Invalid folder path",
+    message:
+      "This file is not in the correct storage folder. Upload it using this structure: " +
+      "University / Program / Branch / SubjectCode / filename.pdf " +
+      "(for example: VTU/BE/CSE/CN/my-paper.pdf).",
+    technicalDetail: params.reason ?? null,
+  };
+}
+
+function buildDuplicatePaperIssue(params: {
+  storagePath: string;
+  year?: number | null;
+  session?: string | null;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  const when =
+    params.year && params.session ? ` for ${params.year} ${params.session}` : "";
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "skipped",
+    issueCode: "duplicate_paper",
+    title: "Paper already uploaded",
+    message:
+      `A paper${when} is already in the system for this subject. ` +
+      "No new upload was created.",
+    extractedMetadata: params.extractedMetadata ?? null,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+function buildSubjectNotConfiguredIssue(params: {
+  storagePath: string;
+  folderCanonicalName: string;
+  reason?: string;
+}): PaperIssueInput {
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "rejected",
+    issueCode: "subject_not_configured",
+    title: "Subject not set up",
+    message:
+      `The folder "${params.folderCanonicalName}" is not configured in Smart Score yet. ` +
+      "Add this subject in the database before uploading question papers to it.",
+    technicalDetail: params.reason ?? null,
+    folderCanonicalName: params.folderCanonicalName,
+  };
+}
+
+function buildParseTriggerFailedIssue(params: {
+  storagePath: string;
+  questionPaperId: string;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+  technicalDetail?: string | null;
+}): PaperIssueInput {
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "failed",
+    issueCode: "parse_trigger_failed",
+    title: "Processing could not start",
+    message:
+      "The paper was saved, but automatic question extraction could not be started. " +
+      "Open this row for details and try uploading again after fixing the issue.",
+    technicalDetail: params.technicalDetail ?? null,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+function buildUploadFailedIssue(params: {
+  storagePath: string;
+  technicalDetail: string;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  return {
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "failed",
+    issueCode: "upload_failed",
+    title: "Upload processing failed",
+    message:
+      "Something went wrong while reading this PDF during upload. " +
+      "Check the file and folder path, then try uploading again.",
+    technicalDetail: params.technicalDetail,
+    extractedMetadata: params.extractedMetadata ?? null,
+  };
+}
+
+async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<void> {
+  const { error } = await supabase.from("paper_processing_issue").insert({
+    question_paper_id: issue.questionPaperId ?? null,
+    storage_path: issue.storagePath,
+    file_name: issue.fileName ?? fileNameFromPath(issue.storagePath),
+    stage: issue.stage,
+    outcome: issue.outcome,
+    issue_code: issue.issueCode,
+    title: issue.title,
+    message: issue.message,
+    technical_detail: issue.technicalDetail ?? null,
+    extracted_metadata: issue.extractedMetadata ?? null,
+    folder_subject_code: issue.folderSubjectCode ?? null,
+    folder_subject_name: issue.folderSubjectName ?? null,
+    folder_canonical_name: issue.folderCanonicalName ?? null,
+    year: issue.year ?? null,
+    session: issue.session ?? null,
+  });
+
+  if (error) {
+    console.warn(`[paper-issue] Could not record issue for ${issue.storagePath}: ${error.message}`);
+  }
+}
+
+function mapUploadErrorToIssue(params: {
+  storagePath: string;
+  errorMessage: string;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  const { storagePath, errorMessage, extractedMetadata } = params;
+  const lower = errorMessage.toLowerCase();
+
+  if (lower.includes("does not match expected pattern")) {
+    return buildInvalidStoragePathIssue({ storagePath, reason: errorMessage });
+  }
+  if (lower.includes("could not extract required metadata") || lower.includes("could not normalize semester") ||
+    lower.includes("could not normalize session") || lower.includes("could not parse a valid year")) {
+    return buildHeaderUnreadableIssue({ storagePath, reason: errorMessage, extractedMetadata });
+  }
+  if (lower.includes("no subject with canonical_name")) {
+    const match = errorMessage.match(/canonical_name='([^']+)'/);
+    return buildSubjectNotConfiguredIssue({
+      storagePath,
+      folderCanonicalName: match?.[1] ?? "unknown subject",
+      reason: errorMessage,
+    });
+  }
+
+  return buildUploadFailedIssue({ storagePath, technicalDetail: errorMessage, extractedMetadata });
+}
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 // gemini-2.0-flash was shut down by Google on June 1, 2026 — this MUST
@@ -557,16 +808,12 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
 // deterministically from the folder path (program_code + folder
 // subject_code) — no fuzzy OCR matching, no guessed acronyms.
 // ============================================================
-async function ensureSubjectByCode(
+async function lookupSubjectByCode(
   supabase: any,
-  universityId: string,
-  programId: string,
   branchId: string,
   programCode: string,
   subjectCode: string,
-  extractedFullName: string | null
 ) {
-  const actions: string[] = [];
   const canonicalName = `${programCode}-${subjectCode}`;
 
   const { data: existing, error } = await supabase
@@ -580,20 +827,21 @@ async function ensureSubjectByCode(
     .maybeSingle();
 
   if (error) throw new Error(`Subject lookup failed: ${error.message}`);
+  return { subject: existing ?? null, canonicalName };
+}
 
-  if (existing) {
-    return { subject: existing, actions };
-  }
+async function createSubjectByCode(
+  supabase: any,
+  universityId: string,
+  programId: string,
+  branchId: string,
+  programCode: string,
+  subjectCode: string,
+) {
+  const actions: string[] = [];
+  const canonicalName = `${programCode}-${subjectCode}`;
+  const fullName = subjectCode;
 
-  if (!AUTO_BOOTSTRAP) {
-    throw new Error(
-      `No subject with canonical_name='${canonicalName}' under branch_id=${branchId}. ` +
-      `Check the folder's subject-code segment, seed this subject, or set ` +
-      `AUTO_BOOTSTRAP_MISSING_METADATA=true.`
-    );
-  }
-
-  const fullName = extractedFullName?.trim() || subjectCode;
   const { data: created, error: createErr } = await supabase
     .from("subject")
     .insert({
@@ -609,28 +857,132 @@ async function ensureSubjectByCode(
   if (createErr) throw new Error(`Auto-create subject failed: ${createErr.message}`);
 
   const note =
-    `Auto-created subject canonical_name="${canonicalName}" with full_name="${fullName}"` +
-    (extractedFullName ? "" : " (Gemini extraction had no subject name — used folder code as a placeholder, please rename)") +
-    `.`;
+    `Auto-created subject canonical_name="${canonicalName}" with placeholder full_name="${fullName}" ` +
+    `(rename this subject in admin before relying on folder/PDF checks).`;
   log(note);
   actions.push(note);
 
   return { subject: { ...created, subject_alias: [] }, actions };
 }
 
-// Sanity-check only — does NOT block processing. The folder path
-// is an explicit human action and stays authoritative; a mismatch
-// here just means "double check this upload landed in the right
-// folder," surfaced via logs + the response, not a hard failure.
-function checkSubjectNameMismatch(subjectFullName: string, extractedName: string | null): string | null {
-  if (!extractedName) return null;
-  const a = normalize(subjectFullName);
-  const b = normalize(extractedName);
-  if (a === b || a.includes(b) || b.includes(a)) return null;
-  return (
-    `Extracted subject name "${extractedName}" does not closely match the folder-declared ` +
-    `subject "${subjectFullName}". This paper may be misfiled — please double-check the folder path.`
+// Hard gate before question_paper insert: the PDF header subject must
+// agree with the folder-declared subject. Misfiled uploads are rejected
+// (no DB row, no parse-question-paper trigger).
+function significantSubjectTokens(text: string): Set<string> {
+  const stop = new Set([
+    "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
+    "and", "the", "of", "for", "paper", "subject", "exam", "examination",
+  ]);
+  return new Set(
+    normalize(text)
+      .split(" ")
+      .filter((word) => word.length > 2 && !stop.has(word)),
   );
+}
+
+function tokenOverlapRatio(a: string, b: string): number {
+  const tokensA = significantSubjectTokens(a);
+  const tokensB = significantSubjectTokens(b);
+  if (tokensA.size === 0 || tokensB.size === 0) return 0;
+
+  let overlap = 0;
+  for (const token of tokensA) {
+    if (tokensB.has(token)) overlap += 1;
+  }
+  return overlap / Math.min(tokensA.size, tokensB.size);
+}
+
+function subjectNamesMatch(expected: string, extracted: string, subjectCode = ""): boolean {
+  const a = normalize(expected);
+  const b = normalize(extracted);
+  if (!b) return false;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+
+  const code = normalize(subjectCode);
+  if (code.length >= 2 && (a.includes(code) || b.includes(code))) return true;
+
+  return tokenOverlapRatio(expected, extracted) >= 0.5;
+}
+
+function detectSubjectFolderIssue(params: {
+  storagePath: string;
+  folderSubjectFullName: string;
+  folderSubjectCode: string;
+  folderCanonicalName: string;
+  extractedSubjectName: string | null;
+  aliasFullNames?: string[];
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput | null {
+  const extracted = params.extractedSubjectName?.trim();
+  if (!extracted) {
+    return buildHeaderUnreadableIssue({
+      storagePath: params.storagePath,
+      reason: "The PDF header did not include a readable subject name.",
+      extractedMetadata: params.extractedMetadata ?? null,
+    });
+  }
+
+  const candidates = [
+    params.folderSubjectFullName,
+    params.folderCanonicalName.replace(/^[^-]+-/, ""),
+    ...(params.aliasFullNames ?? []),
+  ]
+    .map((name) => name?.trim())
+    .filter(Boolean);
+
+  const uniqueCandidates = [...new Set(candidates)];
+  for (const expected of uniqueCandidates) {
+    if (subjectNamesMatch(expected, extracted, params.folderSubjectCode)) return null;
+  }
+
+  return buildSubjectMismatchIssue({
+    storagePath: params.storagePath,
+    extractedSubjectName: extracted,
+    folderSubjectName: params.folderSubjectFullName,
+    folderCanonicalName: params.folderCanonicalName,
+    folderSubjectCode: params.folderSubjectCode,
+    extractedMetadata: params.extractedMetadata ?? null,
+  });
+}
+
+async function rejectUpload(
+  supabase: any,
+  issue: PaperIssueInput,
+): Promise<Response> {
+  log(`REJECTED: ${issue.title} — ${issue.message}`);
+  await recordPaperIssue(supabase, issue);
+  return finishUpload(
+    {
+      skipped: true,
+      rejected: true,
+      reason: issue.message,
+      title: issue.title,
+      issue_code: issue.issueCode,
+      extracted_metadata: issue.extractedMetadata ?? null,
+      folder: {
+        subject_code: issue.folderSubjectCode ?? null,
+        canonical_name: issue.folderCanonicalName ?? null,
+        subject_full_name: issue.folderSubjectName ?? null,
+        storage_path: issue.storagePath,
+      },
+    },
+    422,
+  );
+}
+
+function finishUpload(payload: Record<string, unknown>, status = 200): Response {
+  if (payload.rejected) {
+    log(`OUTCOME: REJECTED — ${payload.reason}`);
+  } else if (payload.skipped) {
+    log(`OUTCOME: SKIPPED — ${payload.reason ?? "no reason given"}`);
+  } else if (payload.success === false) {
+    log(`OUTCOME: FAILED — ${payload.error ?? "unknown error"}`);
+  } else if (payload.success) {
+    log(`OUTCOME: SUCCESS — paper_id=${payload.paper_id ?? "unknown"}`);
+  } else {
+    log(`OUTCOME: COMPLETED`);
+  }
+  return jsonResponse(payload, status);
 }
 
 // ============================================================
@@ -889,11 +1241,11 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   const bucket: string | undefined = record?.bucket_id;
 
   if (!fullPath) {
-    return jsonResponse({ skipped: true, reason: "No file path in webhook payload" });
+    return finishUpload({ skipped: true, reason: "No file path in webhook payload" });
   }
 
   if (bucket && bucket !== "question-papers") {
-    return jsonResponse({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
+    return finishUpload({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
   }
 
   log(`New file detected: ${fullPath}`);
@@ -950,21 +1302,46 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   const { schemeId, actions: schemeActions } = await ensureActiveScheme(supabase, universityId, programId);
   bootstrapActions.push(...schemeActions);
 
-  // ── STEP 7: Resolve (or auto-bootstrap) subject — EXACT ───
-  // lookup by canonical_name = "<program_code>-<subject_code>",
-  // derived from the folder path, not from OCR.
-  const { subject, actions: subjectActions } = await ensureSubjectByCode(
-    supabase, universityId, programId, branchId, program_code, subject_code, metadata.subject_name ?? null
+  // ── STEP 7: Resolve subject — validate BEFORE any auto-create ─
+  const { subject: existingSubject, canonicalName } = await lookupSubjectByCode(
+    supabase, branchId, program_code, subject_code
   );
-  bootstrapActions.push(...subjectActions);
-  log(`Resolved subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
 
-  // Non-blocking sanity check: does the OCR'd subject name
-  // roughly agree with the folder-declared subject?
-  const mismatchWarning = checkSubjectNameMismatch(subject.full_name, metadata.subject_name ?? null);
-  if (mismatchWarning) {
-    log(`WARNING: ${mismatchWarning}`);
-    bootstrapActions.push(`WARNING: ${mismatchWarning}`);
+  if (existingSubject) {
+    log(`Resolved subject_id=${existingSubject.id} (${existingSubject.canonical_name} / ${existingSubject.full_name})`);
+
+    const folderIssue = detectSubjectFolderIssue({
+      storagePath: fullPath,
+      folderSubjectFullName: existingSubject.full_name,
+      folderSubjectCode: subject_code,
+      folderCanonicalName: existingSubject.canonical_name,
+      extractedSubjectName: metadata.subject_name ?? null,
+      aliasFullNames: (existingSubject.subject_alias ?? []).map((alias: any) => alias.full_name),
+      extractedMetadata: metadata,
+    });
+    if (folderIssue) {
+      return rejectUpload(supabase, folderIssue);
+    }
+  } else if (!AUTO_BOOTSTRAP) {
+    throw new Error(
+      `No subject with canonical_name='${canonicalName}' under branch_id=${branchId}. ` +
+      `Seed this subject before uploading, or set AUTO_BOOTSTRAP_MISSING_METADATA=true.`
+    );
+  } else {
+    log(
+      `WARNING: Subject '${canonicalName}' is not seeded yet — bootstrapping after upload ` +
+      `(folder/PDF subject match cannot be verified against a configured subject name).`
+    );
+  }
+
+  let subject = existingSubject;
+  if (!subject) {
+    const { subject: createdSubject, actions: subjectActions } = await createSubjectByCode(
+      supabase, universityId, programId, branchId, program_code, subject_code
+    );
+    subject = createdSubject;
+    bootstrapActions.push(...subjectActions);
+    log(`Bootstrapped subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
   }
 
   // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
@@ -978,7 +1355,8 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
 
   // ── STEP 10: Insert question_paper row ────────────────────
-  const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/question-papers/${fullPath}`;
+  const { data: urlData } = supabase.storage.from("question-papers").getPublicUrl(fullPath);
+  const publicUrl = urlData.publicUrl;
 
   const { data: newPaper, error: paperErr } = await supabase
     .from("question_paper")
@@ -997,9 +1375,20 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   if (paperErr) {
     if (paperErr.code === "23505") {
       log(`Paper already exists for this subject/year/session — skipping insert.`);
-      return jsonResponse({
+      const duplicateIssue = buildDuplicatePaperIssue({
+        storagePath: fullPath,
+        year,
+        session,
+        folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name,
+        extractedMetadata: metadata,
+      });
+      await recordPaperIssue(supabase, duplicateIssue);
+      return finishUpload({
         skipped: true,
-        reason: "Duplicate paper (already processed or in progress)",
+        reason: duplicateIssue.message,
+        title: duplicateIssue.title,
+        issue_code: duplicateIssue.issueCode,
         extracted_metadata: metadata,
         bootstrap_actions: bootstrapActions,
       });
@@ -1047,11 +1436,22 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // If the trigger fails, don't leave the row silently stuck at
   // "pending" forever — mark it so it's visible and eligible for retry.
   if (triggerFailed) {
+    const triggerIssue = buildParseTriggerFailedIssue({
+      storagePath: fullPath,
+      questionPaperId: newPaper.id,
+      folderSubjectName: subject.full_name,
+      folderCanonicalName: subject.canonical_name,
+      year,
+      session,
+      technicalDetail: JSON.stringify(triggerResult),
+    });
+    await recordPaperIssue(supabase, triggerIssue);
+
     const { error: statusErr } = await supabase
       .from("question_paper")
       .update({
         processing_status: "failed",
-        processing_error: `parse-question-paper trigger failed: ${JSON.stringify(triggerResult)}`,
+        processing_error: triggerIssue.message,
       })
       .eq("id", newPaper.id);
     if (statusErr) {
@@ -1065,7 +1465,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
     log(`Bootstrap actions this run: ${bootstrapActions.length} — review via response.bootstrap_actions`);
   }
 
-  return jsonResponse({
+  return finishUpload({
     success: !triggerFailed,
     file_path: fullPath,
     paper_id: newPaper.id,
@@ -1131,5 +1531,17 @@ Deno.serve(async (req) => {
 
   const msg = lastError?.message ?? "Unknown error";
   log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
+
+  const fullPath: string | undefined = body?.record?.name ?? body?.name;
+  if (fullPath) {
+    await recordPaperIssue(
+      supabase,
+      mapUploadErrorToIssue({
+        storagePath: fullPath,
+        errorMessage: msg,
+      }),
+    );
+  }
+
   return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
 });
