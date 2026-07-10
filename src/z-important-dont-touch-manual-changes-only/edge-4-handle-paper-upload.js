@@ -1115,24 +1115,27 @@ async function downloadPdfBytes(supabase: any, bucket: string, path: string): Pr
   return new Uint8Array(arrayBuffer);
 }
 
-// Extracts just page 1 into a new mini-PDF to keep Gemini calls
-// small/cheap — the header metadata we need lives on page 1.
+// Encode PDF bytes as base64 in chunks to avoid call-stack limits.
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+// Extracts just page 1 into a new mini-PDF. Kept as a fallback only —
+// on many VTU scans (owner-password / print-lock), pdf-lib copyPages
+// with ignoreEncryption produces a blank page, which makes Gemini
+// return all-null metadata.
 async function extractFirstPageBase64(pdfBytes: Uint8Array): Promise<string> {
-  // VTU scans often carry owner-password encryption (print/copy lock) with no
-  // open password — pdf-lib rejects those unless ignoreEncryption is set.
   const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const outDoc = await PDFDocument.create();
   const [firstPage] = await outDoc.copyPages(srcDoc, [0]);
   outDoc.addPage(firstPage);
   const outBytes = await outDoc.save();
-
-  // base64-encode in chunks to avoid call stack issues on large buffers
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < outBytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...outBytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
+  return uint8ArrayToBase64(outBytes);
 }
 
 // ============================================================
@@ -1145,19 +1148,30 @@ interface ExtractedMetadata {
   session: string; // raw token, e.g. "June/July 2023" or "Jan"
 }
 
-const METADATA_PROMPT = `You are extracting exam header metadata from the first page of a
-university question paper (VTU format). Return ONLY a JSON object, no markdown fences,
-no preamble, with exactly these fields:
+const METADATA_PROMPT = `You are extracting exam header metadata from a VTU (Visvesvaraya Technological University) question paper PDF.
+
+Look ONLY at the first page header block (near the top, around "CBCS SCHEME", USN boxes, subject code, and the exam title line).
+
+Ignore watermarks (e.g. vturesource.com), promotional banners (e.g. "DOWNLOAD THIS FREE AT..."), "Save trees" / "Go green" text, and left-margin malpractice notes.
+
+Typical VTU header examples:
+- "Seventh Semester B.E. Degree Examination, Jan./Feb. 2021"
+- "Web Technology and Its Applications"
+- Subject code like "17CS71"
+
+Return ONLY a JSON object, no markdown fences, no preamble:
 
 {
-  "subject_name": "<the subject name exactly as printed, e.g. 'Web Technologies'>",
-  "semester": "<the semester exactly as printed, e.g. 'V' or '5th' or 'Fifth'>",
-  "year": <4-digit exam year as an integer, e.g. 2023>,
-  "session": "<the exam month(s) exactly as printed, e.g. 'June/July' or 'Dec/Jan' or 'August'>"
+  "subject_name": "<subject title exactly as printed, e.g. 'Web Technology and Its Applications'>",
+  "semester": "<semester as printed, e.g. 'Seventh' or 'VII' or '7th'>",
+  "year": <4-digit exam year as an integer, e.g. 2021>,
+  "session": "<exam month(s) as printed, e.g. 'Jan./Feb.' or 'June/July' or 'Dec./Jan.'>"
 }
 
-If any field is genuinely not present on the page, use null for that field.
-Do not guess or invent values that are not printed on the page.`;
+Rules:
+- Read values from the printed header; do not invent them.
+- "Seventh Semester B.E. Degree Examination, Jan./Feb. 2021" means semester="Seventh", session="Jan./Feb.", year=2021.
+- If a field is truly unreadable, use null for that field only.`;
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
@@ -1231,6 +1245,28 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
   return parsed;
 }
 
+async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMetadata> {
+  // Prefer the original PDF. pdf-lib first-page copies of encrypted VTU
+  // scans are often blank, which yields subject/year/session all null.
+  const fullPdfBase64 = uint8ArrayToBase64(pdfBytes);
+  log(`Metadata extract: trying original PDF (${pdfBytes.length} bytes)`);
+
+  try {
+    return await extractMetadataWithGemini(fullPdfBase64);
+  } catch (fullErr) {
+    const fullMessage = (fullErr as Error).message ?? "";
+    const shouldRetryFirstPage =
+      fullMessage.includes("could not extract required metadata") ||
+      fullMessage.includes("no extractable text");
+
+    if (!shouldRetryFirstPage) throw fullErr;
+
+    log(`WARNING: original-PDF metadata failed (${fullMessage}). Retrying with pdf-lib page 1 extract.`);
+    const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
+    return await extractMetadataWithGemini(firstPageBase64);
+  }
+}
+
 // ============================================================
 // Process a single storage webhook payload (one paper).
 // Throws on hard failures so the caller can retry once.
@@ -1272,13 +1308,11 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   const pdfBytes = await downloadPdfBytes(supabase, bucket ?? "question-papers", fullPath);
   log(`Downloaded PDF: ${pdfBytes.length} bytes`);
 
-  // ── STEP 4: Extract page 1 for cheap Gemini metadata call ──
-  const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
-
-  // ── STEP 5: Extract metadata via Gemini ───────────────────
-  // subject_name is now used only as a sanity-check against the
-  // folder-declared subject, not for primary resolution.
-  const metadata = await extractMetadataWithGemini(firstPageBase64);
+  // ── STEP 4+5: Extract metadata via Gemini ─────────────────
+  // Use the original PDF (not a pdf-lib page-1 copy). Encrypted VTU
+  // scans often become blank after copyPages, which caused all-null
+  // subject/year/session even when the header was clearly readable.
+  const metadata = await extractMetadataFromPdf(pdfBytes);
   log(`Gemini extracted: ${JSON.stringify(metadata)}`);
 
   const semester = parseSemester(metadata.semester);
