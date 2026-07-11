@@ -54,7 +54,10 @@ import { PDFDocument } from "npm:pdf-lib";
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
-type PaperIssueOutcome = "rejected" | "failed" | "skipped";
+// "flagged" is NON-blocking — unlike the others, the paper is still
+// created and processed normally (using a best-guess fallback); it
+// just needs an admin's eyes. See buildSchemeUnresolvedIssue.
+type PaperIssueOutcome = "rejected" | "failed" | "skipped" | "flagged";
 
 type PaperIssueCode =
   | "subject_mismatch"
@@ -66,7 +69,10 @@ type PaperIssueCode =
   | "parse_trigger_failed"
   | "duplicate_pdf"
   | "pdf_download_failed"
-  | "extraction_failed";
+  | "extraction_failed"
+  | "scheme_unresolved"
+  | "scheme_alias_unconfirmed"
+  | "scheme_conflict";
 
 interface PaperIssueInput {
   questionPaperId?: string | null;
@@ -164,9 +170,33 @@ function buildDuplicatePaperIssue(params: {
   folderSubjectName?: string | null;
   folderCanonicalName?: string | null;
   extractedMetadata?: Record<string, unknown> | null;
+  // The uniqueness check is on (subject_alias_id, year, session), i.e.
+  // (subject, SCHEME, year, session) — so a "duplicate" always means
+  // both uploads resolved to the SAME scheme. When the printed subject
+  // codes actually differ (e.g. one paper's code didn't get read and
+  // silently fell back to the active scheme, landing on the same
+  // subject_alias as a genuinely different-scheme paper), that's a
+  // scheme-resolution problem, not a real duplicate — surface both
+  // codes/schemes here so admins don't have to query the DB to tell.
+  attemptedPrintedSubjectCode?: string | null;
+  attemptedSchemeName?: string | null;
+  existingPrintedSubjectCode?: string | null;
+  existingSchemeName?: string | null;
 }): PaperIssueInput {
   const when =
     params.year && params.session ? ` for ${params.year} ${params.session}` : "";
+
+  const attempted = params.attemptedPrintedSubjectCode?.trim().toUpperCase() || null;
+  const existing = params.existingPrintedSubjectCode?.trim().toUpperCase() || null;
+  const codesDiffer = attempted !== null && existing !== null && attempted !== existing;
+
+  const schemeHint = codesDiffer
+    ? ` Heads up: this attempt's printed subject code ("${params.attemptedPrintedSubjectCode}") differs from the ` +
+      `one already on file ("${params.existingPrintedSubjectCode}") — if these are genuinely two different ` +
+      "curriculum schemes (e.g. an old-scheme backlog paper), both resolved to the same scheme by mistake. " +
+      "Check the technical detail below and correct via admin \"Fix scheme\" if needed."
+    : "";
+
   return {
     storagePath: params.storagePath,
     fileName: fileNameFromPath(params.storagePath),
@@ -176,7 +206,13 @@ function buildDuplicatePaperIssue(params: {
     title: "Paper already uploaded",
     message:
       `A paper${when} is already in the system for this subject. ` +
-      "No new upload was created.",
+      `No new upload was created.${schemeHint}`,
+    technicalDetail:
+      params.attemptedPrintedSubjectCode || params.existingPrintedSubjectCode
+        ? `This attempt: printed subject code "${params.attemptedPrintedSubjectCode ?? "none read from PDF"}" → ` +
+          `scheme "${params.attemptedSchemeName ?? "unknown"}". Existing paper already on file: printed subject ` +
+          `code "${params.existingPrintedSubjectCode ?? "none recorded"}" → scheme "${params.existingSchemeName ?? "unknown"}".`
+        : null,
     extractedMetadata: params.extractedMetadata ?? null,
     folderSubjectName: params.folderSubjectName ?? null,
     folderCanonicalName: params.folderCanonicalName ?? null,
@@ -226,6 +262,122 @@ function buildParseTriggerFailedIssue(params: {
       "The paper was saved, but automatic question extraction could not be started. " +
       "Open this row for details and try uploading again after fixing the issue.",
     technicalDetail: params.technicalDetail ?? null,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+function buildSchemeUnresolvedIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  printedSubjectCode: string | null;
+  fallbackSchemeName: string;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  const codeText = params.printedSubjectCode ? `"${params.printedSubjectCode}"` : "on this paper";
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "flagged",
+    issueCode: "scheme_unresolved",
+    title: "Scheme could not be confirmed",
+    message:
+      `We couldn't confidently match the subject code ${codeText} to a known curriculum scheme, ` +
+      `so this paper was filed under "${params.fallbackSchemeName}" as a best guess. ` +
+      "Open this row and use Fix scheme to confirm or correct it — this matters for subjects " +
+      "with more than one scheme in circulation (e.g. old-scheme backlog papers).",
+    technicalDetail: params.printedSubjectCode
+      ? `Printed subject code "${params.printedSubjectCode}" did not match any known scheme-prefix rule.`
+      : "No printed subject code could be read from the PDF header to infer a scheme from.",
+    extractedMetadata: params.extractedMetadata ?? null,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+// The subject code prefix matched a known scheme rule, but this subject
+// has no paper on file under that specific scheme yet — the very first
+// paper for this (subject, scheme) combination, so the auto-created
+// subject_alias is a best guess rather than a confirmed link. Distinct
+// from scheme_unresolved (where the PREFIX itself couldn't be matched).
+function buildSchemeAliasUnconfirmedIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  printedSubjectCode: string | null;
+  schemeName: string;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  const codeText = params.printedSubjectCode ? `"${params.printedSubjectCode}"` : "on this paper";
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "flagged",
+    issueCode: "scheme_alias_unconfirmed",
+    title: "First paper under this scheme — please confirm",
+    message:
+      `The subject code ${codeText} confidently matched "${params.schemeName}", but this subject has no ` +
+      "prior paper on file under that scheme — this is the first one. Open this row and use Fix scheme to " +
+      "confirm it's correct (or pick the right one) so question-frequency analysis pools it correctly.",
+    technicalDetail:
+      `Auto-created a new subject_alias for scheme "${params.schemeName}" — first paper seen for this ` +
+      "subject+scheme combination.",
+    extractedMetadata: params.extractedMetadata ?? null,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+// The subject code prefix matched a known scheme, and this subject
+// already has an alias for that scheme — but the subject name printed
+// on THIS paper doesn't match the name papers already on file under
+// that scheme use. Could mean the wrong subject or the wrong scheme.
+function buildSchemeConflictIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  printedSubjectCode: string | null;
+  schemeName: string;
+  expectedSubjectName: string;
+  extractedSubjectName: string;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+  extractedMetadata?: Record<string, unknown> | null;
+}): PaperIssueInput {
+  const codeText = params.printedSubjectCode ? `"${params.printedSubjectCode}"` : "on this paper";
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: fileNameFromPath(params.storagePath),
+    stage: "upload",
+    outcome: "flagged",
+    issueCode: "scheme_conflict",
+    title: "Subject name doesn't match this scheme",
+    message:
+      `The subject code ${codeText} matched "${params.schemeName}", but this paper's header reads ` +
+      `"${params.extractedSubjectName}" while papers already on file for that scheme are titled ` +
+      `"${params.expectedSubjectName}". Open this row and use Fix scheme to confirm the right subject/scheme.`,
+    technicalDetail:
+      `Expected subject name "${params.expectedSubjectName}" for this scheme; got "${params.extractedSubjectName}".`,
+    extractedMetadata: params.extractedMetadata ?? null,
     folderSubjectName: params.folderSubjectName ?? null,
     folderCanonicalName: params.folderCanonicalName ?? null,
     year: params.year ?? null,
@@ -506,6 +658,7 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
   const session = pickString("session");
   const year = pickNumber("year");
   const semester = pickString("semester") ?? pickNumber("semester");
+  const subject_code = pickString("subject_code");
 
   if (!subject_name || !year || !session || semester == null) return null;
 
@@ -514,6 +667,7 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
     semester,
     year,
     session,
+    subject_code,
   };
 }
 
@@ -778,7 +932,10 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
   // would misfile every paper under it. Use current year as an
   // obvious placeholder and flag loudly for manual correction.
   const placeholderYear = new Date().getFullYear();
-  const name = `${placeholderYear} Scheme (AUTO-CREATED — verify/rename)`;
+  // Keep this short — scheme.name is VARCHAR(50). The full "why" lives in
+  // `note`/`actions` below (logged + surfaced via bootstrap_actions), not
+  // in the stored name itself.
+  const name = `${placeholderYear} Scheme (unverified)`;
   const { data: created, error: createErr } = await supabase
     .from("scheme")
     .insert({
@@ -801,6 +958,123 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
   actions.push(note);
 
   return { schemeId: created.id, schemeName: created.name, actions };
+}
+
+// ============================================================
+// Scheme-from-subject-code inference: VTU runs old and new scheme
+// students in parallel for years after a new scheme launches (e.g.
+// backlog/repeater exams), so the SAME subject can legitimately have
+// two papers in the SAME exam session under two different schemes
+// (e.g. Aug/Sep 2020: 17MAT11 vs 14MAT11). The folder-derived subject
+// code is deliberately scheme-invariant (see subject_alias schema
+// notes), so it can't tell these apart — only the code PRINTED on
+// the paper itself can. Rules, most specific first:
+//   - "1B" prefix  → 2025 scheme
+//   - "B"  prefix (not "1B") → 2022 scheme
+//   - leading 2-digit numeric prefix (e.g. "17", "14", "18", "21")
+//     → 20XX scheme, for older VTU codes
+// Returns null if the code is missing or doesn't match any rule —
+// callers must fall back to ensureActiveScheme and flag for review.
+// ============================================================
+function inferSchemeYearFromSubjectCode(rawCode: string | null | undefined): number | null {
+  if (!rawCode) return null;
+  const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!code) return null;
+
+  if (code.startsWith("1B")) return 2025;
+  if (code.startsWith("B")) return 2022;
+
+  const digitMatch = code.match(/^(\d{2})/);
+  if (digitMatch) {
+    const twoDigit = parseInt(digitMatch[1], 10);
+    // Sane bounds for VTU scheme years seen in practice (2010-2029).
+    if (twoDigit >= 10 && twoDigit <= 29) return 2000 + twoDigit;
+  }
+
+  return null;
+}
+
+// ============================================================
+// Scheme resolution for a single paper: try to infer the exact
+// curriculum scheme from the code printed on the PDF itself; fall
+// back to the university/program's active scheme (previous
+// behavior) when inference isn't possible or no matching scheme
+// row exists yet. Never blocks ingestion — an unresolved scheme
+// just gets flagged for admin review (see buildSchemeUnresolvedIssue).
+// ============================================================
+async function resolveSchemeForPaper(
+  supabase: any,
+  universityId: string,
+  programId: string,
+  printedSubjectCode: string | null | undefined,
+): Promise<{
+  schemeId: string;
+  schemeName: string;
+  actions: string[];
+  resolved: boolean;
+  unresolvedReason?: string;
+}> {
+  // Lazy — only fetched when actually needed as a fallback, so a
+  // paper whose scheme resolves cleanly from its printed code never
+  // requires an "active scheme" to exist for this university/program.
+  async function fallbackToActiveScheme(unresolvedReason: string) {
+    const fallback = await ensureActiveScheme(supabase, universityId, programId);
+    return { ...fallback, resolved: false as const, unresolvedReason };
+  }
+
+  const inferredYear = inferSchemeYearFromSubjectCode(printedSubjectCode);
+
+  if (inferredYear === null) {
+    return fallbackToActiveScheme(
+      printedSubjectCode
+        ? `Subject code "${printedSubjectCode}" did not match any known scheme-prefix rule.`
+        : "No printed subject code was extracted from the PDF header.",
+    );
+  }
+
+  const { data: matchedScheme, error } = await supabase
+    .from("scheme")
+    .select("id, name")
+    .eq("university_id", universityId)
+    .eq("program_id", programId)
+    .eq("year_start", inferredYear)
+    .maybeSingle();
+  if (error) throw new Error(`Scheme lookup by year failed: ${error.message}`);
+
+  if (matchedScheme) {
+    log(`Resolved scheme from printed subject code "${printedSubjectCode}" → "${matchedScheme.name}" (year_start=${inferredYear})`);
+    return { schemeId: matchedScheme.id, schemeName: matchedScheme.name, actions: [], resolved: true };
+  }
+
+  if (!AUTO_BOOTSTRAP) {
+    return fallbackToActiveScheme(
+      `Inferred ${inferredYear} scheme from subject code "${printedSubjectCode}", but no matching scheme ` +
+        `row exists yet. Add a scheme with year_start=${inferredYear} for this university/program (or set ` +
+        `AUTO_BOOTSTRAP_MISSING_METADATA=true), then use "Fix scheme" in admin to correct this paper.`,
+    );
+  }
+
+  // Keep this short — scheme.name is VARCHAR(50). The full "why" lives in
+  // `note` below (logged + surfaced via bootstrap_actions), not the name.
+  const name = `${inferredYear} Scheme (unverified)`;
+  const { data: created, error: createErr } = await supabase
+    .from("scheme")
+    .insert({
+      university_id: universityId,
+      program_id: programId,
+      name,
+      year_start: inferredYear,
+      year_end: null,
+      is_active: false,
+    })
+    .select("id, name")
+    .single();
+  if (createErr) throw new Error(`Auto-create scheme (from subject code) failed: ${createErr.message}`);
+
+  const note = `Auto-created scheme "${name}" from printed subject code "${printedSubjectCode}" — verify the name/year before relying on it.`;
+  log(note);
+
+  return { schemeId: created.id, schemeName: created.name, actions: [note], resolved: true };
 }
 
 // ============================================================
@@ -1017,12 +1291,25 @@ async function ensureSubjectAlias(
   subject: any,
   schemeId: string,
   semester: number | null,
-  extractedFullName: string
+  extractedFullName: string,
+  // True when schemeId came from a confident printed-subject-code match
+  // (resolveSchemeForPaper's schemeResolved). In that case we must NOT
+  // fall back to a different scheme's alias just because the subject
+  // has one — that would silently collapse dual-scheme papers (e.g.
+  // 17MAT11 vs 14MAT11) back into a single scheme and defeat the whole
+  // point of scheme inference. Only an exact-scheme alias is acceptable;
+  // otherwise create a new one (always flagged by the caller as
+  // "ambiguous linkage" via wasCreated, since it's a first-time combo).
+  requireExactScheme = false
 ) {
   const actions: string[] = [];
   const aliases = subject.subject_alias ?? [];
 
-  const best = pickBestAlias(aliases, schemeId, semester);
+  const exactSchemeMatch = aliases.find(
+    (a: any) => a.scheme_id === schemeId || a.scheme?.id === schemeId
+  );
+
+  const best = requireExactScheme ? exactSchemeMatch ?? null : pickBestAlias(aliases, schemeId, semester);
   if (best) {
     const isExact = (best.scheme_id === schemeId || best.scheme?.id === schemeId) && best.semester === semester;
     if (!isExact) {
@@ -1032,10 +1319,10 @@ async function ensureSubjectAlias(
         `Consider adding an exact subject_alias.`
       );
     }
-    return { alias: best, actions };
+    return { alias: best, actions, wasCreated: false };
   }
 
-  if (!AUTO_BOOTSTRAP) {
+  if (!requireExactScheme && !AUTO_BOOTSTRAP) {
     throw new Error(
       `Subject '${subject.full_name}' has no subject_alias for scheme_id=${schemeId}. ` +
       `Seed one, or set AUTO_BOOTSTRAP_MISSING_METADATA=true.`
@@ -1058,7 +1345,7 @@ async function ensureSubjectAlias(
   log(note);
   actions.push(note);
 
-  return { alias: created, actions };
+  return { alias: created, actions, wasCreated: true };
 }
 
 // ============================================================
@@ -1146,6 +1433,7 @@ interface ExtractedMetadata {
   semester: string | number;
   year: number;
   session: string; // raw token, e.g. "June/July 2023" or "Jan"
+  subject_code?: string | null; // as printed, e.g. "17CS71" or "1BCS12" — used only for scheme inference
 }
 
 const METADATA_PROMPT = `You are extracting exam header metadata from a VTU (Visvesvaraya Technological University) question paper PDF.
@@ -1165,13 +1453,14 @@ Return ONLY a JSON object, no markdown fences, no preamble:
   "subject_name": "<subject title exactly as printed, e.g. 'Web Technology and Its Applications'>",
   "semester": "<semester as printed, e.g. 'Seventh' or 'VII' or '7th'>",
   "year": <4-digit exam year as an integer, e.g. 2021>,
-  "session": "<exam month(s) as printed, e.g. 'Jan./Feb.' or 'June/July' or 'Dec./Jan.'>"
+  "session": "<exam month(s) as printed, e.g. 'Jan./Feb.' or 'June/July' or 'Dec./Jan.'>",
+  "subject_code": "<subject code exactly as printed near the subject name or USN box, e.g. '17CS71', '1BCS12', 'BCS405A' — the code, not the subject name>"
 }
 
 Rules:
 - Read values from the printed header; do not invent them.
 - "Seventh Semester B.E. Degree Examination, Jan./Feb. 2021" means semester="Seventh", session="Jan./Feb.", year=2021.
-- If a field is truly unreadable, use null for that field only.`;
+- If a field is truly unreadable, use null for that field only. subject_code is optional — use null if it's not printed or not legible, but check carefully since it's the key signal for which curriculum scheme this paper belongs to (old VTU codes start with 2 digits like "17"/"14"; 2022-scheme codes start with "B"; 2025-scheme codes start with "1B").`;
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
@@ -1332,9 +1621,23 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
     throw new Error(`Could not parse a valid year from "${metadata.year}".`);
   }
 
-  // ── STEP 6: Resolve (or auto-bootstrap) active scheme ─────
-  const { schemeId, actions: schemeActions } = await ensureActiveScheme(supabase, universityId, programId);
+  // ── STEP 6: Resolve scheme — prefer the code printed on the PDF
+  // itself (which can pin down the exact curriculum scheme, e.g.
+  // distinguishing an old-scheme backlog paper from a current one),
+  // falling back to the university/program's active scheme when
+  // inference isn't possible. Never blocks ingestion.
+  const printedSubjectCode = metadata.subject_code ?? null;
+  const {
+    schemeId,
+    schemeName,
+    actions: schemeActions,
+    resolved: schemeResolved,
+    unresolvedReason: schemeUnresolvedReason,
+  } = await resolveSchemeForPaper(supabase, universityId, programId, printedSubjectCode);
   bootstrapActions.push(...schemeActions);
+  if (!schemeResolved) {
+    log(`WARNING: scheme unresolved for printed subject code "${printedSubjectCode ?? "none"}" — ${schemeUnresolvedReason}`);
+  }
 
   // ── STEP 7: Resolve subject — validate BEFORE any auto-create ─
   const { subject: existingSubject, canonicalName } = await lookupSubjectByCode(
@@ -1379,11 +1682,42 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   }
 
   // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
-  const { alias: activeAlias, actions: aliasActions } = await ensureSubjectAlias(
-    supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name
+  // Captured BEFORE ensureSubjectAlias runs, since a brand-new subject
+  // (bootstrapped moments ago in STEP 7) having zero prior aliases is
+  // normal and NOT worth flagging — only an established subject seeing
+  // its first paper under a *specific* scheme is the "ambiguous linkage"
+  // case worth a review flag.
+  const hadPriorAliasesForSubject = (subject.subject_alias ?? []).length > 0;
+  const preexistingSchemeAlias = (subject.subject_alias ?? []).find(
+    (a: any) => a.scheme_id === schemeId || a.scheme?.id === schemeId
+  );
+
+  const { alias: activeAlias, actions: aliasActions, wasCreated: aliasWasCreated } = await ensureSubjectAlias(
+    supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name, schemeResolved
   );
   bootstrapActions.push(...aliasActions);
   log(`Resolved subject_alias_id=${activeAlias.id} (semester=${activeAlias.semester})`);
+
+  // Non-blocking review flags for the two cases beyond an outright
+  // unresolved scheme (see resolveSchemeForPaper): the scheme prefix
+  // matched confidently, but confidence in the LINKAGE is still low.
+  // Resolved into an actual PaperIssueInput after the paper insert below
+  // (needs newPaper.id); mutually exclusive by construction (one path
+  // requires a freshly-created alias, the other requires a pre-existing one).
+  let linkageAmbiguous = false;
+  let conflictExpectedName: string | null = null;
+  if (schemeResolved && aliasWasCreated && hadPriorAliasesForSubject) {
+    // First paper ever seen for this (subject, scheme) pair on an
+    // otherwise-established subject — auto-created a best-guess alias.
+    linkageAmbiguous = true;
+  } else if (schemeResolved && !aliasWasCreated && preexistingSchemeAlias && metadata.subject_name) {
+    // An alias for this exact scheme already existed — check the printed
+    // subject name on THIS paper still agrees with it.
+    const expectedName = preexistingSchemeAlias.full_name;
+    if (expectedName && !subjectNamesMatch(expectedName, metadata.subject_name, printedSubjectCode ?? "")) {
+      conflictExpectedName = expectedName;
+    }
+  }
 
   // ── STEP 9: Best-effort pricing (never blocks ingestion) ──
   bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
@@ -1401,6 +1735,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       pdf_url: publicUrl,
       file_name: fileName,
       storage_path: fullPath, // full bucket-relative path — see migration notes
+      printed_subject_code: printedSubjectCode,
       processing_status: "pending",
     })
     .select("id")
@@ -1409,6 +1744,19 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   if (paperErr) {
     if (paperErr.code === "23505") {
       log(`Paper already exists for this subject/year/session — skipping insert.`);
+
+      // Look up the colliding row so the issue can show, side-by-side,
+      // whether this was actually the same scheme (real duplicate) or
+      // two different printed codes that wrongly landed on the same
+      // subject_alias (scheme-resolution bug) — see buildDuplicatePaperIssue.
+      const { data: existingPaper } = await supabase
+        .from("question_paper")
+        .select("printed_subject_code, subject_alias:subject_alias_id ( scheme:scheme_id ( name ) )")
+        .eq("subject_alias_id", activeAlias.id)
+        .eq("year", year)
+        .eq("session", session)
+        .maybeSingle();
+
       const duplicateIssue = buildDuplicatePaperIssue({
         storagePath: fullPath,
         year,
@@ -1416,6 +1764,10 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
         folderSubjectName: subject.full_name,
         folderCanonicalName: subject.canonical_name,
         extractedMetadata: metadata,
+        attemptedPrintedSubjectCode: printedSubjectCode,
+        attemptedSchemeName: schemeName,
+        existingPrintedSubjectCode: existingPaper?.printed_subject_code ?? null,
+        existingSchemeName: (existingPaper as any)?.subject_alias?.scheme?.name ?? null,
       });
       await recordPaperIssue(supabase, duplicateIssue);
       return finishUpload({
@@ -1431,6 +1783,59 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   }
 
   log(`Created question_paper id=${newPaper.id}`);
+
+  // Non-blocking: scheme couldn't be confidently confirmed from the
+  // printed subject code, so this paper is filed under a best-guess
+  // fallback scheme. Flag it for admin review instead of failing the
+  // upload — see buildSchemeUnresolvedIssue / admin "Fix scheme".
+  if (!schemeResolved) {
+    await recordPaperIssue(
+      supabase,
+      buildSchemeUnresolvedIssue({
+        questionPaperId: newPaper.id,
+        storagePath: fullPath,
+        printedSubjectCode,
+        fallbackSchemeName: schemeName ?? "the active scheme",
+        folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name,
+        year,
+        session,
+        extractedMetadata: metadata,
+      }),
+    );
+  } else if (linkageAmbiguous) {
+    await recordPaperIssue(
+      supabase,
+      buildSchemeAliasUnconfirmedIssue({
+        questionPaperId: newPaper.id,
+        storagePath: fullPath,
+        printedSubjectCode,
+        schemeName: schemeName ?? "the inferred scheme",
+        folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name,
+        year,
+        session,
+        extractedMetadata: metadata,
+      }),
+    );
+  } else if (conflictExpectedName) {
+    await recordPaperIssue(
+      supabase,
+      buildSchemeConflictIssue({
+        questionPaperId: newPaper.id,
+        storagePath: fullPath,
+        printedSubjectCode,
+        schemeName: schemeName ?? "the inferred scheme",
+        expectedSubjectName: conflictExpectedName,
+        extractedSubjectName: metadata.subject_name,
+        folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name,
+        year,
+        session,
+        extractedMetadata: metadata,
+      }),
+    );
+  }
 
   // ── STEP 11: Trigger parse-question-paper ─────────────────
   // Passing storage_path explicitly (not just paper_id) so
@@ -1509,6 +1914,9 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       program_id: programId,
       branch_id: branchId,
       scheme_id: schemeId,
+      scheme_name: schemeName,
+      scheme_resolved_from_subject_code: schemeResolved,
+      printed_subject_code: printedSubjectCode,
       subject_id: subject.id,
       subject_canonical_name: subject.canonical_name,
       subject_alias_id: activeAlias.id,

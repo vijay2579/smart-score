@@ -88,6 +88,10 @@ export const {
   useSubmitPaymentQueryMutation,
   useGetAdminPaymentQueriesQuery,
   useGetAdminPaperIssuesQuery,
+  useGetAdminSchemeOptionsQuery,
+  useFixQuestionPaperSchemeMutation,
+  useResolvePaperIssueMutation,
+  useRetryPaperProcessingMutation,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
 } = contentApi;

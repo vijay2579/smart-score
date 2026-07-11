@@ -589,7 +589,7 @@ export function buildAdminEndpoints(builder) {
           .select(
             `id, question_paper_id, storage_path, file_name, stage, outcome, issue_code,
              title, message, technical_detail, extracted_metadata, folder_subject_code,
-             folder_subject_name, folder_canonical_name, year, session, created_at`,
+             folder_subject_name, folder_canonical_name, year, session, resolved_at, created_at`,
           )
           .order("created_at", { ascending: false })
           .limit(1000);
@@ -674,6 +674,92 @@ export function buildAdminEndpoints(builder) {
         };
       },
       providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Flat scheme list for the admin "Fix scheme" picker — university/
+    // program names joined in purely for display so an admin can tell
+    // schemes apart across institutions without a dedicated filter.
+    getAdminSchemeOptions: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("scheme")
+          .select(
+            `id, name, year_start, year_end,
+             university:university_id ( id, short_name ),
+             program:program_id ( id, code )`,
+          )
+          .order("year_start", { ascending: false });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
+    // Admin correction for a paper whose curriculum scheme handle-paper-upload
+    // flagged instead of guessing silently ('scheme_unresolved',
+    // 'scheme_alias_unconfirmed', or 'scheme_conflict'). Re-points the
+    // paper's subject_alias, bulk-refreshes question_appearance.scheme_year,
+    // and resolves the matching paper_processing_issue rows — all inside
+    // admin_fix_question_paper_scheme() (02_permissions.sql).
+    fixQuestionPaperScheme: builder.mutation({
+      async queryFn({ questionPaperId, schemeId }) {
+        if (!questionPaperId || !schemeId) {
+          return { error: { message: "Question paper and scheme are required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_fix_question_paper_scheme", {
+          p_question_paper_id: questionPaperId,
+          p_scheme_id: schemeId,
+        });
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Generic dismiss for 'flagged' issues with no dedicated fix flow
+    // (e.g. page_extraction_blocked). See admin_resolve_paper_issue().
+    resolvePaperIssue: builder.mutation({
+      async queryFn({ issueId }) {
+        if (!issueId) {
+          return { error: { message: "Issue id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_resolve_paper_issue", {
+          p_issue_id: issueId,
+        });
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Re-runs processing for a failed paper without a fresh re-upload —
+    // either re-extracting an existing question_paper row, or (if the
+    // failure happened before that row was ever created, e.g.
+    // "upload_failed") re-running the whole upload pipeline against the
+    // same file still sitting in storage. See retry-paper-processing.
+    retryPaperProcessing: builder.mutation({
+      async queryFn({ paperId, storagePath, issueId }) {
+        if (!paperId && !storagePath) {
+          return { error: { message: "Paper id or storage path is required." } };
+        }
+
+        const { data, error } = await supabase.functions.invoke("retry-paper-processing", {
+          body: {
+            paper_id: paperId ?? null,
+            storage_path: paperId ? null : storagePath,
+            issue_id: issueId ?? null,
+          },
+        });
+
+        if (error) return { error };
+        if (data?.success === false) return { error: { message: data.error ?? "Could not retry this paper." } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
   };
 }

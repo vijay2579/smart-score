@@ -35,6 +35,8 @@ DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
 DROP FUNCTION IF EXISTS public.deactivate_expired_syllabus_search_reports() CASCADE;
 DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
 DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
+DROP FUNCTION IF EXISTS public.seed_default_vtu_schemes_for_program(UUID, UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.trg_seed_default_vtu_schemes() CASCADE;
 DROP TABLE IF EXISTS paper_processing_issue CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
@@ -128,7 +130,10 @@ CREATE TABLE scheme (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     university_id UUID NOT NULL REFERENCES university(id),
     program_id UUID NOT NULL REFERENCES program(id),
-    name VARCHAR(50) NOT NULL,
+    -- 100, not 50 — handle-paper-upload's auto-created fallback names
+    -- (e.g. "2028 Scheme (unverified)") need headroom, and this is
+    -- occasionally admin-edited free text.
+    name VARCHAR(100) NOT NULL,
     year_start SMALLINT NOT NULL,
     year_end SMALLINT,
     is_active BOOLEAN DEFAULT TRUE,
@@ -136,6 +141,76 @@ CREATE TABLE scheme (
     updated_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(university_id, program_id, name)
 );
+
+-- Auto-seeds the known VTU curriculum scheme years (2014, 2017, 2018,
+-- 2021, 2022, 2025 — see handle-paper-upload's inferSchemeYearFromSubjectCode
+-- for where these prefixes come from) for a single university/program, so
+-- printed-subject-code inference always has a scheme row to resolve
+-- against instead of falling back to "scheme_unresolved" on every paper.
+-- Chains year_end across consecutive entries; only the newest is left
+-- is_active/year_end=NULL (still accepting fresh admissions).
+-- Callable directly for backfilling a program created before this
+-- existed; also invoked automatically by the trigger below for new ones.
+-- Extend v_years here (not per-call) whenever VTU announces a new scheme.
+CREATE OR REPLACE FUNCTION public.seed_default_vtu_schemes_for_program(
+  p_university_id UUID,
+  p_program_id UUID
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_years SMALLINT[] := ARRAY[2014, 2017, 2018, 2021, 2022, 2025];
+  v_year SMALLINT;
+  v_next_year SMALLINT;
+  v_idx INT;
+BEGIN
+  FOR v_idx IN 1..array_length(v_years, 1) LOOP
+    v_year := v_years[v_idx];
+    v_next_year := v_years[v_idx + 1]; -- NULL past the last element
+
+    INSERT INTO public.scheme (university_id, program_id, name, year_start, year_end, is_active)
+    VALUES (
+      p_university_id,
+      p_program_id,
+      v_year || ' Scheme',
+      v_year,
+      CASE WHEN v_next_year IS NULL THEN NULL ELSE v_next_year - 1 END,
+      v_next_year IS NULL
+    )
+    ON CONFLICT (university_id, program_id, name) DO NOTHING;
+  END LOOP;
+END;
+$$;
+
+-- Only fires for VTU (matched on university.short_name) — other
+-- universities may have entirely different scheme years, so this
+-- shouldn't silently seed VTU-specific years for them. Extend with an
+-- IN (...) check here if/when another university needs its own defaults.
+CREATE OR REPLACE FUNCTION public.trg_seed_default_vtu_schemes()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_university_short_name VARCHAR(20);
+BEGIN
+  SELECT short_name INTO v_university_short_name
+  FROM public.university
+  WHERE id = NEW.university_id;
+
+  IF v_university_short_name = 'VTU' THEN
+    PERFORM public.seed_default_vtu_schemes_for_program(NEW.university_id, NEW.id);
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_program_seed_default_schemes ON program;
+CREATE TRIGGER trg_program_seed_default_schemes
+  AFTER INSERT ON program
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_seed_default_vtu_schemes();
 
 CREATE TABLE subject (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -245,6 +320,14 @@ CREATE TABLE question (
 -- parse-question-paper on extraction failures, and by
 -- handle-paper-upload if the trigger call to parse-question-paper
 -- itself fails (dead-letter marking).
+--
+-- printed_subject_code: the subject code as printed on the PDF's
+-- own header (e.g. "17MAT11", "1BCS12"), extracted by Gemini —
+-- distinct from the folder-derived, scheme-invariant subject code
+-- used for subject resolution. Used only to infer which curriculum
+-- scheme this specific paper belongs to (see handle-paper-upload's
+-- scheme prefix rules) and for admin review; never used for subject
+-- matching itself.
 CREATE TABLE question_paper (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_alias_id UUID NOT NULL REFERENCES subject_alias(id),
@@ -255,6 +338,7 @@ CREATE TABLE question_paper (
     storage_path TEXT,
     file_hash VARCHAR(64),
     total_questions INTEGER,
+    printed_subject_code VARCHAR(50),
     processing_status VARCHAR(20) DEFAULT 'pending' CHECK (processing_status IN ('pending','processing','completed','failed')),
     processing_error TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
@@ -282,6 +366,16 @@ CREATE TABLE question_paper (
 --     original/first appearance of a question (nothing to compare
 --     against). Useful later for auditing whether the 0.93
 --     threshold is too loose/tight.
+--   - scheme_year: denormalized copy of the curriculum scheme year
+--     (scheme.year_start) this specific paper was filed under —
+--     reached via question_paper -> subject_alias -> scheme. Copied
+--     here purely so "previous appearances" UI can show which
+--     scheme each occurrence belongs to (e.g. two Aug/Sep 2020
+--     papers for the same subject, one 2014 scheme / one 2017
+--     scheme) without a 3-way join per row. Set by
+--     process_question_paper() at insert time, and re-stamped in
+--     bulk by admin_fix_question_paper_scheme() whenever an admin
+--     corrects a paper's scheme.
 CREATE TABLE question_appearance (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     question_id UUID NOT NULL REFERENCES question(id),
@@ -290,6 +384,7 @@ CREATE TABLE question_appearance (
     question_text TEXT,
     content JSONB,                       -- structured { stem, context, instruction, sub_parts } for THIS appearance
     similarity_score NUMERIC(5,4),
+    scheme_year SMALLINT,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(question_id, question_paper_id)
 );
@@ -700,13 +795,21 @@ CREATE INDEX idx_user_payment_query_created ON user_payment_query(created_at DES
 -- rejected before insert, skipped as duplicates, or failed during
 -- question extraction. Populated by handle-paper-upload and
 -- parse-question-paper (service role inserts; admins read via RLS).
+--
+-- outcome 'flagged': NON-blocking — unlike rejected/failed/skipped,
+-- the paper is still created and processed normally (using a
+-- best-guess fallback), but something needs a human look, e.g. the
+-- printed subject code didn't match any known scheme-prefix rule.
+-- resolved_at is set once an admin acts on it (see
+-- admin_fix_question_paper_scheme() in 02_permissions.sql), so the
+-- admin console can distinguish outstanding vs already-handled flags.
 CREATE TABLE paper_processing_issue (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     question_paper_id UUID REFERENCES question_paper(id) ON DELETE SET NULL,
     storage_path TEXT NOT NULL,
     file_name VARCHAR(255),
     stage VARCHAR(20) NOT NULL CHECK (stage IN ('upload', 'extraction')),
-    outcome VARCHAR(20) NOT NULL CHECK (outcome IN ('rejected', 'failed', 'skipped')),
+    outcome VARCHAR(20) NOT NULL CHECK (outcome IN ('rejected', 'failed', 'skipped', 'flagged')),
     issue_code VARCHAR(50) NOT NULL,
     title TEXT NOT NULL,
     message TEXT NOT NULL,
@@ -717,6 +820,7 @@ CREATE TABLE paper_processing_issue (
     folder_canonical_name VARCHAR(100),
     year SMALLINT,
     session VARCHAR(10),
+    resolved_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -1073,6 +1177,7 @@ DECLARE
   v_linked               INT := 0;
   v_new_topics           INT := 0;
   v_solutions             INT := 0;
+  v_scheme_year          SMALLINT;
   v_similarity_threshold CONSTANT NUMERIC := 0.93; -- tune after auditing real auto-linked pairs
 BEGIN
 
@@ -1084,6 +1189,16 @@ BEGIN
       processing_error = NULL,
       updated_at = NOW()
   WHERE id = p_paper_id;
+
+  -- Resolved once per paper (constant across every question in it) —
+  -- denormalized onto every question_appearance row below so
+  -- "previous appearances" UI can show the scheme without a 3-way
+  -- join. See question_appearance.scheme_year comment above.
+  SELECT s.year_start INTO v_scheme_year
+  FROM question_paper qp
+  JOIN subject_alias sa ON sa.id = qp.subject_alias_id
+  JOIN scheme s ON s.id = sa.scheme_id
+  WHERE qp.id = p_paper_id;
 
   -- ── Loop through every question in the payload ─────────────
   FOR v_question IN SELECT * FROM jsonb_array_elements(p_questions)
@@ -1275,14 +1390,15 @@ BEGIN
     -- occurrence of the question) ────────────────────────────────
     INSERT INTO question_appearance (
       question_id, question_paper_id, question_number,
-      question_text, content, similarity_score
+      question_text, content, similarity_score, scheme_year
     ) VALUES (
       v_question_id,
       p_paper_id,
       NULLIF(v_question->>'question_number', ''),
       TRIM(v_question->>'question_text'),
       v_content,
-      v_match_similarity
+      v_match_similarity,
+      v_scheme_year
     )
     ON CONFLICT (question_id, question_paper_id) DO NOTHING;
 

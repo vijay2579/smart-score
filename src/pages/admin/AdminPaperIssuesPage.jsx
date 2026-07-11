@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
 import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
+import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
+import HoverPopover from "../../components/core/HoverPopover";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
-import { useGetAdminPaperIssuesQuery, useGetAdminSubjectOptionsQuery } from "../../store/contentApi";
+import PdfViewerModal from "../../components/core/PdfViewerModal";
+import {
+  useFixQuestionPaperSchemeMutation,
+  useGetAdminPaperIssuesQuery,
+  useGetAdminSchemeOptionsQuery,
+  useGetAdminSubjectOptionsQuery,
+  useResolvePaperIssueMutation,
+  useRetryPaperProcessingMutation,
+} from "../../store/contentApi";
 import {
   PAPER_ISSUE_CODE_LABELS,
   PAPER_ISSUE_OUTCOME_LABELS,
@@ -12,9 +22,11 @@ import {
   PAPER_ISSUE_STAGE_LABELS,
   paperIssueMetadataSummary,
   paperProcessingOutcomeFilterOptions,
+  SCHEME_REVIEW_ISSUE_CODES,
 } from "../../utils/paperProcessingIssues";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
+import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 
 const OUTCOME_BADGE_VARIANTS = {
   completed: BADGE_VARIANTS.green,
@@ -23,7 +35,175 @@ const OUTCOME_BADGE_VARIANTS = {
   rejected: BADGE_VARIANTS.amber,
   failed: BADGE_VARIANTS.red,
   skipped: BADGE_VARIANTS.neutral,
+  flagged: BADGE_VARIANTS.amber,
 };
+
+function schemeOptionLabel(scheme) {
+  const university = scheme.university?.short_name;
+  const program = scheme.program?.code;
+  const prefix = [university, program].filter(Boolean).join(" ");
+  const yearRange = scheme.year_end ? `${scheme.year_start}–${scheme.year_end}` : `${scheme.year_start}+`;
+  return `${prefix ? `${prefix} — ` : ""}${scheme.name} (${yearRange})`;
+}
+
+function FixSchemeAction({ row }) {
+  const [open, setOpen] = useState(false);
+  const [schemeId, setSchemeId] = useState("");
+  const { data: schemes = [], isLoading: schemesLoading } = useGetAdminSchemeOptionsQuery(undefined, { skip: !open });
+  const [fixScheme, { isLoading: isSaving, error: saveError }] = useFixQuestionPaperSchemeMutation();
+
+  if (!SCHEME_REVIEW_ISSUE_CODES.has(row.issueCode) || !row.questionPaperId) return null;
+
+  if (row.resolvedAt) {
+    return <p className="text-xs font-medium text-green-700">Scheme fixed on {formatDate(row.resolvedAt)}</p>;
+  }
+
+  if (!open) {
+    return (
+      <AppButton variant="outline" size="xs" onClick={() => setOpen(true)}>
+        Fix scheme
+      </AppButton>
+    );
+  }
+
+  async function handleApply() {
+    if (!schemeId) return;
+    const result = await fixScheme({ questionPaperId: row.questionPaperId, schemeId });
+    if (!result.error) setOpen(false);
+  }
+
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <select
+        value={schemeId}
+        onChange={(e) => setSchemeId(e.target.value)}
+        disabled={schemesLoading}
+        className={`${FORM_INPUT} w-64 text-xs`}
+      >
+        <option value="">{schemesLoading ? "Loading schemes…" : "Select the correct scheme…"}</option>
+        {schemes.map((scheme) => (
+          <option key={scheme.id} value={scheme.id}>
+            {schemeOptionLabel(scheme)}
+          </option>
+        ))}
+      </select>
+      <AppButton variant="primary" size="xs" onClick={handleApply} disabled={!schemeId || isSaving}>
+        {isSaving ? "Saving…" : "Apply"}
+      </AppButton>
+      <AppButton variant="outline" size="xs" onClick={() => setOpen(false)} disabled={isSaving}>
+        Cancel
+      </AppButton>
+      {saveError && <p className="w-full text-xs text-red-600">{saveError.message ?? "Could not update the scheme."}</p>}
+    </div>
+  );
+}
+
+function DismissIssueAction({ row }) {
+  const [resolveIssue, { isLoading: isSaving, error: saveError }] = useResolvePaperIssueMutation();
+
+  // Scheme issues get the dedicated "Fix scheme" flow instead. This is a
+  // plain acknowledgement for everything else that's flagged but has no
+  // automatic fix (e.g. page_extraction_blocked) — the admin has read the
+  // note and dealt with it outside the app (re-uploaded a page, decided to
+  // leave it as-is, etc.) and just wants it off the outstanding list.
+  if (row.outcome !== "flagged" || SCHEME_REVIEW_ISSUE_CODES.has(row.issueCode) || !row.id) return null;
+
+  if (row.resolvedAt) {
+    return <p className="text-xs font-medium text-green-700">Reviewed on {formatDate(row.resolvedAt)}</p>;
+  }
+
+  return (
+    <div>
+      <AppButton
+        variant="outline"
+        size="xs"
+        onClick={() => resolveIssue({ issueId: row.id })}
+        disabled={isSaving}
+      >
+        {isSaving ? "Saving…" : "Mark as reviewed"}
+      </AppButton>
+      {saveError && <p className="mt-1 text-xs text-red-600">{saveError.message ?? "Could not update this issue."}</p>}
+    </div>
+  );
+}
+
+function DocumentIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </svg>
+  );
+}
+
+function InfoIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" strokeLinecap="round" />
+      <circle cx="12" cy="8" r="0.75" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+// Rows synthesized client-side from question_paper (not a real stored
+// paper_processing_issue) use "legacy-"/"paper-"/"upload-" prefixed ids —
+// there's no issue row to mark resolved for those (see normalizePaperIssueRow
+// vs normalizeLegacyFailedPaperRow/normalizeQuestionPaperRow/normalizeUploadSuccessRow).
+function isTrackedIssueRow(row) {
+  return typeof row.id === "string" && !/^(legacy|paper|upload)-/.test(row.id);
+}
+
+// Only shown for outright failures (extraction_failed, parse_trigger_failed,
+// upload_failed, legacy failed rows) — not for "flagged" rows like
+// page_extraction_blocked, which already completed and just need a human
+// decision (re-upload that page, transcribe manually, or "Mark as reviewed").
+// A paper row isn't required — "upload_failed" fails before one is ever
+// created, but the file is still in storage, so a storagePath is enough.
+function canRetryProcessing(row) {
+  if (row.outcome !== "failed") return false;
+  if (row.questionPaperId) return true;
+  return Boolean(row.storagePath) && row.storagePath !== "—";
+}
+
+function RetryProcessingAction({ row }) {
+  const [retry, { isLoading }] = useRetryPaperProcessingMutation();
+  const [result, setResult] = useState(null);
+  const hasPaper = Boolean(row.questionPaperId);
+
+  if (!canRetryProcessing(row)) return null;
+
+  async function handleRetry() {
+    setResult(null);
+    const { error } = await retry({
+      paperId: row.questionPaperId ?? null,
+      storagePath: hasPaper ? null : row.storagePath,
+      issueId: isTrackedIssueRow(row) ? row.id : null,
+    });
+    setResult(error ? { ok: false, message: error.message ?? "Could not retry this paper." } : { ok: true });
+  }
+
+  if (result?.ok) {
+    return <p className="text-xs font-medium text-green-700">Re-processing started — refresh shortly to see the result.</p>;
+  }
+
+  return (
+    <div>
+      <AppButton variant="outline" size="xs" onClick={handleRetry} disabled={isLoading}>
+        {isLoading ? "Retrying…" : hasPaper ? "Retry extraction" : "Retry upload"}
+      </AppButton>
+      {result && !result.ok && <p className="mt-1 text-xs text-red-600">{result.message}</p>}
+    </div>
+  );
+}
 
 function folderLabel(row) {
   if (row.folderCanonicalName && row.folderSubjectName) {
@@ -58,6 +238,7 @@ export default function AdminPaperIssuesPage() {
   const [selectedSubjectIds, setSelectedSubjectIds] = useState([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [pdfPreview, setPdfPreview] = useState(null);
 
   const resetToFirstPage = useAdminPageReset(setPage);
 
@@ -197,12 +378,12 @@ export default function AdminPaperIssuesPage() {
             : null}
       </Banner>
 
-      <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2">
+      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
         <AdminSearchInput
           value={search}
           onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
           placeholder="Search file, subject, message…"
-          className="w-72"
+          className="w-full sm:w-64"
         />
 
         <MultiSelectFilter
@@ -278,64 +459,119 @@ export default function AdminPaperIssuesPage() {
       ) : (
         <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Date & time</th>
-                  <th className="px-4 py-3">File</th>
-                  <th className="px-4 py-3">Stage</th>
-                  <th className="px-4 py-3">Outcome</th>
-                  <th className="px-4 py-3">Result</th>
-                  <th className="px-4 py-3">Details</th>
-                  <th className="px-4 py-3">Subject</th>
-                  <th className="px-4 py-3">Exam</th>
-                  <th className="px-4 py-3">Questions</th>
+                  <th className="px-4 py-2.5">Date</th>
+                  <th className="px-4 py-2.5">File</th>
+                  <th className="px-4 py-2.5">Subject</th>
+                  <th className="px-4 py-2.5">Exam</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Issue</th>
+                  <th className="px-4 py-2.5">Qs</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={row.id} className="align-top">
-                    <td className="px-4 py-3 text-slate-600">{formatDateTimeOrDash(row.createdAt)}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{row.fileName}</p>
-                      <p className="mt-1 break-all text-xs text-slate-400">{row.storagePath}</p>
-                      {row.questionPaperId && (
-                        <p className="mt-1 text-xs text-slate-500">Paper ID: {row.questionPaperId}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>
-                        {PAPER_ISSUE_STAGE_LABELS[row.stage] ?? row.stage}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`${BADGE} ${OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral}`}>
-                        {PAPER_ISSUE_OUTCOME_LABELS[row.outcome] ?? row.outcome}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{row.title}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
-                        {row.isLegacy ? " • recorded before issue tracking" : ""}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      <p>{row.message}</p>
-                      {row.technicalDetail && row.technicalDetail !== row.message && (
-                        <details className="mt-2">
-                          <summary className="cursor-pointer text-xs font-medium text-slate-500">Technical details</summary>
-                          <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-500">{row.technicalDetail}</p>
-                        </details>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{folderLabel(row)}</td>
-                    <td className="px-4 py-3 text-slate-600">{examLabel(row)}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {row.totalQuestions != null ? row.totalQuestions : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  // basePaperRowFields falls back to the "—" placeholder when
+                  // neither storage_path nor file_name is on record (rare
+                  // legacy rows) — don't build a bogus preview for it.
+                  const pdfUrl =
+                    row.storagePath && row.storagePath !== "—"
+                      ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath })
+                      : null;
+                  const hasExtra =
+                    row.storagePath || row.questionPaperId || (row.technicalDetail && row.technicalDetail !== row.message);
+
+                  return (
+                    <tr key={row.id} className="align-top hover:bg-slate-50/70">
+                      <td className="max-w-[7rem] truncate px-4 py-2.5 text-xs text-slate-500">
+                        {formatDateTimeOrDash(row.createdAt)}
+                      </td>
+                      <td className="max-w-[10rem] px-4 py-2.5">
+                        <div className="flex items-center gap-1.5">
+                          {pdfUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => setPdfPreview({ url: pdfUrl, title: row.fileName })}
+                              className="shrink-0 rounded-md p-0.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                              aria-label={`View ${row.fileName}`}
+                              title="View PDF"
+                            >
+                              <DocumentIcon className="h-4 w-4" />
+                            </button>
+                          ) : null}
+                          <HoverPopover
+                            className="min-w-0 flex-1 truncate"
+                            content={
+                              <div className="space-y-1.5">
+                                <p className="font-semibold text-slate-800">{row.fileName}</p>
+                                {row.storagePath && row.storagePath !== "—" && (
+                                  <p className="break-all text-slate-500">Path: {row.storagePath}</p>
+                                )}
+                                {row.questionPaperId && (
+                                  <p className="break-all text-slate-500">Paper ID: {row.questionPaperId}</p>
+                                )}
+                              </div>
+                            }
+                          >
+                            <span className="truncate font-medium text-slate-900">{row.fileName}</span>
+                          </HoverPopover>
+                        </div>
+                      </td>
+                      <td className="max-w-[9rem] truncate px-4 py-2.5 text-slate-600" title={folderLabel(row)}>
+                        {folderLabel(row)}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-600">{examLabel(row)}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>
+                            {PAPER_ISSUE_STAGE_LABELS[row.stage] ?? row.stage}
+                          </span>
+                          <span className={`${BADGE} ${OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral}`}>
+                            {PAPER_ISSUE_OUTCOME_LABELS[row.outcome] ?? row.outcome}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="max-w-[22rem] px-4 py-2.5">
+                        <div className="flex items-start gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-slate-900">{row.title}</p>
+                            <p className="truncate text-xs text-slate-500">{row.message}</p>
+                          </div>
+                          {hasExtra && (
+                            <HoverPopover
+                              content={
+                                <div className="space-y-1.5">
+                                  <p className="font-semibold text-slate-800">
+                                    {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
+                                    {row.isLegacy ? " • recorded before issue tracking" : ""}
+                                  </p>
+                                  <p>{row.message}</p>
+                                  {row.technicalDetail && row.technicalDetail !== row.message && (
+                                    <p className="border-t border-slate-100 pt-1.5 text-slate-500">
+                                      {row.technicalDetail}
+                                    </p>
+                                  )}
+                                </div>
+                              }
+                            >
+                              <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-help text-slate-400" />
+                            </HoverPopover>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <FixSchemeAction row={row} />
+                          <RetryProcessingAction row={row} />
+                          <DismissIssueAction row={row} />
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-600">
+                        {row.totalQuestions != null ? row.totalQuestions : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -344,6 +580,14 @@ export default function AdminPaperIssuesPage() {
             <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
           </div>
         </div>
+      )}
+
+      {pdfPreview && (
+        <PdfViewerModal
+          pdfUrl={pdfPreview.url}
+          title={pdfPreview.title}
+          onClose={() => setPdfPreview(null)}
+        />
       )}
     </div>
   );

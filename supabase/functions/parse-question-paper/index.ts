@@ -20,7 +20,9 @@ import { PDFDocument } from "npm:pdf-lib";
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
-type PaperIssueOutcome = "rejected" | "failed" | "skipped";
+// "flagged" is NON-blocking — the paper still completes with whatever
+// questions WERE extracted; see buildPageExtractionBlockedIssue.
+type PaperIssueOutcome = "rejected" | "failed" | "skipped" | "flagged";
 
 type PaperIssueCode =
   | "subject_mismatch"
@@ -32,7 +34,8 @@ type PaperIssueCode =
   | "parse_trigger_failed"
   | "duplicate_pdf"
   | "pdf_download_failed"
-  | "extraction_failed";
+  | "extraction_failed"
+  | "page_extraction_blocked";
 
 interface PaperIssueInput {
   questionPaperId?: string | null;
@@ -123,6 +126,48 @@ function buildExtractionIssueFromError(params: {
       "unsupported, or the AI service may have returned an invalid response. Check the technical " +
       "details and try uploading a clearer copy if needed.",
     technicalDetail: detail,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+// NON-blocking: one or more pages couldn't be extracted (most often
+// Gemini's RECITATION block, which is often near-deterministic for a
+// given page's content — retrying the whole paper rarely helps), but
+// at least one OTHER page succeeded. Rather than losing every question
+// on the paper because of one stubborn page, extractQuestionsFromPdfPages
+// skips just that page and this records what's missing so an admin can
+// try re-uploading a re-scanned version of that page, or transcribe it
+// manually, without redoing the whole paper.
+function buildPageExtractionBlockedIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  failedPages: { pageNumber: number; reason: string }[];
+  totalPages: number;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const pageList = params.failedPages.map((p) => p.pageNumber).join(", ");
+  const plural = params.failedPages.length === 1 ? "page" : "pages";
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "page_extraction_blocked",
+    title: `Questions missing from ${plural} ${pageList}`,
+    message:
+      `Extraction succeeded overall, but ${plural} ${pageList} of ${params.totalPages} could not be read — ` +
+      "questions from those pages are missing from this paper. This is usually Gemini's copyright-similarity " +
+      "block on very widely-circulated past papers, not a scan quality issue. Try re-uploading a re-scanned " +
+      "copy of just that page's content later, or transcribe it manually.",
+    technicalDetail: params.failedPages.map((p) => `Page ${p.pageNumber}: ${p.reason}`).join(" | "),
     folderSubjectName: params.folderSubjectName ?? null,
     folderCanonicalName: params.folderCanonicalName ?? null,
     year: params.year ?? null,
@@ -1233,59 +1278,84 @@ async function extractQuestionsFromPdfPages(
     alias: any;
     topicContext: string;
   }
-): Promise<{ questions: any[]; modelUsed: string }> {
+): Promise<{
+  questions: any[];
+  modelUsed: string;
+  failedPages: { pageNumber: number; reason: string }[];
+  totalPages: number;
+}> {
   const pageBase64List = await splitPdfIntoPageBase64(pdfBytes);
   log(`PDF has ${pageBase64List.length} page(s) — extracting questions per page`);
 
   const allQuestions: any[] = [];
+  const failedPages: { pageNumber: number; reason: string }[] = [];
   let modelUsed = PRIMARY_MODEL;
 
   for (let pageIndex = 0; pageIndex < pageBase64List.length; pageIndex++) {
     const pageNumber = pageIndex + 1;
-    const prompt = buildExtractionPrompt({
-      ...promptParams,
-      pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
-      totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
-    });
 
-    log(
-      `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`
-    );
+    // Isolate failures to THIS page only — a single stubborn page (most
+    // often a RECITATION block, which is often near-deterministic for
+    // that page's exact content, so failing the whole paper and retrying
+    // it later rarely helps) should not cost every other page's questions.
+    // See buildPageExtractionBlockedIssue for how this surfaces to admins.
+    try {
+      const prompt = buildExtractionPrompt({
+        ...promptParams,
+        pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
+        totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
+      });
 
-    const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
-      { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
-      { text: prompt },
-    ], { maxOutputTokens: 16384 });
+      log(
+        `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`
+      );
 
-    modelUsed = pageModelUsed;
-    const rawText = result.response.text().replace(/```json|```/g, "").trim();
-    log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
+      const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
+        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+        { text: prompt },
+      ], { maxOutputTokens: 16384 });
 
-    const pageQuestions = parseGeminiQuestionsResponse(rawText).map((question) => ({
-      ...question,
-      _source_page: pageNumber,
-    }));
-    log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
+      modelUsed = pageModelUsed;
+      const rawText = result.response.text().replace(/```json|```/g, "").trim();
+      log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
 
-    const questionNumbers = pageQuestions
-      .map((question) => String(question.question_number ?? "").trim())
-      .filter(Boolean);
+      const pageQuestions = parseGeminiQuestionsResponse(rawText).map((question) => ({
+        ...question,
+        _source_page: pageNumber,
+      }));
+      log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
 
-    log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
-    const detection = await detectPageVisualRegions(
-      genAI,
-      pageBase64List[pageIndex],
-      pageNumber,
-      pageBase64List.length,
-      questionNumbers,
-    );
-    attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
-    log(
-      `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
-      `${detection.question_blocks.length} full-question block(s)`
-    );
+      const questionNumbers = pageQuestions
+        .map((question) => String(question.question_number ?? "").trim())
+        .filter(Boolean);
 
-    allQuestions.push(...pageQuestions);
+      log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
+      const detection = await detectPageVisualRegions(
+        genAI,
+        pageBase64List[pageIndex],
+        pageNumber,
+        pageBase64List.length,
+        questionNumbers,
+      );
+      attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
+      log(
+        `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
+        `${detection.question_blocks.length} full-question block(s)`
+      );
+
+      allQuestions.push(...pageQuestions);
+    } catch (err) {
+      const reason = (err as Error).message;
+      log(`WARNING: page ${pageNumber}/${pageBase64List.length} failed and will be skipped: ${reason}`);
+      failedPages.push({ pageNumber, reason });
+    }
+  }
+
+  if (allQuestions.length === 0 && failedPages.length > 0) {
+    // Nothing usable came out of ANY page — this is a real total
+    // failure, not a partial one; let the caller mark the paper failed
+    // with the same message shape as before.
+    throw new Error(failedPages.map((p) => `Page ${p.pageNumber}: ${p.reason}`).join(" | "));
   }
 
   const mergedQuestions =
@@ -1297,7 +1367,7 @@ async function extractQuestionsFromPdfPages(
     );
   }
 
-  return { questions: mergedQuestions, modelUsed };
+  return { questions: mergedQuestions, modelUsed, failedPages, totalPages: pageBase64List.length };
 }
 
 function paperIssueContextFromRow(paper: any, callerStoragePath?: string) {
@@ -1483,7 +1553,7 @@ async function processQuestionPaper(
         .join("\n")
     : "  (No topics defined yet — infer topics from paper content)";
 
-  const { questions, modelUsed } = await extractQuestionsFromPdfPages(genAI, pdfBytes, {
+  const { questions, modelUsed, failedPages, totalPages } = await extractQuestionsFromPdfPages(genAI, pdfBytes, {
     univ,
     subject,
     paper,
@@ -1493,6 +1563,9 @@ async function processQuestionPaper(
 
   log(`Extraction served by model: ${modelUsed}`);
   log(`Parsed ${questions.length} questions total`);
+  if (failedPages.length > 0) {
+    log(`WARNING: ${failedPages.length} page(s) could not be extracted and were skipped — paper will still complete with the remaining questions.`);
+  }
   logMissingOrAlternates(questions);
 
   const normalizedContents = questions.map((q: any) => normalizeContent(q));
@@ -1562,8 +1635,32 @@ async function processQuestionPaper(
 
   log(`Done — ${JSON.stringify(rpcResult)}`);
 
+  // Non-blocking: the paper completed with whatever questions WERE
+  // extracted, but one or more pages couldn't be read (see
+  // extractQuestionsFromPdfPages) — flag it so an admin knows this
+  // paper's question bank coverage is incomplete, without having
+  // failed the whole paper over it.
+  if (failedPages.length > 0) {
+    await recordPaperIssue(
+      supabase,
+      buildPageExtractionBlockedIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        failedPages,
+        totalPages,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
   return jsonResponse({
     success: true,
+    partial_extraction: failedPages.length > 0,
+    failed_pages: failedPages,
     paper_id,
     summary: rpcResult,
   });

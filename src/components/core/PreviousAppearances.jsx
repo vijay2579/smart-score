@@ -75,6 +75,9 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                 {appearance.question_number && (
                   <span className="question-card__history-chip">Q. {appearance.question_number}</span>
                 )}
+                {appearance.scheme_year != null && (
+                  <span className="question-card__history-chip">{appearance.scheme_year} scheme</span>
+                )}
                 {question.marks != null && (
                   <span className="question-card__history-chip">{question.marks} marks</span>
                 )}

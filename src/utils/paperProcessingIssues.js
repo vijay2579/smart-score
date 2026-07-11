@@ -10,6 +10,7 @@ export const PAPER_ISSUE_OUTCOME_LABELS = {
   completed: "Successful",
   pending: "Pending",
   processing: "Processing",
+  flagged: "Needs review",
 };
 
 export const PAPER_ISSUE_CODE_LABELS = {
@@ -23,6 +24,10 @@ export const PAPER_ISSUE_CODE_LABELS = {
   duplicate_pdf: "Duplicate PDF",
   pdf_download_failed: "PDF not found",
   extraction_failed: "Extraction failed",
+  page_extraction_blocked: "Some pages missing questions",
+  scheme_unresolved: "Scheme could not be confirmed",
+  scheme_alias_unconfirmed: "First paper under this scheme",
+  scheme_conflict: "Subject name doesn't match scheme",
   processing_completed: "Successfully processed",
   processing_pending: "Waiting to process",
   processing_in_progress: "Processing in progress",
@@ -38,14 +43,15 @@ export const PAPER_ISSUE_OUTCOME_FILTER_OPTIONS = [
   { value: "completed", label: PAPER_ISSUE_OUTCOME_LABELS.completed },
   { value: "pending", label: PAPER_ISSUE_OUTCOME_LABELS.pending },
   { value: "processing", label: PAPER_ISSUE_OUTCOME_LABELS.processing },
+  { value: "flagged", label: PAPER_ISSUE_OUTCOME_LABELS.flagged },
   { value: "rejected", label: PAPER_ISSUE_OUTCOME_LABELS.rejected },
   { value: "failed", label: PAPER_ISSUE_OUTCOME_LABELS.failed },
   { value: "skipped", label: PAPER_ISSUE_OUTCOME_LABELS.skipped },
 ];
 
 export const PAPER_PROCESSING_OUTCOMES_BY_STAGE = {
-  upload: ["completed", "rejected", "failed", "skipped"],
-  extraction: ["completed", "pending", "processing", "failed", "skipped"],
+  upload: ["completed", "rejected", "failed", "skipped", "flagged"],
+  extraction: ["completed", "pending", "processing", "failed", "skipped", "flagged"],
 };
 
 export function paperProcessingOutcomeFilterOptions(selectedStages = []) {
@@ -73,6 +79,15 @@ export const PAPER_ISSUE_OUTCOME_OPTIONS = [
   ...PAPER_ISSUE_OUTCOME_FILTER_OPTIONS,
 ];
 
+// Issue codes that all resolve the same way — pick/confirm a scheme via
+// the admin "Fix scheme" action (admin_fix_question_paper_scheme RPC).
+// See handle-paper-upload's resolveSchemeForPaper/ensureSubjectAlias.
+export const SCHEME_REVIEW_ISSUE_CODES = new Set([
+  "scheme_unresolved",
+  "scheme_alias_unconfirmed",
+  "scheme_conflict",
+]);
+
 export function paperIssueMetadataSummary(metadata) {
   if (!metadata || typeof metadata !== "object") return "—";
   const parts = [
@@ -99,6 +114,7 @@ function basePaperRowFields(paper) {
     session: paper.session ?? null,
     totalQuestions: paper.total_questions ?? null,
     processingStatus: paper.processing_status ?? null,
+    resolvedAt: null,
     createdAt: paper.updated_at ?? paper.created_at,
     isLegacy: false,
   };
@@ -125,6 +141,7 @@ export function normalizePaperIssueRow(row) {
     session: row.session ?? null,
     totalQuestions: null,
     processingStatus: null,
+    resolvedAt: row.resolved_at ?? null,
     createdAt: row.created_at,
     isLegacy: false,
   };

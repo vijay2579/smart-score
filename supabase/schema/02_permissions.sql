@@ -275,6 +275,11 @@ DROP POLICY IF EXISTS "admin_read_all_paper_processing_issues" ON public.paper_p
 CREATE POLICY "admin_read_all_paper_processing_issues" ON public.paper_processing_issue
   FOR SELECT USING (public.is_admin_user());
 
+-- admin_fix_question_paper_scheme() below updates paper_processing_issue
+-- (to stamp resolved_at) as SECURITY DEFINER, so it doesn't need its own
+-- RLS UPDATE policy here — same pattern as is_admin_user() reading
+-- app_user without an app_user RLS policy for that column.
+
 DROP POLICY IF EXISTS "admin_update_payment_query_status" ON public.user_payment_query;
 CREATE POLICY "admin_update_payment_query_status" ON public.user_payment_query
   FOR UPDATE USING (public.is_admin_user())
@@ -951,6 +956,167 @@ GRANT EXECUTE ON FUNCTION public.get_dashboard_preview_report() TO service_role;
 -- UPDATE public.syllabus_search_report
 -- SET is_active = true, expires_at = '2099-01-01'::timestamptz
 -- WHERE id = '64c29b13-72b4-423b-b93e-875bc19dbd57'::uuid;
+
+
+-- ============================================================
+-- (e.1) Admin: manually fix a paper's curriculum scheme
+-- ============================================================
+-- Covers every case handle-paper-upload flags instead of guessing
+-- silently (all non-blocking — the paper is always fully processed,
+-- just under a best-guess scheme/alias until an admin confirms):
+--   - scheme_unresolved: the printed subject code (e.g. "17MAT11" vs
+--     "14MAT11") didn't match any known scheme-prefix rule at all.
+--   - scheme_alias_unconfirmed: the prefix matched a scheme
+--     confidently, but this is the first paper ever seen for that
+--     (subject, scheme) pair — the auto-created link isn't confirmed.
+--   - scheme_conflict: the prefix matched a scheme that already has
+--     an alias for this subject, but this paper's printed subject
+--     name doesn't match the name already on file for that scheme.
+--
+-- Re-points the paper at the correct (subject, scheme) subject_alias
+-- — creating it if this subject has never had a paper under that
+-- scheme before — then bulk-refreshes scheme_year on every
+-- question_appearance row already inserted for this paper (they were
+-- stamped with the fallback/best-guess scheme's year at extraction
+-- time), and marks the matching open issue(s) resolved.
+CREATE OR REPLACE FUNCTION public.admin_fix_question_paper_scheme(
+  p_question_paper_id UUID,
+  p_scheme_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_subject_id UUID;
+  v_semester SMALLINT;
+  v_subject_full_name VARCHAR(150);
+  v_university_id UUID;
+  v_program_id UUID;
+  v_scheme_university_id UUID;
+  v_scheme_program_id UUID;
+  v_scheme_year SMALLINT;
+  v_alias_id UUID;
+  v_updated_appearances INTEGER;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can fix a paper''s scheme.';
+  END IF;
+
+  SELECT sa.subject_id, sa.semester, sub.full_name, sub.university_id, sub.program_id
+    INTO v_subject_id, v_semester, v_subject_full_name, v_university_id, v_program_id
+  FROM public.question_paper qp
+  JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+  JOIN public.subject sub ON sub.id = sa.subject_id
+  WHERE qp.id = p_question_paper_id;
+
+  IF v_subject_id IS NULL THEN
+    RAISE EXCEPTION 'Question paper % not found.', p_question_paper_id;
+  END IF;
+
+  SELECT university_id, program_id, year_start
+    INTO v_scheme_university_id, v_scheme_program_id, v_scheme_year
+  FROM public.scheme
+  WHERE id = p_scheme_id;
+
+  IF v_scheme_year IS NULL THEN
+    RAISE EXCEPTION 'Scheme % not found.', p_scheme_id;
+  END IF;
+
+  IF v_scheme_university_id IS DISTINCT FROM v_university_id
+     OR v_scheme_program_id IS DISTINCT FROM v_program_id THEN
+    RAISE EXCEPTION 'Selected scheme does not belong to this paper''s university/program.';
+  END IF;
+
+  -- Find-or-create the (subject, scheme) alias — identity is
+  -- (scheme_id, subject_id) only, per subject_alias's UNIQUE constraint.
+  SELECT id INTO v_alias_id
+  FROM public.subject_alias
+  WHERE subject_id = v_subject_id AND scheme_id = p_scheme_id;
+
+  IF v_alias_id IS NULL THEN
+    INSERT INTO public.subject_alias (subject_id, scheme_id, full_name, semester)
+    VALUES (v_subject_id, p_scheme_id, v_subject_full_name, v_semester)
+    RETURNING id INTO v_alias_id;
+  END IF;
+
+  UPDATE public.question_paper
+  SET subject_alias_id = v_alias_id,
+      updated_at = NOW()
+  WHERE id = p_question_paper_id;
+
+  UPDATE public.question_appearance
+  SET scheme_year = v_scheme_year
+  WHERE question_paper_id = p_question_paper_id;
+  GET DIAGNOSTICS v_updated_appearances = ROW_COUNT;
+
+  UPDATE public.paper_processing_issue
+  SET resolved_at = NOW()
+  WHERE question_paper_id = p_question_paper_id
+    AND issue_code IN ('scheme_unresolved', 'scheme_alias_unconfirmed', 'scheme_conflict')
+    AND resolved_at IS NULL;
+
+  RETURN jsonb_build_object(
+    'success', TRUE,
+    'question_paper_id', p_question_paper_id,
+    'subject_alias_id', v_alias_id,
+    'scheme_id', p_scheme_id,
+    'scheme_year', v_scheme_year,
+    'updated_appearances', v_updated_appearances
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_fix_question_paper_scheme(UUID, UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_fix_question_paper_scheme(UUID, UUID) TO service_role;
+
+-- Manual backfill for programs created before the auto-seed trigger
+-- existed (see 01_schema.sql). No is_admin_user() check inside the
+-- function itself, so keep this service_role-only / run from the SQL
+-- editor rather than granting to authenticated.
+GRANT EXECUTE ON FUNCTION public.seed_default_vtu_schemes_for_program(UUID, UUID) TO service_role;
+
+-- Generic "mark as reviewed" for any 'flagged' paper_processing_issue
+-- that has no dedicated fix flow of its own (e.g. page_extraction_blocked
+-- — there's nothing to "fix" from the DB's side, an admin just needs to
+-- acknowledge it and, if warranted, re-upload/transcribe the missing
+-- page separately). Scheme-related flags (scheme_unresolved,
+-- scheme_alias_unconfirmed, scheme_conflict) are resolved via
+-- admin_fix_question_paper_scheme() instead, which also stamps
+-- resolved_at — this function works for those too, but the admin UI
+-- only surfaces it for issue codes without a dedicated action.
+CREATE OR REPLACE FUNCTION public.admin_resolve_paper_issue(
+  p_issue_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_updated INTEGER;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can mark a paper issue as reviewed.';
+  END IF;
+
+  UPDATE public.paper_processing_issue
+  SET resolved_at = NOW()
+  WHERE id = p_issue_id
+    AND resolved_at IS NULL;
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+
+  IF v_updated = 0 THEN
+    RAISE EXCEPTION 'Paper issue % not found or already resolved.', p_issue_id;
+  END IF;
+
+  RETURN jsonb_build_object('success', TRUE, 'issue_id', p_issue_id);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO service_role;
 
 
 -- ============================================================
