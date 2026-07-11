@@ -1,9 +1,6 @@
 import { supabase } from "../../../utils/supabase";
 import {
-  normalizeLegacyFailedPaperRow,
-  normalizePaperIssueRow,
-  normalizeQuestionPaperRow,
-  normalizeUploadSuccessRow,
+  buildAdminPaperRows,
   paperProcessingRowMatchesDateRange,
   paperProcessingRowMatchesFilters,
   paperProcessingRowMatchesSubject,
@@ -615,21 +612,10 @@ export function buildAdminEndpoints(builder) {
         const { data: paperRows, error: paperError } = await paperQuery;
         if (paperError) return { error: paperError };
 
-        const trackedPaperIds = new Set((issueRows ?? []).map((row) => row.question_paper_id).filter(Boolean));
-        const allPapers = paperRows ?? [];
-
-        const merged = [
-          ...(issueRows ?? []).map(normalizePaperIssueRow),
-          ...allPapers.flatMap((paper) => {
-            const rows = [normalizeUploadSuccessRow(paper)];
-            if (paper.processing_status === "failed") {
-              if (!trackedPaperIds.has(paper.id)) rows.push(normalizeLegacyFailedPaperRow(paper));
-            } else {
-              rows.push(normalizeQuestionPaperRow(paper));
-            }
-            return rows;
-          }),
-        ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        // One display row per uploaded file (paper), not one per event —
+        // see buildAdminPaperRows for how upload/extraction/issue events
+        // for the same file are collapsed together.
+        const merged = buildAdminPaperRows(paperRows, issueRows);
 
         const subjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0 ? subjectIds : null;
 
@@ -658,6 +644,7 @@ export function buildAdminEndpoints(builder) {
             row.folderCanonicalName,
             row.technicalDetail,
             row.totalQuestions != null ? String(row.totalQuestions) : null,
+            row.searchText,
           ]
             .filter(Boolean)
             .join(" ")

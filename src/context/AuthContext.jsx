@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { supabase } from "../utils/supabase";
+import useInactivityLogout, { clearLastActivity } from "../hooks/useInactivityLogout";
+import { useToast } from "./ToastContext";
 import {
   ensureAppUserProfile,
   saveStudentDetails,
@@ -23,6 +25,7 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { showToast } = useToast();
 
   async function loadProfile(user) {
     try {
@@ -60,6 +63,10 @@ export function AuthProvider({ children }) {
         await loadProfile(nextSession.user);
       } else {
         setProfile(null);
+        // Covers every sign-out path (manual, inactivity, token expiry) —
+        // so the next sign-in starts with a clean slate instead of
+        // immediately re-tripping the idle check against a stale value.
+        clearLastActivity();
       }
 
       setLoading(false);
@@ -70,6 +77,19 @@ export function AuthProvider({ children }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  const handleInactivityTimeout = useCallback(async () => {
+    await signOut();
+    setProfile(null);
+    showToast("You were signed out after 8 hours of inactivity — please sign in again.", {
+      type: "error",
+      duration: 6000,
+    });
+  }, [showToast]);
+
+  // Only re-arms when a session actually starts/ends, not on every token
+  // refresh (see useInactivityLogout's isActive contract).
+  useInactivityLogout(Boolean(session), handleInactivityTimeout);
 
   const value = useMemo(
     () => ({

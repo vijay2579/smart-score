@@ -154,12 +154,12 @@ function InfoIcon(props) {
   );
 }
 
-// Rows synthesized client-side from question_paper (not a real stored
-// paper_processing_issue) use "legacy-"/"paper-"/"upload-" prefixed ids —
-// there's no issue row to mark resolved for those (see normalizePaperIssueRow
-// vs normalizeLegacyFailedPaperRow/normalizeQuestionPaperRow/normalizeUploadSuccessRow).
-function isTrackedIssueRow(row) {
-  return typeof row.id === "string" && !/^(legacy|paper|upload)-/.test(row.id);
+// Individual entries in a row's actionableIssues synthesized client-side
+// from question_paper (not a real stored paper_processing_issue) use a
+// "legacy-" prefixed id — there's no issue row to mark resolved for those
+// (see normalizeLegacyFailedPaperRow vs normalizePaperIssueRow).
+function isTrackedIssueRow(issue) {
+  return typeof issue.id === "string" && !issue.id.startsWith("legacy-");
 }
 
 // Only shown for outright failures (extraction_failed, parse_trigger_failed,
@@ -480,9 +480,6 @@ export default function AdminPaperIssuesPage() {
                     row.storagePath && row.storagePath !== "—"
                       ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath })
                       : null;
-                  const hasExtra =
-                    row.storagePath || row.questionPaperId || (row.technicalDetail && row.technicalDetail !== row.message);
-
                   return (
                     <tr key={row.id} className="align-top hover:bg-slate-50/70">
                       <td className="max-w-[7rem] truncate px-4 py-2.5 text-xs text-slate-500">
@@ -539,32 +536,50 @@ export default function AdminPaperIssuesPage() {
                             <p className="truncate font-medium text-slate-900">{row.title}</p>
                             <p className="truncate text-xs text-slate-500">{row.message}</p>
                           </div>
-                          {hasExtra && (
-                            <HoverPopover
-                              content={
-                                <div className="space-y-1.5">
+                          <HoverPopover
+                            content={
+                              <div className="space-y-2.5">
+                                <div>
                                   <p className="font-semibold text-slate-800">
                                     {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
                                     {row.isLegacy ? " • recorded before issue tracking" : ""}
                                   </p>
                                   <p>{row.message}</p>
                                   {row.technicalDetail && row.technicalDetail !== row.message && (
-                                    <p className="border-t border-slate-100 pt-1.5 text-slate-500">
-                                      {row.technicalDetail}
-                                    </p>
+                                    <p className="mt-1 text-slate-500">{row.technicalDetail}</p>
                                   )}
                                 </div>
-                              }
-                            >
-                              <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-help text-slate-400" />
-                            </HoverPopover>
-                          )}
+                                {row.history.length > 1 && (
+                                  <div className="border-t border-slate-100 pt-1.5">
+                                    <p className="mb-1 font-medium text-slate-600">History</p>
+                                    <ul className="space-y-1">
+                                      {row.history.map((event) => (
+                                        <li key={event.id} className="text-slate-500">
+                                          <span className="text-slate-400">{formatDateTimeOrDash(event.createdAt)}</span>{" "}
+                                          — {event.title}
+                                          {event.resolvedAt ? " (reviewed)" : ""}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                              </div>
+                            }
+                          >
+                            <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-help text-slate-400" />
+                          </HoverPopover>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          <FixSchemeAction row={row} />
-                          <RetryProcessingAction row={row} />
-                          <DismissIssueAction row={row} />
-                        </div>
+                        {row.actionableIssues.length > 0 && (
+                          <div className="mt-1.5 flex flex-col gap-2">
+                            {row.actionableIssues.map((issue) => (
+                              <div key={issue.id} className="flex flex-wrap gap-1.5">
+                                <FixSchemeAction row={issue} />
+                                <RetryProcessingAction row={issue} />
+                                <DismissIssueAction row={issue} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-slate-600">
                         {row.totalQuestions != null ? row.totalQuestions : "—"}

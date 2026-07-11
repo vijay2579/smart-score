@@ -31,7 +31,6 @@ export const PAPER_ISSUE_CODE_LABELS = {
   processing_completed: "Successfully processed",
   processing_pending: "Waiting to process",
   processing_in_progress: "Processing in progress",
-  upload_completed: "Upload successful",
 };
 
 export const PAPER_ISSUE_STAGE_FILTER_OPTIONS = [
@@ -180,22 +179,6 @@ export function normalizeLegacyFailedPaperRow(paper) {
   };
 }
 
-export function normalizeUploadSuccessRow(paper) {
-  const base = basePaperRowFields(paper);
-  return {
-    id: `upload-${paper.id}`,
-    ...base,
-    createdAt: paper.created_at ?? base.createdAt,
-    stage: "upload",
-    outcome: "completed",
-    issueCode: "upload_completed",
-    title: "Upload successful",
-    message:
-      "PDF accepted, metadata validated, and saved. Question extraction may still be pending or in progress.",
-    technicalDetail: null,
-  };
-}
-
 export function normalizeQuestionPaperRow(paper) {
   const status = paper.processing_status;
   const base = basePaperRowFields(paper);
@@ -237,6 +220,130 @@ export function normalizeQuestionPaperRow(paper) {
     message: "The paper was uploaded and is queued for question extraction.",
     technicalDetail: null,
   };
+}
+
+// Stable grouping key for "one row per uploaded file" — storage_path is
+// the one identifier present on every event across a paper's whole
+// lifecycle (pre-paper upload issues, the question_paper row itself, and
+// post-paper extraction issues all carry the same path), so it's used in
+// preference to question_paper_id (which pre-paper issues don't have yet).
+function paperGroupKey({ storagePath, questionPaperId, id }) {
+  if (storagePath && storagePath !== "—") return `path:${storagePath}`;
+  if (questionPaperId) return `paper:${questionPaperId}`;
+  return `row:${id}`;
+}
+
+// An issue counts as something an admin still needs to act on if it's
+// unresolved and its outcome means the pipeline didn't just cleanly
+// finish (flagged = needs review, failed/rejected = needs a retry or a
+// decision). "skipped" (e.g. duplicate_pdf) is informational only — the
+// original paper is already there, nothing to action.
+function isActionableIssue(issue) {
+  return !issue.resolvedAt && (issue.outcome === "flagged" || issue.outcome === "failed" || issue.outcome === "rejected");
+}
+
+function dedupeActionableByIssueCode(issues) {
+  const byCode = new Map();
+  for (const issue of issues) {
+    const existing = byCode.get(issue.issueCode);
+    if (!existing || new Date(issue.createdAt).getTime() > new Date(existing.createdAt).getTime()) {
+      byCode.set(issue.issueCode, issue);
+    }
+  }
+  return [...byCode.values()].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+// Collapses the raw question_paper rows + paper_processing_issue rows
+// into exactly one display row per uploaded file, instead of a separate
+// row for every event that ever happened to it (upload success,
+// extraction status, each flagged/failed issue, ...). The row shown
+// reflects whatever the admin most needs to see right now — an
+// outstanding issue if there is one, otherwise the paper's current
+// status — while `actionableIssues` carries every unresolved issue (there
+// can legitimately be more than one, e.g. an unconfirmed scheme AND a
+// blocked page on the same paper) so all of the relevant action buttons
+// still render, and `history` keeps the full past-event list for the
+// hover detail popover.
+export function buildAdminPaperRows(paperRows, issueRows) {
+  const groups = new Map();
+
+  function group(key) {
+    let entry = groups.get(key);
+    if (!entry) {
+      entry = { paper: null, paperStatusRow: null, issues: [] };
+      groups.set(key, entry);
+    }
+    return entry;
+  }
+
+  for (const rawIssue of issueRows ?? []) {
+    const issue = normalizePaperIssueRow(rawIssue);
+    group(paperGroupKey(issue)).issues.push(issue);
+  }
+
+  for (const paper of paperRows ?? []) {
+    const statusRow =
+      paper.processing_status === "failed" ? normalizeLegacyFailedPaperRow(paper) : normalizeQuestionPaperRow(paper);
+    const entry = group(paperGroupKey(statusRow));
+    entry.paper = paper;
+    entry.paperStatusRow = statusRow;
+  }
+
+  const rows = [];
+  for (const entry of groups.values()) {
+    const { paper, paperStatusRow, issues } = entry;
+
+    // A legacy failed-paper status row (no matching tracked issue row)
+    // doubles as its own actionable "failed" item so Retry still shows;
+    // once a tracked issue row exists for the same paper, defer to that
+    // instead so there's only ever one retry button.
+    const trackedByIssue = paper ? issues.some((issue) => issue.questionPaperId === paper.id) : false;
+    const legacyActionable = paperStatusRow && paperStatusRow.outcome === "failed" && !trackedByIssue ? [paperStatusRow] : [];
+
+    const actionableIssues = dedupeActionableByIssueCode([...issues.filter(isActionableIssue), ...legacyActionable]);
+
+    const history = [...issues].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    let primary;
+    let titleOverride = null;
+    if (actionableIssues.length > 0) {
+      primary = actionableIssues[0];
+      if (actionableIssues.length > 1) {
+        titleOverride = `${actionableIssues.length} issues need attention`;
+      }
+    } else if (paperStatusRow) {
+      primary = paperStatusRow;
+    } else {
+      primary = history[0];
+    }
+    if (!primary) continue;
+
+    const base = paper ? { ...paperStatusRow } : { ...primary };
+
+    rows.push({
+      ...base,
+      id: paperGroupKey(primary),
+      questionPaperId: paper?.id ?? primary.questionPaperId ?? null,
+      createdAt: paper?.created_at ?? primary.createdAt,
+      stage: primary.stage,
+      outcome: primary.outcome,
+      issueCode: primary.issueCode,
+      title: titleOverride ?? primary.title,
+      message: primary.message,
+      technicalDetail: primary.technicalDetail,
+      resolvedAt: primary.resolvedAt,
+      isLegacy: primary.isLegacy,
+      actionableIssues,
+      history,
+      // Broaden search recall to past (now-resolved/superseded) issues too,
+      // since the visible row only shows the current primary one.
+      searchText: [primary.message, primary.technicalDetail, ...history.map((h) => `${h.title} ${h.message}`)]
+        .filter(Boolean)
+        .join(" "),
+    });
+  }
+
+  return rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 export function paperProcessingRowMatchesFilters(row, { stages, outcomes } = {}) {
