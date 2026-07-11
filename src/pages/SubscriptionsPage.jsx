@@ -61,39 +61,6 @@ function ActiveSubscriptionCard({ subscription }) {
   );
 }
 
-const BENEFITS = [
-  {
-    tone: "blue",
-    title: "Full question bank",
-    detail: "Every repeat question ranked by marks — not just the free preview.",
-  },
-  {
-    tone: "indigo",
-    title: "Key topics & keywords",
-    detail: "Complete syllabus intel — where marks cluster and what keeps returning.",
-  },
-  {
-    tone: "violet",
-    title: "Model papers",
-    detail: "AI-assembled papers from the full bank so you walk in prepared.",
-  },
-  {
-    tone: "blue",
-    title: "Paper archive",
-    detail: "Browse every past paper for your subject — no caps, no guessing.",
-  },
-  {
-    tone: "indigo",
-    title: "Starred questions & filters",
-    detail: "Star questions to save for revision and filter by marks, topics, and type freely.",
-  },
-  {
-    tone: "violet",
-    title: "Search credits",
-    detail: "Bonus Units & Modules searches every time you unlock a subject.",
-  },
-];
-
 function ShieldIcon(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -292,26 +259,6 @@ export default function SubscriptionsPage() {
           paymentQueryLookup={paymentQueryLookup}
           creditsPerSubject={credits?.creditsPerSubject ?? 0}
         />
-      </section>
-
-      <section className="subs-benefits" aria-labelledby="subs-benefits-title">
-        <div className="subs-section-head">
-          <h2 id="subs-benefits-title" className="subs-section-head__title">
-            Why subscribe?
-          </h2>
-          <p className="subs-section-head__detail">
-            Free preview shows the top repeats — subscription unlocks the full map.
-          </p>
-        </div>
-
-        <div className="subs-benefits__grid">
-          {BENEFITS.map((benefit) => (
-            <div key={benefit.title} className={`subs-benefit subs-benefit--${benefit.tone}`}>
-              <p className="subs-benefit__title">{benefit.title}</p>
-              <p className="subs-benefit__detail">{benefit.detail}</p>
-            </div>
-          ))}
-        </div>
       </section>
 
       {expired.length > 0 && (
