@@ -17,6 +17,7 @@ export default function ReportQuestionItem({
   tier,
   studyMinutes,
   howToAnswer,
+  schemeIds,
 }) {
   const marks = Number(question.marks) || 0;
   const typeLabel = formatQuestionType(question.question_type);
@@ -40,6 +41,7 @@ export default function ReportQuestionItem({
             chipClassName="qs-report__meta-tile"
             historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action"
             mobileHistoryClassName="qs-report__mobile-history"
+            schemeIds={schemeIds}
           />
           {isCompoundQuestion(question) && <ReportMetaTile label="Compound" />}
           {studyMinutes != null && <ReportMetaTile label={formatStudyMinutes(studyMinutes)} />}

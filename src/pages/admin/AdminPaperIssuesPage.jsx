@@ -236,6 +236,7 @@ export default function AdminPaperIssuesPage() {
   const [selectedStages, setSelectedStages] = useState([]);
   const [selectedOutcomes, setSelectedOutcomes] = useState([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState([]);
+  const [selectedSchemeIds, setSelectedSchemeIds] = useState([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [pdfPreview, setPdfPreview] = useState(null);
@@ -243,6 +244,10 @@ export default function AdminPaperIssuesPage() {
   const resetToFirstPage = useAdminPageReset(setPage);
 
   const { data: subjects = [], isLoading: subjectsLoading } = useGetAdminSubjectOptionsQuery();
+  // Not skipped here (unlike FixSchemeAction's per-row use of this same
+  // query) — loading it eagerly for the filter also means it's already
+  // warm in cache by the time any row's Fix scheme dropdown opens.
+  const { data: schemes = [], isLoading: schemesLoading } = useGetAdminSchemeOptionsQuery();
 
   const subjectFilterOptions = useMemo(
     () =>
@@ -251,6 +256,11 @@ export default function AdminPaperIssuesPage() {
         label: subject.canonical_name || subject.full_name,
       })),
     [subjects],
+  );
+
+  const schemeFilterOptions = useMemo(
+    () => schemes.map((scheme) => ({ value: scheme.id, label: schemeOptionLabel(scheme) })),
+    [schemes],
   );
 
   const outcomeFilterOptions = useMemo(
@@ -266,6 +276,11 @@ export default function AdminPaperIssuesPage() {
   const subjectLabelById = useMemo(
     () => new Map(subjectFilterOptions.map((option) => [option.value, option.label])),
     [subjectFilterOptions],
+  );
+
+  const schemeLabelById = useMemo(
+    () => new Map(schemeFilterOptions.map((option) => [option.value, option.label])),
+    [schemeFilterOptions],
   );
 
   const activeFilterChips = useMemo(() => {
@@ -292,6 +307,14 @@ export default function AdminPaperIssuesPage() {
         key: `subject-${value}`,
         label: `Subject: ${subjectLabelById.get(value) ?? value}`,
         onRemove: () => resetToFirstPage(setSelectedSubjectIds)(selectedSubjectIds.filter((item) => item !== value)),
+      });
+    }
+
+    for (const value of selectedSchemeIds) {
+      chips.push({
+        key: `scheme-${value}`,
+        label: `Scheme: ${schemeLabelById.get(value) ?? value}`,
+        onRemove: () => resetToFirstPage(setSelectedSchemeIds)(selectedSchemeIds.filter((item) => item !== value)),
       });
     }
 
@@ -324,8 +347,10 @@ export default function AdminPaperIssuesPage() {
     dateFrom,
     dateTo,
     resetToFirstPage,
+    schemeLabelById,
     search,
     selectedOutcomes,
+    selectedSchemeIds,
     selectedStages,
     selectedSubjectIds,
     subjectLabelById,
@@ -338,6 +363,7 @@ export default function AdminPaperIssuesPage() {
     stages: selectedStages.length > 0 ? selectedStages : undefined,
     outcomes: selectedOutcomes.length > 0 ? selectedOutcomes : undefined,
     subjectIds: selectedSubjectIds.length > 0 ? selectedSubjectIds : undefined,
+    schemeIds: selectedSchemeIds.length > 0 ? selectedSchemeIds : undefined,
     dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
     dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
   });
@@ -356,6 +382,7 @@ export default function AdminPaperIssuesPage() {
     setSelectedStages([]);
     setSelectedOutcomes([]);
     setSelectedSubjectIds([]);
+    setSelectedSchemeIds([]);
     setDateFrom("");
     setDateTo("");
   }
@@ -410,6 +437,16 @@ export default function AdminPaperIssuesPage() {
           selected={selectedSubjectIds}
           onChange={resetToFirstPage(setSelectedSubjectIds)}
           disabled={subjectsLoading}
+          alwaysSearchable
+          showSelectedSummary
+        />
+
+        <MultiSelectFilter
+          label="Scheme"
+          options={schemeFilterOptions}
+          selected={selectedSchemeIds}
+          onChange={resetToFirstPage(setSelectedSchemeIds)}
+          disabled={schemesLoading}
           alwaysSearchable
           showSelectedSummary
         />
@@ -503,6 +540,7 @@ export default function AdminPaperIssuesPage() {
                             content={
                               <div className="space-y-1.5">
                                 <p className="font-semibold text-slate-800">{row.fileName}</p>
+                                {row.schemeName && <p className="text-slate-500">Scheme: {row.schemeName}</p>}
                                 {row.storagePath && row.storagePath !== "—" && (
                                   <p className="break-all text-slate-500">Path: {row.storagePath}</p>
                                 )}

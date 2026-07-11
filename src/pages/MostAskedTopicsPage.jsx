@@ -5,15 +5,26 @@ import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import ReportQuestionList from "../components/report/ReportQuestionList";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedTopicsQuery, useGetQuestionsByTopicQuery } from "../store/contentApi";
 import { EMPTY_STATE } from "../styles/ui";
 
-function TopicRow({ topic, rank, isOpen, onToggle, subject, hasAccess, isPaidSubject, pricing }) {
+function TopicRow({
+  topic,
+  rank,
+  isOpen,
+  onToggle,
+  subject,
+  hasAccess,
+  isPaidSubject,
+  pricing,
+  schemeIds,
+}) {
   const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByTopicQuery(
-    { topicId: topic.id, topicName: topic.name },
+    { topicId: topic.id, topicName: topic.name, subjectId: subject?.id, schemeIds },
     { skip: !isOpen },
   );
 
@@ -41,7 +52,7 @@ function TopicRow({ topic, rank, isOpen, onToggle, subject, hasAccess, isPaidSub
       )}
       {!isFetching && visibleQuestions.length > 0 && (
         <div className="report-question-list-page">
-          <ReportQuestionList questions={visibleQuestions} showRank={false} />
+          <ReportQuestionList questions={visibleQuestions} showRank={false} schemeIds={schemeIds} />
         </div>
       )}
       {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-3" />}
@@ -53,11 +64,13 @@ export default function MostAskedTopicsPage() {
   const { subject } = useSelectedSubject();
   const { freeTopicsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
+  const { selectedSchemeIds } = useQuestionFilterSelections();
   const isLocked = isPaidSubject && !hasAccess;
   const [expansion, setExpansion] = useState({ subjectId: null, topicId: null });
-  const { data: topics = [], isFetching } = useGetMostAskedTopicsQuery(subject?.id, {
-    skip: !subject?.id,
-  });
+  const { data: topics = [], isFetching } = useGetMostAskedTopicsQuery(
+    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
+    { skip: !subject?.id },
+  );
 
   const visibleTopics = isLocked ? topics.slice(0, freeTopicsCount) : topics;
   const showListPaywall = isLocked && topics.length > freeTopicsCount;
@@ -91,6 +104,7 @@ export default function MostAskedTopicsPage() {
             hasAccess={hasAccess}
             isPaidSubject={isPaidSubject}
             pricing={pricing}
+            schemeIds={selectedSchemeIds}
           />
         ))}
       </div>

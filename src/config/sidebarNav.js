@@ -14,6 +14,7 @@ import {
   RepeatIcon,
   SearchIcon,
   SettingsIcon,
+  ShieldIcon,
   TopicIcon,
   UsersIcon,
 } from "../components/icons/sidebar";
@@ -43,6 +44,7 @@ export const ADMIN_NAV_ITEMS = [
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
   { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
+  { to: ROUTES.adminSecurityEvents, label: "Security activity", icon: ShieldIcon },
   { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },

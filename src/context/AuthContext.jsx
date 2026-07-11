@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { flushSync } from "react-dom";
 import { supabase } from "../utils/supabase";
 import useInactivityLogout, { clearLastActivity } from "../hooks/useInactivityLogout";
+import useDeviceSessionGuard from "../hooks/useDeviceSessionGuard";
 import { useToast } from "./ToastContext";
 import {
   ensureAppUserProfile,
@@ -90,6 +91,29 @@ export function AuthProvider({ children }) {
   // Only re-arms when a session actually starts/ends, not on every token
   // refresh (see useInactivityLogout's isActive contract).
   useInactivityLogout(Boolean(session), handleInactivityTimeout);
+
+  const handleDeviceBlocked = useCallback(async () => {
+    await signOut();
+    setProfile(null);
+    showToast(
+      "This account already has 2 devices signed in. Sign out from one of them first, or contact support.",
+      { type: "error", duration: 8000 },
+    );
+  }, [showToast]);
+
+  const handleDeviceKicked = useCallback(async () => {
+    await signOut();
+    setProfile(null);
+    showToast("You were signed out because this account was signed in from another device.", {
+      type: "error",
+      duration: 8000,
+    });
+  }, [showToast]);
+
+  // Max 2 devices per account, one active session at a time — see
+  // useDeviceSessionGuard + register_device()/check_device_session() in
+  // 02_permissions.sql for the enforcement itself.
+  useDeviceSessionGuard(Boolean(session), { onBlocked: handleDeviceBlocked, onKicked: handleDeviceKicked });
 
   const value = useMemo(
     () => ({

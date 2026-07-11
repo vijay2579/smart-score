@@ -59,6 +59,8 @@ DROP TABLE IF EXISTS user_bookmark CASCADE;
 DROP TABLE IF EXISTS subscription CASCADE;
 DROP TABLE IF EXISTS payment_order_item CASCADE;
 DROP TABLE IF EXISTS payment_order CASCADE;
+DROP TABLE IF EXISTS security_event CASCADE;
+DROP TABLE IF EXISTS user_device CASCADE;
 DROP TABLE IF EXISTS app_user CASCADE;
 DROP TABLE IF EXISTS engineering_colleges CASCADE;
 DROP TABLE IF EXISTS question_solution CASCADE;
@@ -376,6 +378,12 @@ CREATE TABLE question_paper (
 --     process_question_paper() at insert time, and re-stamped in
 --     bulk by admin_fix_question_paper_scheme() whenever an admin
 --     corrects a paper's scheme.
+--   - scheme_id: same denormalization idea as scheme_year, but the
+--     actual FK — used for scheme filtering (student-facing "Scheme"
+--     filter on Top Questions / Key Topics / Keyword Trends) where a
+--     stable identity is needed rather than just a display year
+--     (two schemes could in principle share a year_start across
+--     different programs). Kept in sync wherever scheme_year is set.
 CREATE TABLE question_appearance (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     question_id UUID NOT NULL REFERENCES question(id),
@@ -385,9 +393,25 @@ CREATE TABLE question_appearance (
     content JSONB,                       -- structured { stem, context, instruction, sub_parts } for THIS appearance
     similarity_score NUMERIC(5,4),
     scheme_year SMALLINT,
+    scheme_id UUID REFERENCES scheme(id),
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(question_id, question_paper_id)
 );
+
+CREATE INDEX idx_question_appearance_scheme_id ON question_appearance(scheme_id);
+
+-- One-off backfill for rows inserted before scheme_id existed (it's
+-- only auto-set going forward by process_question_paper() /
+-- admin_fix_question_paper_scheme()). Safe to re-run — only touches
+-- rows still missing it. Run this once on an existing database after
+-- adding the scheme_id column, otherwise the student-facing Scheme
+-- filter will show nothing for papers processed before this change.
+-- UPDATE question_appearance qa
+-- SET scheme_id = sa.scheme_id
+-- FROM question_paper qp
+-- JOIN subject_alias sa ON sa.id = qp.subject_alias_id
+-- WHERE qa.question_paper_id = qp.id
+--   AND qa.scheme_id IS NULL;
 
 CREATE TABLE question_solution (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -466,6 +490,66 @@ CREATE TABLE app_user (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
+
+-- Session/device limit enforcement (max 2 registered devices per
+-- account, only one holding the active session at a time). A "device" is
+-- identified by a client-computed fingerprint (browser/OS signals hashed
+-- — see src/utils/deviceFingerprint.js), not a cookie/localStorage id,
+-- specifically so clearing the browser's cache/site data doesn't let a
+-- blocked 3rd device slip back in as if it were new.
+--
+-- register_device()/check_device_session() (02_permissions.sql) are the
+-- only writers — device_fingerprint is never trusted from anywhere else.
+-- At most one row per user can have is_active = true (enforced by the
+-- partial unique index below); signing in on a different registered
+-- device flips which row that is, and the client whose row just got
+-- flipped off notices on its next periodic check_device_session() call
+-- and signs itself out.
+--
+-- Admin accounts (app_user.is_admin) are exempt entirely — register_device()
+-- returns "allowed" immediately for them without ever inserting a row
+-- here, so admins can be signed in from any number of devices at once.
+--
+-- user_id references auth.users, NOT app_user, deliberately: app_user is
+-- created lazily on first sign-in (ensureAppUserProfile, src/lib/auth.js)
+-- in parallel with — not before — register_device() being called, so an
+-- FK to app_user would race a brand-new user's very first login (the
+-- INSERT here could fire before that row exists, fail on the FK, and get
+-- misread client-side as "device limit reached"). auth.users always
+-- exists the instant a session does, so there's nothing to race.
+CREATE TABLE user_device (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    device_fingerprint VARCHAR(64) NOT NULL,
+    device_label TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, device_fingerprint)
+);
+
+CREATE UNIQUE INDEX idx_user_device_one_active_per_user
+    ON user_device(user_id) WHERE is_active;
+
+-- Admin-facing "unusual activity" feed, populated by register_device()
+-- when it blocks a 3rd device or kicks a device out in favor of a
+-- newer sign-in. Not shown to end users — see admin_read_all_security_events.
+-- user_id references auth.users for the same race-avoidance reason as
+-- user_device above. Since that means PostgREST can't embed app_user
+-- directly off this FK, getAdminSecurityEvents (admin.js) resolves
+-- names via a separate batched app_user lookup instead.
+CREATE TABLE security_event (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    event_type VARCHAR(30) NOT NULL CHECK (event_type IN ('blocked_third_device', 'device_signed_out')),
+    device_label TEXT,
+    other_device_label TEXT,
+    detail TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_security_event_created ON security_event(created_at DESC);
+CREATE INDEX idx_security_event_user ON security_event(user_id);
 
 -- UNIQUE(subject_id) written inline directly (rather than a
 -- separate conditional ALTER ... ADD CONSTRAINT) since this is a
@@ -1178,6 +1262,7 @@ DECLARE
   v_new_topics           INT := 0;
   v_solutions             INT := 0;
   v_scheme_year          SMALLINT;
+  v_scheme_id            UUID;
   v_similarity_threshold CONSTANT NUMERIC := 0.93; -- tune after auditing real auto-linked pairs
 BEGIN
 
@@ -1194,7 +1279,7 @@ BEGIN
   -- denormalized onto every question_appearance row below so
   -- "previous appearances" UI can show the scheme without a 3-way
   -- join. See question_appearance.scheme_year comment above.
-  SELECT s.year_start INTO v_scheme_year
+  SELECT s.year_start, s.id INTO v_scheme_year, v_scheme_id
   FROM question_paper qp
   JOIN subject_alias sa ON sa.id = qp.subject_alias_id
   JOIN scheme s ON s.id = sa.scheme_id
@@ -1390,7 +1475,7 @@ BEGIN
     -- occurrence of the question) ────────────────────────────────
     INSERT INTO question_appearance (
       question_id, question_paper_id, question_number,
-      question_text, content, similarity_score, scheme_year
+      question_text, content, similarity_score, scheme_year, scheme_id
     ) VALUES (
       v_question_id,
       p_paper_id,
@@ -1398,7 +1483,8 @@ BEGIN
       TRIM(v_question->>'question_text'),
       v_content,
       v_match_similarity,
-      v_scheme_year
+      v_scheme_year,
+      v_scheme_id
     )
     ON CONFLICT (question_id, question_paper_id) DO NOTHING;
 

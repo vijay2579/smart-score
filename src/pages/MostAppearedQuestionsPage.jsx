@@ -3,6 +3,7 @@ import ReportQuestionList from "../components/report/ReportQuestionList";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
@@ -12,9 +13,10 @@ export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
   const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
+  const { selectedSchemeIds } = useQuestionFilterSelections();
 
   const { data: questions = [], isFetching } = useGetMostAppearedQuestionsQuery(
-    { subjectId: subject?.id },
+    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id },
   );
 
@@ -39,7 +41,7 @@ export default function MostAppearedQuestionsPage() {
       footer={showPaywall && !accessLoading ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
     >
       <div className="report-question-list-page">
-        <ReportQuestionList questions={filteredQuestions} />
+        <ReportQuestionList questions={filteredQuestions} schemeIds={selectedSchemeIds} />
       </div>
     </QuestionListPageShell>
   );

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
 import AdminSearchInput, { ADMIN_PAGE_SIZE } from "../../components/admin/adminTableUtils";
+import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import SearchableSelect from "../../components/core/SearchableSelect";
-import { useGetAdminUsersQuery } from "../../store/contentApi";
+import { useGetAdminUsersQuery, useResetUserDevicesMutation } from "../../store/contentApi";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDateOrDash } from "../../utils/date";
 import { supabase } from "../../utils/supabase";
@@ -34,6 +35,49 @@ function filterOptionsByLabel(options, query) {
 
 function fullName(user) {
   return user.full_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || "—";
+}
+
+// "Reset devices" clears both registered device slots for this account
+// (admin_reset_user_devices) — the support path for a user stuck at the
+// 2-device login cap (e.g. lost/sold an old device). Harmless to run
+// even below the cap, so the button is always available once at least
+// one device is registered. Admins are exempt from the cap entirely
+// (register_device() never records a row for them), so there's nothing
+// to show or reset for an admin row.
+function DevicesCell({ user }) {
+  const [resetDevices, { isLoading, error }] = useResetUserDevicesMutation();
+  const [justReset, setJustReset] = useState(false);
+
+  if (user.is_admin) {
+    return <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Unlimited (admin)</span>;
+  }
+
+  async function handleReset() {
+    const confirmed = window.confirm(
+      `Reset registered devices for ${fullName(user)}? They'll need to sign in again from scratch.`,
+    );
+    if (!confirmed) return;
+
+    const result = await resetDevices({ userId: user.id });
+    if (!result.error) setJustReset(true);
+  }
+
+  return (
+    <div>
+      <span className={`${BADGE} ${user.deviceCount >= 2 ? BADGE_VARIANTS.amber : BADGE_VARIANTS.neutral}`}>
+        {user.deviceCount}/2 devices
+      </span>
+      {user.deviceCount > 0 && !justReset && (
+        <div className="mt-1.5">
+          <AppButton variant="outline" size="xs" onClick={handleReset} disabled={isLoading}>
+            {isLoading ? "Resetting…" : "Reset devices"}
+          </AppButton>
+        </div>
+      )}
+      {justReset && <p className="mt-1 text-xs text-green-700">Devices reset.</p>}
+      {error && <p className="mt-1 text-xs text-red-600">{error.message ?? "Could not reset devices."}</p>}
+    </div>
+  );
 }
 
 // University filter is a single flat dropdown (no program/branch
@@ -184,6 +228,7 @@ export default function AdminUsersPage() {
                   <th className="px-4 py-3">University / Program / Branch</th>
                   <th className="px-4 py-3">College</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Devices</th>
                   <th className="px-4 py-3">Joined</th>
                 </tr>
               </thead>
@@ -208,6 +253,9 @@ export default function AdminUsersPage() {
                         </span>
                         {user.is_admin && <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Admin</span>}
                       </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <DevicesCell user={user} />
                     </td>
                     <td className="px-4 py-3 text-slate-500">{formatDateOrDash(user.created_at)}</td>
                   </tr>

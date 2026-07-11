@@ -3,6 +3,7 @@ import {
   buildAdminPaperRows,
   paperProcessingRowMatchesDateRange,
   paperProcessingRowMatchesFilters,
+  paperProcessingRowMatchesScheme,
   paperProcessingRowMatchesSubject,
 } from "../../../utils/paperProcessingIssues";
 import {
@@ -162,9 +163,93 @@ export function buildAdminEndpoints(builder) {
         const { data, error, count } = await request.range(from, from + pageSize - 1);
 
         if (error) return { error };
-        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+
+        const userIds = (data ?? []).map((user) => user.id);
+        let deviceCountByUserId = new Map();
+        if (userIds.length > 0) {
+          // Not returned via a join — user_device is a many-rows-per-user
+          // table with no natural single-row embed, so it's a separate
+          // batched lookup scoped to just this page's users.
+          const { data: deviceRows, error: deviceError } = await supabase
+            .from("user_device")
+            .select("user_id")
+            .in("user_id", userIds);
+          if (deviceError) return { error: deviceError };
+          deviceCountByUserId = (deviceRows ?? []).reduce((map, row) => {
+            map.set(row.user_id, (map.get(row.user_id) ?? 0) + 1);
+            return map;
+          }, new Map());
+        }
+
+        const rows = (data ?? []).map((user) => ({
+          ...user,
+          deviceCount: deviceCountByUserId.get(user.id) ?? 0,
+        }));
+
+        return { data: { rows, totalCount: count ?? 0 } };
       },
       providesTags: [{ type: "AdminUsers", id: "LIST" }],
+    }),
+
+    // Support action for a user stuck at the 2-device login cap (e.g.
+    // lost/sold an old device) — clears both registered device rows via
+    // admin_reset_user_devices() so their next sign-in registers fresh.
+    resetUserDevices: builder.mutation({
+      async queryFn({ userId }) {
+        if (!userId) {
+          return { error: { message: "User id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_reset_user_devices", { p_user_id: userId });
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminUsers", id: "LIST" }],
+    }),
+
+    // ── Admin: Security activity ──────────────────────────────────
+    // Unusual-activity feed populated by register_device() — blocked
+    // 3rd-device logins and devices bumped by a newer sign-in elsewhere.
+    // Reachable via the "admin_read_all_security_events" RLS policy.
+    getAdminSecurityEvents: builder.query({
+      async queryFn({ page = 1, pageSize = 15, eventTypes, dateFrom, dateTo } = {}) {
+        let request = supabase
+          .from("security_event")
+          .select("id, user_id, event_type, device_label, other_device_label, detail, created_at", {
+            count: "exact",
+          })
+          .order("created_at", { ascending: false });
+
+        if (Array.isArray(eventTypes) && eventTypes.length > 0) request = request.in("event_type", eventTypes);
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+
+        // security_event.user_id points at auth.users (deliberately, to
+        // avoid a sign-up race — see 01_schema.sql), not app_user, so it
+        // can't be embedded via a normal PostgREST FK join. Same batched
+        // lookup pattern as getAdminUsers' device counts below.
+        const userIds = [...new Set((data ?? []).map((row) => row.user_id).filter(Boolean))];
+        let userById = new Map();
+        if (userIds.length > 0) {
+          const { data: userRows, error: userError } = await supabase
+            .from("app_user")
+            .select("id, full_name, phone")
+            .in("id", userIds);
+          if (userError) return { error: userError };
+          userById = new Map((userRows ?? []).map((user) => [user.id, user]));
+        }
+
+        const rows = (data ?? []).map((row) => ({ ...row, user: userById.get(row.user_id) ?? null }));
+
+        return { data: { rows, totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminSecurityEvents", id: "LIST" }],
     }),
 
     // ── Admin: Payments console ───────────────────────────────────
@@ -578,6 +663,7 @@ export function buildAdminEndpoints(builder) {
         stages,
         outcomes,
         subjectIds,
+        schemeIds,
         dateFrom,
         dateTo,
       } = {}) {
@@ -600,7 +686,8 @@ export function buildAdminEndpoints(builder) {
             total_questions, created_at, updated_at,
             subject_alias:subject_alias_id (
               full_name,
-              subject:subject_id ( id, canonical_name, full_name )
+              subject:subject_id ( id, canonical_name, full_name ),
+              scheme:scheme_id ( id, name )
             )
           `)
           .order("updated_at", { ascending: false })
@@ -629,10 +716,13 @@ export function buildAdminEndpoints(builder) {
           subjectCanonicalNames = new Set((subjectRows ?? []).map((subject) => subject.canonical_name));
         }
 
+        const schemeFilter = Array.isArray(schemeIds) && schemeIds.length > 0 ? schemeIds : null;
+
         const trimmed = search.trim().toLowerCase();
         const filtered = merged.filter((row) => {
           if (!paperProcessingRowMatchesFilters(row, { stages, outcomes })) return false;
           if (!paperProcessingRowMatchesSubject(row, subjectFilter, subjectCanonicalNames)) return false;
+          if (!paperProcessingRowMatchesScheme(row, schemeFilter)) return false;
           if (!paperProcessingRowMatchesDateRange(row, dateFrom, dateTo)) return false;
           if (!trimmed) return true;
           const haystack = [

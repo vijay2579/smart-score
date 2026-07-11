@@ -115,6 +115,16 @@ GRANT SELECT, INSERT ON public.user_payment_query TO authenticated;
 GRANT UPDATE (status) ON public.user_payment_query TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
+-- user_device: no direct client writes — register_device()/
+-- check_device_session() below (SECURITY DEFINER) are the only writers.
+-- SELECT grant only matters for admins reading other users' rows (RLS:
+-- own row + admin_read_all_user_devices).
+GRANT SELECT ON public.user_device TO authenticated;
+
+-- security_event: admin-only feed (RLS below) — no per-user policy at
+-- all, this is never shown to the end user it's about.
+GRANT SELECT ON public.security_event TO authenticated;
+
 -- Students can see their own subscriptions/orders (RLS: own_subscriptions,
 -- own_orders) but never write them directly — writes are service-role
 -- only per the "service_writes_*" policies below.
@@ -279,6 +289,28 @@ CREATE POLICY "admin_read_all_paper_processing_issues" ON public.paper_processin
 -- (to stamp resolved_at) as SECURITY DEFINER, so it doesn't need its own
 -- RLS UPDATE policy here — same pattern as is_admin_user() reading
 -- app_user without an app_user RLS policy for that column.
+
+-- user_device: a user can see their own registered devices (not
+-- currently surfaced in the UI, but harmless/useful to allow); admins
+-- can see everyone's, for the /admin/users "Devices" column. All writes
+-- go through register_device()/admin_reset_user_devices() (SECURITY
+-- DEFINER below), not direct client INSERT/UPDATE/DELETE — no policy
+-- for those at all, so they're simply unreachable from the client.
+ALTER TABLE public.user_device ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "own_devices_select" ON public.user_device;
+CREATE POLICY "own_devices_select" ON public.user_device
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "admin_read_all_user_devices" ON public.user_device;
+CREATE POLICY "admin_read_all_user_devices" ON public.user_device
+  FOR SELECT USING (public.is_admin_user());
+
+-- security_event: admin-only — this is a monitoring feed about users,
+-- never a self-service log for the user it's about.
+ALTER TABLE public.security_event ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "admin_read_all_security_events" ON public.security_event;
+CREATE POLICY "admin_read_all_security_events" ON public.security_event
+  FOR SELECT USING (public.is_admin_user());
 
 DROP POLICY IF EXISTS "admin_update_payment_query_status" ON public.user_payment_query;
 CREATE POLICY "admin_update_payment_query_status" ON public.user_payment_query
@@ -959,6 +991,41 @@ GRANT EXECUTE ON FUNCTION public.get_dashboard_preview_report() TO service_role;
 
 
 -- ============================================================
+-- (d.1) Per-question appearance counts scoped to a subject +
+-- optional set of schemes
+-- ============================================================
+-- Backs the student-facing "Scheme" filter on Top Questions / Key
+-- Topics / Keyword Trends: question.occurrence_count is a GLOBAL
+-- count across every scheme a question has ever appeared under, so
+-- ranking/filtering by a specific scheme (or set of schemes) needs a
+-- scoped recount instead. Does the GROUP BY server-side rather than
+-- shipping every question_appearance row (or a huge question-id
+-- list) to the client for JS-side aggregation.
+-- p_scheme_ids NULL (or empty) = no scheme restriction, i.e. behaves
+-- like the unfiltered global count, just scoped to the subject.
+CREATE OR REPLACE FUNCTION public.get_question_appearance_counts_by_scheme(
+  p_subject_id UUID,
+  p_scheme_ids UUID[] DEFAULT NULL
+)
+RETURNS TABLE(question_id UUID, appearance_count BIGINT)
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT qa.question_id, COUNT(*)::BIGINT AS appearance_count
+  FROM public.question_appearance qa
+  JOIN public.question q ON q.id = qa.question_id
+  JOIN public.topic t ON t.id = q.topic_id
+  WHERE t.subject_id = p_subject_id
+    AND (p_scheme_ids IS NULL OR array_length(p_scheme_ids, 1) IS NULL OR qa.scheme_id = ANY(p_scheme_ids))
+  GROUP BY qa.question_id;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_question_appearance_counts_by_scheme(UUID, UUID[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_question_appearance_counts_by_scheme(UUID, UUID[]) TO service_role;
+
+
+-- ============================================================
 -- (e.1) Admin: manually fix a paper's curriculum scheme
 -- ============================================================
 -- Covers every case handle-paper-upload flags instead of guessing
@@ -975,10 +1042,10 @@ GRANT EXECUTE ON FUNCTION public.get_dashboard_preview_report() TO service_role;
 --
 -- Re-points the paper at the correct (subject, scheme) subject_alias
 -- — creating it if this subject has never had a paper under that
--- scheme before — then bulk-refreshes scheme_year on every
+-- scheme before — then bulk-refreshes scheme_year/scheme_id on every
 -- question_appearance row already inserted for this paper (they were
--- stamped with the fallback/best-guess scheme's year at extraction
--- time), and marks the matching open issue(s) resolved.
+-- stamped with the fallback/best-guess scheme at extraction time),
+-- and marks the matching open issue(s) resolved.
 CREATE OR REPLACE FUNCTION public.admin_fix_question_paper_scheme(
   p_question_paper_id UUID,
   p_scheme_id UUID
@@ -1047,7 +1114,8 @@ BEGIN
   WHERE id = p_question_paper_id;
 
   UPDATE public.question_appearance
-  SET scheme_year = v_scheme_year
+  SET scheme_year = v_scheme_year,
+      scheme_id = p_scheme_id
   WHERE question_paper_id = p_question_paper_id;
   GET DIAGNOSTICS v_updated_appearances = ROW_COUNT;
 
@@ -1117,6 +1185,174 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO service_role;
+
+-- ============================================================
+-- Session/device limit: register_device(), check_device_session(),
+-- admin_reset_user_devices() — see user_device/security_event comments
+-- in 01_schema.sql for the overall design. Called from
+-- src/hooks/useDeviceSessionGuard.js.
+-- ============================================================
+
+-- Called once per app load/sign-in (not on every token refresh) with a
+-- fingerprint computed client-side from browser/OS signals (never a
+-- cookie/localStorage id — see deviceFingerprint.js for why). Decides
+-- whether this device is allowed to hold the account's one active
+-- session, and if signing in here bumps a different device off, logs
+-- that for admin review. Admin accounts are exempt entirely (see below).
+CREATE OR REPLACE FUNCTION public.register_device(
+  p_fingerprint TEXT,
+  p_label TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_existing_id UUID;
+  v_device_count INT;
+  v_previous_active RECORD;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Sign in required.';
+  END IF;
+  IF p_fingerprint IS NULL OR length(trim(p_fingerprint)) = 0 THEN
+    RAISE EXCEPTION 'Device fingerprint is required.';
+  END IF;
+
+  -- Admins are exempt from the device cap / single-active-session rule
+  -- entirely — they can be signed in from as many devices as they like,
+  -- with none of them bumping another. Not tracked in user_device at
+  -- all, so this returns before touching that table.
+  IF public.is_admin_user() THEN
+    RETURN jsonb_build_object('allowed', TRUE);
+  END IF;
+
+  -- Serializes concurrent registrations for the same user so two brand
+  -- new devices signing in at the same instant can't both squeeze past
+  -- the 2-device cap (check-then-insert below would otherwise race).
+  PERFORM pg_advisory_xact_lock(hashtext(v_user_id::text));
+
+  SELECT id INTO v_existing_id FROM public.user_device
+    WHERE user_id = v_user_id AND device_fingerprint = p_fingerprint;
+
+  -- Only enforce the cap for a genuinely new device — a known device
+  -- re-registering (e.g. reopening the app) never counts against itself.
+  IF v_existing_id IS NULL THEN
+    SELECT COUNT(*) INTO v_device_count FROM public.user_device WHERE user_id = v_user_id;
+    IF v_device_count >= 2 THEN
+      INSERT INTO public.security_event (user_id, event_type, device_label, detail)
+      VALUES (
+        v_user_id, 'blocked_third_device', p_label,
+        'Login blocked — this account already has 2 registered devices.'
+      );
+      RETURN jsonb_build_object('allowed', FALSE, 'reason', 'device_limit_reached');
+    END IF;
+  END IF;
+
+  -- Only one device may hold the active session at a time — demote
+  -- whichever OTHER device currently has it, whether this is a known
+  -- device re-signing-in or a brand new 2nd device. Do this BEFORE the
+  -- insert/update below so the partial unique index on is_active is
+  -- never violated even momentarily within the transaction.
+  SELECT * INTO v_previous_active FROM public.user_device
+    WHERE user_id = v_user_id AND is_active AND id IS DISTINCT FROM v_existing_id;
+
+  IF v_previous_active.id IS NOT NULL THEN
+    UPDATE public.user_device SET is_active = FALSE WHERE id = v_previous_active.id;
+    INSERT INTO public.security_event (user_id, event_type, device_label, other_device_label, detail)
+    VALUES (
+      v_user_id, 'device_signed_out', v_previous_active.device_label, p_label,
+      'Signed out because the account was signed in from another device ("' || COALESCE(p_label, 'unknown') || '").'
+    );
+  END IF;
+
+  IF v_existing_id IS NOT NULL THEN
+    UPDATE public.user_device
+      SET is_active = TRUE, last_active_at = NOW(), device_label = COALESCE(p_label, device_label)
+      WHERE id = v_existing_id;
+  ELSE
+    INSERT INTO public.user_device (user_id, device_fingerprint, device_label, is_active, last_active_at)
+    VALUES (v_user_id, p_fingerprint, p_label, TRUE, NOW());
+  END IF;
+
+  RETURN jsonb_build_object('allowed', TRUE);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.register_device(TEXT, TEXT) TO authenticated;
+
+-- Polled periodically (every ~45s + on tab focus, see
+-- useDeviceSessionGuard.js) by every signed-in tab to notice — without
+-- needing a live/realtime connection — that its device got bumped by a
+-- newer sign-in elsewhere, so it can sign itself out client-side. A
+-- fingerprint with no matching row at all (e.g. an admin reset this
+-- account's devices) is treated the same as "not active" — sign out.
+CREATE OR REPLACE FUNCTION public.check_device_session(
+  p_fingerprint TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_is_active BOOLEAN;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RETURN jsonb_build_object('valid', FALSE);
+  END IF;
+
+  -- Admins were never registered into user_device in the first place
+  -- (see register_device) — always valid, nothing to look up.
+  IF public.is_admin_user() THEN
+    RETURN jsonb_build_object('valid', TRUE);
+  END IF;
+
+  SELECT is_active INTO v_is_active FROM public.user_device
+    WHERE user_id = v_user_id AND device_fingerprint = p_fingerprint;
+
+  IF v_is_active IS NOT TRUE THEN
+    RETURN jsonb_build_object('valid', FALSE);
+  END IF;
+
+  UPDATE public.user_device SET last_active_at = NOW()
+    WHERE user_id = v_user_id AND device_fingerprint = p_fingerprint;
+
+  RETURN jsonb_build_object('valid', TRUE);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_device_session(TEXT) TO authenticated;
+
+-- Support path for a user stuck at the 2-device cap (e.g. lost/sold an
+-- old device) — admin clears both registered device rows, freeing both
+-- slots. The user's next sign-in registers fresh, from scratch.
+CREATE OR REPLACE FUNCTION public.admin_reset_user_devices(
+  p_user_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deleted INT;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can reset a user''s registered devices.';
+  END IF;
+
+  DELETE FROM public.user_device WHERE user_id = p_user_id;
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+
+  RETURN jsonb_build_object('success', TRUE, 'devices_removed', v_deleted);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_reset_user_devices(UUID) TO authenticated;
 
 
 -- ============================================================

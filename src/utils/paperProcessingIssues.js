@@ -100,6 +100,7 @@ export function paperIssueMetadataSummary(metadata) {
 
 function basePaperRowFields(paper) {
   const subject = paper.subject_alias?.subject;
+  const scheme = paper.subject_alias?.scheme;
   return {
     questionPaperId: paper.id,
     storagePath: paper.storage_path ?? paper.file_name ?? "—",
@@ -109,6 +110,8 @@ function basePaperRowFields(paper) {
     folderSubjectName: subject?.full_name ?? paper.subject_alias?.full_name ?? null,
     folderCanonicalName: subject?.canonical_name ?? null,
     subjectId: subject?.id ?? null,
+    schemeId: scheme?.id ?? null,
+    schemeName: scheme?.name ?? null,
     year: paper.year ?? null,
     session: paper.session ?? null,
     totalQuestions: paper.total_questions ?? null,
@@ -136,6 +139,11 @@ export function normalizePaperIssueRow(row) {
     folderSubjectName: row.folder_subject_name ?? null,
     folderCanonicalName: row.folder_canonical_name ?? null,
     subjectId: null,
+    // Issue-only rows (no linked question_paper yet, e.g. an upload-stage
+    // failure) have no resolved scheme — they simply won't match a
+    // Scheme filter, same as they don't match a Subject filter today.
+    schemeId: null,
+    schemeName: null,
     year: row.year ?? null,
     session: row.session ?? null,
     totalQuestions: null,
@@ -360,6 +368,11 @@ export function paperProcessingRowMatchesSubject(row, subjectIds, subjectCanonic
   if (row.subjectId && subjectIds.includes(row.subjectId)) return true;
   if (row.folderCanonicalName && subjectCanonicalNames?.has(row.folderCanonicalName)) return true;
   return false;
+}
+
+export function paperProcessingRowMatchesScheme(row, schemeIds) {
+  if (!Array.isArray(schemeIds) || schemeIds.length === 0) return true;
+  return Boolean(row.schemeId && schemeIds.includes(row.schemeId));
 }
 
 export function paperProcessingRowMatchesDateRange(row, dateFrom, dateTo) {

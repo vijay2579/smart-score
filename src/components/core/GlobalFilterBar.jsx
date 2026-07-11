@@ -13,7 +13,11 @@ import useFacetedQuestionFilters from "../../hooks/useFacetedQuestionFilters";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { useGetBookmarksQuery, useGetMostAppearedQuestionsQuery } from "../../store/contentApi";
+import {
+  useGetBookmarksQuery,
+  useGetMostAppearedQuestionsQuery,
+  useGetSchemesForSubjectQuery,
+} from "../../store/contentApi";
 import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
 import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
@@ -65,6 +69,8 @@ export default function GlobalFilterBar() {
     setSelectedTypes,
     selectedAppearances,
     setSelectedAppearances,
+    selectedSchemeIds,
+    setSelectedSchemeIds,
     pageFilterPool,
     clearAll,
   } = useQuestionFilterSelections();
@@ -82,6 +88,13 @@ export default function GlobalFilterBar() {
   const isLocked = isPaidSubject && !hasAccess;
   const hasSyllabusSearchResults = pageFilterPool !== null;
 
+  // Scheme filtering re-queries per-scheme appearance counts server-side
+  // (see questions.js), so it's only meaningful on pages whose lists are
+  // actually ranked/filtered from that data — not Bookmarks or Syllabus
+  // Search, whose pools come from elsewhere.
+  const supportsSchemeFilter =
+    pathname === ROUTES.mostAppeared || pathname === ROUTES.mostTopics || pathname === ROUTES.mostKeywords;
+
   useEffect(() => {
     if (prevSubjectId.current !== subject?.id) {
       clearAll();
@@ -89,8 +102,18 @@ export default function GlobalFilterBar() {
     }
   }, [subject?.id, clearAll]);
 
+  const { data: availableSchemes = [] } = useGetSchemesForSubjectQuery(subject?.id, {
+    skip: !subject?.id || !supportsSchemeFilter,
+  });
+  const schemeOptions = useMemo(
+    () => availableSchemes.map((scheme) => ({ value: scheme.id, label: scheme.name })),
+    [availableSchemes],
+  );
+  const schemeLabelById = useMemo(() => new Map(schemeOptions.map((o) => [o.value, o.label])), [schemeOptions]);
+  const showSchemeFilter = supportsSchemeFilter && schemeOptions.length > 1;
+
   const { data: questions = [] } = useGetMostAppearedQuestionsQuery(
-    { subjectId: subject?.id },
+    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id || isBookmarksPage || isSubjectOnlyBar || isSyllabusSearchPage },
   );
 
@@ -128,6 +151,17 @@ export default function GlobalFilterBar() {
 
   const { marksOptions, topicOptions, typeOptions, appearanceOptions, chips } =
     useFacetedQuestionFilters(filterPool);
+
+  const schemeChips = useMemo(
+    () =>
+      selectedSchemeIds.map((id) => ({
+        key: `scheme-${id}`,
+        label: schemeLabelById.get(id) ?? "Scheme",
+        onRemove: () => setSelectedSchemeIds((prev) => prev.filter((v) => v !== id)),
+      })),
+    [selectedSchemeIds, schemeLabelById, setSelectedSchemeIds],
+  );
+  const allChips = useMemo(() => [...schemeChips, ...chips], [schemeChips, chips]);
 
   const filtersLocked = isLocked && !isBookmarksPage && !isSubjectOnlyBar;
   const showFilters =
@@ -192,6 +226,19 @@ export default function GlobalFilterBar() {
             <div className="global-filter-bar__filters">
               {showFilters && (
                 <>
+                  {showSchemeFilter && (
+                    <div className="global-filter-bar__filter-item">
+                      <MultiSelectFilter
+                        label="Scheme"
+                        accent="scheme"
+                        options={schemeOptions}
+                        selected={selectedSchemeIds}
+                        onChange={setSelectedSchemeIds}
+                        disabled={filtersLocked}
+                        fill
+                      />
+                    </div>
+                  )}
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Marks"
@@ -263,9 +310,9 @@ export default function GlobalFilterBar() {
           </div>
         )}
 
-        {showFilters && chips.length > 0 && (
+        {showFilters && allChips.length > 0 && (
           <div className="global-filter-bar__chips">
-            {chips.map((chip) => (
+            {allChips.map((chip) => (
               <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
             ))}
             <AppButton type="button" variant="secondary" size="xs" className="global-filter-bar__clear" onClick={clearAll}>

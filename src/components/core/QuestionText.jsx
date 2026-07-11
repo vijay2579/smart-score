@@ -74,9 +74,10 @@ export default function QuestionText({
   const figureContent = content ?? text;
   const needsPdfLookup = showFigures && !pdfUrl && questionId && questionNeedsPdfUrl(figureContent);
 
-  const { data: appearances = [] } = useGetQuestionAppearancesQuery(questionId, {
-    skip: !needsPdfLookup,
-  });
+  const { data: appearances = [] } = useGetQuestionAppearancesQuery(
+    { questionId },
+    { skip: !needsPdfLookup },
+  );
 
   const resolvedPdfUrl = resolveReferencePdfUrl(pdfUrl, appearances);
   const structured = parseQuestionContent(content) ?? parseQuestionContent(text);

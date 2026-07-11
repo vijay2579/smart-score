@@ -121,6 +121,7 @@ export default function PreviousAppearances({
   chipClassName = "question-card__chip",
   historyChipClassName = "question-card__chip question-card__chip--interactive question-card__chip--history",
   mobileHistoryClassName = "question-card__mobile-history",
+  schemeIds,
 }) {
   const isMobile = useIsMobile();
   const [hovering, setHovering] = useState(false);
@@ -132,9 +133,10 @@ export default function PreviousAppearances({
 
   const shouldLoadAppearances = isMobile ? mobileOpen : hovering;
 
-  const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(question?.id, {
-    skip: !question?.id || !shouldLoadAppearances,
-  });
+  const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(
+    { questionId: question?.id, schemeIds },
+    { skip: !question?.id || !shouldLoadAppearances },
+  );
 
   function openPopover() {
     setMobileOpen(false);

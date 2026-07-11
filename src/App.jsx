@@ -45,6 +45,7 @@ const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaym
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
 const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
+const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -208,6 +209,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminPaperIssuesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminSecurityEvents}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminSecurityEventsPage />
                 </Suspense>
               }
             />

@@ -29,6 +29,33 @@ export function buildPaperEndpoints(builder) {
       },
     }),
 
+    // Distinct curriculum schemes that actually have at least one
+    // completed paper for this subject — backs the student-facing
+    // "Scheme" filter (Top Questions / Key Topics / Keyword Trends).
+    // Deliberately "available" rather than "all schemes for this
+    // university/program" (unlike the admin scheme picker), so
+    // students never see a scheme with nothing behind it.
+    getSchemesForSubject: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: [] };
+
+        const { data, error } = await supabase
+          .from("subject_alias")
+          .select("scheme_id, scheme:scheme_id ( id, name, year_start, year_end ), question_paper!inner ( id )")
+          .eq("subject_id", subjectId)
+          .eq("question_paper.processing_status", "completed");
+
+        if (error) return { error };
+
+        const byId = new Map();
+        for (const row of data ?? []) {
+          if (row.scheme && !byId.has(row.scheme.id)) byId.set(row.scheme.id, row.scheme);
+        }
+        const schemes = [...byId.values()].sort((a, b) => (b.year_start ?? 0) - (a.year_start ?? 0));
+        return { data: schemes };
+      },
+    }),
+
     getPaperQuestions: builder.query({
       async queryFn(paperId) {
         if (!paperId) return { data: [] };

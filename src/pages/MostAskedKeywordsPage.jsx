@@ -5,6 +5,7 @@ import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import ReportQuestionList from "../components/report/ReportQuestionList";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
@@ -20,10 +21,11 @@ function KeywordRow({
   hasAccess,
   isPaidSubject,
   pricing,
+  schemeIds,
 }) {
   const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByKeywordQuery(
-    { subjectId, keyword: keyword.keyword },
+    { subjectId, keyword: keyword.keyword, schemeIds },
     { skip: !isOpen },
   );
 
@@ -51,7 +53,7 @@ function KeywordRow({
       )}
       {!isFetching && visibleQuestions.length > 0 && (
         <div className="report-question-list-page">
-          <ReportQuestionList questions={visibleQuestions} showRank={false} />
+          <ReportQuestionList questions={visibleQuestions} showRank={false} schemeIds={schemeIds} />
         </div>
       )}
       {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-3" />}
@@ -63,11 +65,13 @@ export default function MostAskedKeywordsPage() {
   const { subject } = useSelectedSubject();
   const { freeKeywordsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
+  const { selectedSchemeIds } = useQuestionFilterSelections();
   const isLocked = isPaidSubject && !hasAccess;
   const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
-  const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(subject?.id, {
-    skip: !subject?.id,
-  });
+  const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(
+    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
+    { skip: !subject?.id },
+  );
 
   const visibleKeywords = isLocked ? keywords.slice(0, freeKeywordsCount) : keywords;
   const showListPaywall = isLocked && keywords.length > freeKeywordsCount;
@@ -102,6 +106,7 @@ export default function MostAskedKeywordsPage() {
             hasAccess={hasAccess}
             isPaidSubject={isPaidSubject}
             pricing={pricing}
+            schemeIds={selectedSchemeIds}
           />
         ))}
       </div>

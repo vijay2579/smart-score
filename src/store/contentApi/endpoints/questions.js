@@ -1,13 +1,40 @@
 import { supabase } from "../../../utils/supabase";
 
+// Shared by every endpoint below that needs to re-rank/re-filter by a
+// specific scheme (or set of schemes) instead of question's global,
+// all-scheme `occurrence_count`. `countByQuestionId` is null when no
+// scheme filter is active, so callers can cheaply fall back to the
+// existing (unfiltered) behavior.
+async function fetchSchemeScopedCounts(subjectId, schemeIds) {
+  if (!Array.isArray(schemeIds) || schemeIds.length === 0) {
+    return { countByQuestionId: null, error: null };
+  }
+
+  const { data, error } = await supabase.rpc("get_question_appearance_counts_by_scheme", {
+    p_subject_id: subjectId,
+    p_scheme_ids: schemeIds,
+  });
+  if (error) return { countByQuestionId: null, error };
+
+  return {
+    countByQuestionId: new Map((data ?? []).map((row) => [row.question_id, row.appearance_count])),
+    error: null,
+  };
+}
+
 export function buildQuestionEndpoints(builder) {
   return {
     // ── Most Appeared Questions ──────────────────────────────────
     // `occurrence_count` is already maintained on `question` by the
     // ingestion pipeline's semantic-dedup RPC, so this is a plain
-    // ORDER BY — no aggregation needed here.
+    // ORDER BY — no aggregation needed here... unless a scheme filter
+    // is active, in which case that global count no longer applies
+    // (it spans every scheme) and per-scheme counts are pulled from
+    // `get_question_appearance_counts_by_scheme` instead, re-ranked,
+    // and substituted onto each row so sorting/"Appeared N×" stay
+    // consistent with the filter.
     getMostAppearedQuestions: builder.query({
-      async queryFn({ subjectId, search = "" }) {
+      async queryFn({ subjectId, search = "", schemeIds = [] }) {
         if (!subjectId) return { data: [] };
 
         const { data: topics, error: topicError } = await supabase
@@ -19,15 +46,35 @@ export function buildQuestionEndpoints(builder) {
         const topicIds = (topics ?? []).map((t) => t.id);
         if (topicIds.length === 0) return { data: [] };
 
+        const { countByQuestionId: rawCounts, error: countsError } = await fetchSchemeScopedCounts(
+          subjectId,
+          schemeIds,
+        );
+        if (countsError) return { error: countsError };
+
+        const hasSchemeFilter = rawCounts !== null;
+        let countByQuestionId = null;
+        if (hasSchemeFilter) {
+          const topCounts = [...rawCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 100);
+          if (topCounts.length === 0) return { data: [] };
+          countByQuestionId = new Map(topCounts);
+        }
+
         let request = supabase
           .from("question")
           .select(
             "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
           )
           .in("topic_id", topicIds)
-          .eq("is_active", true)
-          .order("occurrence_count", { ascending: false })
-          .limit(100);
+          .eq("is_active", true);
+
+        if (hasSchemeFilter) {
+          request = request.in("id", [...countByQuestionId.keys()]);
+        } else {
+          request = request.order("occurrence_count", { ascending: false }).limit(100);
+        }
 
         const trimmed = search.trim();
         if (trimmed) {
@@ -39,10 +86,16 @@ export function buildQuestionEndpoints(builder) {
         if (error) return { error };
 
         const topicById = new Map((topics ?? []).map((t) => [t.id, t.name]));
-        const questions = (data ?? []).map((q) => ({
+        let questions = (data ?? []).map((q) => ({
           ...q,
           topic_name: topicById.get(q.topic_id) ?? "",
+          occurrence_count: hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count,
         }));
+
+        if (hasSchemeFilter) {
+          questions = questions.sort((a, b) => b.occurrence_count - a.occurrence_count);
+        }
+
         return { data: questions };
       },
     }),
@@ -51,12 +104,20 @@ export function buildQuestionEndpoints(builder) {
     // appeared under, with the year/session of the paper it came from —
     // joined straight off question_appearance -> question_paper rather
     // than the question_with_appearances view, since the view doesn't
-    // carry year/session.
+    // carry year/session. Optional `schemeIds` scopes this down to just
+    // the appearances under the selected scheme(s) — used by "Previous
+    // appearances" on Top Questions / Key Topics / Keyword Trends so it
+    // stays consistent with the page's active Scheme filter instead of
+    // always showing every scheme a question has ever appeared under.
     getQuestionAppearances: builder.query({
-      async queryFn(questionId) {
+      async queryFn({ questionId, schemeIds = [] } = {}) {
         if (!questionId) return { data: [] };
 
-        const { data, error } = await supabase
+        // `scheme_id` deliberately isn't in the base select (only ever
+        // used server-side as a filter column below) — this way the
+        // unfiltered case keeps working even before that column/its
+        // migration has been applied everywhere it needs to be.
+        let request = supabase
           .from("question_appearance")
           .select(
             "id, question_number, question_text, content, similarity_score, scheme_year, question_paper:question_paper_id ( id, year, session, pdf_url, storage_path )",
@@ -64,6 +125,11 @@ export function buildQuestionEndpoints(builder) {
           .eq("question_id", questionId)
           .order("created_at", { ascending: true });
 
+        if (Array.isArray(schemeIds) && schemeIds.length > 0) {
+          request = request.in("scheme_id", schemeIds);
+        }
+
+        const { data, error } = await request;
         if (error) return { error };
         return { data: data ?? [] };
       },
@@ -71,7 +137,7 @@ export function buildQuestionEndpoints(builder) {
 
     // ── Most Asked Topics ────────────────────────────────────────
     getMostAskedTopics: builder.query({
-      async queryFn(subjectId) {
+      async queryFn({ subjectId, schemeIds = [] } = {}) {
         if (!subjectId) return { data: [] };
 
         const { data: topics, error: topicError } = await supabase
@@ -86,16 +152,22 @@ export function buildQuestionEndpoints(builder) {
 
         const { data: questions, error: questionError } = await supabase
           .from("question")
-          .select("topic_id, occurrence_count")
+          .select("id, topic_id, occurrence_count")
           .in("topic_id", topicIds)
           .eq("is_active", true);
         if (questionError) return { error: questionError };
 
+        const { countByQuestionId, error: countsError } = await fetchSchemeScopedCounts(subjectId, schemeIds);
+        if (countsError) return { error: countsError };
+        const hasSchemeFilter = countByQuestionId !== null;
+
         const stats = new Map();
         for (const q of questions ?? []) {
+          const appearanceCount = hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count ?? 0;
+          if (hasSchemeFilter && appearanceCount === 0) continue;
           const entry = stats.get(q.topic_id) ?? { questionCount: 0, totalAppearances: 0 };
           entry.questionCount += 1;
-          entry.totalAppearances += q.occurrence_count ?? 0;
+          entry.totalAppearances += appearanceCount;
           stats.set(q.topic_id, entry);
         }
 
@@ -118,8 +190,12 @@ export function buildQuestionEndpoints(builder) {
     // which topic and its name) so it renders with the same
     // `QuestionCard`.
     getQuestionsByTopic: builder.query({
-      async queryFn({ topicId, topicName }) {
+      async queryFn({ topicId, topicName, subjectId, schemeIds = [] }) {
         if (!topicId) return { data: [] };
+
+        const { countByQuestionId, error: countsError } = await fetchSchemeScopedCounts(subjectId, schemeIds);
+        if (countsError) return { error: countsError };
+        const hasSchemeFilter = countByQuestionId !== null;
 
         const { data, error } = await supabase
           .from("question")
@@ -131,13 +207,26 @@ export function buildQuestionEndpoints(builder) {
           .order("occurrence_count", { ascending: false });
 
         if (error) return { error };
-        return { data: (data ?? []).map((q) => ({ ...q, topic_name: topicName ?? "" })) };
+
+        let questions = (data ?? []).map((q) => ({
+          ...q,
+          topic_name: topicName ?? "",
+          occurrence_count: hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count,
+        }));
+
+        if (hasSchemeFilter) {
+          questions = questions
+            .filter((q) => q.occurrence_count > 0)
+            .sort((a, b) => b.occurrence_count - a.occurrence_count);
+        }
+
+        return { data: questions };
       },
     }),
 
     // ── Most Asked Keywords ──────────────────────────────────────
     getMostAskedKeywords: builder.query({
-      async queryFn(subjectId) {
+      async queryFn({ subjectId, schemeIds = [] } = {}) {
         if (!subjectId) return { data: [] };
 
         const { data: topics, error: topicError } = await supabase
@@ -151,21 +240,27 @@ export function buildQuestionEndpoints(builder) {
 
         const { data: questions, error: questionError } = await supabase
           .from("question")
-          .select("keywords, occurrence_count")
+          .select("id, keywords, occurrence_count")
           .in("topic_id", topicIds)
           .eq("is_active", true)
           .not("keywords", "is", null);
         if (questionError) return { error: questionError };
 
+        const { countByQuestionId, error: countsError } = await fetchSchemeScopedCounts(subjectId, schemeIds);
+        if (countsError) return { error: countsError };
+        const hasSchemeFilter = countByQuestionId !== null;
+
         const counts = new Map();
         for (const q of questions ?? []) {
+          const appearanceCount = hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count ?? 0;
+          if (hasSchemeFilter && appearanceCount === 0) continue;
           for (const rawKeyword of q.keywords ?? []) {
             const keyword = rawKeyword.trim();
             if (!keyword) continue;
             const key = keyword.toLowerCase();
             const entry = counts.get(key) ?? { keyword, questionCount: 0, totalAppearances: 0 };
             entry.questionCount += 1;
-            entry.totalAppearances += q.occurrence_count ?? 0;
+            entry.totalAppearances += appearanceCount;
             counts.set(key, entry);
           }
         }
@@ -186,7 +281,7 @@ export function buildQuestionEndpoints(builder) {
     // insensitive, same as how these keywords were counted in the
     // first place.
     getQuestionsByKeyword: builder.query({
-      async queryFn({ subjectId, keyword }) {
+      async queryFn({ subjectId, keyword, schemeIds = [] }) {
         if (!subjectId || !keyword) return { data: [] };
 
         const { data: topics, error: topicError } = await supabase
@@ -209,11 +304,23 @@ export function buildQuestionEndpoints(builder) {
           .order("occurrence_count", { ascending: false });
         if (questionError) return { error: questionError };
 
+        const { countByQuestionId, error: countsError } = await fetchSchemeScopedCounts(subjectId, schemeIds);
+        if (countsError) return { error: countsError };
+        const hasSchemeFilter = countByQuestionId !== null;
+
         const topicById = new Map((topics ?? []).map((t) => [t.id, t.name]));
         const target = keyword.trim().toLowerCase();
-        const matches = (questions ?? [])
+        let matches = (questions ?? [])
           .filter((q) => (q.keywords ?? []).some((k) => k.trim().toLowerCase() === target))
-          .map((q) => ({ ...q, topic_name: topicById.get(q.topic_id) ?? "" }));
+          .map((q) => ({
+            ...q,
+            topic_name: topicById.get(q.topic_id) ?? "",
+            occurrence_count: hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count,
+          }));
+
+        if (hasSchemeFilter) {
+          matches = matches.filter((q) => q.occurrence_count > 0).sort((a, b) => b.occurrence_count - a.occurrence_count);
+        }
 
         return { data: matches };
       },

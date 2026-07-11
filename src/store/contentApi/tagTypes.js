@@ -18,4 +18,5 @@ export const CONTENT_API_TAG_TYPES = [
   "UserPaymentQuery",
   "AdminPaymentQueries",
   "AdminPaperIssues",
+  "AdminSecurityEvents",
 ];

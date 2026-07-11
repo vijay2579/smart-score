@@ -19,6 +19,7 @@ export const ROUTES = {
   adminSettings: "/admin/settings",
   adminFeedback: "/admin/feedback",
   adminPaperIssues: "/admin/paper-issues",
+  adminSecurityEvents: "/admin/security-events",
   feedback: "/feedback",
 };
 

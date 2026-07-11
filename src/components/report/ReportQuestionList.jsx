@@ -11,6 +11,7 @@ export default function ReportQuestionList({
   aiPrioritiesById = {},
   showRank = true,
   className = "",
+  schemeIds,
 }) {
   const solutionsById = useQuestionSolutions(questions);
 
@@ -67,6 +68,7 @@ export default function ReportQuestionList({
             tier={tier}
             studyMinutes={studyMinutesById.get(question.id) ?? null}
             howToAnswer={howToAnswer}
+            schemeIds={schemeIds}
           />
         );
       })}
