@@ -239,3 +239,21 @@
     0 0 0 1px rgba(255, 255, 255, 0.9) inset;
   backdrop-filter: blur(8px);
 }
+
+.auth-legal-links {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: v.$slate-500;
+
+  .legal-link-btn {
+    color: v.$slate-500;
+    font-weight: 600;
+    text-decoration: underline;
+
+    &:hover {
+      color: v.$color-link-hover;
+    }
+  }
+}

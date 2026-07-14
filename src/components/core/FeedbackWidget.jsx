@@ -13,6 +13,22 @@ import {
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/FeedbackWidget.scss";
 
+function ChatIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    </svg>
+  );
+}
+
 const FEEDBACK_CATEGORIES = [
   { id: "suggestion", label: "Suggestion" },
   { id: "complaint", label: "Complaint" },
@@ -267,20 +283,39 @@ function FeedbackPanel({ open, onClose }) {
   );
 }
 
-export default function FeedbackWidget() {
+export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
   const [open, setOpen] = useState(false);
+
+  function handleOpen() {
+    setOpen(true);
+    onTriggerClick?.();
+  }
 
   return (
     <>
-      <button
-        type="button"
-        className="app-header__text-btn"
-        aria-expanded={open}
-        aria-controls="feedback-widget-panel"
-        onClick={() => setOpen(true)}
-      >
-        Feedback
-      </button>
+      {variant === "menu" ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="app-header__menu-item"
+          aria-expanded={open}
+          aria-controls="feedback-widget-panel"
+          onClick={handleOpen}
+        >
+          <ChatIcon className="app-header__menu-icon" aria-hidden="true" />
+          Feedback
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="app-header__text-btn"
+          aria-expanded={open}
+          aria-controls="feedback-widget-panel"
+          onClick={handleOpen}
+        >
+          Feedback
+        </button>
+      )}
 
       <FeedbackPanel open={open} onClose={() => setOpen(false)} />
     </>

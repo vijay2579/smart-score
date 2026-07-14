@@ -22,7 +22,7 @@ function CompassIcon(props) {
   );
 }
 
-export default function TakeTourButton({ variant = "inline", className = "" }) {
+export default function TakeTourButton({ variant = "inline", className = "", onSelect }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -35,11 +35,25 @@ export default function TakeTourButton({ variant = "inline", className = "" }) {
   function handleClick() {
     if (pathname === ROUTES.dashboard) {
       startTour();
-      return;
+    } else {
+      navigate(ROUTES.dashboard);
+      window.setTimeout(() => startTour(), 450);
     }
+    onSelect?.();
+  }
 
-    navigate(ROUTES.dashboard);
-    window.setTimeout(() => startTour(), 450);
+  if (variant === "menu") {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        className={`app-header__menu-item${className ? ` ${className}` : ""}`}
+        onClick={handleClick}
+      >
+        <CompassIcon className="app-header__menu-icon" aria-hidden="true" />
+        Take tour
+      </button>
+    );
   }
 
   if (variant === "header") {

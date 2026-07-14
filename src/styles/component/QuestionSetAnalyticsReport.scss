@@ -894,10 +894,6 @@
     flex: 1;
     min-width: 0;
 
-    .previous-appearances {
-      display: contents;
-    }
-
     .previous-appearances__chips {
       display: inline-flex;
       flex-wrap: wrap;
@@ -993,6 +989,10 @@
       position: relative;
       cursor: help;
     }
+  }
+
+  &__meta-tile-compact {
+    display: none;
   }
 
   &__meta-tile-popup {
@@ -1104,6 +1104,10 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    max-height: min(60vh, 18rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 0.625rem;
     border: 1px solid #e2e8f0;
     background: #fff;
@@ -1129,6 +1133,46 @@
 
     &__breakdown-row {
       grid-template-columns: 1fr;
+    }
+
+    // Compact meta row: abbreviate marks, drop the least essential
+    // tiles, and pull the star out of flow so chips get the width
+    // it was reserving.
+    &__meta-tile-full {
+      display: none;
+    }
+
+    &__meta-tile-compact {
+      display: inline;
+    }
+
+    &__meta-tile--type,
+    &__meta-tile--guide {
+      display: none;
+    }
+
+    // Occurrence chip stays visible but collapses to "4×" instead of
+    // "Appeared 4×" to save width.
+    .previous-appearances__occurrence-full {
+      display: none;
+    }
+
+    .previous-appearances__occurrence-compact {
+      display: inline;
+    }
+
+    &__matched-item {
+      position: relative;
+    }
+
+    &__matched-item-head {
+      padding-right: 2.5rem;
+    }
+
+    &__save-star {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.875rem;
     }
   }
 }

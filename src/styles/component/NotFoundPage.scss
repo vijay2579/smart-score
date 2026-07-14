@@ -1,0 +1,66 @@
+@use "../mixins" as m;
+@use "../variables" as v;
+
+.not-found-page {
+  @include m.gradient-backdrop;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.75rem;
+  padding: 1.5rem;
+  text-align: center;
+
+  &__brand {
+    display: inline-flex;
+  }
+
+  &__card {
+    max-width: 26rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(191, 219, 254, 0.75);
+    background: rgba(255, 255, 255, 0.92);
+    padding: 2.25rem 2rem;
+    box-shadow:
+      0 20px 48px -24px rgba(37, 99, 235, 0.22),
+      0 0 0 1px rgba(255, 255, 255, 0.9) inset;
+    backdrop-filter: blur(8px);
+  }
+
+  &__code {
+    margin: 0;
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    background: linear-gradient(
+      135deg,
+      v.$color-btn-gradient-start 0%,
+      v.$color-btn-gradient-mid 55%,
+      v.$color-btn-gradient-end 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  &__title {
+    margin: 0.5rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+  }
+
+  &__body {
+    margin-top: 0.625rem;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: #475569;
+  }
+
+  &__cta {
+    margin-top: 1.25rem;
+  }
+}

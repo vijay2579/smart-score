@@ -767,56 +767,6 @@ $subs-bp-mobile: 639px;
   }
 }
 
-.subs-benefits__grid {
-  display: grid;
-  gap: 0.625rem;
-
-  @media (min-width: 640px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (min-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.subs-benefit {
-  border-radius: 0.875rem;
-  border: 1px solid rgba(v.$blue-200, 0.65);
-  padding: 0.75rem 0.875rem;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-
-  &--blue {
-    border-color: rgba(v.$blue-200, 0.85);
-    background: linear-gradient(160deg, #fff 0%, rgba(v.$blue-50, 0.65) 100%);
-  }
-
-  &--indigo {
-    border-color: rgba(v.$indigo-500, 0.18);
-    background: linear-gradient(160deg, #fff 0%, rgba(v.$gradient-indigo-tint, 0.55) 100%);
-  }
-
-  &--violet {
-    border-color: rgba(v.$violet-600, 0.16);
-    background: linear-gradient(160deg, #fff 0%, rgba(#ede9fe, 0.55) 100%);
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 0.8125rem;
-    font-weight: 800;
-    color: #0f172a;
-  }
-
-  &__detail {
-    margin: 0.25rem 0 0;
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: #475569;
-  }
-}
-
 .subs-card {
   border-radius: 0.75rem;
   border: 1px solid rgba(203, 213, 225, 0.9);

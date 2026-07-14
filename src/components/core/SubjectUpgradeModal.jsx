@@ -10,6 +10,7 @@ import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing
 import PaymentProcessingOverlay from "./PaymentProcessingOverlay";
 import AppButton from "./AppButton";
 import SubjectLines from "./SubjectLines";
+import LegalLinkButton from "../legal/LegalLinkButton";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
 
@@ -379,6 +380,11 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
                 <p className="checkout-modal__secure">
                   <ShieldIcon className="checkout-modal__secure-icon" />
                   Secured by Razorpay
+                </p>
+
+                <p className="checkout-modal__legal">
+                  By paying, you agree to our <LegalLinkButton doc="terms">Terms</LegalLinkButton> and{" "}
+                  <LegalLinkButton doc="refund">Refund Policy</LegalLinkButton>.
                 </p>
               </>
             )}

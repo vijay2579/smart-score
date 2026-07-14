@@ -117,9 +117,6 @@ export default function Header({ onToggleSidebar }) {
       </div>
 
       <div className="app-header__right">
-        {!profile?.is_admin && <FeedbackWidget />}
-        {!profile?.is_admin && <PaymentQueryWidget />}
-        <TakeTourButton variant="header" />
         <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
         <button
           type="button"
@@ -139,6 +136,17 @@ export default function Header({ onToggleSidebar }) {
               <UserIcon className="app-header__menu-icon" />
               Profile
             </button>
+
+            {!profile?.is_admin && (
+              <FeedbackWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
+            )}
+            {!profile?.is_admin && (
+              <PaymentQueryWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
+            )}
+            <TakeTourButton variant="menu" onSelect={() => setMenuOpen(false)} />
+
+            <div className="app-header__menu-divider" />
+
             <button
               type="button"
               role="menuitem"

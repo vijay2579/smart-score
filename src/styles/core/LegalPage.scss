@@ -1,0 +1,80 @@
+@use "../variables" as v;
+
+// Base reset so LegalLinkButton (a <button>) can drop into any "a"
+// styling rule below it — callers style ".legal-link-btn" the same
+// way they'd style an anchor.
+.legal-link-btn {
+  display: inline;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+
+.legal-page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0 0.25rem 2rem;
+  color: v.$color-text-secondary;
+
+  &__header {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid v.$color-surface-divider;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: v.$color-text-primary;
+  }
+
+  &__updated {
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: v.$slate-500;
+  }
+
+  &__intro {
+    margin: 0.875rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: v.$color-text-secondary;
+  }
+
+  &__section {
+    margin-bottom: 1.375rem;
+  }
+
+  &__heading {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 800;
+    color: v.$color-text-primary;
+  }
+
+  &__paragraph {
+    margin: 0 0 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.65;
+  }
+
+  &__list {
+    margin: 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    li {
+      font-size: 0.875rem;
+      line-height: 1.6;
+    }
+  }
+}

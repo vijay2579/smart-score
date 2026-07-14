@@ -449,6 +449,24 @@
     width: 0.8125rem;
     color: #059669;
   }
+
+  &__legal {
+    margin-top: 0.5rem;
+    text-align: center;
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    color: #94a3b8;
+
+    .legal-link-btn {
+      color: #64748b;
+      font-weight: 600;
+      text-decoration: underline;
+
+      &:hover {
+        color: #2563eb;
+      }
+    }
+  }
 }
 
 .checkout-cart-item {

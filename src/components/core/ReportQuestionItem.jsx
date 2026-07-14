@@ -34,11 +34,20 @@ export default function ReportQuestionItem({
               className={`qs-report__meta-tile--tier-${tier}`}
             />
           )}
-          {marks > 0 && <ReportMetaTile label={`${marks} marks`} />}
-          {typeLabel && <ReportMetaTile label={typeLabel} />}
+          {marks > 0 && (
+            <ReportMetaTile
+              label={
+                <>
+                  <span className="qs-report__meta-tile-full">{marks} marks</span>
+                  <span className="qs-report__meta-tile-compact">{marks} M</span>
+                </>
+              }
+            />
+          )}
+          {typeLabel && <ReportMetaTile label={typeLabel} className="qs-report__meta-tile--type" />}
           <PreviousAppearances
             question={question}
-            chipClassName="qs-report__meta-tile"
+            chipClassName="qs-report__meta-tile qs-report__meta-tile--occurrence"
             historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action"
             mobileHistoryClassName="qs-report__mobile-history"
             schemeIds={schemeIds}

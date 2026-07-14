@@ -21,6 +21,9 @@ export const ROUTES = {
   adminPaperIssues: "/admin/paper-issues",
   adminSecurityEvents: "/admin/security-events",
   feedback: "/feedback",
+  privacyPolicy: "/privacy-policy",
+  terms: "/terms",
+  refundPolicy: "/refund-policy",
 };
 
 /** Student-facing nav / page title — paste official units or modules to match questions. */

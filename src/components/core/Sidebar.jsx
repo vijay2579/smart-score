@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
+import LegalLinkButton from "../legal/LegalLinkButton";
 import "../../styles/core/Sidebar.scss";
 import {
   ADMIN_NAV_ITEMS,
@@ -246,6 +247,13 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           <LogoutIcon className="h-4 w-4 shrink-0" />
           <span className="sidebar__text">Sign out</span>
         </button>
+        {!collapsed && (
+          <nav className="sidebar__legal-links" aria-label="Legal pages">
+            <LegalLinkButton doc="privacy">Privacy</LegalLinkButton>
+            <LegalLinkButton doc="terms">Terms</LegalLinkButton>
+            <LegalLinkButton doc="refund">Refunds</LegalLinkButton>
+          </nav>
+        )}
       </div>
     </aside>
   );

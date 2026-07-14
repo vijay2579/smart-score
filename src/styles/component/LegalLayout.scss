@@ -1,0 +1,71 @@
+@use "../variables" as v;
+
+.legal-layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: v.$gradient-base;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid v.$color-surface-divider;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(6px);
+
+    @media (min-width: 640px) {
+      padding: 1rem 2rem;
+    }
+  }
+
+  &__back {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: v.$color-link;
+    text-decoration: none;
+
+    &:hover {
+      color: v.$color-link-hover;
+      text-decoration: underline;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    padding: 2rem 1.25rem 3rem;
+
+    @media (min-width: 640px) {
+      padding: 2.5rem 2rem 3rem;
+    }
+  }
+
+  &__footer {
+    border-top: 1px solid v.$color-surface-divider;
+    padding: 1.25rem;
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  &__footer-links {
+    max-width: 42rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    justify-content: center;
+  }
+
+  &__footer-link {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: v.$slate-500;
+    text-decoration: none;
+
+    &:hover {
+      color: v.$color-link-hover;
+      text-decoration: underline;
+    }
+  }
+}

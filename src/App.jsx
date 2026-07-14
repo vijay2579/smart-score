@@ -12,12 +12,15 @@ import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContex
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import { useAuth } from "./context/AuthContext";
 import AiCreditBadge from "./components/core/AiCreditBadge";
+import ConnectivityListener from "./components/core/ConnectivityListener";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
+import LegalLayout from "./layouts/LegalLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import DashboardPage from "./pages/DashboardPage";
 import SubscriptionsPage from "./pages/SubscriptionsPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -46,6 +49,9 @@ const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
 const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
 const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
+const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
+const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
 
 function HomeRedirect() {
   const { session, loading } = useAuth();
@@ -63,6 +69,36 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path={ROUTES.home} element={<HomeRedirect />} />
+
+      {/* Public legal pages — accessible whether signed in or not
+          (Razorpay/compliance requires these to be reachable without
+          an account). */}
+      <Route element={<LegalLayout />}>
+        <Route
+          path={ROUTES.privacyPolicy}
+          element={
+            <Suspense fallback={<LoadingScreen />}>
+              <PrivacyPolicyPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={ROUTES.terms}
+          element={
+            <Suspense fallback={<LoadingScreen />}>
+              <TermsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={ROUTES.refundPolicy}
+          element={
+            <Suspense fallback={<LoadingScreen />}>
+              <RefundPolicyPage />
+            </Suspense>
+          }
+        />
+      </Route>
 
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>
@@ -224,7 +260,7 @@ function AppRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -232,6 +268,7 @@ function AppRoutes() {
 function App() {
   return (
     <ToastProvider>
+      <ConnectivityListener />
       <AuthProvider>
         <OnboardingTourProvider>
           <SelectedSubjectProvider>

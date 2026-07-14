@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
@@ -174,10 +174,20 @@ export default function PreviousAppearances({
   if (!question?.id) return null;
 
   return (
-    <div className="previous-appearances">
+    // A real Fragment (not a wrapping <div className="previous-appearances">
+    // with display:contents) so the chip row and mobile-history panel below
+    // are true siblings of the other meta chips — some browsers don't size
+    // percentage-width flex children correctly through a display:contents
+    // ancestor, which was clipping the mobile history panel's width.
+    <Fragment>
       <span className="previous-appearances__chips">
         {showOccurrenceCount && question.occurrence_count != null && (
-          <span className={chipClassName}>Appeared {question.occurrence_count}×</span>
+          <span className={chipClassName}>
+            <span className="previous-appearances__occurrence-full">
+              Appeared {question.occurrence_count}×
+            </span>
+            <span className="previous-appearances__occurrence-compact">{question.occurrence_count}×</span>
+          </span>
         )}
 
         {isMobile ? (
@@ -240,6 +250,6 @@ export default function PreviousAppearances({
           onClose={() => setViewingPaper(null)}
         />
       )}
-    </div>
+    </Fragment>
   );
 }

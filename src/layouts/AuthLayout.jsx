@@ -1,6 +1,7 @@
 import { Link, Outlet } from "react-router-dom";
 import { SparkleIcon } from "../components/icons";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
+import LegalLinkButton from "../components/legal/LegalLinkButton";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/AuthLayout.scss";
 import "../styles/core/SmartScoreLogo.scss";
@@ -264,6 +265,13 @@ export default function AuthLayout() {
         <div className="auth-card">
           <Outlet />
         </div>
+
+        <p className="auth-legal-links">
+          By continuing you agree to our{" "}
+          <LegalLinkButton doc="terms">Terms</LegalLinkButton>,{" "}
+          <LegalLinkButton doc="privacy">Privacy Policy</LegalLinkButton>, and{" "}
+          <LegalLinkButton doc="refund">Refund Policy</LegalLinkButton>.
+        </p>
       </div>
     </div>
   );
