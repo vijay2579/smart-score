@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import OnboardingTour from "../components/core/OnboardingTour";
 import { buildTourSteps } from "../config/onboardingTourSteps";
 import { useAuth } from "./AuthContext";
+import { usePaywallSettings } from "./PaywallSettingsContext";
 import { markTourCompleted } from "../lib/onboardingTour";
 
 export const OnboardingTourContext = createContext(null);
@@ -16,6 +17,7 @@ export function useOnboardingTour() {
 
 export function OnboardingTourProvider({ children }) {
   const { user, profile } = useAuth();
+  const { paymentsEnabled } = usePaywallSettings();
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const sidebarOpenerRef = useRef(null);
@@ -25,8 +27,9 @@ export function OnboardingTourProvider({ children }) {
       buildTourSteps({
         firstName: profile?.first_name,
         isAdmin: Boolean(profile?.is_admin),
+        paymentsEnabled,
       }),
-    [profile?.first_name, profile?.is_admin],
+    [profile?.first_name, profile?.is_admin, paymentsEnabled],
   );
 
   const registerSidebarOpener = useCallback((opener) => {

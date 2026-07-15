@@ -743,6 +743,19 @@ function tryParseSemesterToken(value: string): number | null {
   return null;
 }
 
+// Combined designations like "First/Second", "I/II", or "1st/2nd" —
+// printed when a university's first year is shared across branches and
+// one exam sitting covers two semester intakes at once (e.g. VTU's
+// physics-cycle vs chemistry-cycle branches). There's no way to tell
+// from the header alone which the underlying subject truly belongs to,
+// so consistently take the first (lower) semester — same "first token
+// wins" convention resolveSessionYear uses for combined Dec/Jan sessions.
+function tryParseCombinedSemesterToken(value: string): number | null {
+  if (!value.includes("/")) return null;
+  const firstSegment = value.split("/")[0]?.trim() ?? "";
+  return firstSegment ? tryParseSemesterToken(firstSegment) : null;
+}
+
 function parseSemester(raw: string | number): number | null {
   if (typeof raw === "number") return raw;
   const trimmed = raw.trim().toLowerCase();
@@ -751,18 +764,20 @@ function parseSemester(raw: string | number): number | null {
   // ordinal words ("fourth", "fifth", "eighth") end in "th", and
   // "third" ends in "rd" — stripping ordinal suffixes before this
   // check would mangle them (e.g. "fifth" → "fif" → no match).
-  const direct = tryParseSemesterToken(trimmed);
+  const direct = tryParseSemesterToken(trimmed) ?? tryParseCombinedSemesterToken(trimmed);
   if (direct !== null) return direct;
 
-  // Phrases like "First Semester", "1st Sem", "Semester II".
+  // Phrases like "First Semester", "1st Sem", "Semester II",
+  // "First/Second Semester".
   const withoutSemesterSuffix = trimmed
     .replace(/\s*(semester|sem\.?)\s*$/i, "")
     .trim();
-  const fromPrefix = tryParseSemesterToken(withoutSemesterSuffix);
+  const fromPrefix =
+    tryParseSemesterToken(withoutSemesterSuffix) ?? tryParseCombinedSemesterToken(withoutSemesterSuffix);
   if (fromPrefix !== null) return fromPrefix;
 
   const firstWord = withoutSemesterSuffix.split(/\s+/)[0] ?? "";
-  const fromFirstWord = tryParseSemesterToken(firstWord);
+  const fromFirstWord = tryParseSemesterToken(firstWord) ?? tryParseCombinedSemesterToken(firstWord);
   if (fromFirstWord !== null) return fromFirstWord;
 
   const semesterPrefixMatch = trimmed.match(/(?:semester|sem\.?)\s+([a-z0-9]+)/i);

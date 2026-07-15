@@ -5,7 +5,7 @@ import {
   UNIT_SEARCH_LABEL,
 } from "../routes/paths";
 
-export function buildTourSteps({ firstName, isAdmin }) {
+export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
   const name = firstName?.trim() || "there";
 
   const steps = [
@@ -53,7 +53,7 @@ export function buildTourSteps({ firstName, isAdmin }) {
     },
   ];
 
-  if (!isAdmin) {
+  if (!isAdmin && paymentsEnabled) {
     steps.push({
       id: "sidebar-subscriptions",
       target: '[data-tour="sidebar-subscriptions"]',

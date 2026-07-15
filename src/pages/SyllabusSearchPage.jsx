@@ -45,7 +45,7 @@ export default function SyllabusSearchPage() {
   const isAdmin = Boolean(profile?.is_admin);
   const { showToast } = useToast();
   const { subject } = useSelectedSubject();
-  const { freeQuestionLimit } = usePaywallSettings();
+  const { freeQuestionLimit, paymentsEnabled } = usePaywallSettings();
   const {
     hasAccess,
     isPaidSubject,
@@ -270,6 +270,7 @@ export default function SyllabusSearchPage() {
           <SyllabusSearchCreditsPanel
             balance={balance}
             hasCredits={hasCredits}
+            paymentsEnabled={paymentsEnabled}
             showBuyCredits={showBuyCredits}
             onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
             packs={packs}
@@ -358,8 +359,9 @@ export default function SyllabusSearchPage() {
                 No search credits left
               </p>
               <p className="syllabus-search__blocked-message">
-                Buy a credit pack above to continue searching. Each search uses
-                1 credit.
+                {paymentsEnabled
+                  ? "Buy a credit pack above to continue searching. Each search uses 1 credit."
+                  : "Each search uses 1 credit. Check back once more credits are available."}
               </p>
             </div>
           </div>

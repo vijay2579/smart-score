@@ -270,23 +270,23 @@ function App() {
     <ToastProvider>
       <ConnectivityListener />
       <AuthProvider>
-        <OnboardingTourProvider>
-          <SelectedSubjectProvider>
-            <PaywallSettingsProvider>
-            <SyllabusSearchAlertProvider>
-            <QuestionFiltersProvider>
-              <PaperArchiveProvider>
-                <UpgradeModalProvider>
-                <PaymentHelpProvider>
-                  <AppRoutes />
-                </PaymentHelpProvider>
-                </UpgradeModalProvider>
-              </PaperArchiveProvider>
-            </QuestionFiltersProvider>
-            </SyllabusSearchAlertProvider>
-            </PaywallSettingsProvider>
-          </SelectedSubjectProvider>
-        </OnboardingTourProvider>
+        <PaywallSettingsProvider>
+          <OnboardingTourProvider>
+            <SelectedSubjectProvider>
+              <SyllabusSearchAlertProvider>
+              <QuestionFiltersProvider>
+                <PaperArchiveProvider>
+                  <UpgradeModalProvider>
+                  <PaymentHelpProvider>
+                    <AppRoutes />
+                  </PaymentHelpProvider>
+                  </UpgradeModalProvider>
+                </PaperArchiveProvider>
+              </QuestionFiltersProvider>
+              </SyllabusSearchAlertProvider>
+            </SelectedSubjectProvider>
+          </OnboardingTourProvider>
+        </PaywallSettingsProvider>
       </AuthProvider>
       <AiCreditBadge />
     </ToastProvider>

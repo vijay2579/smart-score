@@ -168,7 +168,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           dataTour="sidebar-overview"
         />
 
-        {!profile?.is_admin && (
+        {!profile?.is_admin && paymentsEnabled && (
           <SidebarNavLink
             to={SUBSCRIPTIONS_NAV_ITEM.to}
             icon={SUBSCRIPTIONS_NAV_ITEM.icon}

@@ -6,6 +6,7 @@ import { formatCurrency } from "../../utils/currency";
 export default function SyllabusSearchCreditsPanel({
   balance,
   hasCredits,
+  paymentsEnabled = true,
   showBuyCredits,
   onToggleBuyCredits,
   packs,
@@ -30,24 +31,26 @@ export default function SyllabusSearchCreditsPanel({
           </svg>
         </div>
         <p className="syllabus-search__credits-line">{creditsLine}</p>
-        <AppButton
-          type="button"
-          variant={showBuyCredits ? "secondary" : "primary"}
-          size="sm"
-          pill
-          className="syllabus-search__buy-btn"
-          onClick={onToggleBuyCredits}
-          aria-expanded={showBuyCredits}
-        >
-          {showBuyCredits
-            ? "Hide packs"
-            : hasCredits
-              ? "Buy more credits"
-              : "Buy credits"}
-        </AppButton>
+        {paymentsEnabled && (
+          <AppButton
+            type="button"
+            variant={showBuyCredits ? "secondary" : "primary"}
+            size="sm"
+            pill
+            className="syllabus-search__buy-btn"
+            onClick={onToggleBuyCredits}
+            aria-expanded={showBuyCredits}
+          >
+            {showBuyCredits
+              ? "Hide packs"
+              : hasCredits
+                ? "Buy more credits"
+                : "Buy credits"}
+          </AppButton>
+        )}
       </div>
 
-      {showBuyCredits && (
+      {paymentsEnabled && showBuyCredits && (
         <div className="syllabus-search__packs">
           <p className="syllabus-search__packs-title">Pick a pack</p>
           {packs.length === 0 ? (
