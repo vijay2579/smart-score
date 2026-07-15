@@ -7,12 +7,10 @@ import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
 import SubjectPaywall from "./SubjectPaywall";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
+import { formatPaperLabel } from "../../utils/examVariant";
 import { EMPTY_STATE } from "../../styles/ui";
 
-function paperLabel(paper) {
-  if (!paper) return "";
-  return [paper.session, paper.year].filter(Boolean).join(" ");
-}
+const paperLabel = formatPaperLabel;
 
 // Renders every question extracted from a specific paper, laid out to
 // read like the real thing it was pulled from: a centered header

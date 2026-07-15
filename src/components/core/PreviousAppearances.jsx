@@ -6,15 +6,13 @@ import QuestionText from "./QuestionText";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
+import { formatPaperLabel } from "../../utils/examVariant";
 import "../../styles/core/QuestionCard.scss";
 
 const POPOVER_WIDTH = 512;
 const POPOVER_GAP = 12;
 
-function paperLabel(paper) {
-  if (!paper) return null;
-  return [paper.session, paper.year].filter(Boolean).join(" ");
-}
+const paperLabel = formatPaperLabel;
 
 function HistoryLabel({ open, showChevron = true }) {
   return (

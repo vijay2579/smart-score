@@ -120,7 +120,7 @@ export function buildQuestionEndpoints(builder) {
         let request = supabase
           .from("question_appearance")
           .select(
-            "id, question_number, question_text, content, similarity_score, scheme_year, question_paper:question_paper_id ( id, year, session, pdf_url, storage_path )",
+            "id, question_number, question_text, content, similarity_score, scheme_year, question_paper:question_paper_id ( id, year, session, exam_variant, pdf_url, storage_path )",
           )
           .eq("question_id", questionId)
           .order("created_at", { ascending: true });

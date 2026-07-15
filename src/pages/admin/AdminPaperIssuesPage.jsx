@@ -27,6 +27,7 @@ import {
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
+import { examVariantLabel } from "../../utils/examVariant";
 
 const OUTCOME_BADGE_VARIANTS = {
   completed: BADGE_VARIANTS.green,
@@ -213,7 +214,10 @@ function folderLabel(row) {
 }
 
 function examLabel(row) {
-  if (row.year && row.session) return `${row.year} ${row.session}`;
+  if (row.year && row.session) {
+    const variant = examVariantLabel(row.examVariant);
+    return variant ? `${row.year} ${row.session} · ${variant}` : `${row.year} ${row.session}`;
+  }
   return paperIssueMetadataSummary(row.extractedMetadata);
 }
 

@@ -2,11 +2,10 @@ import { useCallback } from "react";
 import { useGetPapersForSubjectQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import UnlockSubjectButton from "./UnlockSubjectButton";
+import { examVariantLabel, formatPaperLabel } from "../../utils/examVariant";
 import { FORM_LABEL } from "../../styles/ui";
 
-function paperLabel(paper) {
-  return `${paper.session} ${paper.year}`;
-}
+const paperLabel = formatPaperLabel;
 
 function paperDescription(paper) {
   return paper.total_questions ? `${paper.total_questions} questions` : "";
@@ -60,6 +59,9 @@ export default function PaperPicker({
       <div className="searchable-select__paper-option">
         <span className="searchable-select__paper-session">{p.session}</span>
         <span className="searchable-select__paper-year">{p.year}</span>
+        {examVariantLabel(p.exam_variant) && (
+          <span className="searchable-select__paper-variant">{examVariantLabel(p.exam_variant)}</span>
+        )}
         {p.total_questions ? (
           <span className="searchable-select__paper-count">{p.total_questions} questions</span>
         ) : null}

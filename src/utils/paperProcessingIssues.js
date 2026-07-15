@@ -94,6 +94,7 @@ export function paperIssueMetadataSummary(metadata) {
     metadata.year ? `Year: ${metadata.year}` : null,
     metadata.session ? `Session: ${metadata.session}` : null,
     metadata.semester ? `Semester: ${metadata.semester}` : null,
+    metadata.exam_variant ? `Variant: ${metadata.exam_variant}` : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" • ") : "—";
 }
@@ -114,6 +115,7 @@ function basePaperRowFields(paper) {
     schemeName: scheme?.name ?? null,
     year: paper.year ?? null,
     session: paper.session ?? null,
+    examVariant: paper.exam_variant ?? null,
     totalQuestions: paper.total_questions ?? null,
     processingStatus: paper.processing_status ?? null,
     resolvedAt: null,
@@ -146,6 +148,10 @@ export function normalizePaperIssueRow(row) {
     schemeName: null,
     year: row.year ?? null,
     session: row.session ?? null,
+    // paper_processing_issue has no exam_variant column — the
+    // duplicate_paper message already spells out "(make-up)" etc.
+    // inline (see buildDuplicatePaperIssue) for issue-only rows.
+    examVariant: null,
     totalQuestions: null,
     processingStatus: null,
     resolvedAt: row.resolved_at ?? null,

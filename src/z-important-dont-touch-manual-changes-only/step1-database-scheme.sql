@@ -302,13 +302,16 @@ CREATE TABLE question (
 
 -- question_paper: `file_hash` — SHA-256 of the raw PDF bytes,
 -- computed by the Edge Function at processing time. Protects
--- against the same physical PDF creating a second row (which
--- would otherwise double-count every question's occurrence_count
--- via a duplicate question_appearance). The existing
--- UNIQUE(subject_alias_id, year, session) only catches duplicates
--- when metadata is entered identically — file_hash catches it
--- regardless of what year/session/filename was used. See the
--- unique partial index in SECTION 4.
+-- against the same physical PDF creating a second row for the SAME
+-- subject_alias (which would otherwise double-count every
+-- question's occurrence_count via a duplicate question_appearance).
+-- The existing UNIQUE(subject_alias_id, year, session, exam_variant)
+-- only catches duplicates when metadata is entered identically —
+-- file_hash catches it regardless of what year/session/filename was
+-- used. Scoped per subject_alias (not global) so the same physical
+-- PDF can legitimately be re-used across different subjects/branches
+-- (e.g. a cross-listed elective like "10CS/IS832"). See the unique
+-- partial index in SECTION 4.
 --
 -- storage_path: full bucket-relative path (e.g.
 -- "VTU/BE/CSE/CN/cn-2022-aug.pdf"), set by handle-paper-upload.
@@ -330,11 +333,23 @@ CREATE TABLE question (
 -- scheme this specific paper belongs to (see handle-paper-upload's
 -- scheme prefix rules) and for admin review; never used for subject
 -- matching itself.
+--
+-- exam_variant: 'REGULAR' (default), 'MAKEUP', 'SUPPLEMENTARY',
+-- 'REVALUATION', or 'SUMMER' — detected by handle-paper-upload from a
+-- stamp/label on the header (e.g. "MAKE-UP EXAM") or from the scheme
+-- line itself (e.g. "CBCS SCHEME - Summer Semester"). Included in the
+-- UNIQUE constraint below because these re-sit/catch-up exams often
+-- print the EXACT same month/year as the regular exam for the same
+-- subject (the header only differs by this label) — without this
+-- column that second paper would collide on
+-- (subject_alias_id, year, session) and get wrongly treated as a
+-- duplicate upload.
 CREATE TABLE question_paper (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_alias_id UUID NOT NULL REFERENCES subject_alias(id),
     year SMALLINT NOT NULL,
     session VARCHAR(10) NOT NULL,
+    exam_variant VARCHAR(20) NOT NULL DEFAULT 'REGULAR',
     pdf_url TEXT,
     file_name VARCHAR(255),
     storage_path TEXT,
@@ -345,7 +360,7 @@ CREATE TABLE question_paper (
     processing_error TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
-    UNIQUE(subject_alias_id, year, session)
+    UNIQUE(subject_alias_id, year, session, exam_variant)
 );
 
 -- question_appearance: `question_text` and `similarity_score`
@@ -1037,21 +1052,27 @@ $$;
 CREATE INDEX idx_question_appearance_paper ON question_appearance(question_paper_id);
 
 -- Prevents the same physical PDF from ever creating a second
--- question_paper row, regardless of what year/session/filename
--- metadata was entered. Partial index (not a plain UNIQUE
+-- question_paper row FOR THE SAME SUBJECT, regardless of what
+-- year/session/filename metadata was entered. Scoped to
+-- subject_alias_id (not global) because cross-listed electives
+-- shared between branches (e.g. VTU's "10CS/IS832") are separate
+-- `subject`/`subject_alias` rows — the exact same physical PDF
+-- legitimately needs its own question_paper row under each branch's
+-- alias, so a global hash collision would wrongly skip extraction
+-- for the second branch. Partial index (not a plain UNIQUE
 -- constraint) since file_hash is NULL until the Edge Function
 -- computes it — NULLs don't collide under uniqueness anyway, but
 -- being explicit here avoids ambiguity for future readers.
 CREATE UNIQUE INDEX idx_question_paper_file_hash
-  ON question_paper (file_hash)
+  ON question_paper (subject_alias_id, file_hash)
   WHERE file_hash IS NOT NULL;
 
--- Fast "does this hash already exist" lookup from the Edge
--- Function before attempting an insert/update, so it can return a
--- clean "already processed" response instead of a raw constraint
--- violation.
+-- Fast "does this hash already exist for this subject" lookup from
+-- the Edge Function before attempting an insert/update, so it can
+-- return a clean "already processed" response instead of a raw
+-- constraint violation.
 CREATE INDEX idx_question_paper_file_hash_lookup
-  ON question_paper (file_hash);
+  ON question_paper (subject_alias_id, file_hash);
 
 -- ============================================================
 -- 5. SEARCH VECTOR TRIGGER

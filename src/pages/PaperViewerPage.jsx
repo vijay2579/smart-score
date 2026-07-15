@@ -4,11 +4,10 @@ import PaperViewer from "../components/core/PaperViewer";
 import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
+import { formatPaperLabel } from "../utils/examVariant";
 import { EMPTY_STATE } from "../styles/ui";
 
-function paperLabel(paper) {
-  return `${paper.session} ${paper.year}`;
-}
+const paperLabel = formatPaperLabel;
 
 export default function PaperViewerPage() {
   const { subject } = useSelectedSubject();

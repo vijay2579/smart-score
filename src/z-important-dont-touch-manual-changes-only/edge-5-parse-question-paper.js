@@ -1521,10 +1521,17 @@ async function processQuestionPaper(
 
   log(`File hash: ${fileHash}`);
 
+  // Scoped to the same subject_alias (not global) — cross-listed
+  // electives shared between branches (e.g. "10CS/IS832") are
+  // separate `subject` rows with their own alias, so the exact same
+  // physical PDF legitimately needs its own question_paper row under
+  // each branch's alias. Only flag as a duplicate if it's a re-upload
+  // for the SAME subject_alias.
   const { data: existingPaper } = await supabase
     .from("question_paper")
     .select("id, year, session")
     .eq("file_hash", fileHash)
+    .eq("subject_alias_id", alias.id)
     .neq("id", paper_id)
     .maybeSingle();
 

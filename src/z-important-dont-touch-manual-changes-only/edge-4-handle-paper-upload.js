@@ -167,12 +167,14 @@ function buildDuplicatePaperIssue(params: {
   storagePath: string;
   year?: number | null;
   session?: string | null;
+  examVariant?: string | null;
   folderSubjectName?: string | null;
   folderCanonicalName?: string | null;
   extractedMetadata?: Record<string, unknown> | null;
-  // The uniqueness check is on (subject_alias_id, year, session), i.e.
-  // (subject, SCHEME, year, session) — so a "duplicate" always means
-  // both uploads resolved to the SAME scheme. When the printed subject
+  // The uniqueness check is on (subject_alias_id, year, session,
+  // exam_variant), i.e. (subject, SCHEME, year, session, variant) — so
+  // a "duplicate" always means both uploads resolved to the SAME
+  // scheme AND the same exam variant. When the printed subject
   // codes actually differ (e.g. one paper's code didn't get read and
   // silently fell back to the active scheme, landing on the same
   // subject_alias as a genuinely different-scheme paper), that's a
@@ -183,8 +185,10 @@ function buildDuplicatePaperIssue(params: {
   existingPrintedSubjectCode?: string | null;
   existingSchemeName?: string | null;
 }): PaperIssueInput {
+  const variantSuffix =
+    params.examVariant && params.examVariant !== "REGULAR" ? ` (${params.examVariant.toLowerCase()})` : "";
   const when =
-    params.year && params.session ? ` for ${params.year} ${params.session}` : "";
+    params.year && params.session ? ` for ${params.year} ${params.session}${variantSuffix}` : "";
 
   const attempted = params.attemptedPrintedSubjectCode?.trim().toUpperCase() || null;
   const existing = params.existingPrintedSubjectCode?.trim().toUpperCase() || null;
@@ -543,6 +547,51 @@ function parseSessionToken(raw: string): string | null {
   return SESSION_MAP[firstToken] ?? null;
 }
 
+// Dec/Jan (and occasionally other) exam sessions straddle a calendar-year
+// boundary and VTU headers print it inconsistently — sometimes a single
+// shared year ("Dec./Jan. 2021"), sometimes a year per month
+// ("Dec.2025/Jan.2026"). `parseSessionToken` always keeps the FIRST month
+// (e.g. "DEC"), so when Gemini's separate `year` field reflects the SECOND
+// month's year (2026), the stored pair becomes "DEC 2026" — a session/year
+// mismatch that doesn't exist on the actual paper.
+//
+// This re-derives the year from the raw session text itself: if a segment
+// matching the chosen month has its own embedded 4-digit year, that wins.
+// Otherwise falls back to Gemini's `year` field untouched.
+function resolveSessionYear(rawSession: string, sessionCode: string, fallbackYear: number): number {
+  const segments = rawSession.split(/[\/]+/);
+  if (segments.length < 2) return fallbackYear;
+
+  for (const segment of segments) {
+    const alpha = segment.trim().toLowerCase().replace(/[^a-z]/g, "");
+    if (SESSION_MAP[alpha] !== sessionCode) continue;
+    const yearMatch = segment.match(/\d{4}/);
+    if (yearMatch) return parseInt(yearMatch[0], 10);
+  }
+
+  return fallbackYear;
+}
+
+// Normalizes Gemini's free-text "exam_variant" read (e.g. "Make-up Exam",
+// "MAKEUP EXAMINATION", "Supplementary", "CBCS SCHEME - Summer Semester")
+// to one of a small fixed set of codes. Anything unrecognized (including
+// null/absent — the normal case) falls back to "REGULAR", matching the
+// column default.
+function parseExamVariant(raw: string | null | undefined): string {
+  if (!raw) return "REGULAR";
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z]/g, "");
+  if (!cleaned || cleaned === "regular" || cleaned === "na" || cleaned === "none") return "REGULAR";
+  if (cleaned.includes("makeup")) return "MAKEUP";
+  if (cleaned.includes("supplementary") || cleaned.includes("supple")) return "SUPPLEMENTARY";
+  if (cleaned.includes("revaluation") || cleaned.includes("reval")) return "REVALUATION";
+  // "Summer Semester" is a distinct catch-up sitting some VTU colleges run
+  // alongside the regular semester exam — it can print the exact same
+  // subject code/session/year as the regular exam, differing only in the
+  // scheme line ("CBCS SCHEME - Summer Semester" vs plain "CBCS SCHEME").
+  if (cleaned.includes("summer")) return "SUMMER";
+  return "REGULAR";
+}
+
 // Gemini occasionally returns almost-valid JSON (extra trailing brace,
 // markdown fences, preamble text, or truncated output missing `}`).
 // Extract the first balanced object, repairing common truncation.
@@ -659,6 +708,7 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
   const year = pickNumber("year");
   const semester = pickString("semester") ?? pickNumber("semester");
   const subject_code = pickString("subject_code");
+  const exam_variant = pickString("exam_variant");
 
   if (!subject_name || !year || !session || semester == null) return null;
 
@@ -668,6 +718,7 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
     year,
     session,
     subject_code,
+    exam_variant,
   };
 }
 
@@ -1434,6 +1485,7 @@ interface ExtractedMetadata {
   year: number;
   session: string; // raw token, e.g. "June/July 2023" or "Jan"
   subject_code?: string | null; // as printed, e.g. "17CS71" or "1BCS12" — used only for scheme inference
+  exam_variant?: string | null; // raw token, e.g. "Make-up Exam", "Supplementary", "Summer Semester" — null/absent means a regular exam
 }
 
 const METADATA_PROMPT = `You are extracting exam header metadata from a VTU (Visvesvaraya Technological University) question paper PDF.
@@ -1444,22 +1496,29 @@ Ignore watermarks (e.g. vturesource.com), promotional banners (e.g. "DOWNLOAD TH
 
 Typical VTU header examples:
 - "Seventh Semester B.E. Degree Examination, Jan./Feb. 2021"
+- "Fourth Semester B.E. Degree Examination, Dec.2025/Jan.2026"
 - "Web Technology and Its Applications"
 - Subject code like "17CS71"
+- Some papers carry a separate stamp/label near the header — "MAKE-UP EXAM", "MAKEUP EXAMINATION", "SUPPLEMENTARY EXAMINATION", "REVALUATION" — marking it as a re-sit exam rather than the regular one.
+- Some papers instead mark this directly in the scheme line itself, e.g. "CBCS SCHEME - Summer Semester" instead of plain "CBCS SCHEME" — read that line carefully, not just the exam title line below it.
 
 Return ONLY a JSON object, no markdown fences, no preamble:
 
 {
   "subject_name": "<subject title exactly as printed, e.g. 'Web Technology and Its Applications'>",
   "semester": "<semester as printed, e.g. 'Seventh' or 'VII' or '7th'>",
-  "year": <4-digit exam year as an integer, e.g. 2021>,
-  "session": "<exam month(s) as printed, e.g. 'Jan./Feb.' or 'June/July' or 'Dec./Jan.'>",
-  "subject_code": "<subject code exactly as printed near the subject name or USN box, e.g. '17CS71', '1BCS12', 'BCS405A' — the code, not the subject name>"
+  "year": <4-digit exam year as an integer, e.g. 2021 — see year rule below for Dec/Jan headers>,
+  "session": "<exam month(s) EXACTLY as printed, including any year attached to each month, e.g. 'Jan./Feb.' or 'June/July' or 'Dec./Jan.' or 'Dec.2025/Jan.2026'>",
+  "subject_code": "<subject code exactly as printed near the subject name or USN box, e.g. '17CS71', '1BCS12', 'BCS405A' — the code, not the subject name>",
+  "exam_variant": "<a stamp/label like 'Make-up Exam', 'Supplementary Examination', 'Revaluation', or 'Summer Semester' if one is printed anywhere on the page (including as part of the scheme line, e.g. 'CBCS SCHEME - Summer Semester'); otherwise null for a normal/regular exam — do not guess, only report what's actually printed>"
 }
 
 Rules:
 - Read values from the printed header; do not invent them.
 - "Seventh Semester B.E. Degree Examination, Jan./Feb. 2021" means semester="Seventh", session="Jan./Feb.", year=2021.
+- Dec/Jan sessions often straddle two calendar years and some headers print a year per month (e.g. "Dec.2025/Jan.2026" — an exam held across Dec 2025 and Jan 2026, NOT "Dec 2026"). When you see this, copy BOTH years into "session" exactly as printed (do not drop or merge them), and set "year" to the year attached to the FIRST month (2025 in that example).
+- If only a single shared year is printed for a Dec/Jan (or any dual-month) session, use that same year for both — "session" won't have two years to copy.
+- A make-up/supplementary/revaluation/summer-semester exam for the same subject can legitimately print the EXACT same month/year as its regular counterpart — that's expected and fine, "exam_variant" is what tells them apart, so read it carefully whenever a paper looks like it might be a re-sit, and always check the scheme line itself, not just the exam title line.
 - If a field is truly unreadable, use null for that field only. subject_code is optional — use null if it's not printed or not legible, but check carefully since it's the key signal for which curriculum scheme this paper belongs to (old VTU codes start with 2 digits like "17"/"14"; 2022-scheme codes start with "B"; 2025-scheme codes start with "1B").`;
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
@@ -1606,7 +1665,15 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 
   const semester = parseSemester(metadata.semester);
   const session = parseSessionToken(metadata.session);
-  const year = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
+  const geminiYear = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
+  // Guards against "Dec.2025/Jan.2026" resolving to the wrong calendar
+  // year — see resolveSessionYear for why this can't just trust Gemini's
+  // single `year` field for combined Dec/Jan-style headers.
+  const year = session ? resolveSessionYear(metadata.session, session, geminiYear) : geminiYear;
+  // A make-up/supplementary/revaluation exam can legitimately print the
+  // exact same month/year header as its regular counterpart — this is
+  // what keeps the two from colliding as a false "duplicate paper".
+  const examVariant = parseExamVariant(metadata.exam_variant);
 
   if (semester === null) {
     throw new Error(
@@ -1732,6 +1799,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       subject_alias_id: activeAlias.id,
       year,
       session,
+      exam_variant: examVariant,
       pdf_url: publicUrl,
       file_name: fileName,
       storage_path: fullPath, // full bucket-relative path — see migration notes
@@ -1743,7 +1811,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 
   if (paperErr) {
     if (paperErr.code === "23505") {
-      log(`Paper already exists for this subject/year/session — skipping insert.`);
+      log(`Paper already exists for this subject/year/session/exam_variant — skipping insert.`);
 
       // Look up the colliding row so the issue can show, side-by-side,
       // whether this was actually the same scheme (real duplicate) or
@@ -1755,12 +1823,14 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
         .eq("subject_alias_id", activeAlias.id)
         .eq("year", year)
         .eq("session", session)
+        .eq("exam_variant", examVariant)
         .maybeSingle();
 
       const duplicateIssue = buildDuplicatePaperIssue({
         storagePath: fullPath,
         year,
         session,
+        examVariant,
         folderSubjectName: subject.full_name,
         folderCanonicalName: subject.canonical_name,
         extractedMetadata: metadata,

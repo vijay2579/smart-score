@@ -682,7 +682,7 @@ export function buildAdminEndpoints(builder) {
         let paperQuery = supabase
           .from("question_paper")
           .select(`
-            id, year, session, file_name, storage_path, processing_status, processing_error,
+            id, year, session, exam_variant, file_name, storage_path, processing_status, processing_error,
             total_questions, created_at, updated_at,
             subject_alias:subject_alias_id (
               full_name,
