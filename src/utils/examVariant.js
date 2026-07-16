@@ -4,7 +4,15 @@
 // tells the two apart, so every place that renders a paper's
 // "<session> <year>" label needs to also surface this when it isn't
 // the common REGULAR case.
-const EXAM_VARIANT_LABELS = {
+//
+// Student-facing UI deliberately collapses every non-regular type
+// (MAKEUP, REVALUATION, SUMMER, SUPPLEMENTARY) into one generic
+// "Supplementary" label via examVariantLabel() below — students just
+// need to know a paper isn't the regular sitting, not the exact
+// re-sit bureaucracy behind it. Admin views that need the real
+// underlying type (e.g. diagnosing an upload) should use
+// examVariantLabelDetailed() instead.
+const EXAM_VARIANT_LABELS_DETAILED = {
   MAKEUP: "Make-up",
   SUPPLEMENTARY: "Supplementary",
   REVALUATION: "Revaluation",
@@ -13,7 +21,12 @@ const EXAM_VARIANT_LABELS = {
 
 export function examVariantLabel(examVariant) {
   if (!examVariant || examVariant === "REGULAR") return "";
-  return EXAM_VARIANT_LABELS[examVariant] ?? examVariant;
+  return "Supplementary";
+}
+
+export function examVariantLabelDetailed(examVariant) {
+  if (!examVariant || examVariant === "REGULAR") return "";
+  return EXAM_VARIANT_LABELS_DETAILED[examVariant] ?? examVariant;
 }
 
 // Shared "<session> <year>[ · Variant]" formatter used everywhere a

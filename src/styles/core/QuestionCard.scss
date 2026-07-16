@@ -279,7 +279,14 @@
 
   &__popover {
     position: fixed;
-    z-index: 40;
+    // Rendered via createPortal straight onto <body>, so this competes
+    // directly with the app shell's own stacking contexts — must clear
+    // .app-header (z-index 50) and the sidebar's collapsed flyout menu
+    // (z-index 50), or it renders hidden behind them near the top/edges
+    // of the page. Stays below true full-screen overlays/modals
+    // (PaymentProcessingOverlay 130, InvoiceViewModal 120, onboarding
+    // tour 10050), which should still take priority over it.
+    z-index: 80;
     width: 32rem;
     max-width: 38rem;
     max-height: min(70vh, 22rem);

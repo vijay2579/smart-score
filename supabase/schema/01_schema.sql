@@ -1514,10 +1514,20 @@ BEGIN
   -- ── Mark paper completed ────────────────────────────────────
   -- Clear processing_error so a successful retry does not leave
   -- a stale error from a prior failed attempt.
+  --
+  -- total_questions is recomputed from the ACTUAL question_appearance
+  -- row count for this paper, not jsonb_array_length(p_questions) —
+  -- the latter is just the size of THIS call's payload, which drifts
+  -- from reality after a retry/reprocess (e.g. a partial first run
+  -- followed by a fuller retry), leaving the paper-list "N questions"
+  -- badge stuck showing a stale, too-low count. Counting the real
+  -- rows here makes this self-healing on every completed run.
   UPDATE question_paper
   SET processing_status = 'completed',
       processing_error  = NULL,
-      total_questions   = jsonb_array_length(p_questions),
+      total_questions   = (
+        SELECT COUNT(*) FROM question_appearance WHERE question_paper_id = p_paper_id
+      ),
       updated_at        = NOW()
   WHERE id = p_paper_id;
 

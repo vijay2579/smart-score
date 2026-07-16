@@ -11,12 +11,22 @@ function parseQuestionNumber(raw, fallbackIndex) {
   // "1", "1.", "1a", "1 a", "1.a", "1(a)", "1 (a)", "Q1", "Q1a", "q1 a)" ...
   const match = str.match(/^q?\s*(\d+)\s*[.):]?\s*\(?\s*([a-z]*)\)?\.?\s*$/i);
   if (match) {
-    return { base: parseInt(match[1], 10), label: match[2].toLowerCase() };
+    const base = parseInt(match[1], 10);
+    return { base, label: match[2].toLowerCase(), display: String(base) };
   }
   // Anything that doesn't parse (blank/unexpected format) is kept out
   // of the way at the end, in whatever order it was originally
   // returned, rather than mixed in with the properly-numbered groups.
-  return { base: Number.MAX_SAFE_INTEGER - 1000 + fallbackIndex, label: "" };
+  // `base` here is an internal sort-only sentinel (deliberately huge so
+  // it always sorts last) and must NEVER be shown to the user — display
+  // the original as-extracted text instead (e.g. "9007199254740003" was
+  // this sentinel leaking into the UI for a row whose raw question_number
+  // didn't match the regex above).
+  return {
+    base: Number.MAX_SAFE_INTEGER - 1000 + fallbackIndex,
+    label: "",
+    display: str || "?",
+  };
 }
 
 // Groups a paper's raw appearance rows into "full questions" — VTU
@@ -39,10 +49,10 @@ export function groupPaperQuestions(appearances) {
   const groupByBase = new Map();
 
   appearances.forEach((appearance, index) => {
-    const { base, label } = parseQuestionNumber(appearance.question_number, index);
+    const { base, label, display } = parseQuestionNumber(appearance.question_number, index);
     let group = groupByBase.get(base);
     if (!group) {
-      group = { base, items: [] };
+      group = { base, display, items: [] };
       groupByBase.set(base, group);
       groups.push(group);
     }
@@ -61,12 +71,12 @@ export function groupPaperQuestions(appearances) {
         const isLast = itemIndex === group.items.length - 1;
 
         if (!isSplit) {
-          return { appearance: item.appearance, rank: `${group.base}`, hideDivider: false };
+          return { appearance: item.appearance, rank: group.display, hideDivider: false };
         }
 
         return {
           appearance: item.appearance,
-          groupLabel: itemIndex === 0 ? `${group.base}.` : "",
+          groupLabel: itemIndex === 0 ? `${group.display}.` : "",
           subLabel: `${item.label || itemIndex + 1})`,
           hideDivider: !isLast,
         };
