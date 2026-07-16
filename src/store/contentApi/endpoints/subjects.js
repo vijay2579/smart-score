@@ -7,9 +7,29 @@ export function buildSubjectEndpoints(builder) {
     // scoped to the student's branch — no scheme/semester resolution
     // needed here, since questions/topics are tracked at the subject
     // level regardless of which scheme or semester a paper came from.
+    //
+    // Subjects shared across every branch in a program (1st year:
+    // Physics, Maths, C++, ...) live under a dedicated "common"
+    // pseudo-branch (branch.is_common = true) rather than being
+    // duplicated per real branch — see handle-paper-upload's COMMON
+    // folder convention. So a student sees subjects from BOTH their
+    // own branch_id AND any is_common branch under their program_id.
     getSubjectOptions: builder.query({
-      async queryFn({ branchId, search = "" }) {
+      async queryFn({ branchId, programId, search = "" }) {
         if (!branchId) return { data: [] };
+
+        let branchIds = [branchId];
+        if (programId) {
+          const { data: commonBranches, error: commonBranchError } = await supabase
+            .from("branch")
+            .select("id")
+            .eq("program_id", programId)
+            .eq("is_common", true)
+            .eq("is_active", true);
+          if (commonBranchError) return { error: commonBranchError };
+          const commonBranchIds = (commonBranches ?? []).map((row) => row.id);
+          branchIds = [...new Set([branchId, ...commonBranchIds])];
+        }
 
         // Note: only one `.or()` can safely be chained per request — repeated
         // `.or()` calls append duplicate `or` query params that don't
@@ -19,9 +39,9 @@ export function buildSubjectEndpoints(builder) {
         let request = supabase
           .from("subject")
           .select("id, canonical_name, full_name, branch_id")
-          .eq("branch_id", branchId)
+          .in("branch_id", branchIds)
           .eq("is_active", true)
-          .order("canonical_name", { ascending: true })
+          .order("full_name", { ascending: true })
           .limit(50);
 
         const trimmed = search.trim();

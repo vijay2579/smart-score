@@ -122,6 +122,14 @@ CREATE TABLE branch (
     program_id UUID NOT NULL REFERENCES program(id),
     name VARCHAR(100) NOT NULL,
     code VARCHAR(20) NOT NULL,
+    -- Marks a pseudo-branch (e.g. code "COMMON") whose subjects are
+    -- shared across every real branch in the program — typically 1st
+    -- year subjects (Physics, Maths, C++, ...) taken before students
+    -- specialize into CSE/ECE/etc. Subject-discovery queries (see
+    -- getSubjectOptions in subjects.js) show a student subjects from
+    -- BOTH their own branch_id AND any is_common branch under their
+    -- program_id, instead of just their own branch.
+    is_common BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),

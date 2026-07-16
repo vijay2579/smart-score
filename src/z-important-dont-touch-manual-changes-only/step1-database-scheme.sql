@@ -122,6 +122,14 @@ CREATE TABLE branch (
     program_id UUID NOT NULL REFERENCES program(id),
     name VARCHAR(100) NOT NULL,
     code VARCHAR(20) NOT NULL,
+    -- Marks a pseudo-branch (e.g. code "COMMON") whose subjects are
+    -- shared across every real branch in the program — typically 1st
+    -- year subjects (Physics, Maths, C++, ...) taken before students
+    -- specialize into CSE/ECE/etc. Subject-discovery queries (see
+    -- getSubjectOptions in subjects.js) show a student subjects from
+    -- BOTH their own branch_id AND any is_common branch under their
+    -- program_id, instead of just their own branch.
+    is_common BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
@@ -1514,10 +1522,20 @@ BEGIN
   -- ── Mark paper completed ────────────────────────────────────
   -- Clear processing_error so a successful retry does not leave
   -- a stale error from a prior failed attempt.
+  --
+  -- total_questions is recomputed from the ACTUAL question_appearance
+  -- row count for this paper, not jsonb_array_length(p_questions) —
+  -- the latter is just the size of THIS call's payload, which drifts
+  -- from reality after a retry/reprocess (e.g. a partial first run
+  -- followed by a fuller retry), leaving the paper-list "N questions"
+  -- badge stuck showing a stale, too-low count. Counting the real
+  -- rows here makes this self-healing on every completed run.
   UPDATE question_paper
   SET processing_status = 'completed',
       processing_error  = NULL,
-      total_questions   = jsonb_array_length(p_questions),
+      total_questions   = (
+        SELECT COUNT(*) FROM question_appearance WHERE question_paper_id = p_paper_id
+      ),
       updated_at        = NOW()
   WHERE id = p_paper_id;
 

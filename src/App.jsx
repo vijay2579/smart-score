@@ -7,6 +7,7 @@ import { PaperArchiveProvider } from "./context/PaperArchiveContext";
 import { ToastProvider } from "./context/ToastContext";
 import { UpgradeModalProvider } from "./context/UpgradeModalContext";
 import { PaymentHelpProvider } from "./context/PaymentHelpContext";
+import { FeedbackProvider } from "./context/FeedbackContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
@@ -278,7 +279,9 @@ function App() {
                 <PaperArchiveProvider>
                   <UpgradeModalProvider>
                   <PaymentHelpProvider>
+                  <FeedbackProvider>
                     <AppRoutes />
+                  </FeedbackProvider>
                   </PaymentHelpProvider>
                   </UpgradeModalProvider>
                 </PaperArchiveProvider>

@@ -14,12 +14,18 @@ import LegalLinkButton from "../legal/LegalLinkButton";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
 
+// Students recognize subjects by name, not by their internal code
+// (e.g. "BE-CN") — so the real name is the primary label shown both in
+// the dropdown list and as the committed selection, with the code as a
+// secondary hint (only when it actually differs from the name).
 function subjectLabel(subject) {
-  return subject?.canonical_name ?? "";
+  return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "";
 }
 
 function subjectDescription(subject) {
-  return subject?.full_name ?? "";
+  const code = subject?.canonical_name?.trim();
+  const name = subject?.full_name?.trim();
+  return code && name && code !== name ? code : "";
 }
 
 function CloseIcon(props) {
@@ -152,7 +158,11 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
     async (search) => {
       if (!profile?.branch_id) return [];
       try {
-        const results = await fetchSubjectOptions({ branchId: profile.branch_id, search }).unwrap();
+        const results = await fetchSubjectOptions({
+          branchId: profile.branch_id,
+          programId: profile.program_id,
+          search,
+        }).unwrap();
         const alreadyAdded = new Set(selectedSubjects.map((s) => s.id));
         const alreadyUnlocked = new Set(unlockedSubjects.map((u) => u.subject_id));
         return results.filter((option) => !alreadyAdded.has(option.id) && !alreadyUnlocked.has(option.id));

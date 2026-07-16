@@ -28,6 +28,7 @@ import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui"
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { examVariantLabelDetailed } from "../../utils/examVariant";
+import { subjectPaymentLabel } from "../../utils/subjectDisplay";
 
 const OUTCOME_BADGE_VARIANTS = {
   completed: BADGE_VARIANTS.green,
@@ -257,7 +258,10 @@ export default function AdminPaperIssuesPage() {
     () =>
       subjects.map((subject) => ({
         value: subject.id,
-        label: subject.canonical_name || subject.full_name,
+        // Include the subject's full name (not just its code) so admins
+        // can search this filter by name — MultiSelectFilter matches
+        // against `label` text only.
+        label: subjectPaymentLabel(subject),
       })),
     [subjects],
   );

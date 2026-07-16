@@ -497,13 +497,19 @@ const PROGRAM_DEFAULTS: Record<string, { name: string; duration_years: number; l
   BE: { name: "Bachelor of Engineering", duration_years: 4, level: "UG" },
 };
 
-const BRANCH_DEFAULTS: Record<string, { name: string }> = {
+const BRANCH_DEFAULTS: Record<string, { name: string; isCommon?: boolean }> = {
   CSE: { name: "Computer Science & Engineering" },
   ISE: { name: "Information Science & Engineering" },
   ECE: { name: "Electronics & Communication Engineering" },
   EEE: { name: "Electrical & Electronics Engineering" },
   MECH: { name: "Mechanical Engineering" },
   CIVIL: { name: "Civil Engineering" },
+  // Folder convention for subjects shared across every branch in a
+  // program (typically 1st year: Physics, Maths, C++, ...) — upload
+  // under <university>/<program>/COMMON/<subject_code>/... instead of
+  // filing the same subject separately under each real branch. See
+  // branch.is_common and getSubjectOptions (subjects.js).
+  COMMON: { name: "Common (1st Year)", isCommon: true },
 };
 
 function log(msg: string) {
@@ -940,19 +946,21 @@ async function ensureBranch(
     }
     const defaults = BRANCH_DEFAULTS[branchCode];
     const name = defaults?.name ?? branchCode;
+    const isCommon = defaults?.isCommon ?? false;
     const { data: created, error } = await supabase
       .from("branch")
       .insert({
         program_id: program.id,
         name,
         code: branchCode,
+        is_common: isCommon,
         is_active: true,
       })
       .select("id")
       .single();
     if (error) throw new Error(`Auto-create branch failed: ${error.message}`);
     branch = created;
-    const note = `Auto-created branch '${branchCode}' under '${programCode}' (name="${name}"${defaults ? "" : " — GUESSED, please verify"})`;
+    const note = `Auto-created branch '${branchCode}' under '${programCode}' (name="${name}"${isCommon ? ", is_common=true" : ""}${defaults ? "" : " — GUESSED, please verify"})`;
     log(note);
     actions.push(note);
   }
@@ -1177,10 +1185,18 @@ async function createSubjectByCode(
   branchId: string,
   programCode: string,
   subjectCode: string,
+  extractedSubjectName?: string | null,
 ) {
   const actions: string[] = [];
   const canonicalName = `${programCode}-${subjectCode}`;
-  const fullName = subjectCode;
+  // Prefer the subject name Gemini read off the paper's own header —
+  // it's the real, student-facing name (e.g. "Computer Networks")
+  // rather than the bare folder code. Only fall back to the code
+  // itself when extraction didn't yield anything usable, so the row
+  // is never left with an empty full_name.
+  const trimmedExtracted = extractedSubjectName?.trim();
+  const fullName = trimmedExtracted && trimmedExtracted.length > 0 ? trimmedExtracted : subjectCode;
+  const usedPlaceholder = fullName === subjectCode;
 
   const { data: created, error: createErr } = await supabase
     .from("subject")
@@ -1196,9 +1212,11 @@ async function createSubjectByCode(
     .single();
   if (createErr) throw new Error(`Auto-create subject failed: ${createErr.message}`);
 
-  const note =
-    `Auto-created subject canonical_name="${canonicalName}" with placeholder full_name="${fullName}" ` +
-    `(rename this subject in admin before relying on folder/PDF checks).`;
+  const note = usedPlaceholder
+    ? `Auto-created subject canonical_name="${canonicalName}" with placeholder full_name="${fullName}" ` +
+      `(the paper header didn't yield a usable subject name — rename this subject in admin).`
+    : `Auto-created subject canonical_name="${canonicalName}" with full_name="${fullName}" ` +
+      `(read from the paper header — verify it in admin before relying on it elsewhere).`;
   log(note);
   actions.push(note);
 
@@ -1647,6 +1665,17 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
     return finishUpload({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
   }
 
+  // The Storage dashboard/API creates a hidden ".emptyFolderPlaceholder"
+  // object whenever a folder is created with nothing in it yet (S3-style
+  // storage has no real folders, just key prefixes — this placeholder is
+  // how the UI fakes "empty folder" rows). It's not a real upload, so
+  // skip it quietly instead of logging a spurious "Invalid folder path"
+  // issue every time someone creates a new subject/branch folder.
+  const uploadedFileName = fullPath.split("/").pop() ?? "";
+  if (uploadedFileName.startsWith(".")) {
+    return finishUpload({ skipped: true, reason: `Ignoring hidden/placeholder file '${fullPath}'` });
+  }
+
   log(`New file detected: ${fullPath}`);
   const bootstrapActions: string[] = [];
 
@@ -1756,7 +1785,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   let subject = existingSubject;
   if (!subject) {
     const { subject: createdSubject, actions: subjectActions } = await createSubjectByCode(
-      supabase, universityId, programId, branchId, program_code, subject_code
+      supabase, universityId, programId, branchId, program_code, subject_code, metadata.subject_name
     );
     subject = createdSubject;
     bootstrapActions.push(...subjectActions);

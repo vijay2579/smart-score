@@ -17,6 +17,7 @@ import {
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatPaymentAmount } from "../../utils/currency";
 import { formatDateOrDash } from "../../utils/date";
+import { subjectPaymentLabel } from "../../utils/subjectDisplay";
 
 function subjectsLabel(order) {
   const names = (order.payment_order_item ?? []).map((item) => item.subject?.canonical_name).filter(Boolean);
@@ -47,7 +48,10 @@ export default function AdminPaymentsPage() {
     () =>
       subjects.map((subject) => ({
         value: subject.id,
-        label: subject.canonical_name || subject.full_name,
+        // Include the subject's full name (not just its code) so admins
+        // can search this filter by name — MultiSelectFilter matches
+        // against `label` text only.
+        label: subjectPaymentLabel(subject),
       })),
     [subjects],
   );

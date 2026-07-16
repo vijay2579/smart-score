@@ -69,9 +69,13 @@ export default function useStudentDetailsCatalog() {
     let mounted = true;
     supabase
       .from("branch")
+      // is_common branches (e.g. "Common (1st Year)") are a pseudo-branch
+      // used only to file shared subjects under — students never belong
+      // to one directly, so exclude them from the pickable branch list.
       .select("id, name, code")
       .eq("program_id", programId)
       .eq("is_active", true)
+      .eq("is_common", false)
       .order("name")
       .then(({ data, error: fetchError }) => {
         if (!mounted) return;
