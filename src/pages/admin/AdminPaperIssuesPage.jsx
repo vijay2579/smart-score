@@ -3,6 +3,7 @@ import AdminPagination from "../../components/admin/AdminPagination";
 import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
 import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
+import ConfirmDialog from "../../components/core/ConfirmDialog";
 import HoverPopover from "../../components/core/HoverPopover";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
@@ -217,6 +218,7 @@ function DeletePaperAction({ row }) {
   const [deletePaper, { isLoading }] = useDeleteQuestionPaperMutation();
   const [deleted, setDeleted] = useState(false);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   if (!row.questionPaperId) return null;
 
@@ -224,16 +226,12 @@ function DeletePaperAction({ row }) {
     return <p className="text-xs font-medium text-green-700">Paper deleted.</p>;
   }
 
-  async function handleDelete() {
-    const confirmed = window.confirm(
-      `Delete "${row.fileName}" and every question occurrence it created? This can't be undone.`,
-    );
-    if (!confirmed) return;
-
+  async function handleConfirm() {
     setError("");
     const result = await deletePaper({ questionPaperId: row.questionPaperId });
     if (result.error) {
       setError(result.error.message ?? "Could not delete this paper.");
+      setConfirming(false);
     } else {
       setDeleted(true);
     }
@@ -241,10 +239,21 @@ function DeletePaperAction({ row }) {
 
   return (
     <div>
-      <AppButton variant="outline" size="xs" onClick={handleDelete} disabled={isLoading}>
+      <AppButton variant="outline" size="xs" onClick={() => setConfirming(true)} disabled={isLoading}>
         {isLoading ? "Deleting…" : "Delete paper"}
       </AppButton>
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {confirming && (
+        <ConfirmDialog
+          title="Delete this paper?"
+          message={`"${row.fileName}" and every question occurrence it created will be removed. This can't be undone.`}
+          confirmLabel="Delete paper"
+          danger
+          loading={isLoading}
+          onConfirm={handleConfirm}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
@@ -258,26 +267,24 @@ function DeleteSubjectAction({ subjectId, subjectLabel }) {
   const [deleteSubject, { isLoading }] = useDeleteSubjectMutation();
   const [deleted, setDeleted] = useState(false);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     setDeleted(false);
     setError("");
+    setConfirming(false);
   }, [subjectId]);
 
   if (deleted) {
     return <p className="text-xs font-medium text-green-700">Subject deleted.</p>;
   }
 
-  async function handleDelete() {
-    const confirmed = window.confirm(
-      `Delete "${subjectLabel}" entirely — every paper, question, and topic under it? This can't be undone.`,
-    );
-    if (!confirmed) return;
-
+  async function handleConfirm() {
     setError("");
     const result = await deleteSubject({ subjectId });
     if (result.error) {
       setError(result.error.message ?? "Could not delete this subject.");
+      setConfirming(false);
     } else {
       setDeleted(true);
     }
@@ -285,10 +292,21 @@ function DeleteSubjectAction({ subjectId, subjectLabel }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <AppButton variant="outline" size="xs" onClick={handleDelete} disabled={isLoading}>
+      <AppButton variant="outline" size="xs" onClick={() => setConfirming(true)} disabled={isLoading}>
         {isLoading ? "Deleting…" : `Delete subject "${subjectLabel}"`}
       </AppButton>
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {confirming && (
+        <ConfirmDialog
+          title="Delete this subject?"
+          message={`"${subjectLabel}" and every paper, question, and topic under it will be removed. This can't be undone.`}
+          confirmLabel="Delete subject"
+          danger
+          loading={isLoading}
+          onConfirm={handleConfirm}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }

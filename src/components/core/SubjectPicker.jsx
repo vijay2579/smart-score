@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
-import { useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import { useGetSubjectSemesterOptionsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
 
@@ -19,6 +19,10 @@ function subjectDescription(subject) {
   return code && name && code !== name ? code : "";
 }
 
+function semesterOptionLabel(option) {
+  return `Semester ${option.value}`;
+}
+
 function BookIcon(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -29,32 +33,61 @@ function BookIcon(props) {
 }
 
 // Shared subject-selection control used at the top of every analytics
-// page: a searchable dropdown over every subject in the student's
-// branch (questions/topics are tracked at the subject level, so no
-// semester/scheme scoping is needed here). The selection itself lives
-// in SelectedSubjectContext rather than local state, so picking a
-// subject on one page persists when navigating to any other page that
-// renders this picker. `onChange` is optional — only pages that need
-// to reset their own local state (e.g. an expanded accordion row) when
-// the subject changes have to pass it. `compact` drops the "Subject"
+// page: pick a semester first (only semesters that actually have
+// subjects are listed), then search/pick a subject within it — the
+// same folder subject_code can legitimately mean a different subject
+// per semester (e.g. "DBMS" in 4th vs 6th sem), so narrowing by
+// semester first keeps the subject list short and unambiguous instead
+// of dumping every subject in the branch into one search box. Both
+// steps use the exact same SearchableSelect control (not a native
+// <select>) so they read as one consistent picker rather than two
+// different-looking inputs bolted together.
+//
+// Both the semester step and the subject itself live in
+// SelectedSubjectContext rather than local state, so picking them on
+// one page persists when navigating to any other page that renders
+// this picker. `onChange` is optional — only pages that need to reset
+// their own local state (e.g. an expanded accordion row) when the
+// subject changes have to pass it. `compact` drops the "Subject"
 // label-above layout in favor of a shorter, bare input suitable for
 // sitting inline in a single-line filter bar next to other dropdowns.
 // `bar` is the global filter strip: labelled card at 40% width with
 // premium styling (see GlobalFilterBar.scss).
 export default function SubjectPicker({ onChange, className = "", compact = false, bar = false }) {
   const { profile } = useAuth();
-  const { subject, setSubject } = useSelectedSubject();
+  const { subject, setSubject, semester, setSemester } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
+  const [subjectFocusSignal, setSubjectFocusSignal] = useState(0);
+
+  const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
+    { branchId: profile?.branch_id, programId: profile?.program_id },
+    { skip: !profile?.branch_id },
+  );
+
+  const semesterOptionObjects = useMemo(
+    () => semesterOptions.map((sem) => ({ value: sem })),
+    [semesterOptions],
+  );
+
+  const fetchSemesterOptions = useCallback(
+    async (search) => {
+      const trimmed = search.trim();
+      if (!trimmed) return semesterOptionObjects;
+      return semesterOptionObjects.filter((option) => String(option.value).includes(trimmed));
+    },
+    [semesterOptionObjects],
+  );
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
   const fetchOptions = useCallback(
     async (search) => {
-      if (!profile?.branch_id) return [];
+      if (!profile?.branch_id || semester == null) return [];
       try {
         const results = await fetchSubjectOptions({
           branchId: profile.branch_id,
           programId: profile.program_id,
+          semester,
           search,
         }).unwrap();
         setLoadError("");
@@ -68,12 +101,52 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         return [];
       }
     },
-    [fetchSubjectOptions, profile],
+    [fetchSubjectOptions, profile, semester],
   );
+
+  function handleSemesterChange(option) {
+    const nextSemester = option?.value ?? null;
+    setSemester(nextSemester);
+    // A subject picked under a different semester step no longer applies.
+    if (subject && subject.semester !== nextSemester) {
+      setSubject(null);
+      onChange?.(null);
+    }
+    if (nextSemester != null) {
+      setSubjectFocusSignal((count) => count + 1);
+    }
+  }
 
   function handleChange(nextSubject) {
     setSubject(nextSubject ?? null);
+    if (nextSubject && typeof nextSubject.semester === "number") {
+      setSemester(nextSubject.semester);
+    }
     onChange?.(nextSubject ?? null);
+  }
+
+  const semesterDisplayValue = semester != null ? `Semester ${semester}` : "";
+  const semesterDisabled = !profile?.branch_id || semesterOptions.length === 0;
+  const subjectDisabled = semester == null;
+  const subjectPlaceholder = subjectDisabled ? "Pick a semester first" : "Search or pick a subject…";
+
+  function SemesterField({ fieldClassName = "", inputClassName = "" }) {
+    return (
+      <div className={fieldClassName}>
+        <SearchableSelect
+          displayValue={semesterDisplayValue}
+          onChange={handleSemesterChange}
+          fetchOptions={fetchSemesterOptions}
+          getOptionKey={(option) => option.value}
+          getOptionLabel={semesterOptionLabel}
+          placeholder="Semester"
+          disabled={semesterDisabled}
+          selectionAsPlaceholder
+          emptyListMessage="No semesters available."
+          className={inputClassName}
+        />
+      </div>
+    );
   }
 
   return (
@@ -86,44 +159,67 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             </span>
             Subject
           </span>
-          <SearchableSelect
-            displayValue={subjectLabel(subject)}
-            onChange={handleChange}
-            fetchOptions={fetchOptions}
-            getOptionKey={(option) => option.id}
-            getOptionLabel={subjectLabel}
-            getOptionDescription={subjectDescription}
-            placeholder="Search or pick a subject…"
-            selectionAsPlaceholder
-            className={bar ? "global-filter-bar__subject-input" : compact ? "" : "mt-1"}
-          />
+          <div className="global-filter-bar__subject-cascade">
+            <SemesterField
+              fieldClassName="global-filter-bar__semester-field"
+              inputClassName="global-filter-bar__subject-input"
+            />
+            <SearchableSelect
+              displayValue={subjectLabel(subject)}
+              onChange={handleChange}
+              fetchOptions={fetchOptions}
+              getOptionKey={(option) => option.id}
+              getOptionLabel={subjectLabel}
+              getOptionDescription={subjectDescription}
+              placeholder={subjectPlaceholder}
+              disabled={subjectDisabled}
+              openSignal={subjectFocusSignal}
+              selectionAsPlaceholder
+              className="global-filter-bar__subject-input"
+            />
+          </div>
         </div>
       ) : compact ? (
-        <SearchableSelect
-          displayValue={subjectLabel(subject)}
-          onChange={handleChange}
-          fetchOptions={fetchOptions}
-          getOptionKey={(option) => option.id}
-          getOptionLabel={subjectLabel}
-          getOptionDescription={subjectDescription}
-          placeholder="Search subjects"
-          selectionAsPlaceholder
-        />
+        <div className="flex items-stretch gap-1.5">
+          <SemesterField fieldClassName="global-filter-bar__semester-field" />
+          <div className="min-w-0 grow">
+            <SearchableSelect
+              displayValue={subjectLabel(subject)}
+              onChange={handleChange}
+              fetchOptions={fetchOptions}
+              getOptionKey={(option) => option.id}
+              getOptionLabel={subjectLabel}
+              getOptionDescription={subjectDescription}
+              placeholder={subjectPlaceholder}
+              disabled={subjectDisabled}
+              openSignal={subjectFocusSignal}
+              selectionAsPlaceholder
+            />
+          </div>
+        </div>
       ) : (
-        <label className={`${FORM_LABEL} block`}>
-          Subject
-          <SearchableSelect
-            displayValue={subjectLabel(subject)}
-            onChange={handleChange}
-            fetchOptions={fetchOptions}
-            getOptionKey={(option) => option.id}
-            getOptionLabel={subjectLabel}
-            getOptionDescription={subjectDescription}
-            placeholder="Search subjects by name"
-            selectionAsPlaceholder
-            className="mt-1"
-          />
-        </label>
+        <div>
+          <label className={`${FORM_LABEL} block`}>
+            Semester
+            <SemesterField fieldClassName="mt-1" />
+          </label>
+          <label className={`${FORM_LABEL} mt-3 block`}>
+            Subject
+            <SearchableSelect
+              displayValue={subjectLabel(subject)}
+              onChange={handleChange}
+              fetchOptions={fetchOptions}
+              getOptionKey={(option) => option.id}
+              getOptionLabel={subjectLabel}
+              getOptionDescription={subjectDescription}
+              placeholder={subjectPlaceholder}
+              disabled={subjectDisabled}
+              openSignal={subjectFocusSignal}
+              selectionAsPlaceholder
+              className="mt-1"
+            />
+          </label>
+        </div>
       )}
 
       {!profile?.branch_id && (
@@ -131,7 +227,12 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
           Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
         </p>
       )}
-      {profile?.branch_id && loadError && (
+      {profile?.branch_id && semesterError && (
+        <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
+          Couldn&apos;t load semesters. Please try again.
+        </p>
+      )}
+      {profile?.branch_id && !semesterError && loadError && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>{loadError}</p>
       )}
     </div>

@@ -6,6 +6,7 @@ const VARIANTS = {
   outline: "app-btn--outline",
   link: "app-btn--link",
   filter: "app-btn--filter",
+  danger: "app-btn--danger",
 };
 
 const SIZES = {

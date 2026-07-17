@@ -78,6 +78,20 @@
   }
 }
 
+// For destructive/irreversible actions (delete paper, delete subject, ...)
+// — kept as a proper variant here rather than one-off red Tailwind
+// overrides on `.app-btn--primary` per button in JSX.
+@mixin btn-danger {
+  @include btn-base;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px -4px rgba(220, 38, 38, 0.45);
+
+  &:hover:not(:disabled) {
+    box-shadow: 0 6px 18px -4px rgba(220, 38, 38, 0.5);
+  }
+}
+
 .app-btn {
   @include btn-base;
 
@@ -91,6 +105,10 @@
 
   &--outline {
     @include btn-outline;
+  }
+
+  &--danger {
+    @include btn-danger;
   }
 
   &--sm {
