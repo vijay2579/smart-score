@@ -816,10 +816,15 @@ export function buildAdminEndpoints(builder) {
     // Undo an accidental upload: removes one paper and every question
     // occurrence it created. See admin_delete_question_paper() — the
     // RPC only touches DB rows, so the PDF itself is removed from the
-    // "question-papers" bucket here afterwards using the storage_path
-    // it returns. Storage cleanup failing doesn't roll back the DB
-    // deletion (already-orphaned bytes are harmless; a paper the admin
-    // thinks they deleted still existing is not).
+    // "question-papers" bucket here afterwards using the storage_path it
+    // returns. Storage cleanup failing does NOT roll back the DB
+    // deletion, but — unlike before — it's surfaced back to the caller
+    // (storageRemovalFailed) instead of only console.error'd: leftover
+    // bytes at that same path are not harmless here, since a corrected
+    // re-upload to that same filename/path would otherwise get served
+    // the old file's content again (see the admin_delete_question_papers
+    // storage RLS policy in 02_permissions.sql for the fix that makes
+    // this removal actually succeed).
     deleteQuestionPaper: builder.mutation({
       async queryFn({ questionPaperId }) {
         if (!questionPaperId) {
@@ -831,16 +836,18 @@ export function buildAdminEndpoints(builder) {
         });
         if (error) return { error };
 
+        let storageRemovalFailed = false;
         if (data?.storage_path) {
           const { error: storageError } = await supabase.storage
             .from("question-papers")
             .remove([data.storage_path]);
           if (storageError) {
             console.error("Deleted paper's DB rows but failed to remove its file from storage", storageError);
+            storageRemovalFailed = true;
           }
         }
 
-        return { data };
+        return { data: { ...data, storageRemovalFailed } };
       },
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
@@ -861,16 +868,18 @@ export function buildAdminEndpoints(builder) {
         if (error) return { error };
 
         const storagePaths = Array.isArray(data?.storage_paths) ? data.storage_paths : [];
+        let storageRemovalFailed = false;
         if (storagePaths.length > 0) {
           const { error: storageError } = await supabase.storage
             .from("question-papers")
             .remove(storagePaths);
           if (storageError) {
             console.error("Deleted subject's DB rows but failed to remove some files from storage", storageError);
+            storageRemovalFailed = true;
           }
         }
 
-        return { data };
+        return { data: { ...data, storageRemovalFailed } };
       },
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),

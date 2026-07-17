@@ -337,6 +337,21 @@ CREATE POLICY "question_papers_public_read"
   TO public
   USING (bucket_id = 'question-papers');
 
+-- admin_delete_question_paper/admin_delete_subject's callers follow up the
+-- RPC with storage.remove() using the admin's own (authenticated) session —
+-- without this policy that call silently fails RLS (a no-op the client
+-- only logged, never surfaced), leaving the old PDF sitting at the exact
+-- same storage_path. A "corrected re-upload" to that same path then either
+-- gets served the leftover bytes again or doesn't re-fire a storage
+-- webhook wired to OBJECT_CREATED only (overwrites are an UPDATE, not an
+-- INSERT) — either way, extraction runs against the wrong (deleted)
+-- paper's content. Scoped to admins only.
+DROP POLICY IF EXISTS "admin_delete_question_papers" ON storage.objects;
+CREATE POLICY "admin_delete_question_papers"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (bucket_id = 'question-papers' AND public.is_admin_user());
+
 DROP POLICY IF EXISTS "own_active_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "own_active_syllabus_search_reports" ON public.syllabus_search_report
   FOR SELECT USING (
@@ -1236,8 +1251,18 @@ BEGIN
 
   DELETE FROM public.ai_extraction_result WHERE question_paper_id = p_question_paper_id;
   DELETE FROM public.ai_processing_log WHERE question_paper_id = p_question_paper_id;
-  -- paper_processing_issue.question_paper_id is ON DELETE SET NULL —
-  -- no manual cleanup needed; those rows survive as resolved history.
+  -- Any issue rows for this paper are moot once the paper itself is
+  -- gone — leaving them around kept them showing up in the admin table
+  -- as rows for a paper that no longer exists. Matched by BOTH keys:
+  -- question_paper_id catches extraction-stage issues linked to the
+  -- row, while storage_path catches upload-stage issues that were
+  -- logged with question_paper_id = NULL (e.g. a duplicate_paper
+  -- "skipped" record from a colliding upload attempt) — the admin
+  -- table groups events per storage_path, so those would otherwise
+  -- survive deletion as their own orphaned row.
+  DELETE FROM public.paper_processing_issue
+  WHERE question_paper_id = p_question_paper_id
+     OR (v_storage_path IS NOT NULL AND storage_path = v_storage_path);
 
   IF v_affected_question_ids IS NOT NULL THEN
     UPDATE public.question q

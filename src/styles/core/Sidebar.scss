@@ -300,21 +300,15 @@
     .sidebar-section__toggle {
       width: 100%;
     }
-
-    &:hover .sidebar-section__flyout,
-    &:focus-within .sidebar-section__flyout {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      transform: translateX(0);
-    }
   }
 
+  // Base box styling shared by the flyout. Positioning is handled in JS
+  // (see NavSection in Sidebar.jsx) since the flyout is rendered through
+  // a portal to <body> with `fixed` coordinates — it used to be
+  // absolutely positioned inside the sidebar and get clipped by
+  // AppLayout's overflow-hidden sidebar+content row whenever it spilled
+  // out past a collapsed sidebar's right edge.
   &__flyout {
-    position: absolute;
-    top: 0;
-    left: calc(100% + 0.35rem);
-    z-index: 50;
     min-width: 12.5rem;
     display: flex;
     flex-direction: column;
@@ -323,15 +317,12 @@
     border: 1px solid rgba(148, 163, 184, 0.45);
     background: #fff;
     padding: 0.375rem;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
     box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.22);
-    transition:
-      opacity 0.15s ease,
-      visibility 0.15s ease,
-      transform 0.15s ease;
-    transform: translateX(-4px);
+  }
+
+  &__flyout--portal {
+    position: fixed;
+    z-index: 60;
   }
 
   &__flyout-title {

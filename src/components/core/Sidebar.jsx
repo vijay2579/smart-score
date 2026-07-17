@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -50,19 +50,86 @@ function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, 
   );
 }
 
+// Rough size of the collapsed flyout so it can be nudged up before it
+// would otherwise overflow the bottom of the viewport (see below).
+const FLYOUT_TITLE_HEIGHT = 30;
+const FLYOUT_ITEM_HEIGHT = 34;
+const FLYOUT_PADDING = 12;
+
 function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed }) {
+  const [flyoutOpen, setFlyoutOpen] = useState(false);
+  const [flyoutPosition, setFlyoutPosition] = useState(null);
+  const anchorRef = useRef(null);
+  const closeTimer = useRef(null);
+
+  function showFlyout() {
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+    setFlyoutOpen(true);
+  }
+
+  function hideFlyout() {
+    closeTimer.current = setTimeout(() => setFlyoutOpen(false), 120);
+  }
+
+  useEffect(() => {
+    if (!collapsed) setFlyoutOpen(false);
+  }, [collapsed]);
+
+  // Positioned in a portal with fixed viewport coordinates (like
+  // HoverPopover) rather than absolute-inside-the-sidebar — the sidebar
+  // sits inside AppLayout's `overflow-hidden` sidebar+content row, which
+  // was clipping this flyout whenever it spilled out to the right of a
+  // collapsed sidebar.
+  useLayoutEffect(() => {
+    if (!collapsed || !flyoutOpen) return undefined;
+
+    function updatePosition() {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const estimatedHeight = FLYOUT_PADDING + FLYOUT_TITLE_HEIGHT + items.length * FLYOUT_ITEM_HEIGHT;
+      const top = Math.max(8, Math.min(rect.top, window.innerHeight - estimatedHeight - 8));
+      setFlyoutPosition({ top, left: rect.right + 6 });
+    }
+
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [collapsed, flyoutOpen, items.length]);
+
+  function handleFlyoutLinkClose() {
+    setFlyoutOpen(false);
+    onClose?.();
+  }
+
   return (
     <div
+      ref={anchorRef}
       className={`sidebar-section${collapsed ? " sidebar-section--collapsed" : ""}`}
       data-tour={`sidebar-${id}`}
+      onMouseEnter={collapsed ? showFlyout : undefined}
+      onMouseLeave={collapsed ? hideFlyout : undefined}
+      onFocus={collapsed ? showFlyout : undefined}
+      onBlur={collapsed ? hideFlyout : undefined}
     >
       <button
         type="button"
         className={`sidebar-section__toggle${open && !collapsed ? " sidebar-section__toggle--open" : ""}`}
         onClick={() => {
-          if (!collapsed) onToggle(id);
+          if (collapsed) {
+            setFlyoutOpen((current) => !current);
+          } else {
+            onToggle(id);
+          }
         }}
-        aria-expanded={collapsed ? undefined : open}
+        aria-expanded={collapsed ? flyoutOpen : open}
         aria-controls={`sidebar-section-${id}`}
         title={collapsed ? label : undefined}
       >
@@ -92,22 +159,34 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
         </div>
       )}
 
-      {collapsed && items.length > 0 && (
-        <div className="sidebar-section__flyout" role="menu" aria-label={label}>
-          <p className="sidebar-section__flyout-title">{label}</p>
-          {items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
-            <SidebarNavLink
-              key={to}
-              to={to}
-              icon={ItemIcon}
-              label={itemLabel}
-              onClose={onClose}
-              collapsed={collapsed}
-              dataTour={itemDataTour}
-            />
-          ))}
-        </div>
-      )}
+      {collapsed &&
+        items.length > 0 &&
+        flyoutOpen &&
+        flyoutPosition &&
+        createPortal(
+          <div
+            className="sidebar-section__flyout sidebar-section__flyout--portal"
+            role="menu"
+            aria-label={label}
+            style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
+            onMouseEnter={showFlyout}
+            onMouseLeave={hideFlyout}
+          >
+            <p className="sidebar-section__flyout-title">{label}</p>
+            {items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
+              <SidebarNavLink
+                key={to}
+                to={to}
+                icon={ItemIcon}
+                label={itemLabel}
+                onClose={handleFlyoutLinkClose}
+                collapsed={collapsed}
+                dataTour={itemDataTour}
+              />
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

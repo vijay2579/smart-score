@@ -217,13 +217,24 @@ function RetryProcessingAction({ row }) {
 function DeletePaperAction({ row }) {
   const [deletePaper, { isLoading }] = useDeleteQuestionPaperMutation();
   const [deleted, setDeleted] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   if (!row.questionPaperId) return null;
 
   if (deleted) {
-    return <p className="text-xs font-medium text-green-700">Paper deleted.</p>;
+    return (
+      <div>
+        <p className="text-xs font-medium text-green-700">Paper deleted.</p>
+        {storageWarning && (
+          <p className="mt-1 max-w-[16rem] text-xs text-amber-700">
+            Couldn&apos;t remove the PDF file itself from storage — delete it manually from the Storage dashboard
+            before re-uploading a corrected file to this same path, or the old content may get served again.
+          </p>
+        )}
+      </div>
+    );
   }
 
   async function handleConfirm() {
@@ -233,6 +244,7 @@ function DeletePaperAction({ row }) {
       setError(result.error.message ?? "Could not delete this paper.");
       setConfirming(false);
     } else {
+      setStorageWarning(Boolean(result.data?.storageRemovalFailed));
       setDeleted(true);
     }
   }
@@ -266,17 +278,29 @@ function DeletePaperAction({ row }) {
 function DeleteSubjectAction({ subjectId, subjectLabel }) {
   const [deleteSubject, { isLoading }] = useDeleteSubjectMutation();
   const [deleted, setDeleted] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     setDeleted(false);
+    setStorageWarning(false);
     setError("");
     setConfirming(false);
   }, [subjectId]);
 
   if (deleted) {
-    return <p className="text-xs font-medium text-green-700">Subject deleted.</p>;
+    return (
+      <div>
+        <p className="text-xs font-medium text-green-700">Subject deleted.</p>
+        {storageWarning && (
+          <p className="mt-1 max-w-[16rem] text-xs text-amber-700">
+            Couldn&apos;t remove one or more of its PDF files from storage — check the Storage dashboard before
+            re-uploading corrected papers to the same paths.
+          </p>
+        )}
+      </div>
+    );
   }
 
   async function handleConfirm() {
@@ -286,6 +310,7 @@ function DeleteSubjectAction({ subjectId, subjectLabel }) {
       setError(result.error.message ?? "Could not delete this subject.");
       setConfirming(false);
     } else {
+      setStorageWarning(Boolean(result.data?.storageRemovalFailed));
       setDeleted(true);
     }
   }
@@ -638,7 +663,7 @@ export default function AdminPaperIssuesPage() {
                   // legacy rows) — don't build a bogus preview for it.
                   const pdfUrl =
                     row.storagePath && row.storagePath !== "—"
-                      ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath })
+                      ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath, id: row.questionPaperId })
                       : null;
                   return (
                     <tr key={row.id} className="align-top hover:bg-slate-50/70">
