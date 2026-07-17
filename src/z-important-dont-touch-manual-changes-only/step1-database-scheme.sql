@@ -222,12 +222,19 @@ CREATE TRIGGER trg_program_seed_default_schemes
   FOR EACH ROW
   EXECUTE FUNCTION public.trg_seed_default_vtu_schemes();
 
+-- canonical_name: "<program_code>-<branch_code>-SEM<semester>-<subject_code>"
+-- e.g. "BE-CSE-SEM4-DBMS" — see buildCanonicalName() in
+-- handle-paper-upload/index.ts. Widened past a bare "<program>-<code>"
+-- to fit branch_code + semester; branch+semester disambiguate a
+-- folder subject_code that's legitimately reused for a genuinely
+-- different subject across branches or semesters (e.g. "DBMS" in
+-- 4th vs 6th sem, or "MATHS1" under CSE vs Civil).
 CREATE TABLE subject (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     university_id UUID NOT NULL REFERENCES university(id),
     program_id UUID NOT NULL REFERENCES program(id),
     branch_id UUID NOT NULL REFERENCES branch(id),
-    canonical_name VARCHAR(20) NOT NULL,
+    canonical_name VARCHAR(60) NOT NULL,
     full_name VARCHAR(150) NOT NULL,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT NOW(),

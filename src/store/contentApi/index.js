@@ -95,6 +95,8 @@ export const {
   useFixQuestionPaperSchemeMutation,
   useResolvePaperIssueMutation,
   useRetryPaperProcessingMutation,
+  useDeleteQuestionPaperMutation,
+  useDeleteSubjectMutation,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
 } = contentApi;

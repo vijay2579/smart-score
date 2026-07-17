@@ -8,6 +8,8 @@ import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import PdfViewerModal from "../../components/core/PdfViewerModal";
 import {
+  useDeleteQuestionPaperMutation,
+  useDeleteSubjectMutation,
   useFixQuestionPaperSchemeMutation,
   useGetAdminPaperIssuesQuery,
   useGetAdminSchemeOptionsQuery,
@@ -203,6 +205,90 @@ function RetryProcessingAction({ row }) {
         {isLoading ? "Retrying…" : hasPaper ? "Retry extraction" : "Retry upload"}
       </AppButton>
       {result && !result.ok && <p className="mt-1 text-xs text-red-600">{result.message}</p>}
+    </div>
+  );
+}
+
+// Undo an accidental upload: deletes this one paper and every question
+// occurrence it created (see admin_delete_question_paper()). Available
+// on any row that's actually a stored question_paper — regardless of
+// whether it has an open issue, unlike FixSchemeAction/RetryProcessingAction.
+function DeletePaperAction({ row }) {
+  const [deletePaper, { isLoading }] = useDeleteQuestionPaperMutation();
+  const [deleted, setDeleted] = useState(false);
+  const [error, setError] = useState("");
+
+  if (!row.questionPaperId) return null;
+
+  if (deleted) {
+    return <p className="text-xs font-medium text-green-700">Paper deleted.</p>;
+  }
+
+  async function handleDelete() {
+    const confirmed = window.confirm(
+      `Delete "${row.fileName}" and every question occurrence it created? This can't be undone.`,
+    );
+    if (!confirmed) return;
+
+    setError("");
+    const result = await deletePaper({ questionPaperId: row.questionPaperId });
+    if (result.error) {
+      setError(result.error.message ?? "Could not delete this paper.");
+    } else {
+      setDeleted(true);
+    }
+  }
+
+  return (
+    <div>
+      <AppButton variant="outline" size="xs" onClick={handleDelete} disabled={isLoading}>
+        {isLoading ? "Deleting…" : "Delete paper"}
+      </AppButton>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+// Undo an accidentally-created subject entirely — every paper/topic/
+// question under it (see admin_delete_subject()). Only offered once a
+// single subject is isolated via the Subjects filter, since this wipes
+// everything under it; the RPC itself refuses to run if the subject has
+// any payment/subscription history, as a last line of defense.
+function DeleteSubjectAction({ subjectId, subjectLabel }) {
+  const [deleteSubject, { isLoading }] = useDeleteSubjectMutation();
+  const [deleted, setDeleted] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setDeleted(false);
+    setError("");
+  }, [subjectId]);
+
+  if (deleted) {
+    return <p className="text-xs font-medium text-green-700">Subject deleted.</p>;
+  }
+
+  async function handleDelete() {
+    const confirmed = window.confirm(
+      `Delete "${subjectLabel}" entirely — every paper, question, and topic under it? This can't be undone.`,
+    );
+    if (!confirmed) return;
+
+    setError("");
+    const result = await deleteSubject({ subjectId });
+    if (result.error) {
+      setError(result.error.message ?? "Could not delete this subject.");
+    } else {
+      setDeleted(true);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <AppButton variant="outline" size="xs" onClick={handleDelete} disabled={isLoading}>
+        {isLoading ? "Deleting…" : `Delete subject "${subjectLabel}"`}
+      </AppButton>
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }
@@ -449,6 +535,16 @@ export default function AdminPaperIssuesPage() {
           showSelectedSummary
         />
 
+        {selectedSubjectIds.length === 1 && (
+          <DeleteSubjectAction
+            subjectId={selectedSubjectIds[0]}
+            subjectLabel={
+              subjectFilterOptions.find((option) => option.value === selectedSubjectIds[0])?.label ??
+              "this subject"
+            }
+          />
+        )}
+
         <MultiSelectFilter
           label="Scheme"
           options={schemeFilterOptions}
@@ -514,6 +610,7 @@ export default function AdminPaperIssuesPage() {
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">Issue</th>
                   <th className="px-4 py-2.5">Qs</th>
+                  <th className="px-4 py-2.5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -629,6 +726,9 @@ export default function AdminPaperIssuesPage() {
                       </td>
                       <td className="px-4 py-2.5 text-slate-600">
                         {row.totalQuestions != null ? row.totalQuestions : "—"}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <DeletePaperAction row={row} />
                       </td>
                     </tr>
                   );

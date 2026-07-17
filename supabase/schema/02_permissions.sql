@@ -1187,6 +1187,200 @@ GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO authenticate
 GRANT EXECUTE ON FUNCTION public.admin_resolve_paper_issue(UUID) TO service_role;
 
 -- ============================================================
+-- Undo-a-mistake-upload cleanup: admin_delete_question_paper()
+-- and admin_delete_subject().
+--
+-- Shared cascade logic lives in the private
+-- _admin_delete_question_paper_cascade() helper (not granted to
+-- anyone directly — only reachable through the two admin_* wrappers
+-- below, which each do their own is_admin_user() check first).
+--
+-- Per-paper deletion is intentionally "surgical": it only removes
+-- THIS paper's question_appearance rows, then recomputes
+-- occurrence_count for every question that had one. A question that's
+-- also appeared in other papers stays fully intact; a question that's
+-- now orphaned (occurrence_count = 0) is soft-deactivated
+-- (is_active = false) rather than hard-deleted, so it doesn't break
+-- user_bookmark / user_progress / content_report / question_solution
+-- rows still pointing at it — those are real user data, not mistakes.
+-- Storage bytes are NOT deleted here (SQL can't call the Storage
+-- API) — the caller (admin.js) removes the returned storage_path
+-- from the bucket after this succeeds.
+CREATE OR REPLACE FUNCTION public._admin_delete_question_paper_cascade(
+  p_question_paper_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_storage_path TEXT;
+  v_deleted_appearances INTEGER := 0;
+  v_affected_question_ids UUID[];
+BEGIN
+  SELECT storage_path INTO v_storage_path
+  FROM public.question_paper
+  WHERE id = p_question_paper_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Question paper % not found.', p_question_paper_id;
+  END IF;
+
+  SELECT ARRAY_AGG(DISTINCT question_id) INTO v_affected_question_ids
+  FROM public.question_appearance
+  WHERE question_paper_id = p_question_paper_id;
+
+  DELETE FROM public.question_appearance WHERE question_paper_id = p_question_paper_id;
+  GET DIAGNOSTICS v_deleted_appearances = ROW_COUNT;
+
+  DELETE FROM public.ai_extraction_result WHERE question_paper_id = p_question_paper_id;
+  DELETE FROM public.ai_processing_log WHERE question_paper_id = p_question_paper_id;
+  -- paper_processing_issue.question_paper_id is ON DELETE SET NULL —
+  -- no manual cleanup needed; those rows survive as resolved history.
+
+  IF v_affected_question_ids IS NOT NULL THEN
+    UPDATE public.question q
+    SET occurrence_count = sub.remaining,
+        is_active = (sub.remaining > 0)
+    FROM (
+      SELECT qid AS question_id,
+             (SELECT COUNT(*) FROM public.question_appearance qa WHERE qa.question_id = qid) AS remaining
+      FROM UNNEST(v_affected_question_ids) AS qid
+    ) sub
+    WHERE q.id = sub.question_id;
+  END IF;
+
+  DELETE FROM public.question_paper WHERE id = p_question_paper_id;
+
+  RETURN jsonb_build_object(
+    'question_paper_id', p_question_paper_id,
+    'storage_path', v_storage_path,
+    'deleted_appearances', v_deleted_appearances,
+    'affected_question_count', COALESCE(array_length(v_affected_question_ids, 1), 0)
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._admin_delete_question_paper_cascade(UUID) FROM PUBLIC;
+
+-- Deletes one accidentally-uploaded paper and every occurrence it
+-- created (its question_appearance rows), without touching the
+-- subject/topic/question bank otherwise. Returns storage_path so the
+-- caller can also remove the PDF from the "question-papers" bucket.
+CREATE OR REPLACE FUNCTION public.admin_delete_question_paper(
+  p_question_paper_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can delete a question paper.';
+  END IF;
+
+  RETURN public._admin_delete_question_paper_cascade(p_question_paper_id) || jsonb_build_object('success', TRUE);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_delete_question_paper(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_delete_question_paper(UUID) TO service_role;
+
+-- Deletes an entire mistakenly-created subject: every paper under it
+-- (via the same cascade as admin_delete_question_paper), its topics
+-- and question bank, and the subject row itself. Unlike per-paper
+-- deletion, this is a total wipe — there's no subject/topic left for
+-- an orphaned question to stay soft-deactivated under, so question
+-- rows (and their solutions/bookmarks/progress) are hard-deleted here.
+--
+-- Refuses to run if the subject has any real payment/subscription
+-- history — that's money that's already changed hands, and an
+-- "undo my mistake" button should never be the thing that erases it.
+-- Those need a manual/refund-aware cleanup instead.
+CREATE OR REPLACE FUNCTION public.admin_delete_subject(
+  p_subject_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_paper_id UUID;
+  v_deleted_paper_count INTEGER := 0;
+  v_deleted_appearance_count INTEGER := 0;
+  v_storage_paths TEXT[] := '{}';
+  v_paper_result JSONB;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can delete a subject.';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.subject WHERE id = p_subject_id) THEN
+    RAISE EXCEPTION 'Subject % not found.', p_subject_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.payment_order_item WHERE subject_id = p_subject_id)
+     OR EXISTS (SELECT 1 FROM public.payment_order WHERE subject_id = p_subject_id)
+     OR EXISTS (SELECT 1 FROM public.subscription WHERE subject_id = p_subject_id) THEN
+    RAISE EXCEPTION 'This subject has payment or subscription history and cannot be deleted this way. Handle it manually instead.';
+  END IF;
+
+  FOR v_paper_id IN
+    SELECT qp.id
+    FROM public.question_paper qp
+    JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+    WHERE sa.subject_id = p_subject_id
+  LOOP
+    v_paper_result := public._admin_delete_question_paper_cascade(v_paper_id);
+    v_deleted_paper_count := v_deleted_paper_count + 1;
+    v_deleted_appearance_count := v_deleted_appearance_count + COALESCE((v_paper_result->>'deleted_appearances')::INTEGER, 0);
+    IF v_paper_result->>'storage_path' IS NOT NULL THEN
+      v_storage_paths := v_storage_paths || (v_paper_result->>'storage_path');
+    END IF;
+  END LOOP;
+
+  -- Every appearance under this subject is gone now (loop above), so
+  -- every remaining question row under it is orphaned — hard-delete
+  -- the whole bank instead of leaving soft-deactivated rows with
+  -- nowhere (no topic/subject) left to belong to.
+  DELETE FROM public.question_solution WHERE question_id IN (
+    SELECT q.id FROM public.question q JOIN public.topic t ON t.id = q.topic_id WHERE t.subject_id = p_subject_id
+  );
+  DELETE FROM public.user_bookmark WHERE question_id IN (
+    SELECT q.id FROM public.question q JOIN public.topic t ON t.id = q.topic_id WHERE t.subject_id = p_subject_id
+  );
+  DELETE FROM public.user_progress WHERE question_id IN (
+    SELECT q.id FROM public.question q JOIN public.topic t ON t.id = q.topic_id WHERE t.subject_id = p_subject_id
+  );
+  UPDATE public.content_report SET question_id = NULL WHERE question_id IN (
+    SELECT q.id FROM public.question q JOIN public.topic t ON t.id = q.topic_id WHERE t.subject_id = p_subject_id
+  );
+  DELETE FROM public.question WHERE topic_id IN (SELECT id FROM public.topic WHERE subject_id = p_subject_id);
+  DELETE FROM public.topic WHERE subject_id = p_subject_id;
+
+  DELETE FROM public.syllabus_search_report WHERE subject_id = p_subject_id;
+  DELETE FROM public.model_question_paper WHERE subject_id = p_subject_id;
+  DELETE FROM public.subject_pricing WHERE subject_id = p_subject_id;
+  DELETE FROM public.subject_alias WHERE subject_id = p_subject_id;
+  DELETE FROM public.subject WHERE id = p_subject_id;
+
+  RETURN jsonb_build_object(
+    'success', TRUE,
+    'subject_id', p_subject_id,
+    'deleted_paper_count', v_deleted_paper_count,
+    'deleted_appearance_count', v_deleted_appearance_count,
+    'storage_paths', to_jsonb(v_storage_paths)
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_delete_subject(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_delete_subject(UUID) TO service_role;
+
+-- ============================================================
 -- Session/device limit: register_device(), check_device_session(),
 -- admin_reset_user_devices() — see user_device/security_event comments
 -- in 01_schema.sql for the overall design. Called from

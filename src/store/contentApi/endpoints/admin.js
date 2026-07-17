@@ -813,6 +813,68 @@ export function buildAdminEndpoints(builder) {
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
 
+    // Undo an accidental upload: removes one paper and every question
+    // occurrence it created. See admin_delete_question_paper() — the
+    // RPC only touches DB rows, so the PDF itself is removed from the
+    // "question-papers" bucket here afterwards using the storage_path
+    // it returns. Storage cleanup failing doesn't roll back the DB
+    // deletion (already-orphaned bytes are harmless; a paper the admin
+    // thinks they deleted still existing is not).
+    deleteQuestionPaper: builder.mutation({
+      async queryFn({ questionPaperId }) {
+        if (!questionPaperId) {
+          return { error: { message: "Question paper id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_delete_question_paper", {
+          p_question_paper_id: questionPaperId,
+        });
+        if (error) return { error };
+
+        if (data?.storage_path) {
+          const { error: storageError } = await supabase.storage
+            .from("question-papers")
+            .remove([data.storage_path]);
+          if (storageError) {
+            console.error("Deleted paper's DB rows but failed to remove its file from storage", storageError);
+          }
+        }
+
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Undo an accidentally-created subject entirely: every paper under
+    // it, its topics/question bank, and the subject row itself. Blocked
+    // server-side (admin_delete_subject) if the subject has any real
+    // payment/subscription history.
+    deleteSubject: builder.mutation({
+      async queryFn({ subjectId }) {
+        if (!subjectId) {
+          return { error: { message: "Subject id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_delete_subject", {
+          p_subject_id: subjectId,
+        });
+        if (error) return { error };
+
+        const storagePaths = Array.isArray(data?.storage_paths) ? data.storage_paths : [];
+        if (storagePaths.length > 0) {
+          const { error: storageError } = await supabase.storage
+            .from("question-papers")
+            .remove(storagePaths);
+          if (storageError) {
+            console.error("Deleted subject's DB rows but failed to remove some files from storage", storageError);
+          }
+        }
+
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
     // Re-runs processing for a failed paper without a fresh re-upload —
     // either re-extracting an existing question_paper row, or (if the
     // failure happened before that row was ever created, e.g.

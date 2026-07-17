@@ -6,23 +6,28 @@
 // file lands in the "question-papers" bucket.
 //
 // ── STORAGE CONVENTION ───────────────────────────────────────
-// Subject is declared explicitly via folder structure — no OCR
-// guessing, no fuzzy matching for subject resolution. Only
-// year/session/semester come from the PDF content itself (via
-// Gemini), since folders can't reasonably encode those.
+// Subject FOLDER is declared explicitly — no OCR guessing, no
+// fuzzy matching for which folder a paper landed in. year/session
+// always come from the PDF content itself (via Gemini), since
+// folders can't reasonably encode those.
 //
 //   <university_short_name>/<program_code>/<branch_code>/<subject_code>/<anything>.pdf
 //
 //   examples:
-//     VTU/BE/CSE/CN/scan1.pdf         → canonical_name "BE-CN"
-//     VTU/BE/CSE/WT/2023-aug-batch/x.pdf → canonical_name "BE-WT"
+//     VTU/BE/CSE/CN/scan1.pdf         → canonical_name "BE-CSE-SEM3-CN"
+//     VTU/BE/CSE/WT/2023-aug-batch/x.pdf → canonical_name "BE-CSE-SEM6-WT"
 //       (extra subfolders after subject_code are fine — only the
-//        first 4 segments are meaningful)
+//        first 4 segments are meaningful; semester is NOT a folder
+//        segment — see below)
 //
-// subject_code is matched EXACTLY against canonical_name =
-// "<program_code>-<subject_code>" — this is the same convention
-// as your bootstrap script's "BE-WT" style names. The filename
-// itself can be anything.
+// canonical_name = "<program_code>-<branch_code>-SEM<semester>-<subject_code>"
+// — branch_code comes from the folder path; semester comes from
+// Gemini's extraction (see buildCanonicalName for why subject
+// IDENTITY leans on extracted semester here, unlike everything
+// else in this file). This is what lets the same folder
+// subject_code (e.g. "DBMS") legitimately resolve to DIFFERENT
+// subject rows when it's re-used across semesters (4th/5th/6th
+// sem "DBMS" are genuinely different subjects, not the same one).
 //
 // Flow:
 //   1. Parse storage path → university_short_name, program_code,
@@ -35,9 +40,10 @@
 //   5. Call Gemini with a JSON-only prompt to extract
 //      { subject_name, semester, year, session }
 //   6. Resolve subject_id: EXACT lookup on canonical_name =
-//      "<program_code>-<subject_code>", scoped to branch_id.
-//      The Gemini-extracted subject_name must match the folder
-//      subject before any question_paper row is created.
+//      "<program_code>-<branch_code>-SEM<semester>-<subject_code>",
+//      scoped to branch_id. The Gemini-extracted subject_name must
+//      match the folder subject before any question_paper row is
+//      created.
 //   7. Resolve subject_alias_id: subject_id + resolved scheme_id
 //      + semester, with graceful fallback (see pickBestAlias)
 //   8. Insert question_paper row (status: pending)
@@ -799,10 +805,11 @@ function parseSemester(raw: string | number): number | null {
 // Storage path parsing:
 //   <university>/<program>/<branch>/<subject_code>/<filename>.pdf
 //
-// subject_code is the part AFTER the program prefix in your
-// canonical_name convention — e.g. folder "CN" under VTU/BE/CSE
-// resolves to canonical_name "BE-CN". This makes subject
-// resolution an exact lookup instead of fuzzy OCR matching.
+// subject_code plus the extracted semester (see buildCanonicalName)
+// forms the canonical_name — e.g. folder "CN" under VTU/BE/CSE in
+// semester 3 resolves to canonical_name "BE-CSE-SEM3-CN". This
+// makes subject resolution an exact lookup instead of fuzzy OCR
+// matching, other than semester itself (see buildCanonicalName).
 // ------------------------------------------------------------
 function parseStoragePath(fullPath: string): {
   university_short_name: string;
@@ -1154,15 +1161,40 @@ async function resolveSchemeForPaper(
 // ============================================================
 // Subject resolution: EXACT lookup by canonical_name, derived
 // deterministically from the folder path (program_code + folder
-// subject_code) — no fuzzy OCR matching, no guessed acronyms.
+// subject_code) PLUS branch_code + semester — no fuzzy OCR
+// matching, no guessed acronyms.
+//
+// branch_code comes straight from the folder path, same as always.
+// semester comes from Gemini's extraction (already parsed and
+// validated non-null in STEP 4+5, well before this runs) — this is
+// the one spot subject IDENTITY leans on extracted PDF content
+// rather than pure folder declaration, and deliberately so: the
+// same folder subject_code legitimately gets reused for genuinely
+// different subjects across semesters (e.g. "DBMS" appearing in
+// 4th, 5th, and 6th sem with different syllabi), and a plain
+// "<program>-<subject_code>" canonical_name can't tell those apart.
+// Baking branch+semester in means BE-CSE-SEM4-DBMS and
+// BE-CSE-SEM6-DBMS are correctly two different `subject` rows
+// instead of silently merging into one.
 // ============================================================
+function buildCanonicalName(
+  programCode: string,
+  branchCode: string,
+  semester: number,
+  subjectCode: string,
+): string {
+  return `${programCode}-${branchCode}-SEM${semester}-${subjectCode}`;
+}
+
 async function lookupSubjectByCode(
   supabase: any,
   branchId: string,
   programCode: string,
+  branchCode: string,
+  semester: number,
   subjectCode: string,
 ) {
-  const canonicalName = `${programCode}-${subjectCode}`;
+  const canonicalName = buildCanonicalName(programCode, branchCode, semester, subjectCode);
 
   const { data: existing, error } = await supabase
     .from("subject")
@@ -1184,11 +1216,13 @@ async function createSubjectByCode(
   programId: string,
   branchId: string,
   programCode: string,
+  branchCode: string,
+  semester: number,
   subjectCode: string,
   extractedSubjectName?: string | null,
 ) {
   const actions: string[] = [];
-  const canonicalName = `${programCode}-${subjectCode}`;
+  const canonicalName = buildCanonicalName(programCode, branchCode, semester, subjectCode);
   // Prefer the subject name Gemini read off the paper's own header —
   // it's the real, student-facing name (e.g. "Computer Networks")
   // rather than the bare folder code. Only fall back to the code
@@ -1752,7 +1786,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 
   // ── STEP 7: Resolve subject — validate BEFORE any auto-create ─
   const { subject: existingSubject, canonicalName } = await lookupSubjectByCode(
-    supabase, branchId, program_code, subject_code
+    supabase, branchId, program_code, branch_code, semester, subject_code
   );
 
   if (existingSubject) {
@@ -1785,7 +1819,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   let subject = existingSubject;
   if (!subject) {
     const { subject: createdSubject, actions: subjectActions } = await createSubjectByCode(
-      supabase, universityId, programId, branchId, program_code, subject_code, metadata.subject_name
+      supabase, universityId, programId, branchId, program_code, branch_code, semester, subject_code, metadata.subject_name
     );
     subject = createdSubject;
     bootstrapActions.push(...subjectActions);
