@@ -1,4 +1,12 @@
-import { ROUTES, UNIT_SEARCH_LABEL, INSIGHTS_LABEL, STARRED_QUESTIONS_LABEL, MODEL_PAPERS_LABEL } from "../routes/paths";
+import {
+  ROUTES,
+  UNIT_SEARCH_LABEL,
+  INSIGHTS_LABEL,
+  STARRED_QUESTIONS_LABEL,
+  MODEL_PAPERS_LABEL,
+  KEY_TOPICS_LABEL,
+  KEYWORD_TRENDS_LABEL,
+} from "../routes/paths";
 import {
   BookOpenIcon,
   StarIcon,
@@ -24,8 +32,8 @@ export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscr
 
 export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
-  { to: ROUTES.mostTopics, label: "Key Topics", icon: TopicIcon },
-  { to: ROUTES.mostKeywords, label: "Keyword Trends", icon: KeywordIcon },
+  { to: ROUTES.mostTopics, label: KEY_TOPICS_LABEL, icon: TopicIcon },
+  { to: ROUTES.mostKeywords, label: KEYWORD_TRENDS_LABEL, icon: KeywordIcon },
   { to: ROUTES.predicted, label: MODEL_PAPERS_LABEL, icon: PredictIcon },
   { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
   { to: ROUTES.bookmarks, label: STARRED_QUESTIONS_LABEL, icon: StarIcon },

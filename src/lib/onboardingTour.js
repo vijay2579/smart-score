@@ -24,6 +24,15 @@ export function markTourCompleted(userId) {
   }
 }
 
+export function clearTourCompleted(userId) {
+  if (!userId) return;
+  try {
+    localStorage.removeItem(tourStorageKey(userId));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function markTourPending() {
   try {
     sessionStorage.setItem(TOUR_PENDING_KEY, "1");

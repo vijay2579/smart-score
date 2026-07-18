@@ -49,17 +49,28 @@ $filter-bar-breakpoint: 768px;
     }
 
     .global-filter-bar__row {
-      flex-direction: row;
+      flex-direction: column;
       align-items: stretch;
-      gap: 0.5rem;
+      gap: 0.625rem;
+
+      @media (min-width: $filter-bar-breakpoint) {
+        flex-direction: row;
+        gap: 0.5rem;
+      }
     }
 
     .global-filter-bar__subject,
     .global-filter-bar__paper-slot {
-      flex: 0 0 calc(50% - 0.25rem);
-      max-width: calc(50% - 0.25rem);
-      width: calc(50% - 0.25rem);
+      width: 100%;
+      max-width: none;
+      flex: 1 1 auto;
       min-width: 0;
+
+      @media (min-width: $filter-bar-breakpoint) {
+        flex: 0 0 calc(50% - 0.25rem);
+        max-width: calc(50% - 0.25rem);
+        width: calc(50% - 0.25rem);
+      }
     }
   }
 
@@ -216,20 +227,37 @@ $filter-bar-breakpoint: 768px;
   // picker rather than two different-looking inputs bolted together.
   &__subject-cascade {
     display: flex;
+    flex-direction: column;
     align-items: stretch;
-    gap: 0.375rem;
+    gap: 0.5rem;
+    width: 100%;
     min-width: 0;
 
+    @media (min-width: $filter-bar-breakpoint) {
+      flex-direction: row;
+      gap: 0.375rem;
+    }
+
     > .searchable-select {
-      flex: 1 1 70%;
+      flex: 1 1 auto;
+      width: 100%;
       min-width: 0;
+
+      @media (min-width: $filter-bar-breakpoint) {
+        flex: 1 1 70%;
+      }
     }
   }
 
   &__semester-field {
-    flex: 0 0 30%;
-    width: 30%;
+    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
+
+    @media (min-width: $filter-bar-breakpoint) {
+      flex: 0 0 30%;
+      width: 30%;
+    }
   }
 
   &__filters-col {

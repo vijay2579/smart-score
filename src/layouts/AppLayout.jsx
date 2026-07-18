@@ -9,7 +9,7 @@ import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
 import { useOnboardingTour } from "../context/OnboardingTourContext";
 import { isDetailsComplete } from "../lib/auth";
-import { clearPendingTour, hasCompletedTour, hasPendingTour } from "../lib/onboardingTour";
+import { clearPendingTour, hasCompletedTour } from "../lib/onboardingTour";
 import { ROUTES } from "../routes/paths";
 import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
 
@@ -33,15 +33,12 @@ export default function AppLayout() {
 
   useEffect(() => {
     if (loading || active || !user?.id || !profileComplete) return;
-    if (pathname !== ROUTES.mostAppeared && pathname !== ROUTES.dashboard) return;
+    if (pathname !== ROUTES.dashboard) return;
 
     if (hasCompletedTour(user.id)) {
       clearPendingTour();
       return;
     }
-
-    const shouldStart = locationState?.startTour || hasPendingTour();
-    if (!shouldStart) return;
 
     const timer = window.setTimeout(() => {
       startTour();

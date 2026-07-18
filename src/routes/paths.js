@@ -40,6 +40,12 @@ export const STARRED_QUESTIONS_LABEL = "Starred questions";
 /** AI-assembled practice papers from past-paper patterns (sidebar). */
 export const MODEL_PAPERS_LABEL = "AI Mock Papers";
 
+/** AI-ranked topic clusters from parsed past papers (sidebar). */
+export const KEY_TOPICS_LABEL = "AI Key Topics";
+
+/** AI-extracted keyword trends from parsed past papers (sidebar). */
+export const KEYWORD_TRENDS_LABEL = "AI Keyword Trends";
+
 /** Sidebar section group labels. */
 export const PAST_PAPERS_NAV_LABEL = "Past year papers";
 export const AI_INSIGHTS_NAV_LABEL = "Useful AI insights";

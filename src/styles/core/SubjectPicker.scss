@@ -1,0 +1,33 @@
+@use "../variables" as v;
+
+$subject-picker-stack-breakpoint: 640px;
+
+.subject-picker__compact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+
+  @media (min-width: $subject-picker-stack-breakpoint) {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0.375rem;
+  }
+}
+
+.subject-picker__compact .global-filter-bar__semester-field,
+.subject-picker__compact .subject-picker__subject-field {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: $subject-picker-stack-breakpoint) {
+  .subject-picker__compact .global-filter-bar__semester-field {
+    flex: 0 0 30%;
+    width: 30%;
+  }
+
+  .subject-picker__compact .subject-picker__subject-field {
+    flex: 1 1 auto;
+  }
+}

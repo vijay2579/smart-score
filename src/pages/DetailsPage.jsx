@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { useOnboardingTour } from "../context/OnboardingTourContext";
 import useStudentDetailsCatalog, { collegeLabel } from "../hooks/useStudentDetailsCatalog";
 import { ROUTES } from "../routes/paths";
 import { isDetailsComplete } from "../lib/auth";
-import { hasCompletedTour, markTourPending } from "../lib/onboardingTour";
+import { clearTourCompleted, markTourPending } from "../lib/onboardingTour";
 import {
   isOtherCollegeOption,
   OTHER_COLLEGE_OPTION,
@@ -21,7 +20,6 @@ export default function DetailsPage() {
   const navigate = useNavigate();
   const { profile, user, saveStudentDetails, error, clearError } = useAuth();
   const { showToast } = useToast();
-  const { startTour } = useOnboardingTour();
   const {
     loadingCatalog,
     catalogError,
@@ -104,7 +102,6 @@ export default function DetailsPage() {
     }
 
     setSubmitting(true);
-    const wasComplete = isDetailsComplete(profile);
     try {
       const nextProfile = await saveStudentDetails({
         firstName: firstName.trim(),
@@ -119,13 +116,12 @@ export default function DetailsPage() {
       });
       showToast("Your details have been saved.");
 
-      const justCompletedDetails = !wasComplete && isDetailsComplete(nextProfile);
-      if (justCompletedDetails) {
-        markTourPending();
-        navigate(ROUTES.mostAppeared, { replace: true, state: { startTour: true } });
-        if (user?.id && !hasCompletedTour(user.id)) {
-          window.setTimeout(() => startTour(), 700);
+      if (isDetailsComplete(nextProfile)) {
+        if (user?.id) {
+          clearTourCompleted(user.id);
         }
+        markTourPending();
+        navigate(ROUTES.dashboard, { replace: true, state: { startTour: true } });
       }
     } catch (err) {
       setLocalError(err.message);
@@ -189,8 +185,8 @@ export default function DetailsPage() {
               <div className="details-form__notice" role="status">
                 <strong>Complete your profile to unlock the app.</strong> Fill in every field marked
                 with <span className="text-red-500">*</span>, then tap <strong>Update</strong>. After
-                that you can open Top Questions, Key Topics, Paper Archive, and other pages from the
-                sidebar.
+                that you can open Overview, Top Questions, AI Key Topics, Paper Archive, and other
+                pages from the sidebar.
               </div>
             )}
 

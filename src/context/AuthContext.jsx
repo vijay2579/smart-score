@@ -24,60 +24,109 @@ export function useAuth() {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
   const [error, setError] = useState(null);
   const { showToast } = useToast();
 
-  async function loadProfile(user) {
-    try {
-      const nextProfile = await ensureAppUserProfile(user);
-      setProfile(nextProfile);
-    } catch (err) {
-      setError(err.message);
-      setProfile(null);
-    }
-  }
+  const loading = !sessionReady || (Boolean(session?.user) && !profileReady);
 
   useEffect(() => {
     let mounted = true;
 
     async function initSession() {
-      const { data } = await supabase.auth.getSession();
-      if (!mounted) return;
-
-      setSession(data.session);
-      if (data.session?.user) {
-        await loadProfile(data.session.user);
+      try {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (!mounted) return;
+        if (sessionError) throw sessionError;
+        setSession(data.session);
+      } catch (err) {
+        if (mounted) setError(err.message);
+      } finally {
+        if (mounted) setSessionReady(true);
       }
-      setLoading(false);
     }
 
     initSession();
 
+    // Keep this callback synchronous — awaiting Supabase queries here
+    // deadlocks with token refresh when the tab regains focus, leaving
+    // the app stuck on the loading screen until a manual refresh.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!mounted) return;
       setSession(nextSession);
       setError(null);
 
-      if (nextSession?.user) {
-        await loadProfile(nextSession.user);
-      } else {
+      if (!nextSession?.user) {
         setProfile(null);
-        // Covers every sign-out path (manual, inactivity, token expiry) —
-        // so the next sign-in starts with a clean slate instead of
-        // immediately re-tripping the idle check against a stale value.
+        setProfileReady(true);
         clearLastActivity();
+      } else {
+        setProfileReady(false);
       }
 
-      setLoading(false);
+      setSessionReady(true);
     });
+
+    async function resumeAuth() {
+      if (!mounted || document.visibilityState !== "visible") return;
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!mounted) return;
+        setSession(data.session);
+      } catch {
+        // Transient network failures on wake — don't block the UI.
+      } finally {
+        if (mounted) setSessionReady(true);
+      }
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted) resumeAuth();
+    }
+
+    document.addEventListener("visibilitychange", resumeAuth);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", resumeAuth);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, []);
+
+  useEffect(() => {
+    if (!session?.user) {
+      setProfile(null);
+      setProfileReady(true);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setProfileReady(false);
+
+    (async () => {
+      try {
+        const nextProfile = await ensureAppUserProfile(session.user);
+        if (cancelled) return;
+        setProfile(nextProfile);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setError(err.message);
+        setProfile(null);
+      } finally {
+        if (!cancelled) setProfileReady(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   const handleInactivityTimeout = useCallback(async () => {
     await signOut();

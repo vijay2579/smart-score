@@ -436,8 +436,13 @@
     border: 0;
 
     .dashboard-hub__stat {
-      flex: 1 1 calc(33.333% - 0.334rem);
-      min-width: 7.5rem;
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+
+      @media (min-width: 640px) {
+        flex: 1 1 calc(33.333% - 0.334rem);
+        min-width: 7.5rem;
+      }
     }
   }
 
@@ -530,7 +535,7 @@
   &__paper-meta {
     font-size: 0.6875rem;
     font-weight: 700;
-    color: #64748b;
+    color: v.$blue-600;
   }
 
   &__more-link {
@@ -603,24 +608,39 @@
   }
 
   &__actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
     margin-top: 0.875rem;
+
+    @media (min-width: 640px) {
+      display: flex;
+      flex-wrap: wrap;
+    }
   }
 
   &__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
     border-radius: 999px;
     border: 1px solid #e2e8f0;
     background: #fff;
-    padding: 0.35rem 0.75rem;
+    padding: 0.5rem 0.625rem;
     font-size: 0.75rem;
     font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
     color: #334155;
     text-decoration: none;
     transition:
       border-color v.$anim-fast ease,
       color v.$anim-fast ease;
+
+    @media (min-width: 640px) {
+      padding: 0.35rem 0.75rem;
+    }
 
     &:hover {
       border-color: rgba(v.$blue-300, 0.9);

@@ -4,6 +4,7 @@ import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useGetSubjectSemesterOptionsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
+import "../../styles/core/SubjectPicker.scss";
 
 // Students recognize subjects by name, not by their internal code
 // (e.g. "BE-CN") — so the real name is the primary label shown both in
@@ -180,9 +181,9 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
           </div>
         </div>
       ) : compact ? (
-        <div className="flex items-stretch gap-1.5">
+        <div className="subject-picker__compact">
           <SemesterField fieldClassName="global-filter-bar__semester-field" />
-          <div className="min-w-0 grow">
+          <div className="subject-picker__subject-field">
             <SearchableSelect
               displayValue={subjectLabel(subject)}
               onChange={handleChange}

@@ -1,5 +1,10 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
+import {
+  clearSelectedSubject,
+  loadSelectedSubject,
+  saveSelectedSubject,
+} from "../utils/selectedSubjectStorage";
 
 export const SelectedSubjectContext = createContext(null);
 
@@ -16,12 +21,17 @@ export function useSelectedSubject() {
 // analytics page (Top Questions, Key Topics, Keyword Trends, Model
 // Papers, Paper Archive) via `SubjectPicker` — so choosing a subject
 // on one page carries over to the rest instead of resetting on every
-// navigation.
+// navigation. Selection is also persisted per user + branch so reloads
+// keep the same semester and subject.
 export function SelectedSubjectProvider({ children }) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const [subject, setSubject] = useState(null);
   const [semester, setSemester] = useState(null);
+  const [selectionReady, setSelectionReady] = useState(false);
   const [lastBranchId, setLastBranchId] = useState(profile?.branch_id ?? null);
+
+  const userId = user?.id ?? null;
+  const branchId = profile?.branch_id ?? null;
 
   // A subject (and its semester step) picked under one branch has no
   // meaning under another — clear both if the signed-in student's
@@ -30,14 +40,42 @@ export function SelectedSubjectProvider({ children }) {
   // previous branch id, rather than in an effect — this is a plain
   // state adjustment in response to a prop changing, not a
   // synchronization with an external system.
-  const branchId = profile?.branch_id ?? null;
   if (branchId !== lastBranchId) {
     setLastBranchId(branchId);
     setSubject(null);
     setSemester(null);
+    setSelectionReady(false);
   }
 
-  const value = useMemo(() => ({ subject, setSubject, semester, setSemester }), [subject, semester]);
+  useEffect(() => {
+    if (!userId || !branchId) {
+      setSelectionReady(true);
+      return;
+    }
+
+    const saved = loadSelectedSubject(userId, branchId);
+    if (saved) {
+      setSemester(saved.semester ?? null);
+      setSubject(saved.subject ?? null);
+    }
+    setSelectionReady(true);
+  }, [userId, branchId]);
+
+  useEffect(() => {
+    if (!selectionReady || !userId || !branchId) return;
+
+    if (subject == null && semester == null) {
+      clearSelectedSubject(userId, branchId);
+      return;
+    }
+
+    saveSelectedSubject(userId, branchId, { semester, subject });
+  }, [selectionReady, userId, branchId, semester, subject]);
+
+  const value = useMemo(
+    () => ({ subject, setSubject, semester, setSemester, selectionReady }),
+    [subject, semester, selectionReady],
+  );
 
   return <SelectedSubjectContext.Provider value={value}>{children}</SelectedSubjectContext.Provider>;
 }
