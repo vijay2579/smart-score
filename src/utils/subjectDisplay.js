@@ -1,3 +1,8 @@
+/** Human-readable subject title — full name when we have it, else the code. */
+export function subjectDisplayName(subject) {
+  return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "Subject";
+}
+
 /** Primary code (e.g. BE-CN) with optional full subject name below. */
 export function subjectDisplayLines(subject) {
   const code = subject?.canonical_name?.trim() || null;

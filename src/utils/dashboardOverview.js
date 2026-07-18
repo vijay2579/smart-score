@@ -44,3 +44,50 @@ export function buildDashboardTotals(subjects, semesterStats, questionsBySubject
     semesters: semesterStats.length,
   };
 }
+
+export const DASHBOARD_CHART_COLORS = {
+  papers: "#2563eb",
+  papersHighlight: "#1d4ed8",
+  papersMuted: "#93c5fd",
+  questions: "#7c3aed",
+  questionsHighlight: "#6d28d9",
+  questionsMuted: "#c4b5fd",
+  subjects: "#059669",
+  subjectsHighlight: "#047857",
+  subjectsMuted: "#6ee7b7",
+  pie: ["#2563eb", "#6366f1", "#7c3aed", "#a855f7", "#d97706", "#059669", "#0891b2", "#db2777"],
+};
+
+export function formatSemesterChartLabel(semester) {
+  return `Sem\u00A0${semester}`;
+}
+
+export function buildSemesterVolumeChartData(semesterStats = []) {
+  return semesterStats.map((row) => ({
+    semester: row.semester,
+    label: formatSemesterChartLabel(row.semester),
+    papers: row.paperCount,
+    questions: row.questionCount,
+    subjects: row.subjectCount,
+  }));
+}
+
+export function buildQuestionShareChartData(semesterStats = []) {
+  const total = semesterStats.reduce((sum, row) => sum + row.questionCount, 0);
+  if (total === 0) return [];
+
+  return semesterStats
+    .filter((row) => row.questionCount > 0)
+    .map((row) => ({
+      semester: row.semester,
+      name: formatSemesterChartLabel(row.semester),
+      value: row.questionCount,
+      share: Math.round((row.questionCount / total) * 100),
+    }));
+}
+
+export function normalizeDashboardSemester(value) {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}

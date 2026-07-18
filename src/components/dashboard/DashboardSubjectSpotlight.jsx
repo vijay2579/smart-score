@@ -1,12 +1,36 @@
 import { Link } from "react-router-dom";
 import Loader from "../core/Loader";
+import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
 import { ROUTES } from "../../routes/paths";
-import { subjectPaymentLabel } from "../../utils/subjectDisplay";
+import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { formatPaperLabel } from "../../utils/examVariant";
 import {
   useGetMostAskedTopicsQuery,
   useGetPapersForSubjectQuery,
 } from "../../store/contentApi";
+
+const SUBJECT_STATS = [
+  { key: "papers", label: "Papers", icon: PaperIcon, tone: "blue" },
+  { key: "questions", label: "Questions", icon: RepeatIcon, tone: "indigo" },
+  { key: "topics", label: "Topics", icon: TopicIcon, tone: "violet" },
+];
+
+function formatStatValue(value) {
+  if (value == null) return "—";
+  return Number(value).toLocaleString();
+}
+
+function SubjectStatTile({ value, label, icon: Icon, tone }) {
+  return (
+    <div className={`dashboard-hub__stat dashboard-hub__stat--${tone}`}>
+      <Icon className="dashboard-hub__stat-icon" aria-hidden="true" />
+      <div className="dashboard-hub__stat-body">
+        <span className="dashboard-hub__stat-value">{formatStatValue(value)}</span>
+        <span className="dashboard-hub__stat-label">{label}</span>
+      </div>
+    </div>
+  );
+}
 
 function TopicBars({ topics }) {
   if (!topics.length) return null;
@@ -57,31 +81,32 @@ export default function DashboardSubjectSpotlight({ subject }) {
     );
   }
 
-  const label = subjectPaymentLabel(subject);
+  const name = subjectDisplayName(subject);
   const recentPapers = papers.slice(0, 4);
   const totalQuestions = topics.reduce((sum, topic) => sum + topic.questionCount, 0);
+  const statValues = {
+    papers: papers.length,
+    questions: totalQuestions,
+    topics: topics.length,
+  };
 
   return (
-    <div className="dashboard-spotlight" aria-label={`${label} overview`}>
+    <div className="dashboard-spotlight" aria-label={`${name} overview`}>
       <div className="dashboard-spotlight__head">
-        <div>
-          <p className="dashboard-spotlight__eyebrow">Subject spotlight</p>
-          <h3 className="dashboard-spotlight__title">{label}</h3>
-        </div>
-        <div className="dashboard-spotlight__mini-stats">
-          <div className="dashboard-spotlight__mini-stat">
-            <span className="dashboard-spotlight__mini-value">{papers.length}</span>
-            <span className="dashboard-spotlight__mini-label">Papers</span>
-          </div>
-          <div className="dashboard-spotlight__mini-stat">
-            <span className="dashboard-spotlight__mini-value">{totalQuestions || "—"}</span>
-            <span className="dashboard-spotlight__mini-label">Questions</span>
-          </div>
-          <div className="dashboard-spotlight__mini-stat">
-            <span className="dashboard-spotlight__mini-value">{topics.length || "—"}</span>
-            <span className="dashboard-spotlight__mini-label">Topics</span>
-          </div>
-        </div>
+        <p className="dashboard-spotlight__eyebrow">Subject spotlight</p>
+        <h3 className="dashboard-spotlight__title">{name}</h3>
+      </div>
+
+      <div className="dashboard-hub__stats dashboard-spotlight__stats" aria-label="Subject totals">
+        {SUBJECT_STATS.map(({ key, label, icon, tone }) => (
+          <SubjectStatTile
+            key={key}
+            value={statValues[key]}
+            label={label}
+            icon={icon}
+            tone={tone}
+          />
+        ))}
       </div>
 
       <div className="dashboard-spotlight__grid">

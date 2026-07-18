@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { SparkleIcon } from "../icons";
 import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
 import Loader from "../core/Loader";
@@ -7,6 +8,8 @@ import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import useAutoSelectOverviewSubject from "../../hooks/useAutoSelectOverviewSubject";
 import { useGetDashboardOverviewQuery } from "../../store/contentApi";
 import DashboardSubjectSpotlight from "./DashboardSubjectSpotlight";
+
+const DashboardBranchCharts = lazy(() => import("./DashboardBranchCharts"));
 
 const BRANCH_STATS = [
   { key: "papers", label: "Past papers", icon: PaperIcon, tone: "blue" },
@@ -83,6 +86,21 @@ export default function DashboardOverview() {
         <div className="dashboard-hub__spotlight">
           <DashboardSubjectSpotlight subject={subject} />
         </div>
+
+        {!overviewLoading && overview?.semesterStats?.length > 0 && (
+          <Suspense
+            fallback={
+              <div className="dashboard-hub__charts-loading">
+                <Loader size="sm" label="Loading charts…" />
+              </div>
+            }
+          >
+            <DashboardBranchCharts
+              semesterStats={overview.semesterStats}
+              currentSemester={profile?.current_sem}
+            />
+          </Suspense>
+        )}
       </section>
     </div>
   );
