@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
 import {
   clearSelectedSubject,
@@ -16,6 +16,11 @@ export function useSelectedSubject() {
   return context;
 }
 
+function selectionKey(userId, branchId) {
+  if (!userId || !branchId) return null;
+  return `${userId}:${branchId}`;
+}
+
 // Holds the one subject (and the semester step used to narrow the
 // picker down to it) a student has picked, shared across every
 // analytics page (Top Questions, Key Topics, Keyword Trends, Model
@@ -28,27 +33,44 @@ export function SelectedSubjectProvider({ children }) {
   const [subject, setSubject] = useState(null);
   const [semester, setSemester] = useState(null);
   const [selectionReady, setSelectionReady] = useState(false);
-  const [lastBranchId, setLastBranchId] = useState(profile?.branch_id ?? null);
+  const hydratedKeyRef = useRef(null);
+  const lastBranchIdRef = useRef(null);
 
   const userId = user?.id ?? null;
   const branchId = profile?.branch_id ?? null;
-
-  // A subject (and its semester step) picked under one branch has no
-  // meaning under another — clear both if the signed-in student's
-  // branch changes (or they sign out and a different student signs in
-  // on the same session). Done during render, comparing against the
-  // previous branch id, rather than in an effect — this is a plain
-  // state adjustment in response to a prop changing, not a
-  // synchronization with an external system.
-  if (branchId !== lastBranchId) {
-    setLastBranchId(branchId);
-    setSubject(null);
-    setSemester(null);
-    setSelectionReady(false);
-  }
+  const currentKey = selectionKey(userId, branchId);
 
   useEffect(() => {
-    if (!userId || !branchId) {
+    if (branchId === lastBranchIdRef.current) return;
+
+    const previousBranchId = lastBranchIdRef.current;
+    lastBranchIdRef.current = branchId;
+
+    // Profile loading goes null -> branch id on reload; that is not a branch
+    // switch. Only clear an in-memory pick when moving between real branches.
+    if (previousBranchId != null && branchId != null && previousBranchId !== branchId) {
+      setSubject(null);
+      setSemester(null);
+    }
+
+    if (branchId == null) {
+      setSubject(null);
+      setSemester(null);
+      hydratedKeyRef.current = null;
+      setSelectionReady(false);
+    } else {
+      hydratedKeyRef.current = null;
+      setSelectionReady(false);
+    }
+  }, [branchId]);
+
+  useEffect(() => {
+    if (!currentKey) {
+      setSelectionReady(false);
+      return;
+    }
+
+    if (hydratedKeyRef.current === currentKey) {
       setSelectionReady(true);
       return;
     }
@@ -58,11 +80,13 @@ export function SelectedSubjectProvider({ children }) {
       setSemester(saved.semester ?? null);
       setSubject(saved.subject ?? null);
     }
+
+    hydratedKeyRef.current = currentKey;
     setSelectionReady(true);
-  }, [userId, branchId]);
+  }, [currentKey, userId, branchId]);
 
   useEffect(() => {
-    if (!selectionReady || !userId || !branchId) return;
+    if (!selectionReady || !currentKey) return;
 
     if (subject == null && semester == null) {
       clearSelectedSubject(userId, branchId);
@@ -70,7 +94,7 @@ export function SelectedSubjectProvider({ children }) {
     }
 
     saveSelectedSubject(userId, branchId, { semester, subject });
-  }, [selectionReady, userId, branchId, semester, subject]);
+  }, [selectionReady, currentKey, userId, branchId, semester, subject]);
 
   const value = useMemo(
     () => ({ subject, setSubject, semester, setSemester, selectionReady }),

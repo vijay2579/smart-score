@@ -4,7 +4,8 @@ $filter-bar-breakpoint: 768px;
 
 .global-filter-bar {
   position: relative;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   border-bottom: 1px solid rgba(148, 163, 184, 0.35);
   background:
     radial-gradient(ellipse 80% 120% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 55%),
@@ -128,7 +129,7 @@ $filter-bar-breakpoint: 768px;
   &__subject {
     width: 100%;
     min-width: 0;
-    flex-shrink: 0;
+    flex: 0 0 auto;
     position: relative;
 
     &--mismatch-open {
@@ -145,9 +146,9 @@ $filter-bar-breakpoint: 768px;
 
   &__subject-card {
     display: flex;
-    height: 100%;
     flex-direction: column;
     gap: 0.375rem;
+    min-width: 0;
     border-radius: 0.875rem;
     border: 1px solid rgba(147, 197, 253, 0.65);
     background: linear-gradient(145deg, #ffffff 0%, #f8fbff 100%);
@@ -157,6 +158,10 @@ $filter-bar-breakpoint: 768px;
       0 0 0 1px rgba(255, 255, 255, 0.8) inset,
       0 6px 16px -8px rgba(37, 99, 235, 0.22);
     transition: border-color $anim-fast ease, box-shadow $anim-fast ease;
+
+    @media (min-width: $filter-bar-breakpoint) {
+      height: 100%;
+    }
 
     &:focus-within {
       border-color: rgba(59, 130, 246, 0.75);
@@ -264,7 +269,7 @@ $filter-bar-breakpoint: 768px;
     display: flex;
     min-width: 0;
     width: 100%;
-    flex: 1;
+    flex: 0 0 auto;
     flex-direction: column;
     gap: 0.5rem;
 

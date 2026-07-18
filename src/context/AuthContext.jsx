@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { supabase } from "../utils/supabase";
 import useInactivityLogout, { clearLastActivity } from "../hooks/useInactivityLogout";
@@ -28,6 +28,7 @@ export function AuthProvider({ children }) {
   const [profileReady, setProfileReady] = useState(false);
   const [error, setError] = useState(null);
   const { showToast } = useToast();
+  const activeUserIdRef = useRef(undefined);
 
   const loading = !sessionReady || (Boolean(session?.user) && !profileReady);
 
@@ -56,17 +57,23 @@ export function AuthProvider({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
-      setSession(nextSession);
-      setError(null);
 
-      if (!nextSession?.user) {
-        setProfile(null);
-        setProfileReady(true);
-        clearLastActivity();
-      } else {
-        setProfileReady(false);
+      const nextUserId = nextSession?.user?.id ?? null;
+      if (nextUserId !== activeUserIdRef.current) {
+        activeUserIdRef.current = nextUserId;
+
+        if (!nextUserId) {
+          setProfile(null);
+          setProfileReady(true);
+          clearLastActivity();
+        } else {
+          // New sign-in or account switch — wait for profile fetch.
+          setProfileReady(false);
+        }
       }
 
+      setSession(nextSession);
+      setError(null);
       setSessionReady(true);
     });
 

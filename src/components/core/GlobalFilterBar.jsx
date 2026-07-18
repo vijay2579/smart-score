@@ -189,10 +189,7 @@ export default function GlobalFilterBar() {
                 : ""
             }`}
           >
-            <SubjectPicker
-              bar
-              className="h-full w-full"
-            />
+            <SubjectPicker bar className="w-full" />
             {isSyllabusSearchPage && subjectMismatchMessage && (
               <SubjectMismatchPopover
                 anchorRef={subjectAnchorRef}
