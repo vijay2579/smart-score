@@ -28,6 +28,7 @@ export default function PaperPicker({
   compact = false,
   bar = false,
   focusRequest = 0,
+  menuClassName = "",
 }) {
   const { data: allPapers = [], isLoading: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId,
@@ -78,6 +79,7 @@ export default function PaperPicker({
     disabled: sessionDisabled,
     openSignal,
     emptyListMessage: papers.length === 0 ? "No sessions found for this subject." : "No matching sessions.",
+    menuClassName,
   };
 
   return (

@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Loader from "../core/Loader";
 import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
+import { usePaperArchive } from "../../context/PaperArchiveContext";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { ROUTES } from "../../routes/paths";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { formatPaperLabel } from "../../utils/examVariant";
@@ -10,9 +13,9 @@ import {
 } from "../../store/contentApi";
 
 const SUBJECT_STATS = [
-  { key: "papers", label: "Papers", icon: PaperIcon, tone: "blue" },
-  { key: "questions", label: "Questions", icon: RepeatIcon, tone: "indigo" },
-  { key: "topics", label: "Topics", icon: TopicIcon, tone: "violet" },
+  { key: "papers", label: "Papers", icon: PaperIcon, tone: "blue", to: ROUTES.browsePaper },
+  { key: "questions", label: "Questions", icon: RepeatIcon, tone: "indigo", to: ROUTES.mostAppeared },
+  { key: "topics", label: "Topics", icon: TopicIcon, tone: "violet", to: ROUTES.mostTopics },
 ];
 
 function formatStatValue(value) {
@@ -20,15 +23,24 @@ function formatStatValue(value) {
   return Number(value).toLocaleString();
 }
 
-function SubjectStatTile({ value, label, icon: Icon, tone }) {
+function SubjectStatLink({ to, value, label, icon: Icon, tone, subject, onNavigate }) {
+  function handleClick() {
+    onNavigate(subject);
+  }
+
   return (
-    <div className={`dashboard-hub__stat dashboard-hub__stat--${tone}`}>
+    <Link
+      to={to}
+      onClick={handleClick}
+      className={`dashboard-hub__stat dashboard-hub__stat--${tone} dashboard-hub__stat--link`}
+      aria-label={`View ${label.toLowerCase()} for ${subjectDisplayName(subject)}`}
+    >
       <Icon className="dashboard-hub__stat-icon" aria-hidden="true" />
       <div className="dashboard-hub__stat-body">
         <span className="dashboard-hub__stat-value">{formatStatValue(value)}</span>
         <span className="dashboard-hub__stat-label">{label}</span>
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -62,7 +74,12 @@ function TopicBars({ topics }) {
   );
 }
 
+const PREVIEW_PAPER_COUNT = 4;
+
 export default function DashboardSubjectSpotlight({ subject }) {
+  const { setSubject, setSemester } = useSelectedSubject();
+  const { setPaper } = usePaperArchive();
+  const [showAllPapers, setShowAllPapers] = useState(false);
   const { data: papers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subject?.id, {
     skip: !subject?.id,
   });
@@ -70,6 +87,10 @@ export default function DashboardSubjectSpotlight({ subject }) {
     { subjectId: subject?.id },
     { skip: !subject?.id },
   );
+
+  useEffect(() => {
+    setShowAllPapers(false);
+  }, [subject?.id]);
 
   if (!subject) {
     return (
@@ -82,13 +103,26 @@ export default function DashboardSubjectSpotlight({ subject }) {
   }
 
   const name = subjectDisplayName(subject);
-  const recentPapers = papers.slice(0, 4);
+  const hiddenPaperCount = Math.max(papers.length - PREVIEW_PAPER_COUNT, 0);
+  const visiblePapers = showAllPapers ? papers : papers.slice(0, PREVIEW_PAPER_COUNT);
   const totalQuestions = topics.reduce((sum, topic) => sum + topic.questionCount, 0);
   const statValues = {
     papers: papers.length,
     questions: totalQuestions,
     topics: topics.length,
   };
+
+  function selectSubjectForNavigation(nextSubject) {
+    setSubject(nextSubject);
+    if (typeof nextSubject?.semester === "number") {
+      setSemester(nextSubject.semester);
+    }
+  }
+
+  function openPaperInArchive(paper) {
+    selectSubjectForNavigation(subject);
+    setPaper(paper);
+  }
 
   return (
     <div className="dashboard-spotlight" aria-label={`${name} overview`}>
@@ -98,13 +132,16 @@ export default function DashboardSubjectSpotlight({ subject }) {
       </div>
 
       <div className="dashboard-hub__stats dashboard-spotlight__stats" aria-label="Subject totals">
-        {SUBJECT_STATS.map(({ key, label, icon, tone }) => (
-          <SubjectStatTile
+        {SUBJECT_STATS.map(({ key, label, icon, tone, to }) => (
+          <SubjectStatLink
             key={key}
+            to={to}
             value={statValues[key]}
             label={label}
             icon={icon}
             tone={tone}
+            subject={subject}
+            onNavigate={selectSubjectForNavigation}
           />
         ))}
       </div>
@@ -114,13 +151,22 @@ export default function DashboardSubjectSpotlight({ subject }) {
           <h4 className="dashboard-spotlight__subheading">Past papers in archive</h4>
           {papersLoading ? (
             <Loader size="sm" label="Loading papers…" />
-          ) : recentPapers.length === 0 ? (
+          ) : visiblePapers.length === 0 ? (
             <p className="dashboard-spotlight__muted">No processed papers yet.</p>
           ) : (
-            <ul className="dashboard-spotlight__papers">
-              {recentPapers.map((paper) => (
+            <ul
+              className={`dashboard-spotlight__papers${
+                showAllPapers ? " dashboard-spotlight__papers--scroll" : ""
+              }`}
+            >
+              {visiblePapers.map((paper) => (
                 <li key={paper.id}>
-                  <Link to={ROUTES.browsePaper} className="dashboard-spotlight__paper-link">
+                  <Link
+                    to={ROUTES.browsePaper}
+                    state={{ archivePaper: paper }}
+                    onClick={() => openPaperInArchive(paper)}
+                    className="dashboard-spotlight__paper-link"
+                  >
                     <span>{formatPaperLabel(paper)}</span>
                     <span className="dashboard-spotlight__paper-meta">
                       {paper.total_questions ?? "—"} Q
@@ -130,8 +176,14 @@ export default function DashboardSubjectSpotlight({ subject }) {
               ))}
             </ul>
           )}
-          {papers.length > recentPapers.length && (
-            <p className="dashboard-spotlight__muted">+ {papers.length - recentPapers.length} more in archive</p>
+          {!showAllPapers && hiddenPaperCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllPapers(true)}
+              className="dashboard-spotlight__more-link"
+            >
+              + {hiddenPaperCount} more in archive
+            </button>
           )}
         </div>
 

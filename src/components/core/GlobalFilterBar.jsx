@@ -102,6 +102,11 @@ export default function GlobalFilterBar() {
     }
   }, [subject?.id, clearAll]);
 
+  useEffect(() => {
+    if (!isPaperArchivePage || !subject?.id || paper) return;
+    setSessionFocusRequest((count) => count + 1);
+  }, [isPaperArchivePage, subject?.id, pathname, paper]);
+
   const { data: availableSchemes = [] } = useGetSchemesForSubjectQuery(subject?.id, {
     skip: !subject?.id || !supportsSchemeFilter,
   });
@@ -167,12 +172,6 @@ export default function GlobalFilterBar() {
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
 
-  function handlePaperArchiveSubjectChange(nextSubject) {
-    if (nextSubject?.id) {
-      setSessionFocusRequest((count) => count + 1);
-    }
-  }
-
   return (
     <section
       className={`global-filter-bar shrink-0${
@@ -193,7 +192,6 @@ export default function GlobalFilterBar() {
             <SubjectPicker
               bar
               className="h-full w-full"
-              onChange={isPaperArchivePage ? handlePaperArchiveSubjectChange : undefined}
             />
             {isSyllabusSearchPage && subjectMismatchMessage && (
               <SubjectMismatchPopover
@@ -216,6 +214,7 @@ export default function GlobalFilterBar() {
                   limit={isLocked ? freePapersCount : undefined}
                   className="w-full"
                   focusRequest={sessionFocusRequest}
+                  menuClassName="searchable-select__menu--sessions"
                 />
               </div>
             </div>

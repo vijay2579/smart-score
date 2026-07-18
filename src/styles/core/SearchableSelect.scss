@@ -73,6 +73,32 @@
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
     0 16px 36px -14px rgba(37, 99, 235, 0.28);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(37, 99, 235, 0.45) rgba(226, 232, 240, 0.9);
+
+  &::-webkit-scrollbar {
+    width: 0.5rem;
+  }
+
+  &::-webkit-scrollbar-track {
+    margin: 0.25rem 0;
+    border-radius: 999px;
+    background: rgba(226, 232, 240, 0.9);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.45);
+
+    &:hover {
+      background: rgba(37, 99, 235, 0.65);
+    }
+  }
+
+  &--sessions {
+    max-height: min(24rem, 58vh);
+  }
 }
 
 .searchable-select__menu-status {

@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../components/core/PageShell";
 import { usePaperArchive } from "../context/PaperArchiveContext";
 import PaperViewer from "../components/core/PaperViewer";
@@ -10,9 +12,18 @@ import { EMPTY_STATE } from "../styles/ui";
 const paperLabel = formatPaperLabel;
 
 export default function PaperViewerPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { subject } = useSelectedSubject();
-  const { paper } = usePaperArchive();
+  const { paper, setPaper } = usePaperArchive();
   const pdfUrl = paper ? resolveQuestionPaperPdfUrl(paper) : null;
+
+  useEffect(() => {
+    const archivePaper = location.state?.archivePaper;
+    if (!archivePaper?.id) return;
+    setPaper(archivePaper);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, setPaper, navigate]);
 
   return (
     <PageShell>

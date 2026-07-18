@@ -34,6 +34,8 @@ export default function SearchableSelect({
   openSignal = 0,
   /** Shown when the menu is open, the query is empty, and fetch returned no rows. */
   emptyListMessage = "No options available.",
+  /** Extra class on the portaled dropdown menu (e.g. taller scrollable session list). */
+  menuClassName = "",
 }) {
   const [query, setQuery] = useState(displayValue ?? "");
   const [prevDisplayValue, setPrevDisplayValue] = useState(displayValue);
@@ -253,7 +255,7 @@ export default function SearchableSelect({
           <div
             ref={popupRef}
             style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width }}
-            className="searchable-select__menu z-[60]"
+            className={`searchable-select__menu z-[60]${menuClassName ? ` ${menuClassName}` : ""}`}
           >
             {loading && (
               <div className="searchable-select__menu-status">
