@@ -1193,13 +1193,45 @@ async function resolveSchemeForPaper(
 // BE-CSE-SEM6-DBMS are correctly two different `subject` rows
 // instead of silently merging into one.
 // ============================================================
+/** Must fit subject.canonical_name — 120 after live migration (see 01_schema.sql). */
+const SUBJECT_CANONICAL_NAME_MAX_LENGTH = 60;
+const SUBJECT_FULL_NAME_MAX_LENGTH = 150;
+
+function clampVarchar(value: string, maxLength: number): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= maxLength) return trimmed;
+  return trimmed.slice(0, maxLength);
+}
+
 function buildCanonicalName(
   programCode: string,
   branchCode: string,
   semester: number,
   subjectCode: string,
 ): string {
-  return `${programCode}-${branchCode}-SEM${semester}-${subjectCode}`;
+  const program = programCode.trim().toUpperCase();
+  const branch = branchCode.trim().toUpperCase();
+  const subject = subjectCode.trim().toUpperCase();
+  const prefix = `${program}-${branch}-SEM${semester}-`;
+
+  if (prefix.length >= SUBJECT_CANONICAL_NAME_MAX_LENGTH) {
+    throw new Error(
+      `canonical_name prefix "${prefix}" is ${prefix.length} chars (max ${SUBJECT_CANONICAL_NAME_MAX_LENGTH}). ` +
+      `Use shorter program/branch folder names in the storage path.`,
+    );
+  }
+
+  const maxSubjectLength = SUBJECT_CANONICAL_NAME_MAX_LENGTH - prefix.length;
+  let fittedSubject = subject;
+  if (fittedSubject.length > maxSubjectLength) {
+    fittedSubject = fittedSubject.slice(0, maxSubjectLength);
+    log(
+      `WARNING: truncated subject_code for canonical_name from "${subject}" to "${fittedSubject}" ` +
+      `(limit ${SUBJECT_CANONICAL_NAME_MAX_LENGTH})`,
+    );
+  }
+
+  return prefix + fittedSubject;
 }
 
 async function lookupSubjectByCode(
@@ -1245,7 +1277,14 @@ async function createSubjectByCode(
   // itself when extraction didn't yield anything usable, so the row
   // is never left with an empty full_name.
   const trimmedExtracted = extractedSubjectName?.trim();
-  const fullName = trimmedExtracted && trimmedExtracted.length > 0 ? trimmedExtracted : subjectCode;
+  const rawFullName = trimmedExtracted && trimmedExtracted.length > 0 ? trimmedExtracted : subjectCode;
+  const fullName = clampVarchar(rawFullName, SUBJECT_FULL_NAME_MAX_LENGTH);
+  if (fullName.length < rawFullName.trim().length) {
+    log(
+      `WARNING: truncated subject full_name from "${rawFullName.trim()}" to "${fullName}" ` +
+      `(limit ${SUBJECT_FULL_NAME_MAX_LENGTH})`,
+    );
+  }
   const usedPlaceholder = fullName === subjectCode;
 
   const { data: created, error: createErr } = await supabase
