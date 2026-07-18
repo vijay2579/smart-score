@@ -1,4 +1,5 @@
 import { supabase } from "../../../utils/supabase";
+import { aggregateSemesterStats, buildDashboardTotals } from "../../../utils/dashboardOverview.js";
 
 // Shared by getSubjectSemesterOptions/getSubjectOptions — a student sees
 // subjects from BOTH their own branch_id AND any is_common branch under
@@ -110,6 +111,55 @@ export function buildSubjectEndpoints(builder) {
           semester: subject.subject_alias?.[0]?.semester ?? null,
         }));
         return { data: rows };
+      },
+    }),
+
+    // Branch-wide semester stats for the Overview dashboard — papers and
+    // canonical question counts grouped by semester.
+    getDashboardOverview: builder.query({
+      async queryFn({ branchId, programId }) {
+        if (!branchId) return { data: null };
+
+        const { branchIds, error: branchError } = await resolveBranchIds(branchId, programId);
+        if (branchError) return { error: branchError };
+
+        const { data: subjects, error: subjectError } = await supabase
+          .from("subject")
+          .select("id, subject_alias ( semester, question_paper ( id, processing_status ) )")
+          .in("branch_id", branchIds)
+          .eq("is_active", true);
+        if (subjectError) return { error: subjectError };
+
+        const subjectIds = (subjects ?? []).map((subject) => subject.id);
+        const questionsBySubject = new Map();
+
+        if (subjectIds.length > 0) {
+          const chunkSize = 80;
+          for (let offset = 0; offset < subjectIds.length; offset += chunkSize) {
+            const chunk = subjectIds.slice(offset, offset + chunkSize);
+            const { data: topics, error: topicError } = await supabase
+              .from("topic")
+              .select("subject_id, question ( id )")
+              .in("subject_id", chunk)
+              .eq("is_active", true)
+              .eq("question.is_active", true);
+            if (topicError) return { error: topicError };
+
+            for (const topic of topics ?? []) {
+              const count = (topic.question ?? []).length;
+              if (count === 0) continue;
+              questionsBySubject.set(
+                topic.subject_id,
+                (questionsBySubject.get(topic.subject_id) ?? 0) + count,
+              );
+            }
+          }
+        }
+
+        const semesterStats = aggregateSemesterStats(subjects, questionsBySubject);
+        const totals = buildDashboardTotals(subjects, semesterStats, questionsBySubject);
+
+        return { data: { semesterStats, totals } };
       },
     }),
   };

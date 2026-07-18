@@ -37,6 +37,7 @@ export const contentApi = createApi({
 export const {
   useLazyGetSubjectOptionsQuery,
   useGetSubjectSemesterOptionsQuery,
+  useGetDashboardOverviewQuery,
   useGetMostAppearedQuestionsQuery,
   useGetQuestionAppearancesQuery,
   useGetMostAskedTopicsQuery,
