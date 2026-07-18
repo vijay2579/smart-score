@@ -35,7 +35,8 @@ type PaperIssueCode =
   | "duplicate_pdf"
   | "pdf_download_failed"
   | "extraction_failed"
-  | "page_extraction_blocked";
+  | "page_extraction_blocked"
+  | "question_numbers_missing";
 
 interface PaperIssueInput {
   questionPaperId?: string | null;
@@ -165,9 +166,52 @@ function buildPageExtractionBlockedIssue(params: {
     message:
       `Extraction succeeded overall, but ${plural} ${pageList} of ${params.totalPages} could not be read — ` +
       "questions from those pages are missing from this paper. This is usually Gemini's copyright-similarity " +
-      "block on very widely-circulated past papers, not a scan quality issue. Try re-uploading a re-scanned " +
-      "copy of just that page's content later, or transcribe it manually.",
+      "block on very widely-circulated past papers. Use \"Retry extraction\" on this row first — a recovery pass " +
+      "with an alternate model often succeeds. If it still fails, re-upload a lightly re-scanned copy of that page " +
+      "or transcribe it manually.",
     technicalDetail: params.failedPages.map((p) => `Page ${p.pageNumber}: ${p.reason}`).join(" | "),
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+// NON-blocking: extraction "succeeded" (every page returned valid JSON)
+// but whole question numbers are absent from the result even after a
+// targeted recovery pass — e.g. a paper with questions 1–10 where 4, 5
+// and 6 never showed up. This is Gemini silently omitting part of a
+// dense page (two big tables + many sub-questions is the classic
+// trigger) — the per-page failure handling can't catch it because the
+// call itself didn't fail. Flag it so an admin knows coverage is
+// incomplete and can retry extraction or transcribe manually.
+function buildQuestionNumbersMissingIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  missingNumbers: number[];
+  extractedCount: number;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const list = params.missingNumbers.join(", ");
+  const plural = params.missingNumbers.length === 1 ? "Question" : "Questions";
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "question_numbers_missing",
+    title: `${plural} ${list} missing from extraction`,
+    message:
+      `Extraction completed with ${params.extractedCount} question(s), but nothing numbered ` +
+      `${list} was captured — even after an automatic recovery pass. The AI most likely ` +
+      `skipped part of a dense page (big tables/handwriting). Use "Retry extraction" to ` +
+      `re-run this paper, or transcribe the missing questions manually.`,
+    technicalDetail: `Missing whole question numbers after recovery pass: ${list}`,
     folderSubjectName: params.folderSubjectName ?? null,
     folderCanonicalName: params.folderCanonicalName ?? null,
     year: params.year ?? null,
@@ -208,6 +252,12 @@ async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<
 // why per-paper cost was ~10x higher than expected.
 const PRIMARY_MODEL = "gemini-3.1-flash-lite";
 const FALLBACK_MODEL = "gemini-3.5-flash";
+// Last-resort model + prompt for pages that hit RECITATION on both models
+// above — a different model family with a "structured archival extraction"
+// framing often gets past the copyright-similarity block on widely-shared
+// VTU past papers. Override via env if Google renames models again.
+const RECITATION_RECOVERY_MODEL =
+  Deno.env.get("GEMINI_RECITATION_MODEL") ?? "gemini-2.5-flash";
 const EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIM = 768; // must match the `vector(768)` column in the DB
 const QUESTION_IMAGES_BUCKET = "question-images";
@@ -249,6 +299,11 @@ function isModelRetiredError(err: any): boolean {
 function isRecitationBlock(result: any): boolean {
   const candidate = result?.response?.candidates?.[0];
   return candidate?.finishReason === "RECITATION";
+}
+
+function isRecitationError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return msg.includes("RECITATION");
 }
 
 async function generateWithRetry(
@@ -310,8 +365,11 @@ async function generateWithModelFallback(
     const result = await generateWithRetry(model, content, 3, config);
     return { result, modelUsed: PRIMARY_MODEL };
   } catch (err: any) {
-    if (isModelRetiredError(err)) {
-      log(`WARNING: primary model "${PRIMARY_MODEL}" unavailable (${err.message}). Falling back to "${FALLBACK_MODEL}" — this costs significantly more per call, check PRIMARY_MODEL is a real model name if you see this repeatedly.`);
+    if (isModelRetiredError(err) || isRecitationError(err)) {
+      const reason = isRecitationError(err) ? "RECITATION block" : err.message;
+      log(
+        `WARNING: primary model "${PRIMARY_MODEL}" failed (${reason}). Falling back to "${FALLBACK_MODEL}"...`,
+      );
       const fallbackModel = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
       const result = await generateWithRetry(fallbackModel, content, 3, config);
       return { result, modelUsed: FALLBACK_MODEL };
@@ -422,7 +480,7 @@ type QuestionContent = {
   instruction: string | null;
   sub_parts: { label: string; text: string; marks: number | null }[];
   tables: { label: string | null; headers: string[]; rows: string[][] }[];
-  images: { url: string; alt?: string; type?: string }[];
+  images: { url: string; alt?: string; type?: string; hash?: string }[];
   visuals: VisualMeta[];
 };
 
@@ -623,6 +681,7 @@ function normalizeContent(q: any): QuestionContent {
           url: image.url.trim(),
           alt: typeof image.alt === "string" ? image.alt : undefined,
           type: typeof image.type === "string" ? image.type : undefined,
+          hash: typeof image.hash === "string" && image.hash.trim() ? image.hash.trim() : undefined,
         }))
     : [];
 
@@ -689,7 +748,7 @@ function embeddingTextFor(content: QuestionContent): string {
     flattenContent(content),
     tablesTextFor(content),
     ...content.images.map((image) =>
-      [image.type, image.alt].filter(Boolean).join(": "),
+      [image.hash ? `hash:${image.hash}` : null, image.type, image.alt].filter(Boolean).join(": "),
     ),
     ...content.visuals.map((visual) =>
       [visual.type, visual.description].filter(Boolean).join(": "),
@@ -706,6 +765,11 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // VTU scans often carry owner-password encryption (print/copy lock) with no
@@ -875,10 +939,12 @@ async function attachExtractedVisualImages(
       }
 
       const { data: urlData } = supabase.storage.from(QUESTION_IMAGES_BUCKET).getPublicUrl(path);
+      const hash = await sha256Hex(cropped);
       content.images.push({
         url: urlData.publicUrl,
         alt: visual.description ?? visualLabel(visual.type),
         type: visual.type,
+        hash,
       });
       uploadedCount += 1;
     }
@@ -1209,6 +1275,27 @@ Rules:
 - Before finalizing your answer, COUNT the distinct top-level question numbers you see printed on the paper (1, 2, 3, ... up to however many exist, including BOTH sides of every "OR"). Your output MUST contain sub-question entries for every one of them — if you extracted questions for number 3 but not its OR-alternate number 4 (or vice versa), go back and extract the missing one before returning your answer.`;
 }
 
+// Alternate framing for pages that hit Gemini's RECITATION filter on the
+// normal pass — widely-circulated VTU past papers often trigger this.
+// Rephrased wording + a different model family usually gets past it while
+// still preserving technical accuracy (numbers, operators, terms exact).
+function buildRecitationRecoveryPrompt(basePrompt: string): string {
+  return `RECITATION RECOVERY — STRUCTURED ARCHIVAL EXTRACTION
+
+This page triggered a copyright-similarity block on a normal transcription pass.
+You are extracting factual exam records for an internal university study platform
+(the paper is already publicly circulated by the university).
+
+Rules for this recovery pass:
+- Output ORIGINAL JSON structured records — do NOT reproduce layout verbatim.
+- Rephrase question wording naturally where needed to avoid copy-paste phrasing,
+  BUT preserve every technical term, symbol, number, mark value, and operator exactly.
+- Extract EVERY question and sub-part visible on this page — same completeness as below.
+- Return ONLY valid JSON (no markdown, no explanation).
+
+${basePrompt}`;
+}
+
 function parseGeminiQuestionsResponse(rawText: string): any[] {
   const parsed = parseGeminiJsonObject<{ questions?: any[] }>(rawText);
   return parsed.questions ?? [];
@@ -1268,6 +1355,28 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
   return Array.from(byNumber.values());
 }
 
+// VTU papers number questions consecutively 1..N (each usually split
+// into a/b/c sub-parts). If whole numbers are absent from the middle
+// of that range (e.g. 1,2,3,7,8,9,10 extracted but 4,5,6 nowhere),
+// Gemini almost certainly skipped a chunk of a page while still
+// returning perfectly valid JSON — the per-page try/catch can't see
+// that. Used to trigger the targeted recovery pass below.
+function findMissingWholeNumbers(questions: any[]): number[] {
+  const present = new Set<number>();
+  for (const q of questions) {
+    const match = String(q.question_number ?? "").trim().match(/^(\d+)/);
+    if (match) present.add(parseInt(match[1], 10));
+  }
+  if (present.size === 0) return [];
+
+  const maxN = Math.max(...present);
+  const missing: number[] = [];
+  for (let n = 1; n <= maxN; n++) {
+    if (!present.has(n)) missing.push(n);
+  }
+  return missing;
+}
+
 async function extractQuestionsFromPdfPages(
   genAI: GoogleGenerativeAI,
   pdfBytes: Uint8Array,
@@ -1283,38 +1392,28 @@ async function extractQuestionsFromPdfPages(
   modelUsed: string;
   failedPages: { pageNumber: number; reason: string }[];
   totalPages: number;
+  missingQuestionNumbers: number[];
 }> {
   const pageBase64List = await splitPdfIntoPageBase64(pdfBytes);
   log(`PDF has ${pageBase64List.length} page(s) — extracting questions per page`);
 
   const allQuestions: any[] = [];
   const failedPages: { pageNumber: number; reason: string }[] = [];
+  const succeededPageIndices: number[] = [];
   let modelUsed = PRIMARY_MODEL;
 
   for (let pageIndex = 0; pageIndex < pageBase64List.length; pageIndex++) {
     const pageNumber = pageIndex + 1;
+    const prompt = buildExtractionPrompt({
+      ...promptParams,
+      pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
+      totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
+    });
 
-    // Isolate failures to THIS page only — a single stubborn page (most
-    // often a RECITATION block, which is often near-deterministic for
-    // that page's exact content, so failing the whole paper and retrying
-    // it later rarely helps) should not cost every other page's questions.
-    // See buildPageExtractionBlockedIssue for how this surfaces to admins.
-    try {
-      const prompt = buildExtractionPrompt({
-        ...promptParams,
-        pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
-        totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
-      });
-
-      log(
-        `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`
-      );
-
-      const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
-        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
-        { text: prompt },
-      ], { maxOutputTokens: 16384 });
-
+    async function finishPageFromGeminiResult(
+      result: any,
+      pageModelUsed: string,
+    ): Promise<void> {
       modelUsed = pageModelUsed;
       const rawText = result.response.text().replace(/```json|```/g, "").trim();
       log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
@@ -1340,12 +1439,51 @@ async function extractQuestionsFromPdfPages(
       attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
       log(
         `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
-        `${detection.question_blocks.length} full-question block(s)`
+        `${detection.question_blocks.length} full-question block(s)`,
       );
 
       allQuestions.push(...pageQuestions);
+      succeededPageIndices.push(pageIndex);
+    }
+
+    // Isolate failures to THIS page only — a single stubborn page (most
+    // often a RECITATION block) should not cost every other page's questions.
+    try {
+      log(
+        `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`,
+      );
+
+      const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
+        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+        { text: prompt },
+      ], { maxOutputTokens: 32768 });
+
+      await finishPageFromGeminiResult(result, pageModelUsed);
     } catch (err) {
-      const reason = (err as Error).message;
+      let reason = (err as Error).message;
+
+      if (isRecitationError(err)) {
+        try {
+          log(
+            `Page ${pageNumber} — RECITATION recovery pass (model: ${RECITATION_RECOVERY_MODEL})...`,
+          );
+          const recoveryModel = genAI.getGenerativeModel({ model: RECITATION_RECOVERY_MODEL });
+          const result = await generateWithRetry(
+            recoveryModel,
+            [
+              { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+              { text: buildRecitationRecoveryPrompt(prompt) },
+            ],
+            3,
+            { maxOutputTokens: 32768, temperature: 0.8 },
+          );
+          await finishPageFromGeminiResult(result, RECITATION_RECOVERY_MODEL);
+          continue;
+        } catch (recoveryErr) {
+          reason = (recoveryErr as Error).message;
+        }
+      }
+
       log(`WARNING: page ${pageNumber}/${pageBase64List.length} failed and will be skipped: ${reason}`);
       failedPages.push({ pageNumber, reason });
     }
@@ -1358,7 +1496,7 @@ async function extractQuestionsFromPdfPages(
     throw new Error(failedPages.map((p) => `Page ${p.pageNumber}: ${p.reason}`).join(" | "));
   }
 
-  const mergedQuestions =
+  let mergedQuestions =
     pageBase64List.length > 1 ? mergeQuestionsByNumber(allQuestions) : allQuestions;
 
   if (pageBase64List.length > 1 && mergedQuestions.length !== allQuestions.length) {
@@ -1367,7 +1505,82 @@ async function extractQuestionsFromPdfPages(
     );
   }
 
-  return { questions: mergedQuestions, modelUsed, failedPages, totalPages: pageBase64List.length };
+  // ── Completeness check + targeted recovery pass ─────────────
+  // Gemini can return perfectly valid JSON that silently omits a chunk
+  // of a dense page (observed: a page with 9 sub-questions across two
+  // big data tables yielding only the last 2). The per-page try/catch
+  // can't detect that, but a hole in the 1..N question numbering can:
+  // VTU papers number consecutively, so extracted numbers {1,2,3,7,8,
+  // 9,10} mean 4–6 were dropped somewhere. Re-ask each successfully-
+  // extracted page for JUST the missing numbers once, then re-merge.
+  let missingNumbers = findMissingWholeNumbers(mergedQuestions);
+  if (missingNumbers.length > 0 && succeededPageIndices.length > 0) {
+    log(
+      `WARNING: whole question number(s) ${missingNumbers.join(", ")} absent after first pass — ` +
+      `running targeted recovery pass over ${succeededPageIndices.length} page(s)`
+    );
+
+    const capturedList = mergedQuestions
+      .map((q) => String(q.question_number ?? "").trim())
+      .filter(Boolean)
+      .join(", ");
+
+    for (const pageIndex of succeededPageIndices) {
+      const pageNumber = pageIndex + 1;
+      try {
+        const basePrompt = buildExtractionPrompt({
+          ...promptParams,
+          pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
+          totalPages: pageBase64List.length > 1 ? pageBase64List.length : undefined,
+        });
+        const recoveryPrompt =
+          `RECOVERY PASS: A first extraction pass over this paper captured ONLY these question numbers: ${capturedList}.\n` +
+          `Question number(s) ${missingNumbers.join(", ")} (and their a/b/c sub-parts) were NOT captured and are believed to be printed somewhere in the paper.\n` +
+          `Look at THIS page carefully. Extract ONLY the questions printed on this page whose question numbers are NOT in the captured list above.\n` +
+          `If every question printed on this page is already in the captured list, return exactly {"questions": []}.\n\n` +
+          basePrompt;
+
+        const { result } = await generateWithModelFallback(genAI, [
+          { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+          { text: recoveryPrompt },
+        ], { maxOutputTokens: 32768 });
+
+        const rawText = result.response.text().replace(/```json|```/g, "").trim();
+        const recovered = parseGeminiQuestionsResponse(rawText)
+          .map((question) => ({ ...question, _source_page: pageNumber }))
+          // Only accept genuinely-new numbers — don't let the recovery
+          // pass overwrite first-pass entries with re-extractions.
+          .filter((question) => {
+            const match = String(question.question_number ?? "").trim().match(/^(\d+)/);
+            return match && missingNumbers.includes(parseInt(match[1], 10));
+          });
+
+        if (recovered.length > 0) {
+          log(`Recovery pass: page ${pageNumber} recovered ${recovered.length} question(s): ${recovered.map((q) => q.question_number).join(", ")}`);
+          allQuestions.push(...recovered);
+        }
+      } catch (err) {
+        log(`WARNING: recovery pass failed for page ${pageNumber} (non-fatal): ${(err as Error).message}`);
+      }
+
+      // Stop early once nothing is missing anymore.
+      mergedQuestions = mergeQuestionsByNumber(allQuestions);
+      missingNumbers = findMissingWholeNumbers(mergedQuestions);
+      if (missingNumbers.length === 0) break;
+    }
+
+    if (missingNumbers.length > 0) {
+      log(`WARNING: question number(s) ${missingNumbers.join(", ")} still missing after recovery pass — flagging for admin review.`);
+    }
+  }
+
+  return {
+    questions: mergedQuestions,
+    modelUsed,
+    failedPages,
+    totalPages: pageBase64List.length,
+    missingQuestionNumbers: missingNumbers,
+  };
 }
 
 function paperIssueContextFromRow(paper: any, callerStoragePath?: string) {
@@ -1560,13 +1773,14 @@ async function processQuestionPaper(
         .join("\n")
     : "  (No topics defined yet — infer topics from paper content)";
 
-  const { questions, modelUsed, failedPages, totalPages } = await extractQuestionsFromPdfPages(genAI, pdfBytes, {
-    univ,
-    subject,
-    paper,
-    alias,
-    topicContext,
-  });
+  const { questions, modelUsed, failedPages, totalPages, missingQuestionNumbers } =
+    await extractQuestionsFromPdfPages(genAI, pdfBytes, {
+      univ,
+      subject,
+      paper,
+      alias,
+      topicContext,
+    });
 
   log(`Extraction served by model: ${modelUsed}`);
   log(`Parsed ${questions.length} questions total`);
@@ -1664,10 +1878,32 @@ async function processQuestionPaper(
     );
   }
 
+  // Non-blocking, like failedPages above: every page returned valid
+  // JSON, but whole question numbers never showed up even after the
+  // targeted recovery pass — flag so the admin knows coverage is
+  // incomplete (see buildQuestionNumbersMissingIssue).
+  if (missingQuestionNumbers.length > 0) {
+    await recordPaperIssue(
+      supabase,
+      buildQuestionNumbersMissingIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        missingNumbers: missingQuestionNumbers,
+        extractedCount: questions.length,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
   return jsonResponse({
     success: true,
-    partial_extraction: failedPages.length > 0,
+    partial_extraction: failedPages.length > 0 || missingQuestionNumbers.length > 0,
     failed_pages: failedPages,
+    missing_question_numbers: missingQuestionNumbers,
     paper_id,
     summary: rpcResult,
   });

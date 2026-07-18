@@ -919,7 +919,14 @@ CREATE INDEX idx_user_payment_query_created ON user_payment_query(created_at DES
 -- admin console can distinguish outstanding vs already-handled flags.
 CREATE TABLE paper_processing_issue (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    question_paper_id UUID REFERENCES question_paper(id) ON DELETE SET NULL,
+    -- CASCADE (not SET NULL): when a question_paper row is deleted the
+    -- linked issue rows must go too — SET NULL left orphaned extraction
+    -- issues showing on the admin Paper Processing page as ghost rows
+    -- with no paper to action. Upload-stage issues that never got a
+    -- question_paper_id (duplicate_paper, upload_failed, …) are still
+    -- cleaned up explicitly by storage_path in
+    -- _admin_delete_question_paper_cascade().
+    question_paper_id UUID REFERENCES question_paper(id) ON DELETE CASCADE,
     storage_path TEXT NOT NULL,
     file_name VARCHAR(255),
     stage VARCHAR(20) NOT NULL CHECK (stage IN ('upload', 'extraction')),
@@ -997,7 +1004,12 @@ CREATE INDEX idx_question_content_gin ON question USING GIN (content);
 CREATE INDEX idx_question_embedding ON question
   USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
 
--- Fingerprint tables/images/visuals inside question.content for dedup.
+-- Fingerprint tables/images inside question.content for dedup.
+-- Tables: headers + row DATA only (label captions like "TABLE Q5(B)"
+-- vs "Play Tennis Dataset" differ across papers but the grid is the
+-- same question). Images: SHA-256 of cropped PNG bytes when the Edge
+-- Function stored content.images[].hash — identical table scans crop
+-- to the same hash even when question wording differs.
 CREATE OR REPLACE FUNCTION question_media_fingerprint(p_content JSONB)
 RETURNS TEXT
 LANGUAGE sql
@@ -1006,7 +1018,6 @@ AS $$
   WITH
   table_parts AS (
     SELECT 'table:' ||
-      lower(regexp_replace(coalesce(nullif(trim(tbl->>'label'), ''), ''), '\s+', ' ', 'g')) || ':' ||
       lower(regexp_replace(
         coalesce((
           SELECT string_agg(value, '|' ORDER BY ord)
@@ -1016,15 +1027,15 @@ AS $$
       )) || ':' ||
       lower(regexp_replace(
         coalesce((
-          SELECT string_agg(row_line, ';' ORDER BY row_ord)
+          SELECT string_agg(row_line, ';' ORDER BY row_line)
           FROM (
-            SELECT row_ord,
-              (
-                SELECT string_agg(cell, '|' ORDER BY cell_ord)
-                FROM jsonb_array_elements_text(row_elem) WITH ORDINALITY AS c(cell, cell_ord)
-              ) AS row_line
-            FROM jsonb_array_elements(tbl->'rows') WITH ORDINALITY AS r(row_elem, row_ord)
+            SELECT (
+              SELECT string_agg(lower(regexp_replace(cell, '\s+', ' ', 'g')), '|' ORDER BY cell_ord)
+              FROM jsonb_array_elements_text(row_elem) WITH ORDINALITY AS c(cell, cell_ord)
+            ) AS row_line
+            FROM jsonb_array_elements(tbl->'rows') AS r(row_elem)
           ) rows_sub
+          WHERE row_line IS NOT NULL AND row_line <> ''
         ), ''),
         '\s+', ' ', 'g'
       )) AS part
@@ -1034,9 +1045,14 @@ AS $$
     WHERE p_content IS NOT NULL AND p_content <> 'null'::jsonb
   ),
   image_parts AS (
-    SELECT 'media:' ||
-      lower(regexp_replace(coalesce(img->>'type', ''), '\s+', ' ', 'g')) || ':' ||
-      lower(regexp_replace(coalesce(img->>'alt', ''), '\s+', ' ', 'g')) AS part
+    SELECT CASE
+      WHEN coalesce(nullif(trim(img->>'hash'), ''), '') <> '' THEN
+        'img:' || lower(trim(img->>'hash'))
+      ELSE
+        'media:' ||
+        lower(regexp_replace(coalesce(img->>'type', ''), '\s+', ' ', 'g')) || ':' ||
+        lower(regexp_replace(coalesce(img->>'alt', ''), '\s+', ' ', 'g'))
+    END AS part
     FROM jsonb_array_elements(
       CASE WHEN jsonb_typeof(p_content->'images') = 'array' THEN p_content->'images' ELSE '[]'::jsonb END
     ) AS img
@@ -1052,14 +1068,32 @@ AS $$
     WHERE p_content IS NOT NULL AND p_content <> 'null'::jsonb
   ),
   all_parts AS (
-    SELECT part FROM table_parts
+    SELECT part FROM table_parts WHERE part IS NOT NULL AND part <> 'table::'
     UNION
-    SELECT part FROM image_parts
+    SELECT part FROM image_parts WHERE part IS NOT NULL AND part <> 'media::'
     UNION
-    SELECT part FROM visual_parts
+    SELECT part FROM visual_parts WHERE part IS NOT NULL AND part <> 'media::'
+  ),
+  table_fp AS (
+    SELECT coalesce(string_agg(part, E'\n' ORDER BY part), '') AS value FROM table_parts
+    WHERE part IS NOT NULL AND part <> 'table::'
+  ),
+  image_hash_fp AS (
+    SELECT coalesce(string_agg(part, E'\n' ORDER BY part), '') AS value FROM image_parts
+    WHERE part LIKE 'img:%'
+  ),
+  fallback_fp AS (
+    SELECT coalesce(string_agg(part, E'\n' ORDER BY part), '') AS value FROM all_parts
   )
-  SELECT coalesce(string_agg(part, E'\n' ORDER BY part), '')
-  FROM all_parts;
+  -- Prefer structured table grid when present (same dataset across papers
+  -- even if one paper also stored a PNG crop). Fall back to image hash
+  -- when Gemini only gave a table image, then legacy type/alt metadata.
+  SELECT coalesce(
+    nullif((SELECT value FROM table_fp), ''),
+    nullif((SELECT value FROM image_hash_fp), ''),
+    nullif((SELECT value FROM fallback_fp), ''),
+    ''
+  );
 $$;
 
 -- Lets the dedup RPC find candidate questions scoped to a subject
@@ -1195,11 +1229,18 @@ $$;
 -- tables, and image/visual descriptors — not stem-only — so shared
 -- setup text and differing figures/tables affect matching.
 --
--- After a semantic match, a media fingerprint (tables + image alt/
--- type + visual type/description) must also agree when BOTH the
+-- After a semantic match, a media fingerprint (tables + image hash/
+-- alt/type + visual type/description) must also agree when BOTH the
 -- candidate and incoming question carry media metadata. This stops
 -- two questions with similar wording but different diagrams/tables
 -- from being auto-linked.
+--
+-- When embedding similarity MISSES (wording drift across years) but
+-- the table grid or cropped image hash is identical, a secondary
+-- exact media-fingerprint match within the same subject still links
+-- the question so occurrence_count stays accurate for dataset/table
+-- questions (common in ML papers — same Play-Tennis / weather table,
+-- different question phrasing).
 --
 -- Matching is scoped to the SAME SUBJECT (via topic_id → topic.
 -- subject_id), not the same topic, since the AI's topic_name
@@ -1215,7 +1256,9 @@ $$;
 --     duplicate wordings remain visible even though they share one
 --     canonical question_id.
 --   - similarity < threshold, or no embedding supplied → treated
---     as a new question, inserted normally.
+--     as a new question UNLESS an exact media fingerprint match
+--     exists in this subject (table data or image hash), in which
+--     case it links to that canonical question with similarity NULL.
 --
 -- The 0.93 threshold is a starting point, not a measured value.
 -- Audit real auto-linked pairs via similarity_score on
@@ -1299,6 +1342,7 @@ DECLARE
   v_solutions             INT := 0;
   v_scheme_year          SMALLINT;
   v_scheme_id            UUID;
+  v_prior_question_ids   UUID[];
   v_similarity_threshold CONSTANT NUMERIC := 0.93; -- tune after auditing real auto-linked pairs
 BEGIN
 
@@ -1310,6 +1354,33 @@ BEGIN
       processing_error = NULL,
       updated_at = NOW()
   WHERE id = p_paper_id;
+
+  -- ── Reprocessing support (admin "Retry extraction") ─────────
+  -- A re-run REPLACES this paper's previous extraction instead of
+  -- stacking on top of it: drop the paper's own prior
+  -- question_appearance rows, then recompute occurrence_count /
+  -- is_active for the questions that lost them (same bookkeeping as
+  -- _admin_delete_question_paper_cascade). Without this, every retry
+  -- re-incremented occurrence_count for each re-linked question
+  -- (double counting), and the ON CONFLICT guard below hid rather
+  -- than fixed it. First-time processing is unaffected (no rows).
+  SELECT ARRAY_AGG(DISTINCT question_id) INTO v_prior_question_ids
+  FROM question_appearance
+  WHERE question_paper_id = p_paper_id;
+
+  IF v_prior_question_ids IS NOT NULL THEN
+    DELETE FROM question_appearance WHERE question_paper_id = p_paper_id;
+
+    UPDATE question q
+    SET occurrence_count = sub.remaining,
+        is_active = (sub.remaining > 0)
+    FROM (
+      SELECT qid AS question_id,
+             (SELECT COUNT(*) FROM question_appearance qa WHERE qa.question_id = qid) AS remaining
+      FROM UNNEST(v_prior_question_ids) AS qid
+    ) sub
+    WHERE q.id = sub.question_id;
+  END IF;
 
   -- Resolved once per paper (constant across every question in it) —
   -- denormalized onto every question_appearance row below so
@@ -1409,6 +1480,7 @@ BEGIN
     -- column directly — only topic_id)
     v_match_question_id := NULL;
     v_match_similarity := NULL;
+    v_incoming_media_fp := question_media_fingerprint(v_content);
 
     IF v_embedding IS NOT NULL THEN
       SELECT q.id, 1 - (q.embedding <=> v_embedding)
@@ -1430,8 +1502,6 @@ BEGIN
     -- media fingerprint — otherwise treat as a new question even if
     -- the embedding is similar (e.g. shared stem, different diagram).
     IF v_match_question_id IS NOT NULL THEN
-      v_incoming_media_fp := question_media_fingerprint(v_content);
-
       SELECT question_media_fingerprint(content)
         INTO v_existing_media_fp
         FROM question
@@ -1445,6 +1515,20 @@ BEGIN
       END IF;
     END IF;
 
+    -- Secondary match: identical table grid or cropped-image hash even
+    -- when wording embeddings differ ("Apply CE algorithm…" vs
+    -- "Write candidate elimination…" on the same weather dataset).
+    IF v_match_question_id IS NULL AND v_incoming_media_fp <> '' THEN
+      SELECT q.id
+        INTO v_match_question_id
+        FROM question q
+        JOIN topic t ON t.id = q.topic_id
+        WHERE t.subject_id = p_subject_id
+          AND question_media_fingerprint(q.content) = v_incoming_media_fp
+        ORDER BY q.created_at ASC
+        LIMIT 1;
+    END IF;
+
     IF v_match_question_id IS NOT NULL THEN
       -- ── DUPLICATE: link to existing canonical question ───────
       -- NOTE: question.content is deliberately NOT updated here,
@@ -1454,8 +1538,15 @@ BEGIN
       -- via question_appearance.content.
       v_question_id := v_match_question_id;
 
+      -- is_active = TRUE matters for re-links against a question that
+      -- was soft-deactivated earlier (its only paper was deleted, or a
+      -- reprocess just cleared this paper's own prior rows above): it
+      -- has an appearance again, so it must be visible again — the
+      -- increment alone used to leave such questions permanently
+      -- hidden from students.
       UPDATE question
-        SET occurrence_count = occurrence_count + 1
+        SET occurrence_count = occurrence_count + 1,
+            is_active = TRUE
         WHERE id = v_question_id;
 
       v_linked := v_linked + 1;

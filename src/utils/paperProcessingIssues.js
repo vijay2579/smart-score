@@ -25,6 +25,7 @@ export const PAPER_ISSUE_CODE_LABELS = {
   pdf_download_failed: "PDF not found",
   extraction_failed: "Extraction failed",
   page_extraction_blocked: "Some pages missing questions",
+  question_numbers_missing: "Some questions missing",
   scheme_unresolved: "Scheme could not be confirmed",
   scheme_alias_unconfirmed: "First paper under this scheme",
   scheme_conflict: "Subject name doesn't match scheme",
@@ -305,7 +306,19 @@ export function buildAdminPaperRows(paperRows, issueRows) {
 
   const rows = [];
   for (const entry of groups.values()) {
-    const { paper, paperStatusRow, issues } = entry;
+    let { paper, paperStatusRow, issues } = entry;
+
+    // When a paper is deleted, extraction-stage issue rows used to
+    // survive with question_paper_id cleared (old FK was ON DELETE SET
+    // NULL). With no question_paper row in the merge set, those are
+    // ghost entries — hide the whole group unless it still has upload-
+    // stage events (duplicate_paper, upload_failed, …) that never
+    // created a question_paper row and are still meaningful on their own.
+    if (!paper) {
+      issues = issues.filter((issue) => issue.stage === "upload");
+      if (issues.length === 0) continue;
+      paperStatusRow = null;
+    }
 
     // A legacy failed-paper status row (no matching tracked issue row)
     // doubles as its own actionable "failed" item so Retry still shows;

@@ -1251,12 +1251,18 @@ BEGIN
 
   DELETE FROM public.ai_extraction_result WHERE question_paper_id = p_question_paper_id;
   DELETE FROM public.ai_processing_log WHERE question_paper_id = p_question_paper_id;
-  -- Any open/flagged issue rows for this exact paper (e.g. "needs
-  -- review", "extraction failed") are moot once the paper itself is
-  -- gone — leaving them around (question_paper_id would otherwise just
-  -- go NULL via ON DELETE SET NULL) kept them showing up in the admin
-  -- table as a still-actionable row for a paper that no longer exists.
-  DELETE FROM public.paper_processing_issue WHERE question_paper_id = p_question_paper_id;
+  -- Any issue rows for this paper are moot once the paper itself is
+  -- gone — leaving them around kept them showing up in the admin table
+  -- as rows for a paper that no longer exists. Matched by BOTH keys:
+  -- question_paper_id catches extraction-stage issues linked to the
+  -- row, while storage_path catches upload-stage issues that were
+  -- logged with question_paper_id = NULL (e.g. a duplicate_paper
+  -- "skipped" record from a colliding upload attempt) — the admin
+  -- table groups events per storage_path, so those would otherwise
+  -- survive deletion as their own orphaned row.
+  DELETE FROM public.paper_processing_issue
+  WHERE question_paper_id = p_question_paper_id
+     OR (v_storage_path IS NOT NULL AND storage_path = v_storage_path);
 
   IF v_affected_question_ids IS NOT NULL THEN
     UPDATE public.question q

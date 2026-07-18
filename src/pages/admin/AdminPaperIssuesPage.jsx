@@ -167,15 +167,23 @@ function isTrackedIssueRow(issue) {
   return typeof issue.id === "string" && !issue.id.startsWith("legacy-");
 }
 
-// Only shown for outright failures (extraction_failed, parse_trigger_failed,
-// upload_failed, legacy failed rows) — not for "flagged" rows like
-// page_extraction_blocked, which already completed and just need a human
-// decision (re-upload that page, transcribe manually, or "Mark as reviewed").
-// A paper row isn't required — "upload_failed" fails before one is ever
-// created, but the file is still in storage, so a storagePath is enough.
+// Shown for outright failures and for flagged extraction gaps where a
+// re-run is the recommended first step (process_question_paper replaces
+// the paper's prior appearances on re-run, so retry is safe).
+const RETRYABLE_FLAGGED_ISSUE_CODES = new Set([
+  "question_numbers_missing",
+  "page_extraction_blocked",
+]);
+
 function canRetryProcessing(row) {
-  if (row.outcome !== "failed") return false;
+  const retryableFlagged =
+    row.outcome === "flagged" && RETRYABLE_FLAGGED_ISSUE_CODES.has(row.issueCode);
+  if (row.outcome !== "failed" && !retryableFlagged) return false;
   if (row.questionPaperId) return true;
+  // Extraction retries need a question_paper row — without one the issue
+  // is an orphan left after paper deletion (ghost row). Upload-stage
+  // failures can still be retried from storage_path alone.
+  if (row.stage === "extraction") return false;
   return Boolean(row.storagePath) && row.storagePath !== "—";
 }
 
