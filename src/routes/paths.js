@@ -5,6 +5,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   subscriptions: "/subscriptions",
   mostAppeared: "/questions/most-appeared",
+  predictionAnalysis: "/questions/prediction-analysis",
   mostTopics: "/questions/most-asked-topics",
   mostKeywords: "/questions/most-asked-keywords",
   predicted: "/questions/predicted",
@@ -36,6 +37,9 @@ export const INSIGHTS_TITLE = "Search reports";
 
 /** Starred questions students save to revise later (sidebar + list page). */
 export const STARRED_QUESTIONS_LABEL = "Starred questions";
+
+/** Retrospective proof of pre-exam question/topic coverage (sidebar). */
+export const PREDICTION_ANALYSIS_LABEL = "Prediction Analysis";
 
 /** AI-assembled practice papers from past-paper patterns (sidebar). */
 export const MODEL_PAPERS_LABEL = "AI Mock Papers";

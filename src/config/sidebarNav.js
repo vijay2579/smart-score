@@ -6,6 +6,7 @@ import {
   MODEL_PAPERS_LABEL,
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
+  PREDICTION_ANALYSIS_LABEL,
 } from "../routes/paths";
 import {
   BookOpenIcon,
@@ -32,6 +33,7 @@ export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscr
 
 export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
+  { to: ROUTES.predictionAnalysis, label: PREDICTION_ANALYSIS_LABEL, icon: ChartIcon },
   { to: ROUTES.mostTopics, label: KEY_TOPICS_LABEL, icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: KEYWORD_TRENDS_LABEL, icon: KeywordIcon },
   { to: ROUTES.predicted, label: MODEL_PAPERS_LABEL, icon: PredictIcon },

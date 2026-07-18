@@ -22,6 +22,7 @@ import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
 import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
 import SubjectMismatchPopover from "../syllabus/SubjectMismatchPopover";
+import PredictionFilterGenerateButton from "../predictionAnalysis/PredictionFilterGenerateButton";
 import "../../styles/core/GlobalFilterBar.scss";
 
 function XIcon(props) {
@@ -84,7 +85,9 @@ export default function GlobalFilterBar() {
   const isPaperArchivePage = pathname === ROUTES.browsePaper;
   const isModelPapersPage = pathname === ROUTES.predicted;
   const isSyllabusSearchPage = pathname === ROUTES.syllabusSearch;
+  const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
   const isSubjectOnlyBar = isModelPapersPage || isPaperArchivePage;
+  const isPredictionCompactBar = isPredictionAnalysisPage;
   const isLocked = isPaidSubject && !hasAccess;
   const hasSyllabusSearchResults = pageFilterPool !== null;
 
@@ -93,7 +96,10 @@ export default function GlobalFilterBar() {
   // actually ranked/filtered from that data — not Bookmarks or Syllabus
   // Search, whose pools come from elsewhere.
   const supportsSchemeFilter =
-    pathname === ROUTES.mostAppeared || pathname === ROUTES.mostTopics || pathname === ROUTES.mostKeywords;
+    pathname === ROUTES.mostAppeared ||
+    pathname === ROUTES.predictionAnalysis ||
+    pathname === ROUTES.mostTopics ||
+    pathname === ROUTES.mostKeywords;
 
   useEffect(() => {
     if (prevSubjectId.current !== subject?.id) {
@@ -119,7 +125,14 @@ export default function GlobalFilterBar() {
 
   const { data: questions = [] } = useGetMostAppearedQuestionsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
-    { skip: !subject?.id || isBookmarksPage || isSubjectOnlyBar || isSyllabusSearchPage },
+    {
+      skip:
+        !subject?.id ||
+        isBookmarksPage ||
+        isSubjectOnlyBar ||
+        isSyllabusSearchPage ||
+        isPredictionAnalysisPage,
+    },
   );
 
   const { data: bookmarks = [] } = useGetBookmarksQuery(user?.id, {
@@ -171,12 +184,15 @@ export default function GlobalFilterBar() {
   const filtersLocked = isLocked && !isBookmarksPage && !isSubjectOnlyBar;
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
+  const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
 
   return (
     <section
       className={`global-filter-bar shrink-0${
         isModelPapersPage ? " global-filter-bar--subject-only" : ""
-      }${isPaperArchivePage ? " global-filter-bar--paper-archive" : ""}`}
+      }${isPaperArchivePage ? " global-filter-bar--paper-archive" : ""}${
+        isPredictionCompactBar ? " global-filter-bar--prediction-analysis" : ""
+      }`}
       aria-label="Subject and question filters"
     >
       <div className="global-filter-bar__inner">
@@ -187,15 +203,24 @@ export default function GlobalFilterBar() {
               isSyllabusSearchPage && subjectMismatchMessage
                 ? " global-filter-bar__subject--mismatch-open"
                 : ""
-            }`}
+            }${isPredictionCompactBar ? " global-filter-bar__subject--prediction" : ""}`}
           >
-            <SubjectPicker bar className="w-full" />
-            {isSyllabusSearchPage && subjectMismatchMessage && (
-              <SubjectMismatchPopover
-                anchorRef={subjectAnchorRef}
-                message={subjectMismatchMessage}
-                onDismiss={dismissSubjectMismatch}
-              />
+            {isPredictionCompactBar ? (
+              <div className="global-filter-bar__subject-prediction">
+                <SubjectPicker bar className="w-full" />
+                <PredictionFilterGenerateButton />
+              </div>
+            ) : (
+              <>
+                <SubjectPicker bar className="w-full" />
+                {isSyllabusSearchPage && subjectMismatchMessage && (
+                  <SubjectMismatchPopover
+                    anchorRef={subjectAnchorRef}
+                    message={subjectMismatchMessage}
+                    onDismiss={dismissSubjectMismatch}
+                  />
+                )}
+              </>
             )}
           </div>
 
@@ -217,7 +242,7 @@ export default function GlobalFilterBar() {
             </div>
           )}
 
-          {!isSubjectOnlyBar && (
+          {!isSubjectOnlyBar && !isPredictionCompactBar && (
             <div className="global-filter-bar__filters-col">
             <div className="global-filter-bar__filters">
               {showFilters && (
@@ -235,6 +260,8 @@ export default function GlobalFilterBar() {
                       />
                     </div>
                   )}
+                  {showQuestionFacetFilters && (
+                    <>
                   <div className="global-filter-bar__filter-item">
                     <MultiSelectFilter
                       label="Marks"
@@ -279,6 +306,8 @@ export default function GlobalFilterBar() {
                       fill
                     />
                   </div>
+                    </>
+                  )}
                 </>
               )}
               {!showFilters && (

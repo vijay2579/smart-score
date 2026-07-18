@@ -34,6 +34,7 @@ import { ROUTES } from "./routes/paths";
 // keeping them out of the main bundle means signing in/browsing the
 // dashboard doesn't pay for charts or PDF rendering it never uses.
 const MostAppearedQuestionsPage = lazy(() => import("./pages/MostAppearedQuestionsPage"));
+const PredictionAnalysisPage = lazy(() => import("./pages/PredictionAnalysisPage"));
 const MostAskedTopicsPage = lazy(() => import("./pages/MostAskedTopicsPage"));
 const MostAskedKeywordsPage = lazy(() => import("./pages/MostAskedKeywordsPage"));
 const PredictedQuestionsPage = lazy(() => import("./pages/PredictedQuestionsPage"));
@@ -119,6 +120,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <MostAppearedQuestionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.predictionAnalysis}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <PredictionAnalysisPage />
                 </Suspense>
               }
             />

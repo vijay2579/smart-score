@@ -48,6 +48,8 @@ export const {
   useAddBookmarkMutation,
   useRemoveBookmarkMutation,
   useGetPapersForSubjectQuery,
+  useGetPredictionRetrospectiveAnalysisQuery,
+  useGeneratePredictionAnalysisMutation,
   useGetSchemesForSubjectQuery,
   useGetPaperQuestionsQuery,
   useGetCachedModelPapersQuery,

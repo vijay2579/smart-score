@@ -111,5 +111,47 @@ export function buildPaperEndpoints(builder) {
       },
       invalidatesTags: (result, error, subjectId) => [{ type: "ModelPapers", id: subjectId }],
     }),
+
+    getPredictionRetrospectiveAnalysis: builder.query({
+      async queryFn({ subjectId, schemeIds = [] }) {
+        if (!subjectId) return { data: null };
+
+        const { data, error } = await supabase.functions.invoke("prediction-retrospective-report", {
+          body: { subjectId, schemeIds, mode: "stats" },
+        });
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
+
+        const analysis = data?.analysis ?? null;
+        if (analysis && data?.status) {
+          analysis.ai_status = analysis.ai_status ?? data.status;
+        }
+        return { data: analysis };
+      },
+      providesTags: (result, error, { subjectId, schemeIds = [] }) => [
+        { type: "PredictionAnalysis", id: `${subjectId}:${[...schemeIds].sort().join(",")}` },
+      ],
+    }),
+
+    generatePredictionAnalysis: builder.mutation({
+      async queryFn({ subjectId, schemeIds = [], forceRegenerate = true }) {
+        if (!subjectId) return { error: { message: "subjectId is required" } };
+
+        const { data, error } = await supabase.functions.invoke("prediction-retrospective-report", {
+          body: { subjectId, schemeIds, mode: "generate", forceRegenerate },
+        });
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
+
+        const analysis = data?.analysis ?? null;
+        if (analysis && data?.status) {
+          analysis.ai_status = analysis.ai_status ?? data.status;
+        }
+        return { data: { analysis, status: data?.status } };
+      },
+      invalidatesTags: (result, error, { subjectId, schemeIds = [] }) => [
+        { type: "PredictionAnalysis", id: `${subjectId}:${[...schemeIds].sort().join(",")}` },
+      ],
+    }),
   };
 }

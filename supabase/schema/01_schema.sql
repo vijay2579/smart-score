@@ -38,6 +38,7 @@ DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP FUNCTION IF EXISTS public.seed_default_vtu_schemes_for_program(UUID, UUID) CASCADE;
 DROP FUNCTION IF EXISTS public.trg_seed_default_vtu_schemes() CASCADE;
 DROP TABLE IF EXISTS paper_processing_issue CASCADE;
+DROP TABLE IF EXISTS prediction_retrospective_report CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
 DROP TABLE IF EXISTS ai_extraction_result CASCADE;
 DROP TABLE IF EXISTS user_progress CASCADE;
@@ -1737,6 +1738,32 @@ CREATE TABLE IF NOT EXISTS public.model_question_paper (
 
 CREATE INDEX IF NOT EXISTS model_question_paper_subject_id_idx
   ON public.model_question_paper (subject_id);
+
+-- ============================================================
+-- 9. AI-enhanced prediction retrospective reports (cache table)
+--
+-- Backs the Prediction Analysis page: the
+-- prediction-retrospective-report Edge Function runs Gemini once
+-- per subject + scheme filter + latest paper, then caches the
+-- AI-adjusted preparedness report here for every student.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.prediction_retrospective_report (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject_id UUID NOT NULL REFERENCES public.subject(id) ON DELETE CASCADE,
+  scheme_key TEXT NOT NULL DEFAULT '',
+  latest_paper_id UUID NOT NULL REFERENCES public.question_paper(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'generating' CHECK (status IN ('generating', 'ready', 'failed')),
+  stats_analysis JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ai_report JSONB,
+  model_used TEXT,
+  generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (subject_id, scheme_key, latest_paper_id)
+);
+
+CREATE INDEX IF NOT EXISTS prediction_retrospective_report_subject_id_idx
+  ON public.prediction_retrospective_report (subject_id);
 
 -- Public bucket for uploaded/scanned past-paper PDFs.
 -- Path layout: {university}/{program}/{branch}/{subject_code}/{filename}.pdf

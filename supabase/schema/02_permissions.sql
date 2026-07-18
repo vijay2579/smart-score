@@ -95,6 +95,7 @@ GRANT SELECT ON public.question_solution TO authenticated;
 -- content/catalog table — all writes happen via the service-role-
 -- only generate-model-papers Edge Function.
 GRANT SELECT ON public.model_question_paper TO authenticated;
+GRANT SELECT ON public.prediction_retrospective_report TO authenticated;
 
 -- Views are separate grantable objects from their underlying tables.
 GRANT SELECT ON public.question_with_appearances TO authenticated;
@@ -477,6 +478,13 @@ ALTER TABLE public.model_question_paper ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Authenticated users can view model question papers" ON public.model_question_paper;
 CREATE POLICY "Authenticated users can view model question papers"
   ON public.model_question_paper FOR SELECT
+  TO authenticated
+  USING (true);
+
+ALTER TABLE public.prediction_retrospective_report ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Authenticated users can view prediction retrospective reports" ON public.prediction_retrospective_report;
+CREATE POLICY "Authenticated users can view prediction retrospective reports"
+  ON public.prediction_retrospective_report FOR SELECT
   TO authenticated
   USING (true);
 
@@ -1041,6 +1049,592 @@ GRANT EXECUTE ON FUNCTION public.get_question_appearance_counts_by_scheme(UUID, 
 
 
 -- ============================================================
+-- Prediction retrospective: marks/questions/topics coverage
+-- ============================================================
+-- Sort key for chronological paper ordering (year + first session month).
+CREATE OR REPLACE FUNCTION public.paper_session_sort_key(p_year SMALLINT, p_session TEXT)
+RETURNS INTEGER
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  WITH cleaned AS (
+    SELECT lower(
+      regexp_replace(
+        split_part(regexp_replace(coalesce(p_session, ''), '[^A-Za-z/]', '', 'g'), '/', 1),
+        '[^a-z]',
+        '',
+        'g'
+      )
+    ) AS first_token
+  )
+  SELECT (COALESCE(p_year, 0) * 100)
+    + CASE (SELECT first_token FROM cleaned)
+        WHEN 'jan' THEN 1 WHEN 'january' THEN 1
+        WHEN 'feb' THEN 2 WHEN 'february' THEN 2
+        WHEN 'mar' THEN 3 WHEN 'march' THEN 3
+        WHEN 'apr' THEN 4 WHEN 'april' THEN 4
+        WHEN 'may' THEN 5
+        WHEN 'jun' THEN 6 WHEN 'june' THEN 6
+        WHEN 'jul' THEN 7 WHEN 'july' THEN 7
+        WHEN 'aug' THEN 8 WHEN 'august' THEN 8
+        WHEN 'sep' THEN 9 WHEN 'september' THEN 9
+        WHEN 'oct' THEN 10 WHEN 'october' THEN 10
+        WHEN 'nov' THEN 11 WHEN 'november' THEN 11
+        WHEN 'dec' THEN 12 WHEN 'december' THEN 12
+        ELSE 6
+      END;
+$$;
+
+-- Shared normalizer for cross-row repeat matching in prediction analysis.
+CREATE OR REPLACE FUNCTION public.normalize_question_text(p_text TEXT)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT lower(trim(regexp_replace(coalesce(p_text, ''), '\s+', ' ', 'g')));
+$$;
+
+-- Same identity rules as ingestion dedup: exact row, normalized wording, or
+-- cosine similarity >= 0.93 when embeddings exist on both questions.
+CREATE OR REPLACE FUNCTION public.questions_match_for_prediction(
+  p_left_question_id UUID,
+  p_right_question_id UUID,
+  p_similarity_threshold NUMERIC DEFAULT 0.93
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT
+    p_left_question_id = p_right_question_id
+    OR (
+      public.normalize_question_text(l.question_text) <> ''
+      AND public.normalize_question_text(l.question_text)
+        = public.normalize_question_text(r.question_text)
+    )
+    OR (
+      l.embedding IS NOT NULL
+      AND r.embedding IS NOT NULL
+      AND (1 - (l.embedding <=> r.embedding)) >= p_similarity_threshold
+    )
+  FROM public.question l
+  CROSS JOIN public.question r
+  WHERE l.id = p_left_question_id
+    AND r.id = p_right_question_id;
+$$;
+
+-- Uses only papers strictly before the latest sitting to rank top questions
+-- and trending topics, then measures how much of the latest exam's marks /
+-- questions / topics that pre-exam intelligence would already have covered.
+-- Requires at least 4 completed papers before the latest one.
+-- Exposed to PostgREST with exactly (uuid, uuid[]) — same shape the app
+-- sends via supabase.rpc(). Limits are fixed inside the function body.
+DROP FUNCTION IF EXISTS public.get_prediction_retrospective_analysis(UUID, UUID[], INTEGER, INTEGER);
+
+CREATE OR REPLACE FUNCTION public.get_prediction_retrospective_analysis(
+  p_subject_id UUID,
+  p_scheme_ids UUID[] DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_min_prior_papers CONSTANT INTEGER := 4;
+  v_top_question_limit CONSTANT INTEGER := 20;
+  v_top_topic_limit CONSTANT INTEGER := 5;
+BEGIN
+  RETURN COALESCE(
+    (
+      WITH alias_ids AS (
+    SELECT sa.id
+    FROM public.subject_alias sa
+    WHERE sa.subject_id = p_subject_id
+      AND (
+        p_scheme_ids IS NULL
+        OR array_length(p_scheme_ids, 1) IS NULL
+        OR sa.scheme_id = ANY(p_scheme_ids)
+      )
+  ),
+  papers AS (
+    SELECT
+      qp.id,
+      qp.year,
+      qp.session,
+      qp.exam_variant,
+      public.paper_session_sort_key(qp.year, qp.session) AS sort_key
+    FROM public.question_paper qp
+    WHERE qp.subject_alias_id IN (SELECT id FROM alias_ids)
+      AND qp.processing_status = 'completed'
+  ),
+  latest_paper AS (
+    SELECT p.*
+    FROM papers p
+    ORDER BY
+      p.sort_key DESC,
+      CASE WHEN p.exam_variant = 'REGULAR' THEN 0 ELSE 1 END,
+      p.year DESC,
+      p.id DESC
+    LIMIT 1
+  ),
+  prior_papers AS (
+    SELECT p.*
+    FROM papers p
+    CROSS JOIN latest_paper lp
+    WHERE p.sort_key < lp.sort_key
+  ),
+  prior_counts AS (
+    SELECT COUNT(*)::INT AS prior_paper_count FROM prior_papers
+  ),
+  appearance_base AS (
+    SELECT
+      qa.id AS appearance_id,
+      qa.question_paper_id,
+      qa.question_id,
+      q.question_text,
+      q.content,
+      q.marks,
+      q.question_type,
+      q.topic_id,
+      t.name AS topic_name
+    FROM public.question_appearance qa
+    JOIN public.question q ON q.id = qa.question_id
+    JOIN public.topic t ON t.id = q.topic_id
+    WHERE q.is_active = true
+      AND t.subject_id = p_subject_id
+      AND (
+        p_scheme_ids IS NULL
+        OR array_length(p_scheme_ids, 1) IS NULL
+        OR qa.scheme_id = ANY(p_scheme_ids)
+      )
+  ),
+  prior_appearances AS (
+    SELECT ab.*
+    FROM appearance_base ab
+    JOIN prior_papers pp ON pp.id = ab.question_paper_id
+  ),
+  latest_appearances AS (
+    SELECT ab.*
+    FROM appearance_base ab
+    JOIN latest_paper lp ON lp.id = ab.question_paper_id
+  ),
+  prior_question_stats AS (
+    SELECT
+      q.id AS question_id,
+      q.question_text,
+      q.content,
+      q.marks,
+      q.question_type,
+      t.id AS topic_id,
+      t.name AS topic_name,
+      COUNT(*)::INT AS prior_appearance_count
+    FROM prior_appearances pa
+    JOIN public.question q ON q.id = pa.question_id
+    JOIN public.topic t ON t.id = q.topic_id
+    GROUP BY q.id, q.question_text, q.content, q.marks, q.question_type, t.id, t.name
+  ),
+  ranked_prior_questions AS (
+    SELECT
+      pqs.question_id,
+      pqs.question_text,
+      pqs.content,
+      pqs.marks,
+      pqs.question_type,
+      pqs.topic_id,
+      pqs.topic_name,
+      pqs.prior_appearance_count,
+      ROW_NUMBER() OVER (
+        ORDER BY pqs.prior_appearance_count DESC, pqs.marks DESC NULLS LAST, pqs.question_text
+      )::INT AS repeat_rank
+    FROM prior_question_stats pqs
+  ),
+  predicted_questions AS (
+    SELECT *
+    FROM prior_question_stats
+    ORDER BY prior_appearance_count DESC, marks DESC NULLS LAST, question_text
+    LIMIT v_top_question_limit
+  ),
+  prior_topic_stats AS (
+    SELECT
+      t.id AS topic_id,
+      t.name AS topic_name,
+      COUNT(DISTINCT pa.question_id)::INT AS question_count,
+      COUNT(*)::INT AS total_appearances
+    FROM prior_appearances pa
+    JOIN public.question q ON q.id = pa.question_id
+    JOIN public.topic t ON t.id = q.topic_id
+    GROUP BY t.id, t.name
+  ),
+  predicted_topics AS (
+    SELECT *
+    FROM prior_topic_stats
+    ORDER BY total_appearances DESC, question_count DESC, topic_name
+    LIMIT v_top_topic_limit
+  ),
+  latest_totals AS (
+    SELECT
+      (SELECT COUNT(*)::INT FROM latest_appearances) AS question_count,
+      CASE
+        WHEN ABS(raw.raw_total - 200) <= 15 THEN 200
+        WHEN ABS(raw.raw_total - 100) <= 12 THEN 100
+        ELSE raw.raw_total
+      END AS total_marks
+    FROM (
+      SELECT COALESCE(SUM(COALESCE(la.marks, 0)), 0)::INT AS raw_total
+      FROM latest_appearances la
+    ) raw
+  ),
+  latest_scored AS (
+    SELECT
+      la.*,
+      best.prior_question_id AS matched_prior_question_id,
+      best.prior_appearance_count AS matched_prior_appearance_count,
+      (best.prior_question_id IS NOT NULL) AS is_prepared
+    FROM latest_appearances la
+    LEFT JOIN LATERAL (
+      SELECT
+        rp.question_id AS prior_question_id,
+        rp.prior_appearance_count
+      FROM ranked_prior_questions rp
+      WHERE public.questions_match_for_prediction(la.question_id, rp.question_id)
+      ORDER BY rp.prior_appearance_count DESC, rp.repeat_rank ASC
+      LIMIT 1
+    ) best ON true
+  ),
+  latest_hits AS (
+    SELECT ls.*
+    FROM latest_scored ls
+    WHERE ls.is_prepared
+  ),
+  hit_totals AS (
+    SELECT
+      COUNT(*)::INT AS question_hits,
+      COALESCE(SUM(COALESCE(lh.marks, 0)), 0)::INT AS prepared_marks
+    FROM latest_hits lh
+  ),
+  latest_topic_ids AS (
+    SELECT DISTINCT la.topic_id FROM latest_appearances la
+  ),
+  topic_hits AS (
+    SELECT COUNT(*)::INT AS topics_hit
+    FROM predicted_topics pt
+    WHERE pt.topic_id IN (SELECT topic_id FROM latest_topic_ids)
+  ),
+  study_depth_tier_defs AS (
+    SELECT unnest(ARRAY[20, 30, 40])::INT AS study_question_count
+  ),
+  study_depth_tier_hits AS (
+    SELECT DISTINCT
+      td.study_question_count,
+      la.question_id,
+      la.marks
+    FROM study_depth_tier_defs td
+    JOIN latest_appearances la ON true
+    WHERE EXISTS (
+      SELECT 1
+      FROM ranked_prior_questions rp
+      WHERE rp.repeat_rank <= td.study_question_count
+        AND (
+          public.questions_match_for_prediction(la.question_id, rp.question_id)
+          OR la.topic_id = rp.topic_id
+        )
+    )
+  ),
+  study_depth_tiers AS (
+    SELECT
+      td.study_question_count,
+      COUNT(h.question_id)::INT AS covered_questions,
+      COALESCE(SUM(h.marks), 0)::INT AS covered_marks
+    FROM study_depth_tier_defs td
+    LEFT JOIN study_depth_tier_hits h
+      ON h.study_question_count = td.study_question_count
+    GROUP BY td.study_question_count
+  ),
+  study_pool_tiers AS (
+    SELECT
+      td.study_question_count,
+      COUNT(rp.question_id)::INT AS pool_questions,
+      COALESCE(SUM(COALESCE(rp.marks, 0)), 0)::INT AS pool_marks,
+      COALESCE(ROUND(AVG(rp.prior_appearance_count), 1), 0)::NUMERIC AS avg_repeat_count,
+      COUNT(DISTINCT rp.topic_id)::INT AS pool_topics
+    FROM study_depth_tier_defs td
+    LEFT JOIN ranked_prior_questions rp
+      ON rp.repeat_rank <= td.study_question_count
+    GROUP BY td.study_question_count
+  ),
+  study_topic_tiers AS (
+    SELECT
+      td.study_question_count,
+      COUNT(DISTINCT la.topic_id)::INT AS exam_topics_covered
+    FROM study_depth_tier_defs td
+    JOIN latest_appearances la ON true
+    WHERE la.topic_id IN (
+      SELECT rp.topic_id
+      FROM ranked_prior_questions rp
+      WHERE rp.repeat_rank <= td.study_question_count
+    )
+    GROUP BY td.study_question_count
+  ),
+  repeat_bank_stats AS (
+    SELECT COUNT(*)::INT AS distinct_repeat_questions
+    FROM prior_question_stats
+  )
+  SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM latest_paper) THEN
+      jsonb_build_object(
+        'eligible', false,
+        'reason', 'no_latest_paper',
+        'prior_paper_count', 0,
+        'required_prior_papers', v_min_prior_papers
+      )
+    WHEN (SELECT prior_paper_count FROM prior_counts) < v_min_prior_papers THEN
+      jsonb_build_object(
+        'eligible', false,
+        'reason', 'insufficient_papers',
+        'prior_paper_count', (SELECT prior_paper_count FROM prior_counts),
+        'required_prior_papers', v_min_prior_papers,
+        'latest_paper', (
+          SELECT jsonb_build_object(
+            'id', lp.id,
+            'year', lp.year,
+            'session', lp.session,
+            'exam_variant', lp.exam_variant,
+            'sort_key', lp.sort_key
+          )
+          FROM latest_paper lp
+        )
+      )
+    ELSE
+      jsonb_build_object(
+        'eligible', true,
+        'required_prior_papers', v_min_prior_papers,
+        'prior_paper_count', (SELECT prior_paper_count FROM prior_counts),
+        'latest_paper', (
+          SELECT jsonb_build_object(
+            'id', lp.id,
+            'year', lp.year,
+            'session', lp.session,
+            'exam_variant', lp.exam_variant,
+            'sort_key', lp.sort_key
+          )
+          FROM latest_paper lp
+        ),
+        'latest_exam', jsonb_build_object(
+          'question_count', COALESCE((SELECT question_count FROM latest_totals), 0),
+          'total_marks', COALESCE((SELECT total_marks FROM latest_totals), 0)
+        ),
+        'exam_snapshot', jsonb_build_object(
+          'distinct_repeat_questions', COALESCE((SELECT distinct_repeat_questions FROM repeat_bank_stats), 0),
+          'ranked_questions_available', COALESCE((SELECT COUNT(*)::INT FROM ranked_prior_questions), 0)
+        ),
+        'study_depth_report', jsonb_build_object(
+          'total_marks', COALESCE((SELECT total_marks FROM latest_totals), 0),
+          'total_questions', COALESCE((SELECT question_count FROM latest_totals), 0),
+          'tiers', COALESCE(
+            (
+              SELECT jsonb_agg(
+                jsonb_build_object(
+                  'study_question_count', sdt.study_question_count,
+                  'pool_questions', COALESCE(spt.pool_questions, 0),
+                  'pool_marks', COALESCE(spt.pool_marks, 0),
+                  'avg_repeat_count', COALESCE(spt.avg_repeat_count, 0),
+                  'pool_topics', COALESCE(spt.pool_topics, 0),
+                  'exam_topics_covered', COALESCE(stt.exam_topics_covered, 0),
+                  'covered_marks', sdt.covered_marks,
+                  'covered_questions', sdt.covered_questions,
+                  'marks_rate', CASE
+                    WHEN COALESCE((SELECT total_marks FROM latest_totals), 0) > 0
+                      THEN round((
+                        sdt.covered_marks::NUMERIC
+                        / (SELECT total_marks FROM latest_totals)
+                      ) * 100)::INT
+                    ELSE 0
+                  END,
+                  'question_rate', CASE
+                    WHEN COALESCE((SELECT question_count FROM latest_totals), 0) > 0
+                      THEN round((
+                        sdt.covered_questions::NUMERIC
+                        / (SELECT question_count FROM latest_totals)
+                      ) * 100)::INT
+                    ELSE 0
+                  END
+                )
+                ORDER BY sdt.study_question_count
+              )
+              FROM study_depth_tiers sdt
+              LEFT JOIN study_pool_tiers spt
+                ON spt.study_question_count = sdt.study_question_count
+              LEFT JOIN study_topic_tiers stt
+                ON stt.study_question_count = sdt.study_question_count
+            ),
+            '[]'::jsonb
+          )
+        ),
+        'preparedness', jsonb_build_object(
+          'prepared_marks', COALESCE((SELECT prepared_marks FROM hit_totals), 0),
+          'total_marks', COALESCE((SELECT total_marks FROM latest_totals), 0),
+          'marks_rate', CASE
+            WHEN COALESCE((SELECT total_marks FROM latest_totals), 0) > 0
+              THEN round((
+                COALESCE((SELECT prepared_marks FROM hit_totals), 0)::NUMERIC
+                / (SELECT total_marks FROM latest_totals)
+              ) * 100)::INT
+            ELSE 0
+          END,
+          'question_hits', COALESCE((SELECT question_hits FROM hit_totals), 0),
+          'question_count', COALESCE((SELECT question_count FROM latest_totals), 0),
+          'question_rate', CASE
+            WHEN COALESCE((SELECT question_count FROM latest_totals), 0) > 0
+              THEN round((
+                COALESCE((SELECT question_hits FROM hit_totals), 0)::NUMERIC
+                / (SELECT question_count FROM latest_totals)
+              ) * 100)::INT
+            ELSE 0
+          END,
+          'topics_hit', COALESCE((SELECT topics_hit FROM topic_hits), 0),
+          'topics_total', v_top_topic_limit,
+          'topics_rate', CASE
+            WHEN v_top_topic_limit > 0
+              THEN round((
+                COALESCE((SELECT topics_hit FROM topic_hits), 0)::NUMERIC
+                / v_top_topic_limit
+              ) * 100)::INT
+            ELSE 0
+          END
+        ),
+        'predicted_questions', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', pq.question_id,
+                'question_text', pq.question_text,
+                'content', pq.content,
+                'marks', pq.marks,
+                'question_type', pq.question_type,
+                'topic_name', pq.topic_name,
+                'prior_appearance_count', pq.prior_appearance_count,
+                'appeared_on_latest_exam', EXISTS (
+                  SELECT 1
+                  FROM latest_scored ls
+                  WHERE ls.is_prepared
+                    AND (
+                      ls.matched_prior_question_id = pq.question_id
+                      OR public.questions_match_for_prediction(ls.question_id, pq.question_id)
+                    )
+                )
+              )
+              ORDER BY pq.prior_appearance_count DESC, pq.marks DESC NULLS LAST, pq.question_text
+            )
+            FROM predicted_questions pq
+          ),
+          '[]'::jsonb
+        ),
+        'predicted_topics', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', pt.topic_id,
+                'name', pt.topic_name,
+                'question_count', pt.question_count,
+                'total_appearances', pt.total_appearances,
+                'appeared_on_latest_exam', pt.topic_id IN (SELECT topic_id FROM latest_topic_ids)
+              )
+              ORDER BY pt.total_appearances DESC, pt.question_count DESC, pt.topic_name
+            )
+            FROM predicted_topics pt
+          ),
+          '[]'::jsonb
+        ),
+        'prior_repeat_pool', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', pqs.question_id,
+                'question_text', pqs.question_text,
+                'content', pqs.content,
+                'marks', pqs.marks,
+                'question_type', pqs.question_type,
+                'topic_name', pqs.topic_name,
+                'prior_appearance_count', pqs.prior_appearance_count
+              )
+              ORDER BY pqs.prior_appearance_count DESC, pqs.marks DESC NULLS LAST, pqs.question_text
+            )
+            FROM prior_question_stats pqs
+            WHERE pqs.prior_appearance_count >= 2
+            LIMIT 40
+          ),
+          '[]'::jsonb
+        ),
+        'ranked_prior_questions', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', rp.question_id,
+                'question_text', rp.question_text,
+                'content', rp.content,
+                'marks', rp.marks,
+                'question_type', rp.question_type,
+                'topic_name', rp.topic_name,
+                'topic_id', rp.topic_id,
+                'prior_appearance_count', rp.prior_appearance_count,
+                'repeat_rank', rp.repeat_rank
+              )
+              ORDER BY rp.repeat_rank
+            )
+            FROM ranked_prior_questions rp
+            WHERE rp.repeat_rank <= 50
+          ),
+          '[]'::jsonb
+        ),
+        'latest_exam_questions', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', la.question_id,
+                'question_text', la.question_text,
+                'content', la.content,
+                'marks', la.marks,
+                'question_type', la.question_type,
+                'topic_name', la.topic_name,
+                'topic_id', la.topic_id,
+                'was_predicted', ls.is_prepared,
+                'matched_prior_question_id', ls.matched_prior_question_id,
+                'matched_prior_appearance_count', COALESCE(ls.matched_prior_appearance_count, 0)
+              )
+              ORDER BY la.marks DESC NULLS LAST, la.question_text
+            )
+            FROM latest_appearances la
+            JOIN latest_scored ls ON ls.appearance_id = la.appearance_id
+          ),
+          '[]'::jsonb
+        )
+      )
+  END
+      FROM (SELECT 1) AS anchor
+    ),
+    jsonb_build_object(
+      'eligible', false,
+      'reason', 'no_data',
+      'prior_paper_count', 0,
+      'required_prior_papers', v_min_prior_papers
+    )
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.paper_session_sort_key(SMALLINT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.paper_session_sort_key(SMALLINT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.normalize_question_text(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.normalize_question_text(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.questions_match_for_prediction(UUID, UUID, NUMERIC) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.questions_match_for_prediction(UUID, UUID, NUMERIC) TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_prediction_retrospective_analysis(UUID, UUID[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_prediction_retrospective_analysis(UUID, UUID[]) TO service_role;
+
+
+-- ============================================================
 -- (e.1) Admin: manually fix a paper's curriculum scheme
 -- ============================================================
 -- Covers every case handle-paper-upload flags instead of guessing
@@ -1388,6 +1982,7 @@ BEGIN
 
   DELETE FROM public.syllabus_search_report WHERE subject_id = p_subject_id;
   DELETE FROM public.model_question_paper WHERE subject_id = p_subject_id;
+  DELETE FROM public.prediction_retrospective_report WHERE subject_id = p_subject_id;
   DELETE FROM public.subject_pricing WHERE subject_id = p_subject_id;
   DELETE FROM public.subject_alias WHERE subject_id = p_subject_id;
   DELETE FROM public.subject WHERE id = p_subject_id;

@@ -1,6 +1,7 @@
 export const CONTENT_API_TAG_TYPES = [
   "Bookmark",
   "ModelPapers",
+  "PredictionAnalysis",
   "Subscription",
   "SubjectPricing",
   "PricingConfig",
