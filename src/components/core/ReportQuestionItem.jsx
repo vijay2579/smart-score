@@ -18,13 +18,14 @@ export default function ReportQuestionItem({
   studyMinutes,
   howToAnswer,
   schemeIds,
+  omitListWrapper = false,
 }) {
   const marks = Number(question.marks) || 0;
   const typeLabel = formatQuestionType(question.question_type);
   const tierLabel = tier ? TIER_LABELS[tier] : null;
 
-  return (
-    <li id={question.id ? `question-${question.id}` : undefined} className="qs-report__matched-item">
+  const content = (
+    <>
       <div className="qs-report__matched-item-head">
         <div className="qs-report__matched-meta">
           {rank != null && <span className="qs-report__matched-rank">{rank}</span>}
@@ -78,6 +79,14 @@ export default function ReportQuestionItem({
           size="sm"
         />
       </div>
+    </>
+  );
+
+  if (omitListWrapper) return content;
+
+  return (
+    <li id={question.id ? `question-${question.id}` : undefined} className="qs-report__matched-item">
+      {content}
     </li>
   );
 }

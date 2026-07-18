@@ -1,17 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../utils/supabase";
 
 export default function useQuestionSolutions(questions = []) {
   const [solutionsById, setSolutionsById] = useState({});
+  const questionIdsKey = useMemo(
+    () => questions.map((question) => question.id).filter(Boolean).join(","),
+    [questions],
+  );
 
   useEffect(() => {
-    if (!questions.length) {
-      setSolutionsById({});
+    if (!questionIdsKey) {
+      setSolutionsById((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       return undefined;
     }
 
     let cancelled = false;
-    const ids = questions.map((question) => question.id).filter(Boolean);
+    const ids = questionIdsKey.split(",");
 
     supabase
       .from("question_solution")
@@ -29,7 +33,7 @@ export default function useQuestionSolutions(questions = []) {
     return () => {
       cancelled = true;
     };
-  }, [questions]);
+  }, [questionIdsKey]);
 
   return solutionsById;
 }

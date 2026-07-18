@@ -22,6 +22,41 @@ async function fetchSchemeScopedCounts(subjectId, schemeIds) {
   };
 }
 
+const QUESTION_PAGE_SIZE = 1000;
+
+async function fetchAllQuestionsForTopics(topicIds, { search = "" } = {}) {
+  const rows = [];
+  let from = 0;
+  const trimmed = search.trim();
+  const escaped = trimmed ? trimmed.replace(/[%_,]/g, "\\$&") : "";
+
+  while (true) {
+    let request = supabase
+      .from("question")
+      .select(
+        "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
+      )
+      .in("topic_id", topicIds)
+      .eq("is_active", true)
+      .order("occurrence_count", { ascending: false })
+      .range(from, from + QUESTION_PAGE_SIZE - 1);
+
+    if (escaped) {
+      request = request.ilike("question_text", `%${escaped}%`);
+    }
+
+    const { data, error } = await request;
+    if (error) return { data: null, error };
+
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (batch.length < QUESTION_PAGE_SIZE) break;
+    from += QUESTION_PAGE_SIZE;
+  }
+
+  return { data: rows, error: null };
+}
+
 export function buildQuestionEndpoints(builder) {
   return {
     // ── Most Appeared Questions ──────────────────────────────────
@@ -53,47 +88,22 @@ export function buildQuestionEndpoints(builder) {
         if (countsError) return { error: countsError };
 
         const hasSchemeFilter = rawCounts !== null;
-        let countByQuestionId = null;
-        if (hasSchemeFilter) {
-          const topCounts = [...rawCounts.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 100);
-          if (topCounts.length === 0) return { data: [] };
-          countByQuestionId = new Map(topCounts);
-        }
+        const countByQuestionId = hasSchemeFilter ? rawCounts : null;
 
-        let request = supabase
-          .from("question")
-          .select(
-            "id, question_text, content, marks, question_type, difficulty, concept, keywords, occurrence_count, ai_importance_score, topic_id",
-          )
-          .in("topic_id", topicIds)
-          .eq("is_active", true);
-
-        if (hasSchemeFilter) {
-          request = request.in("id", [...countByQuestionId.keys()]);
-        } else {
-          request = request.order("occurrence_count", { ascending: false }).limit(100);
-        }
-
-        const trimmed = search.trim();
-        if (trimmed) {
-          const escaped = trimmed.replace(/[%_,]/g, "\\$&");
-          request = request.ilike("question_text", `%${escaped}%`);
-        }
-
-        const { data, error } = await request;
+        const { data: rawQuestions, error } = await fetchAllQuestionsForTopics(topicIds, { search });
         if (error) return { error };
 
         const topicById = new Map((topics ?? []).map((t) => [t.id, t.name]));
-        let questions = (data ?? []).map((q) => ({
+        let questions = (rawQuestions ?? []).map((q) => ({
           ...q,
           topic_name: topicById.get(q.topic_id) ?? "",
           occurrence_count: hasSchemeFilter ? countByQuestionId.get(q.id) ?? 0 : q.occurrence_count,
         }));
 
         if (hasSchemeFilter) {
-          questions = questions.sort((a, b) => b.occurrence_count - a.occurrence_count);
+          questions = questions
+            .filter((q) => q.occurrence_count > 0)
+            .sort((a, b) => b.occurrence_count - a.occurrence_count);
         }
 
         return { data: questions };

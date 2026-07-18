@@ -913,10 +913,12 @@
   }
 
   &__matched-rank {
-    display: grid;
-    place-items: center;
-    width: 1.35rem;
-    height: 1.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.4rem;
     border-radius: 999px;
     border: 1px solid #e2e8f0;
     background: #fff;
@@ -924,6 +926,7 @@
     font-weight: 800;
     color: #334155;
     flex-shrink: 0;
+    margin-right: 0.15rem;
   }
 
   &__meta-tile {

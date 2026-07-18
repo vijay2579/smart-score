@@ -257,6 +257,14 @@ function isActionableIssue(issue) {
   return !issue.resolvedAt && (issue.outcome === "flagged" || issue.outcome === "failed" || issue.outcome === "rejected");
 }
 
+function isTrackedIssueRow(issue) {
+  return typeof issue?.id === "string" && !issue.id.startsWith("legacy-");
+}
+
+export function paperRowIsProcessing(row) {
+  return row?.processingStatus === "processing" || row?.processingStatus === "pending";
+}
+
 function dedupeActionableByIssueCode(issues) {
   const byCode = new Map();
   for (const issue of issues) {
@@ -320,6 +328,16 @@ export function buildAdminPaperRows(paperRows, issueRows) {
       paperStatusRow = null;
     }
 
+    const processingStatus = paper?.processing_status ?? null;
+    const isProcessing = processingStatus === "processing" || processingStatus === "pending";
+    const isCompleted = processingStatus === "completed";
+
+    // Once extraction has started or finished, old upload-stage rejections
+    // (header unreadable, upload_failed, …) are no longer the current state.
+    if (paper && (isCompleted || isProcessing)) {
+      issues = issues.filter((issue) => !(issue.stage === "upload" && !issue.resolvedAt));
+    }
+
     // A legacy failed-paper status row (no matching tracked issue row)
     // doubles as its own actionable "failed" item so Retry still shows;
     // once a tracked issue row exists for the same paper, defer to that
@@ -327,13 +345,20 @@ export function buildAdminPaperRows(paperRows, issueRows) {
     const trackedByIssue = paper ? issues.some((issue) => issue.questionPaperId === paper.id) : false;
     const legacyActionable = paperStatusRow && paperStatusRow.outcome === "failed" && !trackedByIssue ? [paperStatusRow] : [];
 
-    const actionableIssues = dedupeActionableByIssueCode([...issues.filter(isActionableIssue), ...legacyActionable]);
+    let actionableIssues = dedupeActionableByIssueCode([...issues.filter(isActionableIssue), ...legacyActionable]);
+    const trackedIssueId = actionableIssues.find(isTrackedIssueRow)?.id ?? null;
+
+    if (isProcessing) {
+      actionableIssues = [];
+    }
 
     const history = [...issues].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     let primary;
     let titleOverride = null;
-    if (actionableIssues.length > 0) {
+    if (isProcessing && paperStatusRow) {
+      primary = paperStatusRow;
+    } else if (actionableIssues.length > 0) {
       primary = actionableIssues[0];
       if (actionableIssues.length > 1) {
         titleOverride = `${actionableIssues.length} issues need attention`;
@@ -361,6 +386,7 @@ export function buildAdminPaperRows(paperRows, issueRows) {
       resolvedAt: primary.resolvedAt,
       isLegacy: primary.isLegacy,
       actionableIssues,
+      trackedIssueId,
       history,
       // Broaden search recall to past (now-resolved/superseded) issues too,
       // since the visible row only shows the current primary one.

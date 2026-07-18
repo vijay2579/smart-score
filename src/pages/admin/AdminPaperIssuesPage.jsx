@@ -25,6 +25,7 @@ import {
   PAPER_ISSUE_STAGE_LABELS,
   paperIssueMetadataSummary,
   paperProcessingOutcomeFilterOptions,
+  paperRowIsProcessing,
   SCHEME_REVIEW_ISSUE_CODES,
 } from "../../utils/paperProcessingIssues";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
@@ -167,53 +168,84 @@ function isTrackedIssueRow(issue) {
   return typeof issue.id === "string" && !issue.id.startsWith("legacy-");
 }
 
-// Shown for outright failures and for flagged extraction gaps where a
-// re-run is the recommended first step (process_question_paper replaces
-// the paper's prior appearances on re-run, so retry is safe).
+// Shown for outright failures, upload-stage rejections (header unreadable,
+// etc.), and flagged extraction gaps where a re-run is the recommended step.
 const RETRYABLE_FLAGGED_ISSUE_CODES = new Set([
   "question_numbers_missing",
   "page_extraction_blocked",
 ]);
 
+// Retrying won't help — wrong folder, duplicate, or path structure issue.
+const NON_RETRYABLE_ISSUE_CODES = new Set([
+  "duplicate_paper",
+  "duplicate_pdf",
+  "invalid_storage_path",
+  "subject_mismatch",
+]);
+
 function canRetryProcessing(row) {
+  if (paperRowIsProcessing(row)) return false;
+  if (!row.storagePath || row.storagePath === "—") return false;
+  if (row.outcome === "skipped" || NON_RETRYABLE_ISSUE_CODES.has(row.issueCode)) return false;
+
+  // Upload-stage failures/rejections before a question_paper row exists
+  // (header_unreadable, upload_failed, …) — re-run handle-paper-upload from
+  // storage. These use outcome "rejected", not "failed", so they must be
+  // handled explicitly (was the reason "Retry upload" never appeared).
+  if (row.stage === "upload" && (row.outcome === "failed" || row.outcome === "rejected")) {
+    return true;
+  }
+
   const retryableFlagged =
     row.outcome === "flagged" && RETRYABLE_FLAGGED_ISSUE_CODES.has(row.issueCode);
+
   if (row.outcome !== "failed" && !retryableFlagged) return false;
   if (row.questionPaperId) return true;
-  // Extraction retries need a question_paper row — without one the issue
-  // is an orphan left after paper deletion (ghost row). Upload-stage
-  // failures can still be retried from storage_path alone.
+
+  // Orphan extraction issues after paper delete — no retry.
   if (row.stage === "extraction") return false;
-  return Boolean(row.storagePath) && row.storagePath !== "—";
+
+  return true;
 }
 
 function RetryProcessingAction({ row }) {
   const [retry, { isLoading }] = useRetryPaperProcessingMutation();
-  const [result, setResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState(null);
   const hasPaper = Boolean(row.questionPaperId);
 
   if (!canRetryProcessing(row)) return null;
 
+  if (paperRowIsProcessing(row)) {
+    return (
+      <Loader
+        size="sm"
+        label={row.processingStatus === "pending" ? "Queued for extraction…" : "Extracting questions…"}
+      />
+    );
+  }
+
   async function handleRetry() {
-    setResult(null);
+    setErrorMsg(null);
     const { error } = await retry({
       paperId: row.questionPaperId ?? null,
       storagePath: hasPaper ? null : row.storagePath,
-      issueId: isTrackedIssueRow(row) ? row.id : null,
+      issueId: row.trackedIssueId ?? (isTrackedIssueRow(row) ? row.id : null),
     });
-    setResult(error ? { ok: false, message: error.message ?? "Could not retry this paper." } : { ok: true });
+    if (error) {
+      setErrorMsg(error.message ?? "Could not retry this paper.");
+    }
   }
 
-  if (result?.ok) {
-    return <p className="text-xs font-medium text-green-700">Re-processing started — refresh shortly to see the result.</p>;
+  if (isLoading) {
+    return <Loader size="sm" label="Starting re-processing…" />;
   }
 
   return (
     <div>
-      <AppButton variant="outline" size="xs" onClick={handleRetry} disabled={isLoading}>
-        {isLoading ? "Retrying…" : hasPaper ? "Retry extraction" : "Retry upload"}
+      <AppButton variant="outline" size="xs" onClick={handleRetry}>
+        {hasPaper ? "Retry extraction" : "Retry upload"}
       </AppButton>
-      {result && !result.ok && <p className="mt-1 text-xs text-red-600">{result.message}</p>}
+      {errorMsg && <p className="mt-1 text-xs text-red-600">{errorMsg}</p>}
     </div>
   );
 }
@@ -501,7 +533,7 @@ export default function AdminPaperIssuesPage() {
     subjectLabelById,
   ]);
 
-  const { data, isLoading, isFetching, isError, error } = useGetAdminPaperIssuesQuery({
+  const queryArgs = {
     page,
     pageSize: ADMIN_PAGE_SIZE,
     search,
@@ -511,9 +543,22 @@ export default function AdminPaperIssuesPage() {
     schemeIds: selectedSchemeIds.length > 0 ? selectedSchemeIds : undefined,
     dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
     dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
+  };
+
+  const [pollIntervalMs, setPollIntervalMs] = useState(0);
+  const { data, isLoading, isFetching, isError, error } = useGetAdminPaperIssuesQuery(queryArgs, {
+    pollingInterval: pollIntervalMs,
   });
 
   const rows = data?.rows ?? [];
+
+  useEffect(() => {
+    const processingActive = (data?.rows ?? []).some(paperRowIsProcessing);
+    setPollIntervalMs((current) => {
+      const next = processingActive ? 4000 : 0;
+      return current === next ? current : next;
+    });
+  }, [data?.rows]);
   const totalCount = data?.totalCount ?? 0;
   const missingTable =
     isError &&
@@ -725,54 +770,67 @@ export default function AdminPaperIssuesPage() {
                         </div>
                       </td>
                       <td className="max-w-[22rem] px-4 py-2.5">
-                        <div className="flex items-start gap-1.5">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium text-slate-900">{row.title}</p>
-                            <p className="truncate text-xs text-slate-500">{row.message}</p>
-                          </div>
-                          <HoverPopover
-                            content={
-                              <div className="space-y-2.5">
-                                <div>
-                                  <p className="font-semibold text-slate-800">
-                                    {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
-                                    {row.isLegacy ? " • recorded before issue tracking" : ""}
-                                  </p>
-                                  <p>{row.message}</p>
-                                  {row.technicalDetail && row.technicalDetail !== row.message && (
-                                    <p className="mt-1 text-slate-500">{row.technicalDetail}</p>
-                                  )}
-                                </div>
-                                {row.history.length > 1 && (
-                                  <div className="border-t border-slate-100 pt-1.5">
-                                    <p className="mb-1 font-medium text-slate-600">History</p>
-                                    <ul className="space-y-1">
-                                      {row.history.map((event) => (
-                                        <li key={event.id} className="text-slate-500">
-                                          <span className="text-slate-400">{formatDateTimeOrDash(event.createdAt)}</span>{" "}
-                                          — {event.title}
-                                          {event.resolvedAt ? " (reviewed)" : ""}
-                                        </li>
-                                      ))}
-                                    </ul>
+                        {paperRowIsProcessing(row) ? (
+                          <Loader
+                            size="sm"
+                            label={row.processingStatus === "pending" ? "Queued for extraction…" : "Extracting questions…"}
+                          />
+                        ) : (
+                          <>
+                            <div className="flex items-start gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium text-slate-900">{row.title}</p>
+                                <p className="truncate text-xs text-slate-500">{row.message}</p>
+                              </div>
+                              <HoverPopover
+                                content={
+                                  <div className="space-y-2.5">
+                                    <div>
+                                      <p className="font-semibold text-slate-800">
+                                        {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
+                                        {row.isLegacy ? " • recorded before issue tracking" : ""}
+                                      </p>
+                                      <p>{row.message}</p>
+                                      {row.technicalDetail && row.technicalDetail !== row.message && (
+                                        <p className="mt-1 text-slate-500">{row.technicalDetail}</p>
+                                      )}
+                                    </div>
+                                    {row.history.length > 1 && (
+                                      <div className="border-t border-slate-100 pt-1.5">
+                                        <p className="mb-1 font-medium text-slate-600">History</p>
+                                        <ul className="space-y-1">
+                                          {row.history.map((event) => (
+                                            <li key={event.id} className="text-slate-500">
+                                              <span className="text-slate-400">{formatDateTimeOrDash(event.createdAt)}</span>{" "}
+                                              — {event.title}
+                                              {event.resolvedAt ? " (reviewed)" : ""}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
                                   </div>
-                                )}
+                                }
+                              >
+                                <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-help text-slate-400" />
+                              </HoverPopover>
+                            </div>
+                            {canRetryProcessing(row) && (
+                              <div className="mt-1.5">
+                                <RetryProcessingAction row={row} />
                               </div>
-                            }
-                          >
-                            <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-help text-slate-400" />
-                          </HoverPopover>
-                        </div>
-                        {row.actionableIssues.length > 0 && (
-                          <div className="mt-1.5 flex flex-col gap-2">
-                            {row.actionableIssues.map((issue) => (
-                              <div key={issue.id} className="flex flex-wrap gap-1.5">
-                                <FixSchemeAction row={issue} />
-                                <RetryProcessingAction row={issue} />
-                                <DismissIssueAction row={issue} />
+                            )}
+                            {row.actionableIssues.length > 0 && (
+                              <div className="mt-1.5 flex flex-col gap-2">
+                                {row.actionableIssues.map((issue) => (
+                                  <div key={issue.id} className="flex flex-wrap gap-1.5">
+                                    <FixSchemeAction row={issue} />
+                                    <DismissIssueAction row={issue} />
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-slate-600">

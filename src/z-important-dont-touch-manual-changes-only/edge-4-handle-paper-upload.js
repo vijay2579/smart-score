@@ -744,10 +744,26 @@ const WORD_MAP: Record<string, number> = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5,
   sixth: 6, seventh: 7, eighth: 8,
 };
+// Common OCR / scan typos for ordinal words in VTU headers ("Thrid Semester", …).
+const SEMESTER_TYPO_MAP: Record<string, number> = {
+  thrid: 3,
+  tird: 3,
+  fivth: 5,
+  fith: 5,
+  frst: 1,
+  frist: 1,
+  seond: 2,
+  secnd: 2,
+  secound: 2,
+  forth: 4,
+  fouth: 4,
+  fouurth: 4,
+};
 
 function tryParseSemesterToken(value: string): number | null {
   if (WORD_MAP[value] !== undefined) return WORD_MAP[value];
   if (ROMAN_MAP[value] !== undefined) return ROMAN_MAP[value];
+  if (SEMESTER_TYPO_MAP[value] !== undefined) return SEMESTER_TYPO_MAP[value];
 
   const digitMatch = value.match(/^(\d+)(st|nd|rd|th)?$/);
   if (digitMatch) return parseInt(digitMatch[1], 10);
