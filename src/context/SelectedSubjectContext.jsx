@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
 import {
   clearSelectedSubject,
@@ -34,54 +34,43 @@ export function SelectedSubjectProvider({ children }) {
   const [semester, setSemester] = useState(null);
   const [selectionReady, setSelectionReady] = useState(false);
   const hydratedKeyRef = useRef(null);
-  const lastBranchIdRef = useRef(null);
+  const previousBranchIdRef = useRef(null);
 
   const userId = user?.id ?? null;
   const branchId = profile?.branch_id ?? null;
   const currentKey = selectionKey(userId, branchId);
 
-  useEffect(() => {
-    if (branchId === lastBranchIdRef.current) return;
+  useLayoutEffect(() => {
+    if (!currentKey) {
+      setSelectionReady(false);
+      return;
+    }
 
-    const previousBranchId = lastBranchIdRef.current;
-    lastBranchIdRef.current = branchId;
-
-    // Profile loading goes null -> branch id on reload; that is not a branch
-    // switch. Only clear an in-memory pick when moving between real branches.
+    const previousBranchId = previousBranchIdRef.current;
     if (previousBranchId != null && branchId != null && previousBranchId !== branchId) {
       setSubject(null);
       setSemester(null);
+      hydratedKeyRef.current = null;
     }
+    previousBranchIdRef.current = branchId;
 
     if (branchId == null) {
       setSubject(null);
       setSemester(null);
       hydratedKeyRef.current = null;
       setSelectionReady(false);
-    } else {
-      hydratedKeyRef.current = null;
-      setSelectionReady(false);
-    }
-  }, [branchId]);
-
-  useEffect(() => {
-    if (!currentKey) {
-      setSelectionReady(false);
       return;
     }
 
-    if (hydratedKeyRef.current === currentKey) {
-      setSelectionReady(true);
-      return;
+    if (hydratedKeyRef.current !== currentKey) {
+      const saved = loadSelectedSubject(userId, branchId);
+      if (saved) {
+        setSemester(saved.semester ?? null);
+        setSubject(saved.subject ?? null);
+      }
+      hydratedKeyRef.current = currentKey;
     }
 
-    const saved = loadSelectedSubject(userId, branchId);
-    if (saved) {
-      setSemester(saved.semester ?? null);
-      setSubject(saved.subject ?? null);
-    }
-
-    hydratedKeyRef.current = currentKey;
     setSelectionReady(true);
   }, [currentKey, userId, branchId]);
 

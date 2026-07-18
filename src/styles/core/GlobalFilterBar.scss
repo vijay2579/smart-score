@@ -4,8 +4,7 @@ $filter-bar-breakpoint: 768px;
 
 .global-filter-bar {
   position: relative;
-  overflow-x: clip;
-  overflow-y: visible;
+  overflow: visible;
   border-bottom: 1px solid rgba(148, 163, 184, 0.35);
   background:
     radial-gradient(ellipse 80% 120% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 55%),
@@ -111,6 +110,12 @@ $filter-bar-breakpoint: 768px;
   &__inner {
     position: relative;
     padding: 0.875rem 1rem 1rem;
+
+    @media (max-width: ($filter-bar-breakpoint - 1px)) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+    }
   }
 
   &__row {
@@ -131,6 +136,13 @@ $filter-bar-breakpoint: 768px;
     min-width: 0;
     flex: 0 0 auto;
     position: relative;
+
+    @media (max-width: ($filter-bar-breakpoint - 1px)) {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      flex-shrink: 0;
+    }
 
     &--mismatch-open {
       z-index: 2;
@@ -158,6 +170,11 @@ $filter-bar-breakpoint: 768px;
       0 0 0 1px rgba(255, 255, 255, 0.8) inset,
       0 6px 16px -8px rgba(37, 99, 235, 0.22);
     transition: border-color $anim-fast ease, box-shadow $anim-fast ease;
+
+    @media (max-width: ($filter-bar-breakpoint - 1px)) {
+      min-height: 7.25rem;
+      background: #fff;
+    }
 
     @media (min-width: $filter-bar-breakpoint) {
       height: 100%;
@@ -237,6 +254,10 @@ $filter-bar-breakpoint: 768px;
     gap: 0.5rem;
     width: 100%;
     min-width: 0;
+
+    @media (max-width: ($filter-bar-breakpoint - 1px)) {
+      min-height: 4.75rem;
+    }
 
     @media (min-width: $filter-bar-breakpoint) {
       flex-direction: row;

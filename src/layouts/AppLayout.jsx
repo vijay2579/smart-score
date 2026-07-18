@@ -61,7 +61,7 @@ export default function AppLayout() {
   ]);
 
   return (
-    <div className="flex h-screen flex-col overflow-x-hidden bg-slate-50">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
       <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-x-clip overflow-hidden">
         <Sidebar

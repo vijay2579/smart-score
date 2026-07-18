@@ -7,6 +7,13 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
   body {
     @apply bg-slate-100 text-slate-900 antialiased;
   }
