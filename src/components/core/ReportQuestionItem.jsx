@@ -76,6 +76,7 @@ export default function ReportQuestionItem({
           content={question.content}
           marks={question.marks}
           questionId={question.id}
+          subjectId={question.subject_id}
           size="sm"
         />
       </div>

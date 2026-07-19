@@ -6,6 +6,7 @@ import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
 import FeedbackWidget from "./FeedbackWidget";
 import PaymentQueryWidget from "./PaymentQueryWidget";
+import LockedSubjectHint from "./LockedSubjectHint";
 import "../../styles/core/Header.scss";
 import "../../styles/core/SmartScoreLogo.scss";
 
@@ -117,6 +118,12 @@ export default function Header({ onToggleSidebar }) {
       </div>
 
       <div className="app-header__right">
+        <LockedSubjectHint
+          className="app-header__locked-hint"
+          iconOnly
+          ariaLabel="Unlock subject"
+          dataTour="header-unlock"
+        />
         <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
         <button
           type="button"

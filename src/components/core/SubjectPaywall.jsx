@@ -18,6 +18,8 @@ export default function SubjectPaywall({
   subject,
   pricing,
   fullLock = false,
+  variant = "limit",
+  compact = false,
   className = "",
   title,
   description,
@@ -26,23 +28,53 @@ export default function SubjectPaywall({
 
   const amount = pricing ? Number(pricing.base_amount) : null;
   const subjectLabel = subjectDisplayName(subject);
+  const isPreviewVariant = variant === "preview";
+  const isCompact = compact === true;
   const resolvedTitle =
     title ??
-    (fullLock ? `Unlock model papers for ${subjectLabel}` : "You've hit the free preview limit");
+    (fullLock
+      ? `Unlock model papers for ${subjectLabel}`
+      : isPreviewVariant
+        ? `Unlock full access to ${subjectLabel}`
+        : "You've reached the free preview limit");
   const resolvedDescription =
     description ??
     (fullLock
-      ? "Model papers are assembled from this subject's full question bank — unlock the subject to view them."
-      : `You've seen every free question for ${subjectLabel}. Unlock full access to see the rest, plus every model paper and archived paper.`);
+      ? "Unlock this subject to view every model paper, archived session, and AI report."
+      : isPreviewVariant
+        ? `Free preview only. Unlock ${subjectLabel} for all questions, filters, downloads, and AI insights.`
+        : `Free limit reached. Unlock ${subjectLabel} for the full bank, model papers, and premium reports.`);
 
-  return (
-    <div className={`subject-paywall ${className}`.trim()}>
+  const paywallBody = isCompact ? (
+    <>
       <div className="subject-paywall__icon-wrap">
         <LockIcon className="subject-paywall__icon" />
       </div>
-
       <h3 className="subject-paywall__title">{resolvedTitle}</h3>
       <p className="subject-paywall__desc">{resolvedDescription}</p>
+    </>
+  ) : (
+    <div className="subject-paywall__head">
+      <div className="subject-paywall__icon-wrap">
+        <LockIcon className="subject-paywall__icon" />
+      </div>
+      <div className="subject-paywall__copy">
+        <span className="subject-paywall__badge">Premium unlock</span>
+        <h3 className="subject-paywall__title">{resolvedTitle}</h3>
+        <p className="subject-paywall__desc">{resolvedDescription}</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={`subject-paywall${
+        isCompact ? " subject-paywall--compact" : " subject-paywall--prominent"
+      } ${className}`.trim()}
+      role="region"
+      aria-label={`Unlock ${subjectLabel}`}
+    >
+      {paywallBody}
 
       <div className="subject-paywall__pricing">
         {amount != null ? (
@@ -53,7 +85,7 @@ export default function SubjectPaywall({
                 <span className="subject-paywall__validity">{formatValidity(pricing.validity_days)}</span>
               )}
             </div>
-            <p className="subject-paywall__gst">Inclusive of GST — bundle more subjects at checkout to save more.</p>
+            <p className="subject-paywall__gst">GST included · bundle subjects at checkout to save.</p>
           </>
         ) : (
           <span className="subject-paywall__pending">Pricing coming soon for this subject.</span>

@@ -439,4 +439,29 @@
     font-weight: 700;
     color: v.$blue-700;
   }
+
+  &--locked {
+    border-color: rgba(#f59e0b, 0.35);
+    background:
+      radial-gradient(ellipse 90% 100% at 100% 0%, rgba(#fef3c7, 0.45) 0%, transparent 52%),
+      linear-gradient(180deg, #fff 0%, #fffbeb 100%);
+  }
+
+  &__lock-chip {
+    border-radius: 999px;
+    border: 1px solid rgba(#f59e0b, 0.35);
+    background: #fffbeb;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #b45309;
+  }
+
+  &__summary--locked {
+    color: #92400e;
+  }
+
+  &__unlock-row {
+    margin-top: 0.55rem;
+  }
 }

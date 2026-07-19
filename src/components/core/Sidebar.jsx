@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
-import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import LegalLinkButton from "../legal/LegalLinkButton";
@@ -22,7 +21,6 @@ import {
   CollapseToggleIcon,
   LogoutIcon,
   SidebarSectionChevron,
-  UpgradeIcon,
 } from "../icons/sidebar";
 
 function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, onClose, collapsed, dataTour }) {
@@ -200,7 +198,6 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
-  const { openUpgradeModal } = useUpgradeModal();
   const { paymentsEnabled } = usePaywallSettings();
   const [openSections, setOpenSections] = useState({
     aiInsights: true,
@@ -299,21 +296,6 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           </div>
         )}
       </nav>
-
-      {!profile?.is_admin && paymentsEnabled && (
-        <div className="sidebar__upgrade-wrap">
-          <button
-            type="button"
-            onClick={() => openUpgradeModal()}
-            className="sidebar-upgrade"
-            title={collapsed ? "Unlock subjects" : undefined}
-            data-tour="sidebar-upgrade"
-          >
-            <UpgradeIcon className="h-4 w-4 shrink-0" />
-            <span className="sidebar__text">Unlock subjects</span>
-          </button>
-        </div>
-      )}
 
       <div className="sidebar__footer">
         {!collapsed && <p className="sidebar__email">{user?.email}</p>}

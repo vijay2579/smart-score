@@ -1,16 +1,23 @@
 import { useMemo } from "react";
 import ReportQuestionList from "../components/report/ReportQuestionList";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
+import LockedSubjectPaywallFooter from "../components/core/LockedSubjectPaywallFooter";
 import { useAuth } from "../context/AuthContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetBookmarksQuery } from "../store/contentApi";
+import { isSubjectPreviewLocked } from "../utils/subjectAccessDisplay";
 import { normalizeBookmarkQuestion } from "../utils/bookmarks";
 
 export default function BookmarksPage() {
   const { user } = useAuth();
   const { subject } = useSelectedSubject();
+  const { freeQuestionLimit } = usePaywallSettings();
+  const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { data: bookmarks = [], isFetching } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
+  const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
 
   const subjectQuestions = useMemo(() => {
     if (!subject) return [];
@@ -19,7 +26,11 @@ export default function BookmarksPage() {
       .filter((question) => question?.subject_id === subject.id);
   }, [bookmarks, subject]);
 
-  const { filteredQuestions } = useFacetedQuestionFilters(subjectQuestions);
+  const workingQuestions = useMemo(
+    () => (isLocked ? subjectQuestions.slice(0, freeQuestionLimit) : subjectQuestions),
+    [isLocked, subjectQuestions, freeQuestionLimit],
+  );
+  const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
 
   return (
     <QuestionListPageShell
@@ -31,6 +42,14 @@ export default function BookmarksPage() {
       filteredEmptyMessage="No starred questions match the selected filters."
       hasSourceItems={subjectQuestions.length > 0}
       hasVisibleItems={filteredQuestions.length > 0}
+      footer={
+        <LockedSubjectPaywallFooter
+          subject={subject}
+          pricing={pricing}
+          isLocked={isLocked}
+          visible={filteredQuestions.length > 0}
+        />
+      }
     >
       <div className="report-question-list-page">
         <ReportQuestionList questions={filteredQuestions} showRank={false} />

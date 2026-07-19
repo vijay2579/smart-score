@@ -1,7 +1,12 @@
 import { useMemo } from "react";
 import AppButton from "../core/AppButton";
 import { SparkleIcon } from "../icons";
-import { getLatestExamRepeatHits, computeStudyCoverageBands, resolveStudyDepthReport, buildPredictionViewPaperDisabledMessage } from "../../utils/predictionAnalysis";
+import { useUpgradeModal } from "../../context/UpgradeModalContext";
+import {
+  getLatestExamRepeatHits,
+  computeStudyCoverageBands,
+  resolveStudyDepthReport,
+} from "../../utils/predictionAnalysis";
 
 function LockIcon(props) {
   return (
@@ -58,7 +63,14 @@ function ProofStats({ hitCount, hitMarks, totalMarks, hitRate }) {
   );
 }
 
-export default function PredictionConfidenceNote({ analysis, examLabel, onViewPaper, previewLocked = false }) {
+export default function PredictionConfidenceNote({
+  analysis,
+  examLabel,
+  onViewPaper,
+  previewLocked = false,
+  subject = null,
+}) {
+  const { openUpgradeModal } = useUpgradeModal();
   const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
   const bands = useMemo(() => computeStudyCoverageBands(analysis), [analysis]);
   const top20Hits = useMemo(() => {
@@ -80,7 +92,6 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
   const hitRate = totalMarks > 0 && hitMarks > 0 ? Math.round((hitMarks / totalMarks) * 100) : 0;
   const stretchMarks = tier30Marks;
   const showStretch = stretchMarks > studyMarks && studyMarks > 0;
-  const viewPaperDisabledReason = buildPredictionViewPaperDisabledMessage(previewLocked);
 
   if (!totalMarks || (!tier30Marks && !studyMarks && !hitMarks)) return null;
 
@@ -93,32 +104,27 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
         </span>
         {onViewPaper ? (
           <div className="pred-confidence-note__cta-wrap">
-            {previewLocked ? (
+            <div className="pred-confidence-note__cta-row">
+              {previewLocked && subject ? (
+                <button
+                  type="button"
+                  className="pred-confidence-note__unlock-btn"
+                  onClick={() => openUpgradeModal(subject)}
+                  aria-label="Unlock subject to view full paper breakdown"
+                >
+                  <LockIcon className="pred-confidence-note__unlock-icon" />
+                </button>
+              ) : null}
               <AppButton
                 variant="primary"
                 size="sm"
-                className="pred-confidence-note__cta pred-confidence-note__cta--locked"
-                disabled
-                aria-describedby={viewPaperDisabledReason ? "pred-view-paper-disabled-reason" : undefined}
-              >
-                <LockIcon className="pred-confidence-note__cta-lock" />
-                View full paper
-              </AppButton>
-            ) : (
-              <AppButton
-                variant="primary"
-                size="sm"
-                className="pred-confidence-note__cta"
-                onClick={onViewPaper}
+                className={`pred-confidence-note__cta${previewLocked ? " pred-confidence-note__cta--locked" : ""}`}
+                disabled={previewLocked}
+                onClick={previewLocked ? undefined : onViewPaper}
               >
                 View full paper
               </AppButton>
-            )}
-            {viewPaperDisabledReason ? (
-              <p id="pred-view-paper-disabled-reason" className="pred-confidence-note__cta-hint">
-                {viewPaperDisabledReason}
-              </p>
-            ) : null}
+            </div>
           </div>
         ) : null}
       </div>

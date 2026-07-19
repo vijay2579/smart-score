@@ -1,5 +1,6 @@
 import { useAuth } from "../../context/AuthContext";
 import usePredictionAnalysisGenerate from "../../hooks/usePredictionAnalysisGenerate";
+import UnlockSubjectButton from "../core/UnlockSubjectButton";
 import {
   buildPredictionGenerateDisabledMessage,
   canGeneratePredictionReport,
@@ -17,6 +18,7 @@ export default function PredictionFilterGenerateButton() {
     handleGenerate,
     generateError,
     isRegenerateAction,
+    previewLocked,
   } = usePredictionAnalysisGenerate();
 
   if (!subject || !shouldShowPredictionGenerateButton(analysis, { isAdmin })) {
@@ -27,6 +29,11 @@ export default function PredictionFilterGenerateButton() {
 
   return (
     <div className="global-filter-bar__prediction-footer">
+      {previewLocked && (
+        <UnlockSubjectButton className="global-filter-bar__prediction-unlock">
+          Unlock full report
+        </UnlockSubjectButton>
+      )}
       {eligibilityHint ? (
         <p className="global-filter-bar__prediction-hint">{eligibilityHint}</p>
       ) : null}

@@ -102,7 +102,7 @@ export default function SyllabusSearchPage() {
     () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
     [isLocked, questions, freeQuestionLimit],
   );
-  const reportQuestions = previewLocked ? questions : workingQuestions;
+  const reportQuestions = isLocked ? workingQuestions : questions;
 
   // Publish search results to the global filter bar only after a search has run.
   // Cleared on subject change, failed search, or leaving the page.
@@ -466,7 +466,7 @@ export default function SyllabusSearchPage() {
                     <SubjectPaywall
                       subject={subject}
                       pricing={pricing}
-                      fullLock
+                      variant="preview"
                       title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
                       description="See priority questions, study plans, breakdown charts, and exam strategy for this subject."
                     />

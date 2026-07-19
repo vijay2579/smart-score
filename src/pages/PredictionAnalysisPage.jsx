@@ -67,7 +67,7 @@ export default function PredictionAnalysisPage() {
     <SubjectPaywall
       subject={subject}
       pricing={pricing}
-      fullLock
+      variant="preview"
       className="pred-study-report__paywall"
       title={PAYWALL_TITLE(subject)}
       description={PAYWALL_DESCRIPTION}
@@ -108,6 +108,7 @@ export default function PredictionAnalysisPage() {
                   analysis={analysis}
                   examLabel={reportExamLabel}
                   previewLocked={previewLocked}
+                  subject={subject}
                   onViewPaper={() => setPaperOpen(true)}
                 />
               </header>

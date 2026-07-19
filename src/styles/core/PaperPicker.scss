@@ -1,0 +1,17 @@
+.paper-picker {
+  min-width: 0;
+
+  &__session-wrap {
+    position: relative;
+    min-width: 0;
+  }
+
+  &--locked {
+    .searchable-select,
+    .searchable-select__field,
+    .searchable-select__input {
+      pointer-events: none;
+      user-select: none;
+    }
+  }
+}

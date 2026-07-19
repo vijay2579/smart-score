@@ -143,18 +143,16 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
     },
   );
 
-  if (!isAdmin) {
+  if (!isAdmin && paymentsEnabled) {
     steps.push({
-      id: "sidebar-upgrade",
-      target: '[data-tour="sidebar-upgrade"]',
-      placement: "right",
-      mobilePlacement: "center",
-      openSidebarOnMobile: true,
+      id: "header-unlock",
+      target: '[data-tour="header-unlock"]',
+      placement: "bottom",
       eyebrow: "Unlock more",
       title: "Upgrade when you need the full bank",
-      body: "Free previews let you explore. Upgrading unlocks every question, AI mock papers, filters, and extra search credits for syllabus runs.",
+      body: "Free previews let you explore. Tap the lock in the header to unlock every question, AI mock papers, filters, and extra search credits for syllabus runs.",
       bullets: [
-        "Upgrade button at the bottom of the sidebar",
+        "Lock icon appears when the selected subject is paid and locked",
         "Pay per subject — only unlock what you're writing",
       ],
       icon: "upgrade",

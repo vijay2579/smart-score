@@ -43,6 +43,23 @@ $filter-bar-breakpoint: 768px;
     }
   }
 
+  &--syllabus-prefill {
+    &::before {
+      display: none;
+    }
+
+    .global-filter-bar__row {
+      flex-direction: column;
+      gap: 0.625rem;
+    }
+
+    .global-filter-bar__subject {
+      flex: 1 1 auto;
+      max-width: none;
+      width: 100%;
+    }
+  }
+
   &--prediction-analysis {
     &::before {
       display: none;
@@ -136,6 +153,10 @@ $filter-bar-breakpoint: 768px;
     }
   }
 
+  &__prediction-unlock {
+    margin-left: auto;
+  }
+
   &__prediction-actions {
     display: flex;
     flex-shrink: 0;
@@ -223,6 +244,28 @@ $filter-bar-breakpoint: 768px;
       box-shadow:
         0 0 0 3px rgba(59, 130, 246, 0.12),
         0 6px 20px -6px rgba(37, 99, 235, 0.28);
+    }
+
+    &--locked {
+      border-color: rgba(245, 158, 11, 0.42);
+      background:
+        radial-gradient(ellipse 90% 80% at 0% 0%, rgba(254, 243, 199, 0.8) 0%, transparent 58%),
+        linear-gradient(160deg, #fffbeb 0%, #ffffff 100%);
+      box-shadow:
+        0 1px 2px rgba(120, 53, 15, 0.06),
+        0 0 0 1px rgba(255, 255, 255, 0.85) inset,
+        0 6px 16px -10px rgba(217, 119, 6, 0.24);
+
+      &:focus-within {
+        border-color: rgba(245, 158, 11, 0.55);
+        box-shadow:
+          0 0 0 3px rgba(245, 158, 11, 0.12),
+          0 6px 16px -8px rgba(217, 119, 6, 0.28);
+      }
+
+      .global-filter-bar__picker-label {
+        color: #92400e;
+      }
     }
   }
 
@@ -428,6 +471,17 @@ $filter-bar-breakpoint: 768px;
     }
   }
 
+  &__filters-wrap {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+
+    &--locked .global-filter-bar__filters {
+      pointer-events: none;
+      user-select: none;
+    }
+  }
+
   &__filters {
     display: grid;
     min-width: 0;
@@ -482,6 +536,16 @@ $filter-bar-breakpoint: 768px;
     font-weight: 500;
     line-height: 1.4;
     color: #64748b;
+
+    &--route {
+      width: 100%;
+      padding: 0.375rem 0.75rem 0.625rem;
+    }
+
+    &--inline {
+      width: 100%;
+      padding: 0.375rem 0.5rem 0;
+    }
   }
 
   &__clear {

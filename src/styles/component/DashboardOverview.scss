@@ -429,6 +429,25 @@
     line-height: 1.35;
   }
 
+  &__title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+  }
+
+  &__unlock-btn {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  &__lock-note {
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+  }
+
   &__stats {
     margin-top: 0.625rem;
     padding: 0;

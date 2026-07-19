@@ -40,7 +40,9 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const groups = groupPaperQuestions(appearances);
   const allItems = groups.flatMap((group) => group.items);
   const visibleItems = hasAccess ? allItems : allItems.slice(0, freeQuestionsPerSection);
-  const showPaywall = isPaidSubject && !hasAccess && allItems.length > freeQuestionsPerSection;
+  const isLocked = isPaidSubject && !hasAccess;
+  const showPaywall = isLocked && allItems.length > 0;
+  const paperPdfUrl = hasAccess ? resolveQuestionPaperPdfUrl(paper) : null;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -80,11 +82,13 @@ export default function PaperViewer({ paperId, paper, subject }) {
               topic_name: appearance.question?.topic?.name,
             }}
             showBookmark={Boolean(appearance.question?.id)}
-            pdfUrl={resolveQuestionPaperPdfUrl(paper)}
+            pdfUrl={paperPdfUrl}
           />
         ))}
 
-        {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-4" />}
+        {showPaywall && (
+          <SubjectPaywall subject={subject} pricing={pricing} variant="preview" className="my-4" />
+        )}
       </div>
     </div>
   );

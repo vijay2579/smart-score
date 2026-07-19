@@ -158,7 +158,7 @@ export default function InsightReportPage() {
                       <SubjectPaywall
                         subject={insightSubject}
                         pricing={pricing}
-                        fullLock
+                        variant="preview"
                         title={PAYWALL_TITLE(insightSubject)}
                         description={PAYWALL_DESCRIPTION}
                       />

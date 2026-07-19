@@ -4,7 +4,11 @@ import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
 import QuestionText from "./QuestionText";
 import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
+import { useUpgradeModal } from "../../context/UpgradeModalContext";
+import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
+import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import { formatPaperLabel } from "../../utils/examVariant";
 import "../../styles/core/QuestionCard.scss";
@@ -55,7 +59,7 @@ function ChevronIcon({ open }) {
   );
 }
 
-function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
+function AppearanceHistory({ question, appearances, isFetching, onViewPaper, previewLocked = false }) {
   return (
     <>
       {isFetching && <Loader size="sm" label="Loading exam history…" />}
@@ -85,7 +89,7 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper }) {
                   </span>
                 )}
               </div>
-              {resolveQuestionPaperPdfUrl(appearance.question_paper) && (
+              {resolveQuestionPaperPdfUrl(appearance.question_paper) && !previewLocked && (
                 <ViewOriginalPaperLink
                   pdfUrl={resolveQuestionPaperPdfUrl(appearance.question_paper)}
                   title={paperLabel(appearance.question_paper)}
@@ -121,6 +125,11 @@ export default function PreviousAppearances({
   mobileHistoryClassName = "question-card__mobile-history",
   schemeIds,
 }) {
+  const { subject } = useSelectedSubject();
+  const { openUpgradeModal } = useUpgradeModal();
+  const subjectId = question?.subject_id ?? subject?.id;
+  const { hasAccess, isPaidSubject } = useSubjectAccess(subjectId);
+  const previewLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const isMobile = useIsMobile();
   const [hovering, setHovering] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -129,7 +138,7 @@ export default function PreviousAppearances({
   const closeTimeoutRef = useRef(null);
   const triggerRef = useRef(null);
 
-  const shouldLoadAppearances = isMobile ? mobileOpen : hovering;
+  const shouldLoadAppearances = !previewLocked && (isMobile ? mobileOpen : hovering);
 
   const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(
     { questionId: question?.id, schemeIds },
@@ -188,7 +197,15 @@ export default function PreviousAppearances({
           </span>
         )}
 
-        {isMobile ? (
+        {previewLocked ? (
+          <button
+            type="button"
+            onClick={() => subject && openUpgradeModal(subject)}
+            className={historyChipClassName}
+          >
+            Previous appearances · Unlock
+          </button>
+        ) : isMobile ? (
           <button
             type="button"
             onClick={() => setMobileOpen((value) => !value)}
@@ -222,6 +239,7 @@ export default function PreviousAppearances({
                     appearances={appearances}
                     isFetching={isFetching}
                     onViewPaper={setViewingPaper}
+                    previewLocked={previewLocked}
                   />
                 </div>,
                 document.body,
@@ -230,13 +248,14 @@ export default function PreviousAppearances({
         )}
       </span>
 
-      {isMobile && mobileOpen && (
+      {isMobile && mobileOpen && !previewLocked && (
         <div className={`previous-appearances__mobile-history ${mobileHistoryClassName}`}>
           <AppearanceHistory
             question={question}
             appearances={appearances}
             isFetching={isFetching}
             onViewPaper={setViewingPaper}
+            previewLocked={previewLocked}
           />
         </div>
       )}

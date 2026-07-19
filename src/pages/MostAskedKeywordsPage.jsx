@@ -4,11 +4,13 @@ import Loader from "../components/core/Loader";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import ReportQuestionList from "../components/report/ReportQuestionList";
 import SubjectPaywall from "../components/core/SubjectPaywall";
+import LockedSubjectPaywallFooter from "../components/core/LockedSubjectPaywallFooter";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
+import { isSubjectPreviewLocked, shouldShowLockedSubjectPaywall } from "../utils/subjectAccessDisplay";
 import { EMPTY_STATE } from "../styles/ui";
 
 function KeywordRow({
@@ -30,7 +32,7 @@ function KeywordRow({
   );
 
   const visibleQuestions = hasAccess ? questions : questions.slice(0, freeQuestionsPerSection);
-  const showPaywall = isPaidSubject && !hasAccess && questions.length > freeQuestionsPerSection;
+  const showPaywall = shouldShowLockedSubjectPaywall(isPaidSubject && !hasAccess, questions.length > 0);
 
   return (
     <AccordionRow
@@ -56,7 +58,9 @@ function KeywordRow({
           <ReportQuestionList questions={visibleQuestions} showRank={false} schemeIds={schemeIds} />
         </div>
       )}
-      {showPaywall && <SubjectPaywall subject={subject} pricing={pricing} className="my-3" />}
+      {showPaywall && (
+        <SubjectPaywall subject={subject} pricing={pricing} variant="preview" compact className="my-3" />
+      )}
     </AccordionRow>
   );
 }
@@ -66,7 +70,7 @@ export default function MostAskedKeywordsPage() {
   const { freeKeywordsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { selectedSchemeIds } = useQuestionFilterSelections();
-  const isLocked = isPaidSubject && !hasAccess;
+  const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
   const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
@@ -74,7 +78,6 @@ export default function MostAskedKeywordsPage() {
   );
 
   const visibleKeywords = isLocked ? keywords.slice(0, freeKeywordsCount) : keywords;
-  const showListPaywall = isLocked && keywords.length > freeKeywordsCount;
 
   return (
     <QuestionListPageShell
@@ -85,7 +88,14 @@ export default function MostAskedKeywordsPage() {
       emptyMessage="No keywords recorded for this subject yet."
       hasSourceItems={keywords.length > 0}
       hasVisibleItems={visibleKeywords.length > 0}
-      footer={showListPaywall ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
+      footer={
+        <LockedSubjectPaywallFooter
+          subject={subject}
+          pricing={pricing}
+          isLocked={isLocked}
+          visible={visibleKeywords.length > 0}
+        />
+      }
     >
       <div className="accordion-list">
         {visibleKeywords.map((keyword, index) => (

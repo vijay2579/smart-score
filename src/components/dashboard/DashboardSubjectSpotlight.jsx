@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Loader from "../core/Loader";
+import UnlockSubjectButton from "../core/UnlockSubjectButton";
 import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
 import { usePaperArchive } from "../../context/PaperArchiveContext";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
+import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { ROUTES } from "../../routes/paths";
+import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { formatPaperLabel } from "../../utils/examVariant";
 import {
@@ -79,6 +83,9 @@ const PREVIEW_PAPER_COUNT = 4;
 export default function DashboardSubjectSpotlight({ subject }) {
   const { setSubject, setSemester } = useSelectedSubject();
   const { setPaper } = usePaperArchive();
+  const { freePapersCount, freeTopicsCount } = usePaywallSettings();
+  const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
+  const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const [showAllPapers, setShowAllPapers] = useState(false);
   const { data: papers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subject?.id, {
     skip: !subject?.id,
@@ -103,8 +110,9 @@ export default function DashboardSubjectSpotlight({ subject }) {
   }
 
   const name = subjectDisplayName(subject);
-  const hiddenPaperCount = Math.max(papers.length - PREVIEW_PAPER_COUNT, 0);
-  const visiblePapers = showAllPapers ? papers : papers.slice(0, PREVIEW_PAPER_COUNT);
+  const previewPaperCount = isLocked ? freePapersCount : PREVIEW_PAPER_COUNT;
+  const hiddenPaperCount = Math.max(papers.length - previewPaperCount, 0);
+  const visiblePapers = showAllPapers ? papers : papers.slice(0, previewPaperCount);
   const totalQuestions = topics.reduce((sum, topic) => sum + topic.questionCount, 0);
   const statValues = {
     papers: papers.length,
@@ -128,7 +136,12 @@ export default function DashboardSubjectSpotlight({ subject }) {
     <div className="dashboard-spotlight" aria-label={`${name} overview`}>
       <div className="dashboard-spotlight__head">
         <p className="dashboard-spotlight__eyebrow">Subject spotlight</p>
-        <h3 className="dashboard-spotlight__title">{name}</h3>
+        <div className="dashboard-spotlight__title-row">
+          <h3 className="dashboard-spotlight__title">{name}</h3>
+          {isLocked && (
+            <UnlockSubjectButton className="dashboard-spotlight__unlock-btn">Unlock</UnlockSubjectButton>
+          )}
+        </div>
       </div>
 
       <div className="dashboard-hub__stats dashboard-spotlight__stats" aria-label="Subject totals">
@@ -176,7 +189,7 @@ export default function DashboardSubjectSpotlight({ subject }) {
               ))}
             </ul>
           )}
-          {!showAllPapers && hiddenPaperCount > 0 && (
+          {!showAllPapers && hiddenPaperCount > 0 && !isLocked && (
             <button
               type="button"
               onClick={() => setShowAllPapers(true)}
@@ -185,13 +198,19 @@ export default function DashboardSubjectSpotlight({ subject }) {
               + {hiddenPaperCount} more in archive
             </button>
           )}
+          {!showAllPapers && hiddenPaperCount > 0 && isLocked && (
+            <p className="dashboard-spotlight__muted dashboard-spotlight__lock-note">
+              {hiddenPaperCount} more session{hiddenPaperCount === 1 ? "" : "s"} in the archive —{" "}
+              <UnlockSubjectButton>Unlock</UnlockSubjectButton>
+            </p>
+          )}
         </div>
 
         <div className="dashboard-spotlight__panel">
           {topicsLoading ? (
             <Loader size="sm" label="Loading topics…" />
           ) : (
-            <TopicBars topics={topics} />
+            <TopicBars topics={isLocked ? topics.slice(0, freeTopicsCount) : topics} />
           )}
         </div>
       </div>

@@ -62,6 +62,7 @@ export default function QuestionCard({
               content={question.content}
               pdfUrl={pdfUrl}
               questionId={question.id}
+              subjectId={question.subject_id}
               className="mt-1 font-serif"
             />
           </div>
@@ -80,14 +81,15 @@ export default function QuestionCard({
         )}
 
         <div className="question-card__main">
-          <QuestionText
-            text={question.question_text}
-            content={question.content}
-            marks={question.marks}
-            pdfUrl={pdfUrl}
-            questionId={question.id}
-            className="question-card__text"
-          />
+        <QuestionText
+          text={question.question_text}
+          content={question.content}
+          marks={question.marks}
+          pdfUrl={pdfUrl}
+          questionId={question.id}
+          subjectId={question.subject_id}
+          className="question-card__text"
+        />
 
           <div className="question-card__meta">
             {question.topic_name && (

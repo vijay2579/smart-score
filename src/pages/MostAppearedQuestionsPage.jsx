@@ -1,13 +1,14 @@
 import { useMemo } from "react";
 import ReportQuestionList from "../components/report/ReportQuestionList";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
-import SubjectPaywall from "../components/core/SubjectPaywall";
+import LockedSubjectPaywallFooter from "../components/core/LockedSubjectPaywallFooter";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { useGetMostAppearedQuestionsQuery } from "../store/contentApi";
+import { isSubjectPreviewLocked } from "../utils/subjectAccessDisplay";
 
 export default function MostAppearedQuestionsPage() {
   const { subject } = useSelectedSubject();
@@ -20,13 +21,12 @@ export default function MostAppearedQuestionsPage() {
     { skip: !subject?.id },
   );
 
-  const isLocked = isPaidSubject && !hasAccess;
+  const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const workingQuestions = useMemo(
     () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
     [isLocked, questions, freeQuestionLimit],
   );
   const { filteredQuestions } = useFacetedQuestionFilters(workingQuestions);
-  const showPaywall = isLocked && questions.length > freeQuestionLimit;
 
   return (
     <QuestionListPageShell
@@ -38,7 +38,14 @@ export default function MostAppearedQuestionsPage() {
       filteredEmptyMessage="No questions match the selected filters."
       hasSourceItems={questions.length > 0}
       hasVisibleItems={filteredQuestions.length > 0}
-      footer={showPaywall && !accessLoading ? <SubjectPaywall subject={subject} pricing={pricing} className="mt-4" /> : null}
+      footer={
+        <LockedSubjectPaywallFooter
+          subject={subject}
+          pricing={pricing}
+          isLocked={isLocked}
+          visible={filteredQuestions.length > 0 && !accessLoading}
+        />
+      }
     >
       <div className="report-question-list-page">
         <ReportQuestionList questions={filteredQuestions} schemeIds={selectedSchemeIds} />

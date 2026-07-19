@@ -11,6 +11,7 @@ export const FILTER_BAR_ROUTES = new Set([
   ROUTES.syllabusSearch,
 ]);
 
+/** Question filters on syllabus search stay hidden until a report exists (see GlobalFilterBar). */
 export function showsGlobalFilterBar(pathname) {
   return FILTER_BAR_ROUTES.has(pathname);
 }

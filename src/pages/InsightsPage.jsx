@@ -3,10 +3,15 @@ import { Link } from "react-router-dom";
 import { SparkleIcon } from "../components/icons";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import AppButton from "../components/core/AppButton";
 import { useAuth } from "../context/AuthContext";
+import { usePaywallSettings } from "../context/PaywallSettingsContext";
+import { useUpgradeModal } from "../context/UpgradeModalContext";
+import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES, UNIT_SEARCH_LABEL } from "../routes/paths";
 import { useGetMySearchInsightsQuery } from "../store/contentApi";
 import { scoreOutlookMeta } from "../utils/questionSetAnalytics";
+import { isSubjectPreviewLocked } from "../utils/subjectAccessDisplay";
 import { daysUntil, formatDate } from "../utils/date";
 import { BANNER_ERROR, EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
@@ -63,7 +68,7 @@ function buildInsightsOverview(reports) {
   };
 }
 
-function InsightsHero({ reports, overview }) {
+function InsightsHero({ reports, overview, paymentsEnabled = true }) {
   if (!overview) {
     return (
       <header className="insights-page__hero">
@@ -109,7 +114,7 @@ function InsightsHero({ reports, overview }) {
         <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
         <p className="insights-page__lead">
           Re-open any search to see priority questions, study plans, and exam strategy.
-          {overview.highPriorityTotal > 0 && (
+          {overview.highPriorityTotal > 0 && !paymentsEnabled && (
             <>
               {" "}
               You have <strong>{overview.highPriorityTotal} must-do questions</strong> flagged across
@@ -132,7 +137,8 @@ function InsightsHero({ reports, overview }) {
 
       {(overview.outlookCounts.strong > 0 ||
         overview.outlookCounts.moderate > 0 ||
-        overview.outlookCounts["needs-work"] > 0) && (
+        overview.outlookCounts["needs-work"] > 0) &&
+        !paymentsEnabled && (
         <div className="insights-page__outlook-row" aria-label="Prep outlook across reports">
           {overview.outlookCounts.strong > 0 && (
             <span className="insights-page__outlook-chip insights-page__outlook-chip--green">
@@ -166,23 +172,59 @@ function InsightsHero({ reports, overview }) {
   );
 }
 
+function InsightCardUnlockButton({ report }) {
+  const { openUpgradeModal } = useUpgradeModal();
+
+  function handleClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    openUpgradeModal({
+      id: report.subjectId,
+      full_name: report.subjectName,
+      canonical_name: report.subjectName,
+    });
+  }
+
+  return (
+    <AppButton type="button" variant="primary" size="xs" onClick={handleClick}>
+      Unlock subject
+    </AppButton>
+  );
+}
+
 function InsightCard({ report }) {
+  const { paymentsEnabled } = usePaywallSettings();
+  const { hasAccess, isPaidSubject } = useSubjectAccess(report.subjectId);
+  const previewLocked = Boolean(
+    paymentsEnabled &&
+      isSubjectPreviewLocked({
+        isPaidSubject,
+        hasAccess,
+      }),
+  );
   const outlook = scoreOutlookMeta(report.scoreOutlook);
   const daysLeft = daysUntil(report.expiresAt);
   const expiryPct =
     daysLeft == null ? null : Math.max(Math.min(Math.round((daysLeft / 7) * 100), 100), 4);
 
   return (
-    <Link to={`${ROUTES.insights}/${report.id}`} className="insights-card">
+    <Link
+      to={`${ROUTES.insights}/${report.id}`}
+      className={`insights-card${previewLocked ? " insights-card--locked" : ""}`}
+    >
       <div className="insights-card__top">
         <span className="insights-card__badge">
           <SparkleIcon className="insights-card__badge-icon" />
           AI report
         </span>
-        {report.scoreOutlook && (
-          <span className={`insights-card__outlook insights-card__outlook--${outlook.tone}`}>
-            {outlook.label}
-          </span>
+        {previewLocked ? (
+          <span className="insights-card__lock-chip">Unlock subject to view</span>
+        ) : (
+          report.scoreOutlook && (
+            <span className={`insights-card__outlook insights-card__outlook--${outlook.tone}`}>
+              {outlook.label}
+            </span>
+          )
         )}
       </div>
 
@@ -190,9 +232,16 @@ function InsightCard({ report }) {
         {report.headline || `${report.questionCount} questions · ${report.subjectName}`}
       </h2>
 
-      {report.summary && <p className="insights-card__summary">{report.summary}</p>}
+      {previewLocked ? (
+        <p className="insights-card__summary insights-card__summary--locked">
+          Full priority list, study plans, and exam strategy are locked for this subject. Open the
+          report to preview coverage, or unlock for everything.
+        </p>
+      ) : (
+        report.summary && <p className="insights-card__summary">{report.summary}</p>
+      )}
 
-      {(report.priorityTopicLabels?.length > 0 || report.highPriorityCount > 0) && (
+      {!previewLocked && (report.priorityTopicLabels?.length > 0 || report.highPriorityCount > 0) && (
         <div className="insights-card__highlights">
           {report.highPriorityCount > 0 && (
             <span className="insights-card__chip insights-card__chip--high">
@@ -211,12 +260,18 @@ function InsightCard({ report }) {
         </div>
       )}
 
-      {report.priorityTopicLabels?.length > 0 && (
+      {!previewLocked && report.priorityTopicLabels?.length > 0 && (
         <ul className="insights-card__topics" aria-label="Revise first">
           {report.priorityTopicLabels.map((topic) => (
             <li key={topic}>{topic}</li>
           ))}
         </ul>
+      )}
+
+      {previewLocked && (
+        <div className="insights-card__unlock-row">
+          <InsightCardUnlockButton report={report} />
+        </div>
       )}
 
       <div className="insights-card__meta">
@@ -244,6 +299,7 @@ function InsightCard({ report }) {
 
 export default function InsightsPage() {
   const { user } = useAuth();
+  const { paymentsEnabled } = usePaywallSettings();
   const { data: reports = [], isLoading, error } = useGetMySearchInsightsQuery(user?.id, {
     skip: !user?.id,
   });
@@ -254,7 +310,7 @@ export default function InsightsPage() {
   return (
     <PageShell>
       <div className="insights-page">
-        {!isLoading && <InsightsHero reports={reports} overview={overview} />}
+        {!isLoading && <InsightsHero reports={reports} overview={overview} paymentsEnabled={paymentsEnabled} />}
 
         {isLoading && (
           <header className="insights-page__hero insights-page__hero--loading">

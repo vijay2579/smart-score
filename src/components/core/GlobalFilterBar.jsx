@@ -5,7 +5,7 @@ import MultiSelectFilter from "./MultiSelectFilter";
 import PaperPicker from "./PaperPicker";
 import SubjectAccessBadge from "./SubjectAccessBadge";
 import SubjectPicker from "./SubjectPicker";
-import UnlockSubjectButton from "./UnlockSubjectButton";
+import FilterLockOverlay from "./FilterLockOverlay";
 import { useQuestionFilterSelections } from "../../context/QuestionFiltersContext";
 import { usePaperArchive } from "../../context/PaperArchiveContext";
 import { useAuth } from "../../context/AuthContext";
@@ -59,7 +59,7 @@ export default function GlobalFilterBar() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const { subject } = useSelectedSubject();
-  const { freeQuestionLimit, freePapersCount } = usePaywallSettings();
+  const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
   const {
     selectedMarks,
@@ -109,9 +109,14 @@ export default function GlobalFilterBar() {
   }, [subject?.id, clearAll]);
 
   useEffect(() => {
-    if (!isPaperArchivePage || !subject?.id || paper) return;
+    if (!isPaperArchivePage || !subject?.id || paper || isLocked) return;
     setSessionFocusRequest((count) => count + 1);
-  }, [isPaperArchivePage, subject?.id, pathname, paper]);
+  }, [isPaperArchivePage, subject?.id, pathname, paper, isLocked]);
+
+  useEffect(() => {
+    if (!isPaperArchivePage || !isLocked || !paper) return;
+    setPaper(null);
+  }, [isPaperArchivePage, isLocked, paper, setPaper]);
 
   const { data: availableSchemes = [] } = useGetSchemesForSubjectQuery(subject?.id, {
     skip: !subject?.id || !supportsSchemeFilter,
@@ -148,9 +153,10 @@ export default function GlobalFilterBar() {
 
     if (isBookmarksPage) {
       if (!subject) return [];
-      return bookmarks
+      const pool = bookmarks
         .map((bookmark) => normalizeBookmarkQuestion(bookmark.question))
         .filter((question) => question?.subject_id === subject.id);
+      return isLocked ? pool.slice(0, freeQuestionLimit) : pool;
     }
 
     if (!subject) return [];
@@ -181,7 +187,7 @@ export default function GlobalFilterBar() {
   );
   const allChips = useMemo(() => [...schemeChips, ...chips], [schemeChips, chips]);
 
-  const filtersLocked = isLocked && !isBookmarksPage && !isSubjectOnlyBar;
+  const filtersLocked = isLocked && !isSubjectOnlyBar;
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
   const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
@@ -192,6 +198,10 @@ export default function GlobalFilterBar() {
         isModelPapersPage ? " global-filter-bar--subject-only" : ""
       }${isPaperArchivePage ? " global-filter-bar--paper-archive" : ""}${
         isPredictionCompactBar ? " global-filter-bar--prediction-analysis" : ""
+      }${
+        isSyllabusSearchPage && !hasSyllabusSearchResults
+          ? " global-filter-bar--syllabus-prefill"
+          : ""
       }`}
       aria-label="Subject and question filters"
     >
@@ -226,14 +236,18 @@ export default function GlobalFilterBar() {
 
           {isPaperArchivePage && (
             <div className="global-filter-bar__paper-slot">
-              <div className="global-filter-bar__picker-card">
+              <div
+                className={`global-filter-bar__picker-card${
+                  isLocked && subject ? " global-filter-bar__picker-card--locked" : ""
+                }`}
+              >
                 <span className="global-filter-bar__picker-label">Session</span>
                 <PaperPicker
                   bar
                   subjectId={subject?.id}
                   paper={paper}
                   onChange={setPaper}
-                  limit={isLocked ? freePapersCount : undefined}
+                  locked={isLocked && Boolean(subject)}
                   className="w-full"
                   focusRequest={sessionFocusRequest}
                   menuClassName="searchable-select__menu--sessions"
@@ -242,8 +256,13 @@ export default function GlobalFilterBar() {
             </div>
           )}
 
-          {!isSubjectOnlyBar && !isPredictionCompactBar && (
+          {!isSubjectOnlyBar && !isPredictionCompactBar && showFilters && (
             <div className="global-filter-bar__filters-col">
+            <div
+              className={`global-filter-bar__filters-wrap${
+                filtersLocked && showFilters ? " global-filter-bar__filters-wrap--locked" : ""
+              }`}
+            >
             <div className="global-filter-bar__filters">
               {showFilters && (
                 <>
@@ -310,21 +329,10 @@ export default function GlobalFilterBar() {
                   )}
                 </>
               )}
-              {!showFilters && (
-                <p className="col-span-full px-2 text-sm font-medium text-slate-400">
-                  {isSyllabusSearchPage && subject
-                    ? "Find questions to unlock filters"
-                    : "Pick a subject to unlock filters"}
-                </p>
-              )}
             </div>
 
-            {filtersLocked && (
-              <p className="global-filter-bar__unlock">
-                Unlock this subject to use filters.{" "}
-                <UnlockSubjectButton>Upgrade</UnlockSubjectButton>
-              </p>
-            )}
+            {filtersLocked && showFilters && <FilterLockOverlay />}
+            </div>
           </div>
           )}
         </div>
