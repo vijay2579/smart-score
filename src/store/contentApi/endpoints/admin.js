@@ -909,5 +909,28 @@ export function buildAdminEndpoints(builder) {
       },
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
+
+    getAdminPredictionReportCandidates: builder.query({
+      async queryFn(minCompletedPapers = 5) {
+        const { data, error } = await supabase.rpc("admin_list_prediction_report_candidates", {
+          p_min_completed_papers: minCompletedPapers,
+        });
+        if (error) return { error };
+        return { data: Array.isArray(data) ? data : [] };
+      },
+      providesTags: [{ type: "PredictionAnalysis", id: "ADMIN_CANDIDATES" }],
+    }),
+
+    getAdminModelPaperCandidates: builder.query({
+      async queryFn({ minCompletedPapers = 5, minQuestions = 1 } = {}) {
+        const { data, error } = await supabase.rpc("admin_list_model_paper_candidates", {
+          p_min_completed_papers: minCompletedPapers,
+          p_min_questions: minQuestions,
+        });
+        if (error) return { error };
+        return { data: Array.isArray(data) ? data : [] };
+      },
+      providesTags: [{ type: "ModelPapers", id: "ADMIN_CANDIDATES" }],
+    }),
   };
 }

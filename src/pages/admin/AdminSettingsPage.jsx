@@ -1,5 +1,7 @@
 import Loader from "../../components/core/Loader";
 import PaywallSettingsCard from "../../components/admin/PaywallSettingsCard";
+import ModelPapersBulkCard from "../../components/admin/ModelPapersBulkCard";
+import PredictionReportsBulkCard from "../../components/admin/PredictionReportsBulkCard";
 import { useToast } from "../../context/ToastContext";
 import { useGetPaywallSettingsQuery, useSavePaywallSettingsMutation } from "../../store/contentApi";
 import { BANNER_ERROR } from "../../styles/ui";
@@ -22,8 +24,9 @@ export default function AdminSettingsPage() {
     <div className="mx-auto max-w-5xl p-6 lg:p-8">
       <div className="mb-6">
         <h1 className="text-xl font-bold text-slate-900">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Configure free-preview limits and the payments master switch for the student app.
+        <p className="mt-1 max-w-3xl text-sm text-slate-500">
+          Configure free-preview limits, payments, and admin bulk tools for Prediction Analysis and AI Mock
+          Papers.
         </p>
       </div>
 
@@ -36,6 +39,9 @@ export default function AdminSettingsPage() {
       ) : (
         <PaywallSettingsCard settings={settings} onSave={handleSave} isSaving={isSaving} />
       )}
+
+      <PredictionReportsBulkCard />
+      <ModelPapersBulkCard />
     </div>
   );
 }

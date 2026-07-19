@@ -100,16 +100,20 @@ export function buildPaperEndpoints(builder) {
     // subject — the mutation exists mainly to (re)trigger that check
     // and to surface a clear pending/error state to the UI.
     generateModelPapers: builder.mutation({
-      async queryFn(subjectId) {
+      async queryFn({ subjectId, forceRegenerate = false }) {
         if (!subjectId) return { error: { message: "subjectId is required" } };
 
         const { data, error } = await supabase.functions.invoke("generate-model-papers", {
-          body: { subjectId },
+          body: { subjectId, forceRegenerate },
         });
         if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
         return { data };
       },
-      invalidatesTags: (result, error, subjectId) => [{ type: "ModelPapers", id: subjectId }],
+      invalidatesTags: (result, error, { subjectId }) => [
+        { type: "ModelPapers", id: subjectId },
+        { type: "ModelPapers", id: "ADMIN_CANDIDATES" },
+      ],
     }),
 
     getPredictionRetrospectiveAnalysis: builder.query({
@@ -134,7 +138,7 @@ export function buildPaperEndpoints(builder) {
     }),
 
     generatePredictionAnalysis: builder.mutation({
-      async queryFn({ subjectId, schemeIds = [], forceRegenerate = true }) {
+      async queryFn({ subjectId, schemeIds = [], forceRegenerate = false }) {
         if (!subjectId) return { error: { message: "subjectId is required" } };
 
         const { data, error } = await supabase.functions.invoke("prediction-retrospective-report", {

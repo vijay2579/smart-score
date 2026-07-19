@@ -1633,6 +1633,190 @@ GRANT EXECUTE ON FUNCTION public.questions_match_for_prediction(UUID, UUID, NUME
 GRANT EXECUTE ON FUNCTION public.get_prediction_retrospective_analysis(UUID, UUID[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_prediction_retrospective_analysis(UUID, UUID[]) TO service_role;
 
+-- Admin: subjects eligible for bulk Prediction Analysis pre-generation.
+-- Default threshold: 5 completed papers (same as 4 prior + 1 latest exam).
+DROP FUNCTION IF EXISTS public.admin_list_prediction_report_candidates(INTEGER);
+
+CREATE OR REPLACE FUNCTION public.admin_list_prediction_report_candidates(
+  p_min_completed_papers INTEGER DEFAULT 5
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can list prediction report candidates.';
+  END IF;
+
+  IF p_min_completed_papers IS NULL OR p_min_completed_papers < 1 THEN
+    RAISE EXCEPTION 'p_min_completed_papers must be at least 1.';
+  END IF;
+
+  RETURN COALESCE(
+    (
+      WITH subject_papers AS (
+        SELECT
+          sa.subject_id,
+          qp.id AS paper_id,
+          qp.year,
+          qp.session,
+          qp.exam_variant,
+          public.paper_session_sort_key(qp.year, qp.session) AS sort_key
+        FROM public.question_paper qp
+        JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+        WHERE qp.processing_status = 'completed'
+      ),
+      paper_counts AS (
+        SELECT subject_id, COUNT(*)::INT AS completed_paper_count
+        FROM subject_papers
+        GROUP BY subject_id
+        HAVING COUNT(*) >= p_min_completed_papers
+      ),
+      latest_by_subject AS (
+        SELECT DISTINCT ON (sp.subject_id)
+          sp.subject_id,
+          sp.paper_id AS latest_paper_id,
+          sp.year,
+          sp.session,
+          sp.exam_variant
+        FROM subject_papers sp
+        JOIN paper_counts pc ON pc.subject_id = sp.subject_id
+        ORDER BY
+          sp.subject_id,
+          sp.sort_key DESC,
+          CASE WHEN sp.exam_variant = 'REGULAR' THEN 0 ELSE 1 END,
+          sp.year DESC,
+          sp.paper_id DESC
+      )
+      SELECT jsonb_agg(row_payload ORDER BY row_payload->>'subject_name')
+      FROM (
+        SELECT jsonb_build_object(
+          'subject_id', sub.id,
+          'subject_name', COALESCE(sub.full_name, sub.canonical_name),
+          'canonical_name', sub.canonical_name,
+          'branch_name', br.name,
+          'completed_paper_count', pc.completed_paper_count,
+          'latest_paper_id', lbs.latest_paper_id,
+          'latest_paper_label', trim(
+            both ' '
+            FROM concat_ws(
+              ' ',
+              upper(lbs.session),
+              lbs.year::TEXT,
+              CASE WHEN lbs.exam_variant IS NOT NULL AND lbs.exam_variant <> 'REGULAR' THEN lbs.exam_variant END
+            )
+          ),
+          'report_status', pr.status,
+          'report_generated_at', pr.generated_at
+        ) AS row_payload
+        FROM paper_counts pc
+        JOIN public.subject sub ON sub.id = pc.subject_id
+        JOIN public.branch br ON br.id = sub.branch_id
+        JOIN latest_by_subject lbs ON lbs.subject_id = pc.subject_id
+        LEFT JOIN public.prediction_retrospective_report pr
+          ON pr.subject_id = pc.subject_id
+         AND pr.scheme_key = ''
+         AND pr.latest_paper_id = lbs.latest_paper_id
+        WHERE sub.is_active = true
+      ) ranked
+    ),
+    '[]'::jsonb
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_list_prediction_report_candidates(INTEGER) TO authenticated;
+
+-- Admin: subjects eligible for bulk AI model paper pre-generation.
+DROP FUNCTION IF EXISTS public.admin_list_model_paper_candidates(INTEGER, INTEGER);
+
+CREATE OR REPLACE FUNCTION public.admin_list_model_paper_candidates(
+  p_min_completed_papers INTEGER DEFAULT 5,
+  p_min_questions INTEGER DEFAULT 1
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can list model paper candidates.';
+  END IF;
+
+  IF p_min_completed_papers IS NULL OR p_min_completed_papers < 1 THEN
+    RAISE EXCEPTION 'p_min_completed_papers must be at least 1.';
+  END IF;
+
+  IF p_min_questions IS NULL OR p_min_questions < 1 THEN
+    RAISE EXCEPTION 'p_min_questions must be at least 1.';
+  END IF;
+
+  RETURN COALESCE(
+    (
+      WITH subject_papers AS (
+        SELECT sa.subject_id, COUNT(*)::INT AS completed_paper_count
+        FROM public.question_paper qp
+        JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+        WHERE qp.processing_status = 'completed'
+        GROUP BY sa.subject_id
+        HAVING COUNT(*) >= p_min_completed_papers
+      ),
+      question_counts AS (
+        SELECT t.subject_id, COUNT(q.id)::INT AS question_count
+        FROM public.topic t
+        JOIN public.question q ON q.topic_id = t.id AND q.is_active = true
+        GROUP BY t.subject_id
+        HAVING COUNT(q.id) >= p_min_questions
+      ),
+      model_slots AS (
+        SELECT
+          mq.subject_id,
+          COUNT(*) FILTER (WHERE mq.status = 'ready')::INT AS ready_count,
+          COUNT(*) FILTER (WHERE mq.status = 'failed')::INT AS failed_count,
+          COUNT(*) FILTER (WHERE mq.status = 'generating')::INT AS generating_count,
+          MAX(mq.generated_at) AS last_generated_at
+        FROM public.model_question_paper mq
+        GROUP BY mq.subject_id
+      )
+      SELECT jsonb_agg(row_payload ORDER BY row_payload->>'subject_name')
+      FROM (
+        SELECT jsonb_build_object(
+          'subject_id', sub.id,
+          'subject_name', COALESCE(sub.full_name, sub.canonical_name),
+          'canonical_name', sub.canonical_name,
+          'branch_name', br.name,
+          'completed_paper_count', sp.completed_paper_count,
+          'question_count', qc.question_count,
+          'papers_ready_count', COALESCE(ms.ready_count, 0),
+          'report_status', CASE
+            WHEN COALESCE(ms.ready_count, 0) >= 3 THEN 'ready'
+            WHEN COALESCE(ms.failed_count, 0) > 0 THEN 'failed'
+            WHEN COALESCE(ms.generating_count, 0) > 0 THEN 'generating'
+            WHEN COALESCE(ms.ready_count, 0) > 0 THEN 'partial'
+            ELSE 'none'
+          END,
+          'report_generated_at', ms.last_generated_at
+        ) AS row_payload
+        FROM subject_papers sp
+        JOIN question_counts qc ON qc.subject_id = sp.subject_id
+        JOIN public.subject sub ON sub.id = sp.subject_id
+        JOIN public.branch br ON br.id = sub.branch_id
+        LEFT JOIN model_slots ms ON ms.subject_id = sp.subject_id
+        WHERE sub.is_active = true
+      ) ranked
+    ),
+    '[]'::jsonb
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_list_model_paper_candidates(INTEGER, INTEGER) TO authenticated;
+
 
 -- ============================================================
 -- (e.1) Admin: manually fix a paper's curriculum scheme

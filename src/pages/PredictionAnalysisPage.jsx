@@ -20,6 +20,7 @@ export default function PredictionAnalysisPage() {
   const {
     subject,
     analysis,
+    isAdmin,
     isLoading,
     error,
     isReportGenerating,
@@ -52,7 +53,7 @@ export default function PredictionAnalysisPage() {
         <PredictionAnalysisGeneratingOverlay
           fullPage
           examLabel={examLabel}
-          isRegenerate={aiReady && isReportGenerating}
+          isRegenerate={aiReady && isAdmin && isReportGenerating}
           isLoading={isQuerySwitchPending && !isReportGenerating}
         />
       )}

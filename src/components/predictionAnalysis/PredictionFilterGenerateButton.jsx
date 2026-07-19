@@ -1,12 +1,18 @@
 import AppButton from "../core/AppButton";
 import Loader from "../core/Loader";
+import { useAuth } from "../../context/AuthContext";
 import usePredictionAnalysisGenerate from "../../hooks/usePredictionAnalysisGenerate";
+import { shouldShowPredictionGenerateButton } from "../../utils/predictionAnalysis";
 
 export default function PredictionFilterGenerateButton() {
+  const { profile } = useAuth();
+  const isAdmin = Boolean(profile?.is_admin);
   const { subject, analysis, isReportGenerating, handleGenerate, aiReady, generateError } =
     usePredictionAnalysisGenerate();
 
-  if (!subject || !analysis?.eligible) return null;
+  if (!subject || !shouldShowPredictionGenerateButton(analysis, { isAdmin })) return null;
+
+  const isRegenerate = aiReady && isAdmin;
 
   return (
     <div className="global-filter-bar__prediction-footer">
@@ -25,9 +31,9 @@ export default function PredictionFilterGenerateButton() {
         {isReportGenerating ? (
           <span className="pred-analysis__generate-btn-inner">
             <Loader size="sm" label="" />
-            {aiReady ? "Regenerating…" : "Generating…"}
+            {isRegenerate ? "Regenerating…" : "Generating…"}
           </span>
-        ) : aiReady ? (
+        ) : isRegenerate ? (
           "Regenerate report"
         ) : (
           "Generate report"

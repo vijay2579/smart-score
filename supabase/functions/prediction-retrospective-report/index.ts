@@ -420,6 +420,19 @@ Deno.serve(async (req) => {
     if (mode !== "stats" && mode !== "generate") throw httpError(400, "mode must be stats or generate");
 
     const db = createClient(supabaseUrl, serviceRoleKey);
+
+    const { data: profile, error: profileError } = await db
+      .from("app_user")
+      .select("is_admin")
+      .eq("id", userData.user.id)
+      .maybeSingle();
+    if (profileError) throw httpError(500, `Profile lookup failed: ${profileError.message}`);
+    const isAdmin = Boolean(profile?.is_admin);
+
+    if (forceRegenerate && !isAdmin) {
+      throw httpError(403, "Only admins can regenerate reports.");
+    }
+
     const schemeKeyValue = schemeKey(Array.isArray(schemeIds) ? schemeIds : []);
 
     const { data: statsAnalysis, error: rpcError } = await db.rpc("get_prediction_retrospective_analysis", {
@@ -430,6 +443,9 @@ Deno.serve(async (req) => {
 
     const analysis = (statsAnalysis ?? {}) as Analysis;
     if (!analysis.eligible) {
+      if (mode === "generate") {
+        throw httpError(400, "Not enough past papers for prediction analysis.");
+      }
       return jsonResponse({ status: "ready", analysis });
     }
 

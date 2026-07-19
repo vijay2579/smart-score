@@ -44,7 +44,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
 
   function trigger(id) {
     setGenerateError(null);
-    generateModelPapers(id)
+    generateModelPapers({ subjectId: id })
       .unwrap()
       .catch((err) => setGenerateError({ subjectId: id, message: errorMessage(err) }));
   }

@@ -552,8 +552,9 @@ Deno.serve(async (req) => {
     if (userError || !userData?.user) throw httpError(401, "Sign in required");
 
     let subjectId;
+    let forceRegenerate = false;
     try {
-      ({ subjectId } = await req.json());
+      ({ subjectId, forceRegenerate = false } = await req.json());
     } catch {
       throw httpError(400, "Invalid request body");
     }
@@ -562,10 +563,13 @@ Deno.serve(async (req) => {
     const db = createClient(supabaseUrl, serviceRoleKey);
 
     const existing = await fetchCachedPapers(db, subjectId);
-    if (existing.every((row) => row?.status === "ready")) {
+    if (!forceRegenerate && existing.every((row) => row?.status === "ready")) {
       return jsonResponse({ papers: existing });
     }
-    if (existing.some((row) => row?.status === "generating" && !isStale(row.generated_at))) {
+    if (
+      !forceRegenerate
+      && existing.some((row) => row?.status === "generating" && !isStale(row.generated_at))
+    ) {
       return jsonResponse({ status: "generating", papers: existing });
     }
 

@@ -21,6 +21,21 @@ export function isPredictionAiIdle(analysis) {
   return !analysis?.ai_status || analysis.ai_status === "idle";
 }
 
+/** At least required_prior_papers completed exams before the latest sitting (admin default: 4 prior → 5 total). */
+export function meetsPredictionPaperThreshold(analysis) {
+  if (!analysis?.latest_paper) return false;
+  const requiredPrior = Number(analysis.required_prior_papers ?? 4);
+  const priorCount = Number(analysis.prior_paper_count ?? 0);
+  return priorCount >= requiredPrior;
+}
+
+/** Generate is available to everyone above the paper threshold; regenerate only for admins. */
+export function shouldShowPredictionGenerateButton(analysis, { isAdmin = false } = {}) {
+  if (!meetsPredictionPaperThreshold(analysis)) return false;
+  if (isPredictionAiReady(analysis)) return isAdmin;
+  return true;
+}
+
 export function getStudyDepthTiers(analysis) {
   return resolveStudyDepthReport(analysis).tiers;
 }

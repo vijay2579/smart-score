@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import {
@@ -8,6 +9,7 @@ import {
 import {
   isPredictionAiGenerating,
   isPredictionAiReady,
+  meetsPredictionPaperThreshold,
 } from "../utils/predictionAnalysis";
 
 const AI_POLL_INTERVAL_MS = 4000;
@@ -17,6 +19,8 @@ function buildAnalysisQueryKey(subjectId, schemeIds = []) {
 }
 
 export default function usePredictionAnalysisGenerate() {
+  const { profile } = useAuth();
+  const isAdmin = Boolean(profile?.is_admin);
   const { subject } = useSelectedSubject();
   const { selectedSchemeIds } = useQuestionFilterSelections();
   const [pollMs, setPollMs] = useState(0);
@@ -89,14 +93,14 @@ export default function usePredictionAnalysisGenerate() {
   }, [generatePending, isInvokingGenerate, aiGenerating, generateError]);
 
   function handleGenerate() {
-    if (!subject?.id || isReportGenerating) return;
+    if (!subject?.id || isReportGenerating || !meetsPredictionPaperThreshold(analysis)) return;
     setGenerateError(null);
     seenGeneratingRef.current = false;
     setGeneratePending(true);
     generatePredictionAnalysis({
       subjectId: subject.id,
       schemeIds: selectedSchemeIds,
-      forceRegenerate: true,
+      forceRegenerate: isAdmin && isPredictionAiReady(analysis),
     })
       .unwrap()
       .then(() => refetch())
@@ -118,6 +122,7 @@ export default function usePredictionAnalysisGenerate() {
   return {
     subject,
     analysis,
+    isAdmin,
     isFetching,
     isLoading,
     error,

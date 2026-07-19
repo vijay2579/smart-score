@@ -101,6 +101,8 @@ export const {
   useRetryPaperProcessingMutation,
   useDeleteQuestionPaperMutation,
   useDeleteSubjectMutation,
+  useGetAdminPredictionReportCandidatesQuery,
+  useGetAdminModelPaperCandidatesQuery,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
 } = contentApi;
