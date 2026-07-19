@@ -21,17 +21,40 @@ function LockIcon(props) {
   );
 }
 
-function ConfidenceTile({ index, title, children, tone = "default" }) {
+function ConfidencePanel({ title, tone, children }) {
   return (
-    <li className={`pred-confidence-note__tile pred-confidence-note__tile--${tone}`}>
-      <div className="pred-confidence-note__tile-head">
-        <span className="pred-confidence-note__marker" aria-hidden="true">
-          {index}
-        </span>
-        <p className="pred-confidence-note__tile-title">{title}</p>
-      </div>
-      <div className="pred-confidence-note__tile-body">{children}</div>
+    <li className={`pred-confidence-note__tile pred-confidence-note__tile--${tone} dashboard-spotlight__panel`}>
+      <h4 className="dashboard-spotlight__subheading pred-confidence-note__panel-title">{title}</h4>
+      <div className="pred-confidence-note__panel-body">{children}</div>
     </li>
+  );
+}
+
+function ProofStat({ tone, label, children }) {
+  return (
+    <div className={`dashboard-hub__stat dashboard-hub__stat--${tone} pred-confidence-note__proof-stat`}>
+      <div className="dashboard-hub__stat-body">
+        <span className="dashboard-hub__stat-value">{children}</span>
+        <span className="dashboard-hub__stat-label">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+function ProofStats({ hitCount, hitMarks, totalMarks, hitRate }) {
+  return (
+    <div className="dashboard-hub__stats pred-confidence-note__proof-stats" aria-label="Top 20 repeat results on latest paper">
+      <ProofStat tone="blue" label="Questions">
+        {hitCount}
+      </ProofStat>
+      <ProofStat tone="indigo" label="Marks">
+        {hitMarks}
+        <span className="pred-confidence-note__stat-total">/{totalMarks}</span>
+      </ProofStat>
+      <ProofStat tone="violet" label="Paper">
+        {hitRate}%
+      </ProofStat>
+    </div>
   );
 }
 
@@ -64,10 +87,10 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
   return (
     <aside className="pred-confidence-note" aria-label="How to read this report">
       <div className="pred-confidence-note__header">
-        <div className="pred-confidence-note__heading">
-          <SparkleIcon className="pred-confidence-note__icon" aria-hidden="true" />
-          <h3 className="pred-confidence-note__title">Study smarter, not the whole syllabus</h3>
-        </div>
+        <span className="dashboard-hub__badge pred-confidence-note__badge">
+          <SparkleIcon className="dashboard-hub__badge-icon" aria-hidden="true" />
+          Study smarter, not the whole syllabus
+        </span>
         {onViewPaper ? (
           <div className="pred-confidence-note__cta-wrap">
             {previewLocked ? (
@@ -101,7 +124,7 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
       </div>
 
       <ol className="pred-confidence-note__grid">
-        <ConfidenceTile index="1" title="Top 30 focus" tone="focus">
+        <ConfidencePanel title="Top 30 focus" tone="focus">
           <ul className="pred-confidence-note__bullets">
             <li>
               Study the <strong>top 30 most repeated</strong> questions for a strong score on {examLabel}.
@@ -118,44 +141,32 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
               </li>
             )}
           </ul>
-        </ConfidenceTile>
+        </ConfidencePanel>
 
-        <ConfidenceTile
-          index="2"
+        <ConfidencePanel
           title={hitMarks > 0 ? `${examLabel} proof` : "Top 20 coverage"}
           tone="proof"
         >
           {hitMarks > 0 ? (
             <>
-              <div className="pred-confidence-note__stats" aria-label="Top 20 repeat results on latest paper">
-                <span className="pred-confidence-note__stat">
-                  <span className="pred-confidence-note__stat-value">{hitCount}</span>
-                  <span className="pred-confidence-note__stat-label">Q</span>
-                </span>
-                <span className="pred-confidence-note__stat">
-                  <span className="pred-confidence-note__stat-value">
-                    {hitMarks}
-                    <span className="pred-confidence-note__stat-total">/{totalMarks}</span>
-                  </span>
-                  <span className="pred-confidence-note__stat-label">marks</span>
-                </span>
-                <span className="pred-confidence-note__stat pred-confidence-note__stat--accent">
-                  <span className="pred-confidence-note__stat-value">{hitRate}%</span>
-                  <span className="pred-confidence-note__stat-label">paper</span>
-                </span>
-              </div>
+              <ProofStats
+                hitCount={hitCount}
+                hitMarks={hitMarks}
+                totalMarks={totalMarks}
+                hitRate={hitRate}
+              />
               {showStretch ? (
-                <p className="pred-confidence-note__meta">
-                  Top 30 → ~<strong>{stretchMarks}m</strong>
+                <p className="dashboard-spotlight__muted pred-confidence-note__meta">
+                  Top 30 stretch → ~<strong>{stretchMarks}m</strong> on the latest paper
                 </p>
               ) : null}
             </>
           ) : (
-            <p className="pred-confidence-note__text">
+            <p className="dashboard-spotlight__muted">
               ~<strong>{studyMarks}</strong>/{totalMarks} marks ({studyRate}%) from top 20.
             </p>
           )}
-        </ConfidenceTile>
+        </ConfidencePanel>
       </ol>
     </aside>
   );
