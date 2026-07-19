@@ -120,8 +120,9 @@ export default function Header({ onToggleSidebar }) {
       <div className="app-header__right">
         <LockedSubjectHint
           className="app-header__locked-hint"
-          iconOnly
-          ariaLabel="Unlock subject"
+          withLabel
+          unlockLabel="Unlock Subjects"
+          ariaLabel="Unlock subjects"
           dataTour="header-unlock"
         />
         <div className="app-header__profile" ref={profileRef} data-tour="header-profile">

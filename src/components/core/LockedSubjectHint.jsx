@@ -30,6 +30,7 @@ export default function LockedSubjectHint({
   unlockLabel = "Unlock",
   unlockClassName = "",
   iconOnly = false,
+  withLabel = false,
   ariaLabel = "Unlock subject",
   dataTour,
 }) {
@@ -51,6 +52,21 @@ export default function LockedSubjectHint({
         data-tour={dataTour}
       >
         <LockIcon className="locked-subject-hint__icon" />
+      </button>
+    );
+  }
+
+  if (withLabel) {
+    return (
+      <button
+        type="button"
+        className={`locked-subject-hint locked-subject-hint--labeled ${className}`.trim()}
+        onClick={() => openUpgradeModal(subject)}
+        aria-label={ariaLabel}
+        data-tour={dataTour}
+      >
+        <LockIcon className="locked-subject-hint__icon" />
+        <span className="locked-subject-hint__label">{unlockLabel}</span>
       </button>
     );
   }

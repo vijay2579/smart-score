@@ -9,6 +9,7 @@ import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
 import { formatPaperLabel } from "../utils/examVariant";
+import { subjectDisplayName } from "../utils/subjectDisplay";
 import { EMPTY_STATE } from "../styles/ui";
 
 const paperLabel = formatPaperLabel;
@@ -43,7 +44,7 @@ export default function PaperViewerPage() {
           subject={subject}
           pricing={pricing}
           fullLock
-          title={`Unlock paper archive for ${subject.full_name || subject.canonical_name}`}
+          title={`Unlock paper archive for ${subjectDisplayName(subject)}`}
           description="Browse every past exam session for this subject. Unlock once to pick any session and view the full question paper."
         />
       )}
