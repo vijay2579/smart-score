@@ -84,3 +84,26 @@ export function groupPaperQuestions(appearances) {
     };
   });
 }
+
+/** Map question id → paper label (e.g. "1", "2a") for preview lists. */
+export function buildQuestionNumberLookup(appearances = []) {
+  const map = new Map();
+
+  appearances.forEach((appearance, index) => {
+    const questionId = appearance.question?.id;
+    if (!questionId || map.has(String(questionId))) return;
+
+    const { display, label } = parseQuestionNumber(appearance.question_number, index);
+    map.set(String(questionId), label ? `${display}${label}` : display);
+  });
+
+  return map;
+}
+
+export function compareQuestionNumberLabels(left, right, leftIndex = 0, rightIndex = 0) {
+  const a = parseQuestionNumber(left, leftIndex);
+  const b = parseQuestionNumber(right, rightIndex);
+
+  if (a.base !== b.base) return a.base - b.base;
+  return a.label.localeCompare(b.label);
+}

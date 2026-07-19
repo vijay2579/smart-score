@@ -1,11 +1,13 @@
+import { useMemo, useState } from "react";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
-import { SparkleIcon } from "../components/icons";
 import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
+import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
 import {
   buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
+  buildPredictionGeneratePromptMessage,
   formatLatestPaperLabel,
   isPredictionAiReady,
 } from "../utils/predictionAnalysis";
@@ -23,6 +25,7 @@ export default function PredictionAnalysisPage() {
     isAdmin,
     isLoading,
     error,
+    generateError,
     isReportGenerating,
     isQuerySwitchPending,
     isAnalysisBusy,
@@ -30,54 +33,67 @@ export default function PredictionAnalysisPage() {
   } = usePredictionAnalysisGenerate();
 
   const eligible = Boolean(analysis?.eligible) && !isQuerySwitchPending;
+  const hasSavedReport = isPredictionAiReady(analysis);
   const eligibilityMessage = buildEligibilityMessage(analysis);
   const examLabel = isQuerySwitchPending
     ? getSubjectDisplayName(subject)
     : formatLatestPaperLabel(analysis?.latest_paper);
 
+  const isSubjectLoading = Boolean(subject?.id) && (isQuerySwitchPending || (isLoading && !analysis));
+  const showReport = eligible && analysis && !isAnalysisBusy && hasSavedReport;
+  const showGeneratePrompt = eligible && analysis && !isAnalysisBusy && !hasSavedReport;
+  const suppressEmptyState = isSubjectLoading || isAnalysisBusy;
+  const generatePromptMessage = buildPredictionGeneratePromptMessage(analysis, { generateError });
+  const [paperOpen, setPaperOpen] = useState(false);
+
   return (
-    <QuestionListPageShell
-      subject={subject}
-      isLoading={Boolean(subject?.id) && isLoading && !analysis && !isQuerySwitchPending}
-      loadingLabel="Loading…"
-      noSubjectMessage="Select a subject to see latest-exam readiness."
-      emptyMessage={
-        error
-          ? buildPredictionAnalysisErrorMessage(error)
-          : eligibilityMessage ?? "Not available for this subject yet."
-      }
-      hasSourceItems={eligible}
-      hasVisibleItems={eligible && !isAnalysisBusy}
-    >
-      {subject && isAnalysisBusy && (
+    <>
+      <QuestionListPageShell
+        subject={subject}
+        isLoading={isSubjectLoading}
+        loadingLabel="Loading report…"
+        noSubjectMessage="Select a subject to see latest-exam readiness."
+        emptyMessage={
+          error
+            ? buildPredictionAnalysisErrorMessage(error)
+            : eligibilityMessage ?? "Not available for this subject yet."
+        }
+        filteredEmptyMessage={showGeneratePrompt ? generatePromptMessage : undefined}
+        hasSourceItems={eligible || suppressEmptyState}
+        hasVisibleItems={showReport}
+      >
+        {showReport && (
+          <div className="dashboard-overview">
+            <section className="dashboard-hub" aria-label="Prediction analysis">
+              <header className="dashboard-hub__intro">
+                <PredictionConfidenceNote
+                  analysis={analysis}
+                  examLabel={formatLatestPaperLabel(analysis?.latest_paper)}
+                  onViewPaper={() => setPaperOpen(true)}
+                />
+              </header>
+
+              <div className="dashboard-hub__spotlight">
+                <PredictionStudyDepthReport
+                  analysis={analysis}
+                  subjectId={subject?.id}
+                  subject={subject}
+                  paperOpen={paperOpen}
+                  onPaperOpenChange={setPaperOpen}
+                />
+              </div>
+            </section>
+          </div>
+        )}
+      </QuestionListPageShell>
+
+      {subject && isReportGenerating && (
         <PredictionAnalysisGeneratingOverlay
           fullPage
           examLabel={examLabel}
-          isRegenerate={aiReady && isAdmin && isReportGenerating}
-          isLoading={isQuerySwitchPending && !isReportGenerating}
+          isRegenerate={aiReady && isAdmin}
         />
       )}
-
-      {eligible && analysis && !isAnalysisBusy && (
-        <div className="dashboard-overview">
-          <section className="dashboard-hub" aria-label="Prediction analysis">
-            <header className="dashboard-hub__intro">
-              <span className="dashboard-hub__badge">
-                <SparkleIcon className="dashboard-hub__badge-icon" aria-hidden="true" />
-                Prediction analysis
-              </span>
-            </header>
-
-            <div className="dashboard-hub__spotlight">
-              <PredictionStudyDepthReport
-                analysis={analysis}
-                subjectId={subject?.id}
-                subject={subject}
-              />
-            </div>
-          </section>
-        </div>
-      )}
-    </QuestionListPageShell>
+    </>
   );
 }

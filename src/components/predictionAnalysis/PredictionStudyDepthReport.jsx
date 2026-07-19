@@ -1,10 +1,15 @@
 import { useMemo } from "react";
 import { formatLatestPaperLabel, resolveStudyDepthReport } from "../../utils/predictionAnalysis";
-import PredictionConfidenceNote from "./PredictionConfidenceNote";
 import PredictionLatestPaperPanel from "./PredictionLatestPaperPanel";
 import PredictionTierCards from "./PredictionTierCards";
 
-export default function PredictionStudyDepthReport({ analysis, subjectId, subject }) {
+export default function PredictionStudyDepthReport({
+  analysis,
+  subjectId,
+  subject,
+  paperOpen = false,
+  onPaperOpenChange,
+}) {
   const examLabel = formatLatestPaperLabel(analysis?.latest_paper);
   const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
 
@@ -18,9 +23,9 @@ export default function PredictionStudyDepthReport({ analysis, subjectId, subjec
         subject={subject}
         examLabel={examLabel}
         embedded
+        paperOpen={paperOpen}
+        onPaperOpenChange={onPaperOpenChange}
       />
-
-      <PredictionConfidenceNote analysis={analysis} examLabel={examLabel} />
 
       <p className="pred-study-report__disclaimer" role="note">
         <strong>Disclaimer:</strong> These numbers are retrospective estimates from past papers only. Future
