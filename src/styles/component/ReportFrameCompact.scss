@@ -1,38 +1,45 @@
 @use "../variables" as v;
+@use "../model-papers-box" as box;
 
 // Shared compact report layout — matches Overview (dashboard) sample report.
 .report-frame--compact {
   .report-section-nav {
     &__label {
       margin-bottom: 0.35rem;
-      font-size: v.$report-font-caption;
+      font-size: 0.625rem;
     }
 
     &__chip {
-      min-height: 1.75rem;
-      padding: 0.3rem 0.65rem;
-      font-size: v.$report-font-small;
+      min-height: 1.625rem;
+      padding: 0.25rem 0.55rem;
+      font-size: 0.6875rem;
     }
   }
 
   &__frame {
     position: relative;
-    border-radius: 0.75rem;
-    border: 1px solid #e2e8f0;
-    background: #fff;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
   &__query-wrap {
     scroll-margin-top: 5.5rem;
-    border-bottom: 1px solid #eef2f6;
-    padding: 0.625rem 0.75rem 0.75rem;
+    border-bottom: 1px solid rgba(v.$slate-200, 0.8);
+    padding: 0;
+    background: linear-gradient(
+      135deg,
+      rgba(v.$blue-50, 0.55) 0%,
+      rgba(#ede9fe, 0.35) 48%,
+      rgba(#fff, 0.9) 100%
+    );
   }
 
   &__report {
     margin-bottom: 0;
     border: none;
     border-radius: 0;
-    padding: 0.75rem 0.875rem 1.5rem;
+    padding: 0;
     box-shadow: none;
     max-height: none;
     overflow: visible;
@@ -42,59 +49,116 @@
     margin: 0;
     border: none;
     box-shadow: none;
-    padding: 0;
+    padding: 1rem 1.125rem 0.875rem;
     background: transparent;
 
     .search-query-panel__eyebrow {
-      font-size: v.$report-font-caption;
+      font-size: 0.6875rem;
     }
 
     .search-query-panel__title {
-      font-size: v.$report-font-secondary;
+      font-size: clamp(1rem, 2vw, 1.125rem);
     }
 
     .search-query-panel__meta {
-      font-size: v.$report-font-small;
+      font-size: 0.6875rem;
     }
 
     .search-query-panel__line {
-      font-size: v.$report-font-small;
+      font-size: 0.75rem;
       line-height: 1.45;
     }
 
     .search-query-panel__toggle {
-      font-size: v.$report-font-small;
+      font-size: 0.6875rem;
     }
 
     .search-query-panel__extracted {
-      border-bottom-color: #eef2f6;
+      border-bottom-color: rgba(v.$slate-200, 0.75);
     }
 
     .search-query-panel__term-list li {
-      background: transparent;
-      border-color: #e2e8f0;
+      background: rgba(#fff, 0.72);
+      border-color: rgba(v.$slate-200, 0.9);
       color: #475569;
-      font-size: v.$report-font-caption;
+      font-size: 0.625rem;
     }
 
     .search-query-panel__body {
-      background: transparent;
-      border-color: #eef2f6;
-      padding: 0.5rem 0.625rem;
+      background: rgba(#fff, 0.65);
+      border-color: rgba(v.$slate-200, 0.85);
+      padding: 0.45rem 0.55rem;
 
       &--clamped {
-        max-height: 7rem;
+        max-height: 6.5rem;
       }
     }
   }
 }
 
+.dashboard-hub.report-frame--compact {
+  @include box.model-papers-box;
+  padding: 0;
+  overflow: hidden;
+
+  .report-section-nav {
+    padding: 0.625rem 1.125rem 0;
+    border-bottom: 1px solid rgba(v.$slate-200, 0.75);
+    background: rgba(v.$slate-50, 0.45);
+  }
+
+  .dashboard-hub__spotlight {
+    padding-top: 0.875rem;
+  }
+}
+
 .qs-report--dashboard {
   gap: 0.75rem;
-  font-size: v.$report-font-secondary;
+  font-size: 0.8125rem;
 
   > [id^="report-"] {
     scroll-margin-top: 5.5rem;
+  }
+
+  .qs-report__hero--dashboard {
+    padding: 0 0 0.75rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(v.$slate-200, 0.75);
+    background: transparent;
+  }
+
+  .qs-report__hero-row {
+    margin-bottom: 0.35rem;
+  }
+
+  .dashboard-hub__title.qs-report__headline {
+    margin: 0.35rem 0 0;
+  }
+
+  .dashboard-hub__stats.qs-report__stats {
+    margin-top: 0.625rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+
+    .dashboard-hub__stat {
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+
+      @media (min-width: 640px) {
+        flex: 1 1 calc(25% - 0.375rem);
+      }
+    }
+  }
+
+  .qs-report__section,
+  .qs-report__priority-panel,
+  .qs-report__breakdown-row .qs-report__mini-bars,
+  .qs-report__tab-shell {
+    border-radius: 0.75rem;
+    border: 1px solid #eef2f6;
+    background: rgba(255, 255, 255, 0.85);
+    padding: 0.65rem 0.75rem;
   }
 
   .qs-report__hero,
@@ -103,53 +167,86 @@
   .qs-report__priority-panel,
   .qs-report__breakdown-row,
   .qs-report__matched {
-    border-bottom: 1px solid #eef2f6;
+    border-bottom: 1px solid rgba(v.$slate-200, 0.75);
     padding-bottom: 0.75rem;
   }
 
   .qs-report__section--after-hero {
-    margin-top: -0.35rem;
+    margin-top: -0.25rem;
     padding-top: 0;
     border-top: none;
   }
 
   .qs-report__headline {
-    font-size: v.$report-font-secondary;
+    font-size: clamp(1rem, 2vw, 1.125rem);
   }
 
   .qs-report__summary {
-    font-size: v.$report-font-small;
+    font-size: 0.75rem;
   }
 
-  .qs-report__section-title {
-    font-size: v.$report-font-small;
+  .qs-report__section-title,
+  .qs-report__mini-title,
+  .qs-report__priority-title {
+    margin-bottom: 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #334155;
   }
 
   .qs-report__section-lead,
   .qs-report__priority-hint,
-  .qs-report__matched-lead {
-    font-size: v.$report-font-small;
+  .qs-report__matched-lead,
+  .qs-report__plan-summary {
+    font-size: 0.75rem;
+    line-height: 1.45;
   }
 
   .qs-report__stat-value {
-    font-size: v.$report-font-secondary;
+    font-size: 0.8125rem;
   }
 
-  .qs-report__stat-label,
-  .qs-report__mini-title {
-    font-size: v.$report-font-caption;
+  .qs-report__stat-label {
+    font-size: 0.625rem;
+  }
+
+  .qs-report__hour-budget,
+  .qs-report__time-block {
+    padding: 0.4rem 0.5rem;
+    font-size: 0.6875rem;
+
+    strong {
+      font-size: 0.8125rem;
+    }
+  }
+
+  .qs-report__bar-label {
+    font-size: 0.75rem;
+  }
+
+  .qs-report__bar-meta {
+    font-size: 0.625rem;
   }
 
   .qs-report__priority-scroll {
-    max-height: 14rem;
+    max-height: 13rem;
   }
 
   .qs-report__tab {
-    font-size: v.$report-font-small;
+    padding: 0.4rem 0.65rem 0.35rem;
+    font-size: 0.6875rem;
   }
 
-  .qs-report__guide-list li {
-    font-size: v.$report-font-small;
+  .qs-report__tab-panel {
+    padding: 0.625rem 0.75rem 0.75rem;
+  }
+
+  .qs-report__guide-list li,
+  .qs-report__priority-q-preview,
+  .qs-report__priority-q-topic {
+    font-size: 0.75rem;
   }
 
   .qs-report__matched.qs-report__section {
@@ -160,6 +257,10 @@
   }
 
   .qs-report__matched .qs-report__section-title {
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.45rem;
+  }
+
+  &.qs-report--paywall-preview {
+    padding-bottom: 0.25rem;
   }
 }

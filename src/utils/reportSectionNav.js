@@ -8,7 +8,15 @@ export const REPORT_SECTION_IDS = {
   plans: "report-plans",
   guide: "report-guide",
   questions: "report-questions",
+  paywall: "report-paywall",
 };
+
+/** Sections visible without unlocking the subject (search query + overview + coverage). */
+export const REPORT_PAYWALL_PREVIEW_SECTION_IDS = new Set([
+  REPORT_SECTION_IDS.query,
+  REPORT_SECTION_IDS.overview,
+  REPORT_SECTION_IDS.coverage,
+]);
 
 export const SCROLL_SPY_LOCK_MS = 1000;
 const SCROLL_OFFSET_GAP = 10;
@@ -17,31 +25,43 @@ const SECTION_ACTIVATION_BUFFER = 40;
 export function buildReportSectionNav({
   isPreview = false,
   hasGuide = true,
+  paywallPreview = false,
 } = {}) {
   const sections = [
     { id: REPORT_SECTION_IDS.query, label: "Search query" },
     { id: REPORT_SECTION_IDS.overview, label: "Overview" },
   ];
 
-  if (!isPreview) {
+  if (!isPreview || paywallPreview) {
     sections.push({ id: REPORT_SECTION_IDS.coverage, label: "Coverage" });
   }
 
-  sections.push(
+  const lockedSections = [
     { id: REPORT_SECTION_IDS.time, label: "Time crunch" },
     { id: REPORT_SECTION_IDS.priority, label: "Priorities" },
     { id: REPORT_SECTION_IDS.breakdown, label: "Breakdown" },
-  );
+  ];
 
   if (!isPreview) {
-    sections.push({ id: REPORT_SECTION_IDS.plans, label: "Study plans" });
+    lockedSections.push({ id: REPORT_SECTION_IDS.plans, label: "Study plans" });
   }
 
   if (hasGuide) {
-    sections.push({ id: REPORT_SECTION_IDS.guide, label: "Guidance" });
+    lockedSections.push({ id: REPORT_SECTION_IDS.guide, label: "Guidance" });
   }
 
+  if (paywallPreview) {
+    sections.push(...lockedSections.map((section) => ({ ...section, locked: true })));
+    return sections;
+  }
+
+  sections.push(...lockedSections);
   return sections;
+}
+
+export function isReportSectionLocked(sectionId, { paywallPreview = false } = {}) {
+  if (!paywallPreview) return false;
+  return !REPORT_PAYWALL_PREVIEW_SECTION_IDS.has(sectionId);
 }
 
 export function getScrollParent(element) {

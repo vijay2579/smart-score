@@ -82,6 +82,24 @@
       box-shadow: 0 1px 4px rgba(79, 70, 229, 0.1);
     }
 
+    &--locked {
+      border-style: dashed;
+      color: #64748b;
+
+      &::after {
+        content: "🔒";
+        margin-left: 0.3rem;
+        font-size: 0.6875rem;
+        line-height: 1;
+      }
+
+      &:hover:not(&--active) {
+        border-color: rgba(v.$blue-400, 0.55);
+        color: v.$blue-700;
+        background: rgba(v.$blue-50, 0.65);
+      }
+    }
+
     &:focus-visible {
       outline: 2px solid v.$indigo-500;
       outline-offset: 2px;

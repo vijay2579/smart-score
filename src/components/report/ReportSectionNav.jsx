@@ -7,6 +7,7 @@ export default function ReportSectionNav({
   className = "",
   label = "Report sections",
   tourId,
+  onLockedSectionClick,
 }) {
   const { sectionNavRef, chipRefs, activeSection, handleChipClick } = useReportSectionNav({
     containerRef,
@@ -35,8 +36,14 @@ export default function ReportSectionNav({
               type="button"
               role="tab"
               aria-selected={isActive}
-              className={`report-section-nav__chip${isActive ? " report-section-nav__chip--active" : ""}`}
-              onClick={() => handleChipClick(section.id)}
+              className={`report-section-nav__chip${isActive ? " report-section-nav__chip--active" : ""}${section.locked ? " report-section-nav__chip--locked" : ""}`}
+              onClick={() => {
+                if (section.locked && onLockedSectionClick) {
+                  onLockedSectionClick(section.id);
+                  return;
+                }
+                handleChipClick(section.id);
+              }}
             >
               {section.label}
             </button>

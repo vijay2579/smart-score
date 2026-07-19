@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
@@ -83,6 +83,7 @@ export default function SyllabusSearchPage() {
   const profileReady = Boolean(profile?.university_id && profile?.branch_id);
   const questions = result?.questions ?? EMPTY_QUESTIONS;
   const isLocked = isPaidSubject && !hasAccess;
+  const previewLocked = isLocked;
   const balance = credits?.balance ?? 0;
   const hasCredits = balance > 0;
   const openingPayment = buyStatus === "preparing";
@@ -101,6 +102,7 @@ export default function SyllabusSearchPage() {
     () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
     [isLocked, questions, freeQuestionLimit],
   );
+  const reportQuestions = previewLocked ? questions : workingQuestions;
 
   // Publish search results to the global filter bar only after a search has run.
   // Cleared on subject change, failed search, or leaving the page.
@@ -132,11 +134,18 @@ export default function SyllabusSearchPage() {
     () =>
       buildReportSectionNav({
         hasGuide: Boolean(result?.aiReport),
+        paywallPreview: previewLocked,
       }),
-    [result?.aiReport],
+    [result?.aiReport, previewLocked],
   );
 
-  const showPaywall = isLocked && questions.length > freeQuestionLimit;
+  const revealPaywall = useCallback(() => {
+    document.getElementById(REPORT_SECTION_IDS.paywall)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, []);
+
   const canSearch =
     Boolean(subject?.id) &&
     profileReady &&
@@ -408,7 +417,11 @@ export default function SyllabusSearchPage() {
               ref={reportContainerRef}
               className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
             >
-              <ReportSectionNav containerRef={reportContainerRef} sections={reportSections} />
+              <ReportSectionNav
+                containerRef={reportContainerRef}
+                sections={reportSections}
+                onLockedSectionClick={previewLocked ? revealPaywall : undefined}
+              />
 
               <div className="report-frame--compact__frame">
                 <div className="report-frame--compact__query-wrap">
@@ -441,18 +454,23 @@ export default function SyllabusSearchPage() {
 
                 <QuestionSetAnalyticsReport
                   variant="dashboard"
-                  questions={workingQuestions}
+                  previewLocked={previewLocked}
+                  questions={reportQuestions}
                   aiReport={result.aiReport}
                   subjectLabel={subject?.full_name || subject?.canonical_name}
                   className="report-frame--compact__report"
                 />
 
-                {showPaywall && !accessLoading && (
-                  <SubjectPaywall
-                    subject={subject}
-                    pricing={pricing}
-                    className="mt-4"
-                  />
+                {previewLocked && !accessLoading && (
+                  <div id={REPORT_SECTION_IDS.paywall} className="syllabus-search__report-paywall">
+                    <SubjectPaywall
+                      subject={subject}
+                      pricing={pricing}
+                      fullLock
+                      title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
+                      description="See priority questions, study plans, breakdown charts, and exam strategy for this subject."
+                    />
+                  </div>
                 )}
               </div>
             </div>

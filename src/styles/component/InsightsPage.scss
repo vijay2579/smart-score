@@ -204,7 +204,7 @@
     display: inline-flex;
     align-items: center;
     width: fit-content;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: v.$blue-700;
     text-decoration: none;
@@ -213,6 +213,21 @@
       color: v.$blue-800;
       text-decoration: underline;
     }
+  }
+
+  &__report-shell {
+    width: 100%;
+  }
+
+  &__report-frame {
+    width: 100%;
+  }
+
+  &__report-paywall {
+    scroll-margin-top: 5.5rem;
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
+    border-top: 1px solid rgba(v.$slate-200, 0.85);
   }
 
   &__detail-head {

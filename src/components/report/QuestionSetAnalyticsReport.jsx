@@ -15,10 +15,13 @@ export default function QuestionSetAnalyticsReport({
   subjectLabel = "",
   className = "",
   variant = "full",
+  previewLocked = false,
 }) {
   const isPreview = variant === "preview";
   const isDashboard = variant === "dashboard";
   const enableSectionAnchors = !isPreview;
+  const showCoverage = previewLocked || !isPreview;
+  const showFullReport = !previewLocked;
   const {
     analytics,
     priorityTiers,
@@ -37,7 +40,7 @@ export default function QuestionSetAnalyticsReport({
 
   return (
     <section
-      className={`qs-report${isPreview ? " qs-report--preview" : ""}${isDashboard ? " qs-report--dashboard" : ""}${className ? ` ${className}` : ""}`}
+      className={`qs-report${isPreview ? " qs-report--preview" : ""}${isDashboard ? " qs-report--dashboard" : ""}${previewLocked ? " qs-report--paywall-preview" : ""}${className ? ` ${className}` : ""}`}
       aria-label="Question set analytics report"
     >
       <ReportHeroHeader
@@ -46,57 +49,62 @@ export default function QuestionSetAnalyticsReport({
         aiReport={aiReport}
         headline={headline}
         analytics={analytics}
+        isDashboard={isDashboard}
       />
 
-      {!isPreview && (
+      {showCoverage && (
         <CoveragePanel
           coverageSimulator={coverageSimulator}
           sectionId={enableSectionAnchors ? "report-coverage" : undefined}
-          className={isDashboard ? "qs-report__section--after-hero" : ""}
+          className={isDashboard || previewLocked ? "qs-report__section--after-hero" : ""}
         />
       )}
 
-      <ReportTimeCrunchSection
-        timeCrunchLine={timeCrunchLine}
-        timeBudget={timeBudget}
-        questionLabels={questionLabels}
-        sectionId={enableSectionAnchors ? "report-time" : undefined}
-      />
+      {showFullReport && (
+        <>
+          <ReportTimeCrunchSection
+            timeCrunchLine={timeCrunchLine}
+            timeBudget={timeBudget}
+            questionLabels={questionLabels}
+            sectionId={enableSectionAnchors ? "report-time" : undefined}
+          />
 
-      {isDashboard ? (
-        <MatchedQuestionsSection
-          priorityTiers={priorityTiers}
-          questions={questions}
-          aiPrioritiesById={aiPrioritiesById}
-          sectionId={enableSectionAnchors ? "report-priority" : undefined}
-        />
-      ) : (
-        <PriorityQuestionsPanel
-          priorityTiers={priorityTiers}
-          timeBudget={timeBudget}
-          questions={questions}
-          aiPrioritiesById={aiPrioritiesById}
-          sectionId={enableSectionAnchors ? "report-priority" : undefined}
-        />
-      )}
+          {isDashboard ? (
+            <MatchedQuestionsSection
+              priorityTiers={priorityTiers}
+              questions={questions}
+              aiPrioritiesById={aiPrioritiesById}
+              sectionId={enableSectionAnchors ? "report-priority" : undefined}
+            />
+          ) : (
+            <PriorityQuestionsPanel
+              priorityTiers={priorityTiers}
+              timeBudget={timeBudget}
+              questions={questions}
+              aiPrioritiesById={aiPrioritiesById}
+              sectionId={enableSectionAnchors ? "report-priority" : undefined}
+            />
+          )}
 
-      <ReportBreakdownCharts
-        marksBreakdown={analytics.marksBreakdown}
-        typeBreakdown={analytics.typeBreakdown}
-        topicBreakdown={analytics.topicBreakdown}
-        sectionId={enableSectionAnchors ? "report-breakdown" : undefined}
-      />
+          <ReportBreakdownCharts
+            marksBreakdown={analytics.marksBreakdown}
+            typeBreakdown={analytics.typeBreakdown}
+            topicBreakdown={analytics.topicBreakdown}
+            sectionId={enableSectionAnchors ? "report-breakdown" : undefined}
+          />
 
-      {!isPreview && (
-        <StudyPlansPanel
-          studyPlans={studyPlans}
-          questionLabels={questionLabels}
-          sectionId={enableSectionAnchors ? "report-plans" : undefined}
-        />
-      )}
+          {!isPreview && (
+            <StudyPlansPanel
+              studyPlans={studyPlans}
+              questionLabels={questionLabels}
+              sectionId={enableSectionAnchors ? "report-plans" : undefined}
+            />
+          )}
 
-      {guidePanels.length > 0 && (
-        <GuideTabsPanel panels={guidePanels} sectionId={enableSectionAnchors ? "report-guide" : undefined} />
+          {guidePanels.length > 0 && (
+            <GuideTabsPanel panels={guidePanels} sectionId={enableSectionAnchors ? "report-guide" : undefined} />
+          )}
+        </>
       )}
     </section>
   );
