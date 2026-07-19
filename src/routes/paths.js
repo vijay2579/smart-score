@@ -38,7 +38,7 @@ export const INSIGHTS_TITLE = "Search reports";
 /** Starred questions students save to revise later (sidebar + list page). */
 export const STARRED_QUESTIONS_LABEL = "Starred questions";
 
-/** Retrospective proof of pre-exam question/topic coverage (sidebar). */
+/** Retrospective repeat-hit analysis for the latest exam (Useful AI insights nav). */
 export const PREDICTION_ANALYSIS_LABEL = "Prediction Analysis";
 
 /** AI-assembled practice papers from past-paper patterns (sidebar). */

@@ -12,18 +12,32 @@ import {
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
 
-export default function PredictionAnalysisPage() {
-  const { subject, analysis, isFetching, error, isReportGenerating, aiReady } =
-    usePredictionAnalysisGenerate();
+function getSubjectDisplayName(subject) {
+  return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "Selected subject";
+}
 
-  const eligible = Boolean(analysis?.eligible);
+export default function PredictionAnalysisPage() {
+  const {
+    subject,
+    analysis,
+    isLoading,
+    error,
+    isReportGenerating,
+    isQuerySwitchPending,
+    isAnalysisBusy,
+    aiReady,
+  } = usePredictionAnalysisGenerate();
+
+  const eligible = Boolean(analysis?.eligible) && !isQuerySwitchPending;
   const eligibilityMessage = buildEligibilityMessage(analysis);
-  const examLabel = formatLatestPaperLabel(analysis?.latest_paper);
+  const examLabel = isQuerySwitchPending
+    ? getSubjectDisplayName(subject)
+    : formatLatestPaperLabel(analysis?.latest_paper);
 
   return (
     <QuestionListPageShell
       subject={subject}
-      isLoading={isFetching && !analysis}
+      isLoading={Boolean(subject?.id) && isLoading && !analysis && !isQuerySwitchPending}
       loadingLabel="Loading…"
       noSubjectMessage="Select a subject to see latest-exam readiness."
       emptyMessage={
@@ -32,17 +46,18 @@ export default function PredictionAnalysisPage() {
           : eligibilityMessage ?? "Not available for this subject yet."
       }
       hasSourceItems={eligible}
-      hasVisibleItems={eligible && !isReportGenerating}
+      hasVisibleItems={eligible && !isAnalysisBusy}
     >
-      {eligible && analysis && isReportGenerating && (
+      {subject && isAnalysisBusy && (
         <PredictionAnalysisGeneratingOverlay
           fullPage
           examLabel={examLabel}
-          isRegenerate={aiReady}
+          isRegenerate={aiReady && isReportGenerating}
+          isLoading={isQuerySwitchPending && !isReportGenerating}
         />
       )}
 
-      {eligible && analysis && !isReportGenerating && (
+      {eligible && analysis && !isAnalysisBusy && (
         <div className="dashboard-overview">
           <section className="dashboard-hub" aria-label="Prediction analysis">
             <header className="dashboard-hub__intro">

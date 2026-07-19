@@ -27,20 +27,32 @@ function CloseIcon(props) {
 
 function HitChips({ hit }) {
   if (!hit) return null;
-  const tierLabel = hit.study_tier ? `Top ${hit.study_tier}` : "Repeat";
+
+  const tierLabel = hit.study_tier ? `Top ${hit.study_tier}` : "Below 40";
+  const tierClass = hit.study_tier ? `pred-hit-chip--tier-${hit.study_tier}` : "pred-hit-chip--tier-outside";
 
   return (
-    <div className="pred-paper-modal-row__chips" aria-label={`${tierLabel} · ${hit.prior_appearance_count}× prior`}>
-      <span
-        className={`pred-hit-chip${
-          hit.study_tier ? ` pred-hit-chip--tier-${hit.study_tier}` : " pred-hit-chip--neutral"
-        }`}
-      >
-        {tierLabel}
-      </span>
-      <span className="pred-hit-chip pred-hit-chip--count">{hit.prior_appearance_count}×</span>
+    <div className="pred-paper-modal-row__chips" aria-label={`${tierLabel} repeat · seen ${hit.prior_appearance_count} times before`}>
+      <span className={`pred-hit-chip pred-hit-chip--repeat ${tierClass}`}>Repeat</span>
+      <span className={`pred-hit-chip ${tierClass}`}>{tierLabel}</span>
+      <span className="pred-hit-chip pred-hit-chip--count">{hit.prior_appearance_count}× before</span>
     </div>
   );
+}
+
+const LEGEND_ITEMS = [
+  { key: "20", label: "Top 20", tone: "20" },
+  { key: "30", label: "Top 30", tone: "30" },
+  { key: "40", label: "Top 40", tone: "40" },
+  { key: "outside", label: "Below 40", tone: "outside" },
+];
+
+function getHitRowClass(hit) {
+  if (!hit) return "";
+  if (hit.study_tier === 20) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-20";
+  if (hit.study_tier === 30) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-30";
+  if (hit.study_tier === 40) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-40";
+  return "pred-paper-modal-row--hit pred-paper-modal-row--tier-outside";
 }
 
 export default function PredictionPaperModal({ open, onClose, analysis, subjectId, subject, examLabel }) {
@@ -121,7 +133,7 @@ export default function PredictionPaperModal({ open, onClose, analysis, subjectI
               {paperTitle}
             </h2>
             <p className="pred-paper-modal__subtitle">
-              VTU-style paper · {hitQuestions.length} repeat hit{hitQuestions.length === 1 ? "" : "s"} marked with chips
+              Highlighted rows are repeat questions from past papers — colour matches your study tier.
             </p>
           </div>
           <button type="button" className="pred-paper-modal__close" onClick={onClose} aria-label="Close paper">
@@ -158,6 +170,20 @@ export default function PredictionPaperModal({ open, onClose, analysis, subjectI
                   <span>Time: 3 Hrs</span>
                   <span>Max. Marks: {maxMarks}</span>
                 </div>
+
+                {hitQuestions.length > 0 && (
+                  <div className="pred-paper-modal__legend" aria-label="Repeat highlight legend">
+                    <span className="pred-paper-modal__legend-title">Highlights</span>
+                    {LEGEND_ITEMS.map((item) => (
+                      <span key={item.key} className={`pred-paper-modal__legend-item pred-paper-modal__legend-item--${item.tone}`}>
+                        {item.label}
+                      </span>
+                    ))}
+                    <span className="pred-paper-modal__legend-note">
+                      {hitQuestions.length} repeat hit{hitQuestions.length === 1 ? "" : "s"} on this paper
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="px-6 pb-4">
@@ -166,11 +192,14 @@ export default function PredictionPaperModal({ open, onClose, analysis, subjectI
                   const hit = questionId ? hitById.get(String(questionId)) : null;
 
                   return (
-                    <div
-                      key={appearance.id}
-                      className={`pred-paper-modal-row${hit ? " pred-paper-modal-row--has-hit" : ""}`}
-                    >
-                      <HitChips hit={hit} />
+                    <div key={appearance.id} className={`pred-paper-modal-row ${getHitRowClass(hit)}`}>
+                      {hit && <span className="pred-paper-modal-row__accent" aria-hidden="true" />}
+                      {hit && (
+                        <div className="pred-paper-modal-row__hit-bar">
+                          <HitChips hit={hit} />
+                          <span className="pred-paper-modal-row__hit-label">Matched from past papers</span>
+                        </div>
+                      )}
                       <QuestionCard
                         paperStyle
                         rank={rank}

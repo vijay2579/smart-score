@@ -31,22 +31,30 @@ function summarizeHits(hitQuestions = []) {
   };
 }
 
-function RepeatHitTile({ value, label, marks, meta, tone, icon: Icon }) {
+function RepeatHitTile({ value, label, headline, detail, marks, tone, icon: Icon }) {
   return (
     <article className={`pred-repeat-tile pred-repeat-tile--${tone}`}>
       <span className="pred-repeat-tile__accent" aria-hidden="true" />
-      <div className="pred-repeat-tile__head">
-        {Icon ? (
-          <Icon className="pred-repeat-tile__icon" aria-hidden="true" />
-        ) : (
-          <span className="pred-repeat-tile__dot" aria-hidden="true" />
-        )}
-        <span className="pred-repeat-tile__label">{label}</span>
+      <div className="pred-repeat-tile__top">
+        <div className="pred-repeat-tile__head">
+          {Icon ? (
+            <Icon className="pred-repeat-tile__icon" aria-hidden="true" />
+          ) : (
+            <span className="pred-repeat-tile__dot" aria-hidden="true" />
+          )}
+          <span className="pred-repeat-tile__label">{label}</span>
+        </div>
+        <div className="pred-repeat-tile__marks" aria-label={`${marks} marks`}>
+          <span className="pred-repeat-tile__marks-value">{marks}</span>
+          <span className="pred-repeat-tile__marks-label">marks</span>
+        </div>
       </div>
-      <span className="pred-repeat-tile__value">{value}</span>
-      <p className="pred-repeat-tile__meta">
-        {meta} · {marks} marks
-      </p>
+      <div className="pred-repeat-tile__stats">
+        <span className="pred-repeat-tile__value">{value}</span>
+        <span className="pred-repeat-tile__unit">{value === 1 ? "question" : "questions"}</span>
+      </div>
+      <p className="pred-repeat-tile__headline">{headline}</p>
+      <p className="pred-repeat-tile__detail">{detail}</p>
     </article>
   );
 }
@@ -68,48 +76,50 @@ export default function PredictionLatestPaperPanel({
       {
         key: "all",
         value: summary.hitCount,
-        label: "Total",
+        label: "All hits",
+        headline: "Every repeat question that showed up on the latest paper",
+        detail: `Matched on ${examLabel}`,
         marks: summary.totalMarks,
-        meta: `All hits on ${examLabel}`,
         tone: "indigo",
         icon: RepeatIcon,
       },
       {
         key: "20",
         value: summary.tierCounts[20],
-        label: "Top 20",
+        label: "Top 20 list",
+        headline: "From your highest-priority repeat shortlist (ranks 1–20)",
+        detail: "Best effort-to-payoff tier",
         marks: summary.tierMarks[20],
-        meta: "Ranks 1–20",
         tone: "blue",
       },
       {
         key: "30",
         value: summary.tierCounts[30],
-        label: "Top 30",
+        label: "Top 30 list",
+        headline: "From the next stretch tier (ranks 21–30)",
+        detail: "Extra coverage beyond top 20",
         marks: summary.tierMarks[30],
-        meta: "Ranks 21–30",
         tone: "violet",
       },
       {
         key: "40",
         value: summary.tierCounts[40],
-        label: "Top 40",
+        label: "Top 40 list",
+        headline: "From the wider safety net (ranks 31–40)",
+        detail: "Lower priority, still from the repeat bank",
         marks: summary.tierMarks[40],
-        meta: "Ranks 31–40",
         tone: "amber",
       },
-    ];
-
-    if (summary.outsideCount > 0) {
-      tiles.push({
+      {
         key: "outside",
         value: summary.outsideCount,
-        label: "Below 40",
+        label: "Below top 40",
+        headline: "Repeats outside the top-40 study list",
+        detail: "Matched, but not in your main shortlist",
         marks: summary.outsideMarks,
-        meta: "Outside top 40",
         tone: "slate",
-      });
-    }
+      },
+    ];
 
     return tiles;
   }, [examLabel, summary]);
@@ -124,7 +134,7 @@ export default function PredictionLatestPaperPanel({
         {!showEmptyHits ? (
           <div
             className="pred-repeat-tiles"
-            style={{ "--pred-repeat-cols": repeatTiles.length }}
+            style={{ "--pred-repeat-cols": 5 }}
             aria-label="Repeat hits by study tier"
           >
             {repeatTiles.map((tile) => (

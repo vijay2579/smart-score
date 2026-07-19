@@ -11,27 +11,32 @@ const STEPS = [
 export default function PredictionAnalysisGeneratingOverlay({
   examLabel,
   isRegenerate = false,
+  isLoading = false,
   fullPage = false,
 }) {
   const { collapsed } = useSidebarCollapsed();
+  const eyebrow = isLoading ? "Loading report" : isRegenerate ? "Regenerating report" : "Generating report";
+  const copy = isLoading
+    ? "Fetching prediction analysis for this subject."
+    : "Usually 15–30 seconds. Please keep this tab open.";
 
   const card = (
     <div className="prediction-analysis__overlay-card">
       <span className="prediction-analysis__overlay-glow" aria-hidden="true" />
       <Loader size="lg" label="" className="prediction-analysis__overlay-loader" />
-      <p className="prediction-analysis__overlay-eyebrow">
-        {isRegenerate ? "Regenerating report" : "Generating report"}
-      </p>
+      <p className="prediction-analysis__overlay-eyebrow">{eyebrow}</p>
       <h3 className="prediction-analysis__overlay-title">{examLabel}</h3>
-      <p className="prediction-analysis__overlay-copy">Usually 15–30 seconds. Please keep this tab open.</p>
-      <ul className="prediction-analysis__overlay-steps">
-        {STEPS.map((step) => (
-          <li key={step} className="prediction-analysis__overlay-step">
-            <span className="prediction-analysis__overlay-step-dot" aria-hidden="true" />
-            {step}
-          </li>
-        ))}
-      </ul>
+      <p className="prediction-analysis__overlay-copy">{copy}</p>
+      {!isLoading && (
+        <ul className="prediction-analysis__overlay-steps">
+          {STEPS.map((step) => (
+            <li key={step} className="prediction-analysis__overlay-step">
+              <span className="prediction-analysis__overlay-step-dot" aria-hidden="true" />
+              {step}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 
@@ -47,10 +52,22 @@ export default function PredictionAnalysisGeneratingOverlay({
     <>
       <div
         className="prediction-analysis__fullscreen-backdrop"
-        style={{ "--pred-sidebar-offset": collapsed ? "3.25rem" : "16rem" }}
+        style={{
+          "--pred-sidebar-offset": collapsed ? "3.25rem" : "16rem",
+          "--pred-header-offset": "3.5rem",
+        }}
         aria-hidden="true"
       />
-      <div className="prediction-analysis__fullscreen-card" role="status" aria-live="polite" aria-busy="true">
+      <div
+        className="prediction-analysis__fullscreen-card"
+        style={{
+          "--pred-sidebar-offset": collapsed ? "3.25rem" : "16rem",
+          "--pred-header-offset": "3.5rem",
+        }}
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
         {card}
       </div>
     </>,

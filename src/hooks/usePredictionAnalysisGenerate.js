@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import {
@@ -12,15 +12,32 @@ import {
 
 const AI_POLL_INTERVAL_MS = 4000;
 
+function buildAnalysisQueryKey(subjectId, schemeIds = []) {
+  return `${subjectId ?? ""}:${[...schemeIds].sort().join(",")}`;
+}
+
 export default function usePredictionAnalysisGenerate() {
   const { subject } = useSelectedSubject();
   const { selectedSchemeIds } = useQuestionFilterSelections();
   const [pollMs, setPollMs] = useState(0);
   const [generateError, setGenerateError] = useState(null);
   const [generatePending, setGeneratePending] = useState(false);
+  const [isQuerySwitchPending, setIsQuerySwitchPending] = useState(false);
   const seenGeneratingRef = useRef(false);
+  const queryKeyRef = useRef("");
 
-  const { data: analysis, isFetching, error, refetch } = useGetPredictionRetrospectiveAnalysisQuery(
+  const analysisQueryKey = useMemo(
+    () => buildAnalysisQueryKey(subject?.id, selectedSchemeIds),
+    [subject?.id, selectedSchemeIds],
+  );
+
+  const {
+    data: analysis,
+    isFetching,
+    isLoading,
+    error,
+    refetch,
+  } = useGetPredictionRetrospectiveAnalysisQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id, pollingInterval: pollMs },
   );
@@ -28,8 +45,31 @@ export default function usePredictionAnalysisGenerate() {
   const [generatePredictionAnalysis, { isLoading: isInvokingGenerate }] =
     useGeneratePredictionAnalysisMutation();
 
-  const aiGenerating = isPredictionAiGenerating(analysis);
+  const aiGenerating = !isQuerySwitchPending && isPredictionAiGenerating(analysis);
   const isReportGenerating = aiGenerating || isInvokingGenerate || generatePending;
+  const isAnalysisBusy = isQuerySwitchPending || isReportGenerating;
+
+  useEffect(() => {
+    if (!subject?.id) {
+      queryKeyRef.current = "";
+      setIsQuerySwitchPending(false);
+      return;
+    }
+
+    if (queryKeyRef.current && queryKeyRef.current !== analysisQueryKey) {
+      setIsQuerySwitchPending(true);
+      setGeneratePending(false);
+      setGenerateError(null);
+      seenGeneratingRef.current = false;
+    }
+
+    queryKeyRef.current = analysisQueryKey;
+  }, [analysisQueryKey, subject?.id]);
+
+  useEffect(() => {
+    if (!isQuerySwitchPending || isFetching) return;
+    setIsQuerySwitchPending(false);
+  }, [isQuerySwitchPending, isFetching]);
 
   useEffect(() => {
     const nextPoll = subject?.id && aiGenerating ? AI_POLL_INTERVAL_MS : 0;
@@ -79,9 +119,12 @@ export default function usePredictionAnalysisGenerate() {
     subject,
     analysis,
     isFetching,
+    isLoading,
     error,
     generateError: generateError || analysis?.ai_error,
     isReportGenerating,
+    isQuerySwitchPending,
+    isAnalysisBusy,
     handleGenerate,
     aiReady: isPredictionAiReady(analysis),
   };

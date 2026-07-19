@@ -24,6 +24,7 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldIcon,
+  TargetIcon,
   TopicIcon,
   UsersIcon,
 } from "../components/icons/sidebar";
@@ -33,7 +34,6 @@ export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscr
 
 export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
-  { to: ROUTES.predictionAnalysis, label: PREDICTION_ANALYSIS_LABEL, icon: ChartIcon },
   { to: ROUTES.mostTopics, label: KEY_TOPICS_LABEL, icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: KEYWORD_TRENDS_LABEL, icon: KeywordIcon },
   { to: ROUTES.predicted, label: MODEL_PAPERS_LABEL, icon: PredictIcon },
@@ -44,6 +44,12 @@ export const PAST_PAPER_NAV_ITEMS = [
 export const AI_INSIGHT_NAV_ITEMS = [
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
+  {
+    to: ROUTES.predictionAnalysis,
+    label: PREDICTION_ANALYSIS_LABEL,
+    icon: TargetIcon,
+    dataTour: "sidebar-prediction-analysis",
+  },
 ];
 
 export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);

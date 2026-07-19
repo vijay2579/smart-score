@@ -157,6 +157,15 @@ export const ChartIcon = strokeIcon(
   "ChartIcon",
 );
 
+export const TargetIcon = strokeIcon(
+  <>
+    <circle cx="12" cy="12" r="8" />
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+  </>,
+  "TargetIcon",
+);
+
 export const SearchIcon = strokeIcon(
   <>
     <circle cx="11" cy="11" r="7" />
