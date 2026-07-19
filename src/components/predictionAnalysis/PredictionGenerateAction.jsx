@@ -1,0 +1,40 @@
+import AppButton from "../core/AppButton";
+import Loader from "../core/Loader";
+
+export default function PredictionGenerateAction({
+  isRegenerate = false,
+  isReportGenerating = false,
+  generateError = null,
+  onGenerate,
+  className = "",
+  buttonClassName = "",
+  errorClassName = "pred-analysis-empty__error",
+}) {
+  return (
+    <div className={className}>
+      {generateError && !isReportGenerating && (
+        <p className={errorClassName} title={generateError}>
+          Last run failed
+        </p>
+      )}
+      <AppButton
+        variant="primary"
+        size="sm"
+        onClick={onGenerate}
+        disabled={isReportGenerating}
+        className={buttonClassName}
+      >
+        {isReportGenerating ? (
+          <span className="pred-analysis__generate-btn-inner">
+            <Loader size="sm" label="" />
+            {isRegenerate ? "Regenerating…" : "Generating…"}
+          </span>
+        ) : isRegenerate ? (
+          "Regenerate report"
+        ) : (
+          "Generate report"
+        )}
+      </AppButton>
+    </div>
+  );
+}

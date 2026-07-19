@@ -2,12 +2,12 @@ import { useMemo, useState } from "react";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
+import PredictionGeneratePromptPanel from "../components/predictionAnalysis/PredictionGeneratePromptPanel";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
 import {
   buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
-  buildPredictionGeneratePromptMessage,
   formatLatestPaperLabel,
   isPredictionAiReady,
 } from "../utils/predictionAnalysis";
@@ -43,7 +43,6 @@ export default function PredictionAnalysisPage() {
   const showReport = eligible && analysis && !isAnalysisBusy && hasSavedReport;
   const showGeneratePrompt = eligible && analysis && !isAnalysisBusy && !hasSavedReport;
   const suppressEmptyState = isSubjectLoading || isAnalysisBusy;
-  const generatePromptMessage = buildPredictionGeneratePromptMessage(analysis, { generateError });
   const [paperOpen, setPaperOpen] = useState(false);
 
   return (
@@ -58,7 +57,11 @@ export default function PredictionAnalysisPage() {
             ? buildPredictionAnalysisErrorMessage(error)
             : eligibilityMessage ?? "Not available for this subject yet."
         }
-        filteredEmptyMessage={showGeneratePrompt ? generatePromptMessage : undefined}
+        filteredEmptyMessage={
+          showGeneratePrompt ? (
+            <PredictionGeneratePromptPanel analysis={analysis} generateError={generateError} />
+          ) : undefined
+        }
         hasSourceItems={eligible || suppressEmptyState}
         hasVisibleItems={showReport}
       >

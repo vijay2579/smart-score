@@ -12,6 +12,7 @@ import { isDetailsComplete } from "../lib/auth";
 import { clearPendingTour, hasCompletedTour } from "../lib/onboardingTour";
 import { ROUTES } from "../routes/paths";
 import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
+import "../styles/core/AppLayout.scss";
 
 // Main app shell for every authenticated page: a full-width header on
 // top, with a persistent left sidebar + routed page content below it.
@@ -72,7 +73,7 @@ export default function AppLayout() {
         />
         <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
           {showFilterBar && <GlobalFilterBar />}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="app-layout__scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <Outlet />
           </div>
         </main>

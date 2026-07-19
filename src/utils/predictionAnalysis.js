@@ -380,19 +380,27 @@ export function buildPredictionAnalysisErrorMessage(error) {
   return "Could not load prediction analysis for this subject.";
 }
 
-export function buildPredictionGeneratePromptMessage(analysis, { generateError } = {}) {
+export function buildPredictionGeneratePromptMessage(
+  analysis,
+  { generateError, placement = "toolbar" } = {},
+) {
   if (!analysis?.eligible) return null;
 
   const examLabel = formatLatestPaperLabel(analysis?.latest_paper);
+  const actionHint =
+    placement === "inline"
+      ? "Tap Generate report below"
+      : "Click Generate report above";
+
   if (generateError) {
-    return `Report generation failed. Click Generate report above to try again for ${examLabel}.`;
+    return `Report generation failed. ${actionHint} to try again for ${examLabel}.`;
   }
 
   if (isPredictionAiFailed(analysis)) {
-    return `The last report run did not finish successfully. Click Generate report above to run it again for ${examLabel}.`;
+    return `The last report run did not finish successfully. ${actionHint} to run it again for ${examLabel}.`;
   }
 
-  return `No prediction report has been generated for this subject yet. Click Generate report above to create one for ${examLabel}.`;
+  return `No prediction report has been generated for this subject yet. ${actionHint} to create one for ${examLabel}.`;
 }
 
 export function predictedQuestionsOnLatest(predictedQuestions = []) {
