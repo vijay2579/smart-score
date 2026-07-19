@@ -75,6 +75,7 @@ function RepeatHitTile({
   tone,
   icon: Icon,
   previewQuestions = [],
+  previewLocked = false,
 }) {
   const tileRef = useRef(null);
   const closeTimerRef = useRef(null);
@@ -100,6 +101,7 @@ function RepeatHitTile({
   }
 
   function showPreview() {
+    if (previewLocked) return;
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
@@ -201,6 +203,7 @@ export default function PredictionLatestPaperPanel({
   subject,
   examLabel,
   embedded = false,
+  previewLocked = false,
   paperOpen = false,
   onPaperOpenChange,
 }) {
@@ -355,7 +358,10 @@ export default function PredictionLatestPaperPanel({
     questionLists,
   ]);
 
-  const showTiles = repeatTiles.length > 0;
+  const visibleTiles = previewLocked
+    ? repeatTiles.slice(0, 2)
+    : repeatTiles;
+  const showTiles = visibleTiles.length > 0;
 
   const wrapperClass = embedded
     ? "pred-latest-paper pred-latest-paper--embedded"
@@ -366,8 +372,8 @@ export default function PredictionLatestPaperPanel({
       <div className={wrapperClass} aria-label="Latest paper repeat hits">
         {showTiles ? (
           <div className="pred-repeat-tiles" aria-label="Repeat hits and study coverage">
-            {repeatTiles.map((tile) => (
-              <RepeatHitTile key={tile.key} {...tile} />
+            {visibleTiles.map((tile) => (
+              <RepeatHitTile key={tile.key} {...tile} previewLocked={previewLocked} />
             ))}
           </div>
         ) : (

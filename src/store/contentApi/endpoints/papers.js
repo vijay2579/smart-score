@@ -1,4 +1,4 @@
-import { supabase } from "../../../utils/supabase";
+import { invokeAuthenticatedEdgeFunction, supabase } from "../../../utils/supabase";
 
 export function buildPaperEndpoints(builder) {
   return {
@@ -120,7 +120,7 @@ export function buildPaperEndpoints(builder) {
       async queryFn({ subjectId, schemeIds = [] }) {
         if (!subjectId) return { data: null };
 
-        const { data, error } = await supabase.functions.invoke("prediction-retrospective-report", {
+        const { data, error } = await invokeAuthenticatedEdgeFunction("prediction-retrospective-report", {
           body: { subjectId, schemeIds, mode: "stats" },
         });
         if (error) return { error };
@@ -141,7 +141,7 @@ export function buildPaperEndpoints(builder) {
       async queryFn({ subjectId, schemeIds = [], forceRegenerate = false }) {
         if (!subjectId) return { error: { message: "subjectId is required" } };
 
-        const { data, error } = await supabase.functions.invoke("prediction-retrospective-report", {
+        const { data, error } = await invokeAuthenticatedEdgeFunction("prediction-retrospective-report", {
           body: { subjectId, schemeIds, mode: "generate", forceRegenerate },
         });
         if (error) return { error };

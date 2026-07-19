@@ -6,10 +6,15 @@ export default function PredictionGenerateAction({
   isReportGenerating = false,
   generateError = null,
   onGenerate,
+  disabled = false,
+  disabledReason = null,
   className = "",
   buttonClassName = "",
   errorClassName = "pred-analysis-empty__error",
+  disabledReasonClassName = "pred-analysis-empty__disabled-reason",
 }) {
+  const isDisabled = isReportGenerating || disabled;
+
   return (
     <div className={className}>
       {generateError && !isReportGenerating && (
@@ -21,7 +26,7 @@ export default function PredictionGenerateAction({
         variant="primary"
         size="sm"
         onClick={onGenerate}
-        disabled={isReportGenerating}
+        disabled={isDisabled}
         className={buttonClassName}
       >
         {isReportGenerating ? (
@@ -35,6 +40,9 @@ export default function PredictionGenerateAction({
           "Generate report"
         )}
       </AppButton>
+      {isDisabled && !isReportGenerating && disabledReason ? (
+        <p className={disabledReasonClassName}>{disabledReason}</p>
+      ) : null}
     </div>
   );
 }

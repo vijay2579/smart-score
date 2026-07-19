@@ -11,7 +11,11 @@ function formatPct(value, total) {
   return Math.round((value / total) * 100);
 }
 
-export default function PredictionTierCards({ tiers = [], totalMarks = 0, examLabel = "latest exam" }) {
+export default function PredictionTierCards({
+  tiers = [],
+  totalMarks = 0,
+  examLabel = "latest exam",
+}) {
   return (
     <div className="pred-prob-tiles" aria-label="Probable marks by study depth">
       {TIER_META.map(({ count, tone }) => {

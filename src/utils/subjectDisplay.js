@@ -3,16 +3,16 @@ export function subjectDisplayName(subject) {
   return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "Subject";
 }
 
-/** Primary code (e.g. BE-CN) with optional full subject name below. */
+/** Primary line is the student-facing name; secondary is the internal code when it differs. */
 export function subjectDisplayLines(subject) {
   const code = subject?.canonical_name?.trim() || null;
   const name = subject?.full_name?.trim() || null;
 
   if (code && name && name !== code) {
-    return { primary: code, secondary: name };
+    return { primary: name, secondary: code };
   }
 
-  return { primary: code ?? name ?? "Subject", secondary: null };
+  return { primary: name ?? code ?? "Subject", secondary: null };
 }
 
 export function subjectPaymentLabel(subject) {

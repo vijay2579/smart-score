@@ -75,6 +75,23 @@ function httpError(status: number, message: string) {
   return err;
 }
 
+async function requireAuthenticatedUser(
+  req: Request,
+  supabaseUrl: string,
+  serviceRoleKey: string,
+) {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!token) throw httpError(401, "Sign in required");
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user) throw httpError(401, "Sign in required");
+  return data.user;
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -332,13 +349,46 @@ async function fetchCachedReport(
 ) {
   const { data, error } = await db
     .from("prediction_retrospective_report")
-    .select("status, stats_analysis, ai_report, model_used, generated_at")
+    .select("status, stats_analysis, ai_report, model_used, generated_at, latest_paper_id")
     .eq("subject_id", subjectId)
     .eq("scheme_key", schemeKeyValue)
     .eq("latest_paper_id", latestPaperId)
     .maybeSingle();
   if (error) throw httpError(500, `Failed to read cache: ${error.message}`);
   return data;
+}
+
+async function fetchStaleReadyReport(
+  db: ReturnType<typeof createClient>,
+  subjectId: string,
+  schemeKeyValue: string,
+  currentLatestPaperId: string,
+) {
+  const { data, error } = await db
+    .from("prediction_retrospective_report")
+    .select("status, stats_analysis, ai_report, model_used, generated_at, latest_paper_id")
+    .eq("subject_id", subjectId)
+    .eq("scheme_key", schemeKeyValue)
+    .eq("status", "ready")
+    .neq("latest_paper_id", currentLatestPaperId)
+    .order("generated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw httpError(500, `Failed to read stale report: ${error.message}`);
+  return data;
+}
+
+function withStaleReportMeta(
+  merged: Analysis,
+  staleStats: Analysis,
+  currentAnalysis: Analysis,
+) {
+  return {
+    ...merged,
+    report_stale: true,
+    report_latest_paper: staleStats.latest_paper ?? null,
+    current_latest_paper: currentAnalysis.latest_paper ?? null,
+  };
 }
 
 async function claimGenerationSlot(
@@ -398,14 +448,7 @@ Deno.serve(async (req) => {
     if (!supabaseUrl || !serviceRoleKey) throw httpError(500, "Missing Supabase env");
     if (!geminiKey) throw httpError(500, "GEMINI_API_KEY is not configured");
 
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) throw httpError(401, "Sign in required");
-
-    const userClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY") ?? "", {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const { data: userData, error: userError } = await userClient.auth.getUser();
-    if (userError || !userData?.user) throw httpError(401, "Sign in required");
+    const user = await requireAuthenticatedUser(req, supabaseUrl, serviceRoleKey);
 
     let subjectId: string;
     let schemeIds: string[] = [];
@@ -424,20 +467,20 @@ Deno.serve(async (req) => {
     const { data: profile, error: profileError } = await db
       .from("app_user")
       .select("is_admin")
-      .eq("id", userData.user.id)
+      .eq("id", user.id)
       .maybeSingle();
     if (profileError) throw httpError(500, `Profile lookup failed: ${profileError.message}`);
     const isAdmin = Boolean(profile?.is_admin);
 
     if (forceRegenerate && !isAdmin) {
-      throw httpError(403, "Only admins can regenerate reports.");
+      throw httpError(403, "Only admins can force-regenerate the current report.");
     }
 
     const schemeKeyValue = schemeKey(Array.isArray(schemeIds) ? schemeIds : []);
 
     const { data: statsAnalysis, error: rpcError } = await db.rpc("get_prediction_retrospective_analysis", {
       p_subject_id: subjectId,
-      p_scheme_ids: schemeIds.length > 0 ? schemeIds : [],
+      p_scheme_ids: schemeIds.length > 0 ? schemeIds : null,
     });
     if (rpcError) throw httpError(500, `Analysis RPC failed: ${rpcError.message}`);
 
@@ -472,6 +515,17 @@ Deno.serve(async (req) => {
     }
 
     if (mode === "stats") {
+      const stale = await fetchStaleReadyReport(db, subjectId, schemeKeyValue, latestPaperId);
+      if (stale?.status === "ready" && stale.ai_report) {
+        const staleStats = (stale.stats_analysis as Analysis) || {};
+        const merged = buildPreparednessFromAi(staleStats, stale.ai_report as Record<string, unknown>);
+        merged.ai_model = stale.model_used ?? GEMINI_MODEL;
+        return jsonResponse({
+          status: "ready",
+          analysis: withStaleReportMeta(merged, staleStats, analysis),
+        });
+      }
+
       const idleStatus = cached?.status === "failed" ? "failed" : "idle";
       return jsonResponse({
         status: idleStatus,

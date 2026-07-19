@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useSubjectAccess } from "./useSubjectAccess";
 import {
   useGeneratePredictionAnalysisMutation,
   useGetPredictionRetrospectiveAnalysisQuery,
@@ -9,7 +9,10 @@ import {
 import {
   isPredictionAiGenerating,
   isPredictionAiReady,
-  meetsPredictionPaperThreshold,
+  isPredictionPreviewLocked,
+  isPredictionRegenerateAction,
+  isPredictionReportStale,
+  canGeneratePredictionReport,
 } from "../utils/predictionAnalysis";
 
 const AI_POLL_INTERVAL_MS = 4000;
@@ -19,10 +22,24 @@ function buildAnalysisQueryKey(subjectId, schemeIds = []) {
 }
 
 export default function usePredictionAnalysisGenerate() {
-  const { profile } = useAuth();
+  const { profile, session, loading: authLoading } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
   const { subject } = useSelectedSubject();
-  const { selectedSchemeIds } = useQuestionFilterSelections();
+  // Scheme filter is hidden on this page; a stale selection from another route can
+  // shrink alias_ids to zero and falsely report prior_paper_count: 0.
+  const schemeIds = useMemo(() => [], []);
+  const {
+    hasAccess: hasPredictionAccess,
+    isPaidSubject,
+    paymentsEnabled,
+    isLoading: accessLoading,
+    pricing,
+  } = useSubjectAccess(subject?.id);
+  const previewLocked = isPredictionPreviewLocked({
+    paymentsEnabled,
+    isPaidSubject,
+    hasAccess: hasPredictionAccess,
+  });
   const [pollMs, setPollMs] = useState(0);
   const [generateError, setGenerateError] = useState(null);
   const [generatePending, setGeneratePending] = useState(false);
@@ -31,8 +48,8 @@ export default function usePredictionAnalysisGenerate() {
   const queryKeyRef = useRef("");
 
   const analysisQueryKey = useMemo(
-    () => buildAnalysisQueryKey(subject?.id, selectedSchemeIds),
-    [subject?.id, selectedSchemeIds],
+    () => buildAnalysisQueryKey(subject?.id, schemeIds),
+    [subject?.id, schemeIds],
   );
 
   const {
@@ -42,8 +59,11 @@ export default function usePredictionAnalysisGenerate() {
     error,
     refetch,
   } = useGetPredictionRetrospectiveAnalysisQuery(
-    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
-    { skip: !subject?.id, pollingInterval: pollMs },
+    { subjectId: subject?.id, schemeIds },
+    {
+      skip: !subject?.id || authLoading || !session?.access_token || accessLoading,
+      pollingInterval: pollMs,
+    },
   );
 
   const [generatePredictionAnalysis, { isLoading: isInvokingGenerate }] =
@@ -71,9 +91,16 @@ export default function usePredictionAnalysisGenerate() {
   }, [analysisQueryKey, subject?.id]);
 
   useEffect(() => {
-    if (!isQuerySwitchPending || isFetching) return;
+    if (!isQuerySwitchPending) return;
+    if (isFetching || isLoading) return;
     setIsQuerySwitchPending(false);
-  }, [isQuerySwitchPending, isFetching]);
+  }, [isQuerySwitchPending, isFetching, isLoading]);
+
+  const isSubjectLoading = Boolean(
+    subject?.id &&
+      (accessLoading || isQuerySwitchPending || isFetching || isLoading),
+  );
+  const displayAnalysis = isSubjectLoading ? null : analysis;
 
   useEffect(() => {
     const nextPoll = subject?.id && aiGenerating ? AI_POLL_INTERVAL_MS : 0;
@@ -93,14 +120,17 @@ export default function usePredictionAnalysisGenerate() {
   }, [generatePending, isInvokingGenerate, aiGenerating, generateError]);
 
   function handleGenerate() {
-    if (!subject?.id || isReportGenerating || !meetsPredictionPaperThreshold(analysis)) return;
+    if (!subject?.id || isReportGenerating || !canGeneratePredictionReport(analysis)) {
+      return;
+    }
     setGenerateError(null);
     seenGeneratingRef.current = false;
     setGeneratePending(true);
     generatePredictionAnalysis({
       subjectId: subject.id,
-      schemeIds: selectedSchemeIds,
-      forceRegenerate: isAdmin && isPredictionAiReady(analysis),
+      schemeIds,
+      forceRegenerate:
+        isAdmin && isPredictionAiReady(analysis) && !isPredictionReportStale(analysis),
     })
       .unwrap()
       .then(() => refetch())
@@ -121,16 +151,24 @@ export default function usePredictionAnalysisGenerate() {
 
   return {
     subject,
-    analysis,
+    analysis: displayAnalysis,
     isAdmin,
     isFetching,
     isLoading,
-    error,
-    generateError: generateError || analysis?.ai_error,
+    isSubjectLoading,
+    error: isSubjectLoading ? null : error,
+    generateError: generateError || displayAnalysis?.ai_error,
     isReportGenerating,
     isQuerySwitchPending,
     isAnalysisBusy,
     handleGenerate,
-    aiReady: isPredictionAiReady(analysis),
+    aiReady: isPredictionAiReady(displayAnalysis),
+    hasPredictionAccess,
+    previewLocked,
+    isPaidSubject,
+    paymentsEnabled,
+    accessLoading,
+    pricing,
+    isRegenerateAction: isPredictionRegenerateAction(displayAnalysis, { isAdmin }),
   };
 }

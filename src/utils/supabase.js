@@ -23,6 +23,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export async function getAccessToken() {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return session?.access_token ?? null;
+}
+
 // Retries cold-start / network blips that often fail only on the first
 // invoke after idle. Does not retry application errors (4xx body).
 export async function invokeEdgeFunction(name, options = {}, { retries = 2, delayMs = 800 } = {}) {
@@ -41,4 +48,27 @@ export async function invokeEdgeFunction(name, options = {}, { retries = 2, dela
   }
 
   return { data: null, error: lastError };
+}
+
+export async function invokeAuthenticatedEdgeFunction(
+  name,
+  options = {},
+  invokeOptions = {},
+) {
+  const accessToken = await getAccessToken();
+  if (!accessToken) {
+    return { data: null, error: { message: "Sign in required" } };
+  }
+
+  return invokeEdgeFunction(
+    name,
+    {
+      ...options,
+      headers: {
+        ...(options.headers ?? {}),
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+    invokeOptions,
+  );
 }

@@ -1169,21 +1169,30 @@ BEGIN
     WHERE qp.subject_alias_id IN (SELECT id FROM alias_ids)
       AND qp.processing_status = 'completed'
   ),
-  latest_paper AS (
-    SELECT p.*
+  ranked_papers AS (
+    SELECT
+      p.*,
+      ROW_NUMBER() OVER (
+        ORDER BY
+          p.sort_key DESC,
+          CASE WHEN p.exam_variant = 'REGULAR' THEN 0 ELSE 1 END,
+          p.year DESC,
+          p.id DESC
+      )::INT AS recency_rank
     FROM papers p
-    ORDER BY
-      p.sort_key DESC,
-      CASE WHEN p.exam_variant = 'REGULAR' THEN 0 ELSE 1 END,
-      p.year DESC,
-      p.id DESC
-    LIMIT 1
   ),
+  latest_paper AS (
+    SELECT rp.id, rp.year, rp.session, rp.exam_variant, rp.sort_key
+    FROM ranked_papers rp
+    WHERE rp.recency_rank = 1
+  ),
+  -- Every completed paper except the latest sitting (same ordering as above).
+  -- Do not compare sort_key alone: multiple papers can share year/session
+  -- (variants, schemes) and would otherwise all look "contemporary" with 0 priors.
   prior_papers AS (
-    SELECT p.*
-    FROM papers p
-    CROSS JOIN latest_paper lp
-    WHERE p.sort_key < lp.sort_key
+    SELECT rp.id, rp.year, rp.session, rp.exam_variant, rp.sort_key
+    FROM ranked_papers rp
+    WHERE rp.recency_rank > 1
   ),
   prior_counts AS (
     SELECT COUNT(*)::INT AS prior_paper_count FROM prior_papers

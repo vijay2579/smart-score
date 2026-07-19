@@ -31,11 +31,71 @@ export function meetsPredictionPaperThreshold(analysis) {
   return priorCount >= requiredPrior;
 }
 
-/** Generate is available to everyone above the paper threshold; regenerate only for admins. */
+export function isPredictionReportStale(analysis) {
+  return Boolean(analysis?.report_stale);
+}
+
+/** Exam sitting the saved AI report was built for (may differ from current latest when stale). */
+export function getPredictionReportExamLabel(analysis) {
+  const reportPaper = isPredictionReportStale(analysis)
+    ? analysis?.report_latest_paper
+    : analysis?.latest_paper;
+  return formatLatestPaperLabel(reportPaper);
+}
+
+export function getPredictionCurrentExamLabel(analysis) {
+  return formatLatestPaperLabel(analysis?.current_latest_paper ?? analysis?.latest_paper);
+}
+
+/** Client-side paywall: paid subject without unlock sees a preview slice only. */
+export function isPredictionPreviewLocked({
+  paymentsEnabled = true,
+  isPaidSubject = false,
+  hasAccess = true,
+} = {}) {
+  return Boolean(paymentsEnabled && isPaidSubject && !hasAccess);
+}
+
+/** Enough RPC/AI data to render the dashboard preview (tiers, confidence note, etc.). */
+export function hasPredictionPreviewData(analysis, { requireAiReport = false } = {}) {
+  if (!analysis?.eligible) return false;
+  if (requireAiReport && !isPredictionAiReady(analysis)) return false;
+
+  return Boolean(
+    isPredictionAiReady(analysis) ||
+      analysis.study_depth_report?.tiers?.length ||
+      analysis.latest_exam?.total_marks ||
+      analysis.preparedness?.total_marks,
+  );
+}
+
+export const PREDICTION_PREVIEW_TIER_LIMIT = 1;
+export const PREDICTION_PREVIEW_TILE_LIMIT = 2;
+
+/** True when the server will accept a new generate request (enough past papers, etc.). */
+export function canGeneratePredictionReport(analysis) {
+  return Boolean(analysis?.eligible) && meetsPredictionPaperThreshold(analysis);
+}
+
+/** Show whenever there is no saved report yet (or stale/admin regenerate). */
 export function shouldShowPredictionGenerateButton(analysis, { isAdmin = false } = {}) {
-  if (!meetsPredictionPaperThreshold(analysis)) return false;
+  if (!analysis) return false;
+  if (isPredictionReportStale(analysis)) return true;
   if (isPredictionAiReady(analysis)) return isAdmin;
   return true;
+}
+
+export function isPredictionRegenerateAction(analysis, { isAdmin = false } = {}) {
+  if (isPredictionReportStale(analysis)) return true;
+  return isAdmin && isPredictionAiReady(analysis);
+}
+
+export function buildPredictionStaleReportMessage(analysis) {
+  if (!isPredictionReportStale(analysis)) return null;
+
+  const reportLabel = getPredictionReportExamLabel(analysis);
+  const currentLabel = getPredictionCurrentExamLabel(analysis);
+  return `A newer exam (${currentLabel}) is available. You're viewing the report for ${reportLabel}. Regenerate to analyse the latest paper.`;
 }
 
 export function getStudyDepthTiers(analysis) {
@@ -359,6 +419,19 @@ export function buildEligibilityMessage(analysis) {
   return `Prediction analysis needs at least ${required} past papers before the latest exam. This subject currently has ${prior}. Upload or process more papers to unlock this view.`;
 }
 
+export function buildPredictionGenerateDisabledMessage(analysis) {
+  if (!analysis || canGeneratePredictionReport(analysis)) return null;
+  return (
+    buildEligibilityMessage(analysis) ??
+    "Generate unlocks once this subject has enough completed past papers."
+  );
+}
+
+export function buildPredictionViewPaperDisabledMessage(previewLocked = false) {
+  if (!previewLocked) return null;
+  return "Unlock this subject to open the full latest-paper breakdown with every repeat match.";
+}
+
 export function buildPredictionAnalysisErrorMessage(error) {
   const code = error?.code ?? "";
   const message = String(error?.message ?? "");
@@ -377,6 +450,10 @@ export function buildPredictionAnalysisErrorMessage(error) {
     return "AI report is not configured on the server yet. Ask an admin to set GEMINI_API_KEY for Edge Functions.";
   }
 
+  if (message.includes("Sign in required")) {
+    return "Your session expired or you are not signed in. Sign in again, then reload this page.";
+  }
+
   return "Could not load prediction analysis for this subject.";
 }
 
@@ -384,9 +461,10 @@ export function buildPredictionGeneratePromptMessage(
   analysis,
   { generateError, placement = "toolbar" } = {},
 ) {
-  if (!analysis?.eligible) return null;
+  if (!analysis || isPredictionAiReady(analysis)) return null;
+  if (!analysis.eligible) return null;
 
-  const examLabel = formatLatestPaperLabel(analysis?.latest_paper);
+  const examLabel = getPredictionCurrentExamLabel(analysis);
   const actionHint =
     placement === "inline"
       ? "Tap Generate report below"

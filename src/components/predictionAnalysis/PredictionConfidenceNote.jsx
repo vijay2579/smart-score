@@ -1,7 +1,25 @@
 import { useMemo } from "react";
 import AppButton from "../core/AppButton";
 import { SparkleIcon } from "../icons";
-import { getLatestExamRepeatHits, computeStudyCoverageBands, resolveStudyDepthReport } from "../../utils/predictionAnalysis";
+import { getLatestExamRepeatHits, computeStudyCoverageBands, resolveStudyDepthReport, buildPredictionViewPaperDisabledMessage } from "../../utils/predictionAnalysis";
+
+function LockIcon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="4" y="10" width="16" height="10" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
 
 function ConfidenceTile({ index, title, children, tone = "default" }) {
   return (
@@ -17,7 +35,7 @@ function ConfidenceTile({ index, title, children, tone = "default" }) {
   );
 }
 
-export default function PredictionConfidenceNote({ analysis, examLabel, onViewPaper }) {
+export default function PredictionConfidenceNote({ analysis, examLabel, onViewPaper, previewLocked = false }) {
   const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
   const bands = useMemo(() => computeStudyCoverageBands(analysis), [analysis]);
   const top20Hits = useMemo(() => {
@@ -31,13 +49,17 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
 
   const studyMarks = tier20?.covered_marks ?? bands[20].marks;
   const studyRate = tier20?.marks_rate ?? 0;
+  const tier30Marks = tier30?.covered_marks ?? bands[30]?.marks ?? 0;
+  const tier30Rate =
+    tier30?.marks_rate ?? (totalMarks > 0 ? Math.round((tier30Marks / totalMarks) * 100) : 0);
   const hitMarks = top20Hits.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
   const hitCount = top20Hits.length;
   const hitRate = totalMarks > 0 && hitMarks > 0 ? Math.round((hitMarks / totalMarks) * 100) : 0;
-  const stretchMarks = tier30?.covered_marks ?? 0;
+  const stretchMarks = tier30Marks;
   const showStretch = stretchMarks > studyMarks && studyMarks > 0;
+  const viewPaperDisabledReason = buildPredictionViewPaperDisabledMessage(previewLocked);
 
-  if (!totalMarks || (!studyMarks && !hitMarks)) return null;
+  if (!totalMarks || (!tier30Marks && !studyMarks && !hitMarks)) return null;
 
   return (
     <aside className="pred-confidence-note" aria-label="How to read this report">
@@ -47,27 +69,54 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
           <h3 className="pred-confidence-note__title">Study smarter, not the whole syllabus</h3>
         </div>
         {onViewPaper ? (
-          <AppButton
-            variant="primary"
-            size="sm"
-            className="pred-confidence-note__cta"
-            onClick={onViewPaper}
-          >
-            View full paper
-          </AppButton>
+          <div className="pred-confidence-note__cta-wrap">
+            {previewLocked ? (
+              <AppButton
+                variant="primary"
+                size="sm"
+                className="pred-confidence-note__cta pred-confidence-note__cta--locked"
+                disabled
+                aria-describedby={viewPaperDisabledReason ? "pred-view-paper-disabled-reason" : undefined}
+              >
+                <LockIcon className="pred-confidence-note__cta-lock" />
+                View full paper
+              </AppButton>
+            ) : (
+              <AppButton
+                variant="primary"
+                size="sm"
+                className="pred-confidence-note__cta"
+                onClick={onViewPaper}
+              >
+                View full paper
+              </AppButton>
+            )}
+            {viewPaperDisabledReason ? (
+              <p id="pred-view-paper-disabled-reason" className="pred-confidence-note__cta-hint">
+                {viewPaperDisabledReason}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
       <ol className="pred-confidence-note__grid">
-        <ConfidenceTile index="1" title="Top 20 focus" tone="focus">
+        <ConfidenceTile index="1" title="Top 30 focus" tone="focus">
           <ul className="pred-confidence-note__bullets">
             <li>
-              The <strong>20 most repeated</strong> questions are often enough for a strong score.
+              Study the <strong>top 30 most repeated</strong> questions for a strong score on {examLabel}.
             </li>
-            <li>
-              The same questions keep coming back — a <strong>short focused list</strong> beats the whole
-              syllabus.
-            </li>
+            {tier30Marks > 0 ? (
+              <li>
+                That focused list covers about <strong>{tier30Marks}/{totalMarks} marks</strong> ({tier30Rate}%)
+                on the latest paper — without revising the whole syllabus.
+              </li>
+            ) : (
+              <li>
+                The same questions keep coming back — a <strong>short focused list</strong> beats the whole
+                syllabus.
+              </li>
+            )}
           </ul>
         </ConfidenceTile>
 

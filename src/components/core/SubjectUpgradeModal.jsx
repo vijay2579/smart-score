@@ -10,6 +10,7 @@ import { formatValidity, nextTierFor, tierPercentFor } from "../../utils/pricing
 import PaymentProcessingOverlay from "./PaymentProcessingOverlay";
 import AppButton from "./AppButton";
 import SubjectLines from "./SubjectLines";
+import { subjectDisplayName, subjectDisplayLines } from "../../utils/subjectDisplay";
 import LegalLinkButton from "../legal/LegalLinkButton";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
@@ -19,13 +20,12 @@ import "../../styles/core/SubjectUpgradeModal.scss";
 // the dropdown list and as the committed selection, with the code as a
 // secondary hint (only when it actually differs from the name).
 function subjectLabel(subject) {
-  return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "";
+  return subjectDisplayName(subject);
 }
 
 function subjectDescription(subject) {
-  const code = subject?.canonical_name?.trim();
-  const name = subject?.full_name?.trim();
-  return code && name && code !== name ? code : "";
+  const { secondary } = subjectDisplayLines(subject);
+  return secondary ?? "";
 }
 
 function CloseIcon(props) {
@@ -132,7 +132,7 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
           type="button"
           onClick={() => onRemove(subject.id)}
           disabled={disabled}
-          aria-label={`Remove ${subject.canonical_name}`}
+          aria-label={`Remove ${subjectDisplayName(subject)}`}
           className="checkout-cart-item__remove"
         >
           <CloseIcon className="h-3.5 w-3.5" />

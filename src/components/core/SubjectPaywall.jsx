@@ -1,6 +1,7 @@
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { formatCurrency } from "../../utils/currency";
 import { formatValidity } from "../../utils/pricing";
+import { subjectDisplayName } from "../../utils/subjectDisplay";
 import AppButton from "./AppButton";
 import "../../styles/core/SubjectPaywall.scss";
 
@@ -13,11 +14,26 @@ function LockIcon(props) {
   );
 }
 
-export default function SubjectPaywall({ subject, pricing, fullLock = false, className = "" }) {
+export default function SubjectPaywall({
+  subject,
+  pricing,
+  fullLock = false,
+  className = "",
+  title,
+  description,
+}) {
   const { openUpgradeModal } = useUpgradeModal();
 
   const amount = pricing ? Number(pricing.base_amount) : null;
-  const subjectLabel = subject?.canonical_name || subject?.full_name || "this subject";
+  const subjectLabel = subjectDisplayName(subject);
+  const resolvedTitle =
+    title ??
+    (fullLock ? `Unlock model papers for ${subjectLabel}` : "You've hit the free preview limit");
+  const resolvedDescription =
+    description ??
+    (fullLock
+      ? "Model papers are assembled from this subject's full question bank — unlock the subject to view them."
+      : `You've seen every free question for ${subjectLabel}. Unlock full access to see the rest, plus every model paper and archived paper.`);
 
   return (
     <div className={`subject-paywall ${className}`.trim()}>
@@ -25,14 +41,8 @@ export default function SubjectPaywall({ subject, pricing, fullLock = false, cla
         <LockIcon className="subject-paywall__icon" />
       </div>
 
-      <h3 className="subject-paywall__title">
-        {fullLock ? `Unlock model papers for ${subjectLabel}` : "You've hit the free preview limit"}
-      </h3>
-      <p className="subject-paywall__desc">
-        {fullLock
-          ? "Model papers are assembled from this subject's full question bank — unlock the subject to view them."
-          : `You've seen every free question for ${subjectLabel}. Unlock full access to see the rest, plus every model paper and archived paper.`}
-      </p>
+      <h3 className="subject-paywall__title">{resolvedTitle}</h3>
+      <p className="subject-paywall__desc">{resolvedDescription}</p>
 
       <div className="subject-paywall__pricing">
         {amount != null ? (

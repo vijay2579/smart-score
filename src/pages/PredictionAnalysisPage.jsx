@@ -1,77 +1,113 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
+import SubjectPaywall from "../components/core/SubjectPaywall";
 import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
-import PredictionGeneratePromptPanel from "../components/predictionAnalysis/PredictionGeneratePromptPanel";
+import PredictionStaleReportBanner from "../components/predictionAnalysis/PredictionStaleReportBanner";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
 import {
-  buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
-  formatLatestPaperLabel,
-  isPredictionAiReady,
+  getPredictionCurrentExamLabel,
+  getPredictionReportExamLabel,
+  hasPredictionPreviewData,
 } from "../utils/predictionAnalysis";
+import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
 
 function getSubjectDisplayName(subject) {
-  return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "Selected subject";
+  return subjectDisplayName(subject);
+}
+
+const PAYWALL_TITLE = (subject) =>
+  `Unlock prediction reports for ${subjectDisplayName(subject)}`;
+
+const PAYWALL_DESCRIPTION =
+  "See the full tier breakdown, every repeat hit on the latest paper, and the complete analytics view.";
+
+function renderPredictionIdleState({ error, previewLocked, paywall }) {
+  if (error) {
+    return buildPredictionAnalysisErrorMessage(error);
+  }
+
+  if (previewLocked) {
+    return <div className="pred-analysis-empty pred-analysis-empty--paywall">{paywall}</div>;
+  }
+
+  return null;
 }
 
 export default function PredictionAnalysisPage() {
   const {
     subject,
     analysis,
-    isAdmin,
-    isLoading,
     error,
-    generateError,
     isReportGenerating,
-    isQuerySwitchPending,
     isAnalysisBusy,
-    aiReady,
+    previewLocked,
+    pricing,
+    isSubjectLoading,
+    isRegenerateAction,
   } = usePredictionAnalysisGenerate();
 
-  const eligible = Boolean(analysis?.eligible) && !isQuerySwitchPending;
-  const hasSavedReport = isPredictionAiReady(analysis);
-  const eligibilityMessage = buildEligibilityMessage(analysis);
-  const examLabel = isQuerySwitchPending
-    ? getSubjectDisplayName(subject)
-    : formatLatestPaperLabel(analysis?.latest_paper);
+  const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";
+  const currentExamLabel = analysis ? getPredictionCurrentExamLabel(analysis) : getSubjectDisplayName(subject);
+  const subjectName = getSubjectDisplayName(subject);
 
-  const isSubjectLoading = Boolean(subject?.id) && (isQuerySwitchPending || (isLoading && !analysis));
-  const showReport = eligible && analysis && !isAnalysisBusy && hasSavedReport;
-  const showGeneratePrompt = eligible && analysis && !isAnalysisBusy && !hasSavedReport;
-  const suppressEmptyState = isSubjectLoading || isAnalysisBusy;
+  const showReportContent =
+    Boolean(subject) &&
+    !isSubjectLoading &&
+    hasPredictionPreviewData(analysis, { requireAiReport: previewLocked }) &&
+    !isAnalysisBusy;
+  const showIdleState = Boolean(subject) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
   const [paperOpen, setPaperOpen] = useState(false);
+
+  const paywall = previewLocked ? (
+    <SubjectPaywall
+      subject={subject}
+      pricing={pricing}
+      fullLock
+      className="pred-study-report__paywall"
+      title={PAYWALL_TITLE(subject)}
+      description={PAYWALL_DESCRIPTION}
+    />
+  ) : null;
+
+  const idleState = renderPredictionIdleState({
+    error,
+    previewLocked,
+    paywall,
+  });
 
   return (
     <>
       <QuestionListPageShell
         subject={subject}
         isLoading={isSubjectLoading}
-        loadingLabel="Loading report…"
+        loadingLabel="Loading prediction analysis…"
+        loadingDetail={
+          subjectName
+            ? `Fetching report data for ${subjectName}. Your previous subject’s report is hidden until the new one is ready.`
+            : null
+        }
         noSubjectMessage="Select a subject to see latest-exam readiness."
-        emptyMessage={
-          error
-            ? buildPredictionAnalysisErrorMessage(error)
-            : eligibilityMessage ?? "Not available for this subject yet."
-        }
-        filteredEmptyMessage={
-          showGeneratePrompt ? (
-            <PredictionGeneratePromptPanel analysis={analysis} generateError={generateError} />
-          ) : undefined
-        }
-        hasSourceItems={eligible || suppressEmptyState}
-        hasVisibleItems={showReport}
+        emptyMessage={showIdleState ? idleState : null}
+        hasSourceItems={showReportContent}
+        hasVisibleItems={showReportContent}
       >
-        {showReport && (
+        {showReportContent && (
           <div className="dashboard-overview">
-            <section className="dashboard-hub" aria-label="Prediction analysis">
+            <section
+              className={`dashboard-hub${previewLocked ? " dashboard-hub--preview" : ""}`}
+              aria-label="Prediction analysis"
+            >
+              <PredictionStaleReportBanner analysis={analysis} />
               <header className="dashboard-hub__intro">
                 <PredictionConfidenceNote
                   analysis={analysis}
-                  examLabel={formatLatestPaperLabel(analysis?.latest_paper)}
+                  examLabel={reportExamLabel}
+                  previewLocked={previewLocked}
                   onViewPaper={() => setPaperOpen(true)}
                 />
               </header>
@@ -81,6 +117,8 @@ export default function PredictionAnalysisPage() {
                   analysis={analysis}
                   subjectId={subject?.id}
                   subject={subject}
+                  previewLocked={previewLocked}
+                  paywall={paywall}
                   paperOpen={paperOpen}
                   onPaperOpenChange={setPaperOpen}
                 />
@@ -93,8 +131,8 @@ export default function PredictionAnalysisPage() {
       {subject && isReportGenerating && (
         <PredictionAnalysisGeneratingOverlay
           fullPage
-          examLabel={examLabel}
-          isRegenerate={aiReady && isAdmin}
+          examLabel={currentExamLabel}
+          isRegenerate={isRegenerateAction}
         />
       )}
     </>

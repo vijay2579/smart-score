@@ -9,6 +9,7 @@ export default function QuestionListPageShell({
   subject,
   isLoading,
   loadingLabel = "Loading…",
+  loadingDetail = null,
   noSubjectMessage,
   emptyMessage,
   filteredEmptyMessage,
@@ -22,8 +23,9 @@ export default function QuestionListPageShell({
       {!subject && <div className={EMPTY_STATE}>{noSubjectMessage}</div>}
 
       {subject && isLoading && (
-        <div className={`${EMPTY_STATE} flex items-center justify-center`}>
-          <Loader label={loadingLabel} />
+        <div className={`${EMPTY_STATE} pred-analysis-page-loading flex flex-col items-center justify-center`}>
+          <Loader label={loadingLabel} size="lg" />
+          {loadingDetail ? <p className="pred-analysis-page-loading__detail">{loadingDetail}</p> : null}
         </div>
       )}
 
