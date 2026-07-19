@@ -3,6 +3,20 @@ import AppButton from "../core/AppButton";
 import { SparkleIcon } from "../icons";
 import { getLatestExamRepeatHits, computeStudyCoverageBands, resolveStudyDepthReport } from "../../utils/predictionAnalysis";
 
+function ConfidenceTile({ index, title, children, tone = "default" }) {
+  return (
+    <li className={`pred-confidence-note__tile pred-confidence-note__tile--${tone}`}>
+      <div className="pred-confidence-note__tile-head">
+        <span className="pred-confidence-note__marker" aria-hidden="true">
+          {index}
+        </span>
+        <p className="pred-confidence-note__tile-title">{title}</p>
+      </div>
+      <div className="pred-confidence-note__tile-body">{children}</div>
+    </li>
+  );
+}
+
 export default function PredictionConfidenceNote({ analysis, examLabel, onViewPaper }) {
   const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
   const bands = useMemo(() => computeStudyCoverageBands(analysis), [analysis]);
@@ -20,42 +34,18 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
   const hitMarks = top20Hits.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
   const hitCount = top20Hits.length;
   const hitRate = totalMarks > 0 && hitMarks > 0 ? Math.round((hitMarks / totalMarks) * 100) : 0;
+  const stretchMarks = tier30?.covered_marks ?? 0;
+  const showStretch = stretchMarks > studyMarks && studyMarks > 0;
 
   if (!totalMarks || (!studyMarks && !hitMarks)) return null;
 
-  const proofLine =
-    hitMarks > 0
-      ? `In the ${examLabel} paper, ${hitCount} question${hitCount === 1 ? "" : "s"} from that top-20 list came back — worth ${hitMarks} out of ${totalMarks} marks (${hitRate}%).`
-      : `If you had focused on those top 20 before ${examLabel}, you could have been ready for about ${studyMarks} out of ${totalMarks} marks (${studyRate}%).`;
-
-  const stretchLine =
-    tier30 && tier30.covered_marks > studyMarks && studyMarks > 0
-      ? ` Learn the top 30 repeats and you could aim for about ${tier30.covered_marks} marks.`
-      : "";
-
   return (
     <aside className="pred-confidence-note" aria-label="How to read this report">
-      <SparkleIcon className="pred-confidence-note__icon" aria-hidden="true" />
-      <div className="pred-confidence-note__body">
-        <p className="pred-confidence-note__headline">
-          <strong>You don&apos;t need to study everything.</strong> Focus on the{" "}
-          <strong>20 questions that appear most often</strong> in past papers — that can still be enough
-          for a strong score.
-        </p>
-        <p className="pred-confidence-note__proof">
-          {proofLine}
-          {stretchLine}
-        </p>
-        <p className="pred-confidence-note__guide">
-          <strong>What this page shows:</strong> We checked old papers to see which questions keep repeating,
-          then matched that list to <strong>{examLabel}</strong>. The three cards tell you how many marks
-          those top 20, 30, and 40 questions could cover. The tiles below split the latest paper by type —
-          hover one to see the question list.
-        </p>
-        <p className="pred-confidence-note__sub">
-          The same questions show up again and again. A short, focused list beats trying to cover the whole
-          syllabus.
-        </p>
+      <div className="pred-confidence-note__header">
+        <div className="pred-confidence-note__heading">
+          <SparkleIcon className="pred-confidence-note__icon" aria-hidden="true" />
+          <h3 className="pred-confidence-note__title">Study smarter, not the whole syllabus</h3>
+        </div>
         {onViewPaper ? (
           <AppButton
             variant="primary"
@@ -63,10 +53,61 @@ export default function PredictionConfidenceNote({ analysis, examLabel, onViewPa
             className="pred-confidence-note__cta"
             onClick={onViewPaper}
           >
-            View full paper — repeats highlighted
+            View full paper
           </AppButton>
         ) : null}
       </div>
+
+      <ol className="pred-confidence-note__grid">
+        <ConfidenceTile index="1" title="Top 20 focus" tone="focus">
+          <ul className="pred-confidence-note__bullets">
+            <li>
+              The <strong>20 most repeated</strong> questions are often enough for a strong score.
+            </li>
+            <li>
+              The same questions keep coming back — a <strong>short focused list</strong> beats the whole
+              syllabus.
+            </li>
+          </ul>
+        </ConfidenceTile>
+
+        <ConfidenceTile
+          index="2"
+          title={hitMarks > 0 ? `${examLabel} proof` : "Top 20 coverage"}
+          tone="proof"
+        >
+          {hitMarks > 0 ? (
+            <>
+              <div className="pred-confidence-note__stats" aria-label="Top 20 repeat results on latest paper">
+                <span className="pred-confidence-note__stat">
+                  <span className="pred-confidence-note__stat-value">{hitCount}</span>
+                  <span className="pred-confidence-note__stat-label">Q</span>
+                </span>
+                <span className="pred-confidence-note__stat">
+                  <span className="pred-confidence-note__stat-value">
+                    {hitMarks}
+                    <span className="pred-confidence-note__stat-total">/{totalMarks}</span>
+                  </span>
+                  <span className="pred-confidence-note__stat-label">marks</span>
+                </span>
+                <span className="pred-confidence-note__stat pred-confidence-note__stat--accent">
+                  <span className="pred-confidence-note__stat-value">{hitRate}%</span>
+                  <span className="pred-confidence-note__stat-label">paper</span>
+                </span>
+              </div>
+              {showStretch ? (
+                <p className="pred-confidence-note__meta">
+                  Top 30 → ~<strong>{stretchMarks}m</strong>
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="pred-confidence-note__text">
+              ~<strong>{studyMarks}</strong>/{totalMarks} marks ({studyRate}%) from top 20.
+            </p>
+          )}
+        </ConfidenceTile>
+      </ol>
     </aside>
   );
 }

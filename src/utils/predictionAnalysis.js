@@ -1,5 +1,5 @@
 import { formatPaperLabel } from "./examVariant";
-import { compareQuestionNumberLabels } from "./paperQuestions";
+import { sortItemsByQuestionNumber } from "./paperQuestions";
 import { formatQuestionPreview } from "./questionContent";
 
 export function formatLatestPaperLabel(latestPaper) {
@@ -676,7 +676,7 @@ export function computeLatestPaperQuestionPartition(analysis, latestPaperMeta = 
   };
 }
 
-function buildTilePreviewItem(question, hitMeta = null, questionNumberById = null) {
+function buildTilePreviewItem(question, hitMeta = null, questionMetaById = null) {
   const priorCount = hitMeta?.prior_appearance_count ?? question.matched_prior_appearance_count;
   let meta = null;
 
@@ -684,15 +684,16 @@ function buildTilePreviewItem(question, hitMeta = null, questionNumberById = nul
     meta = `${priorCount}× before`;
   }
 
+  const paperMeta = questionMetaById?.get?.(String(question.id));
   const questionNumber =
-    questionNumberById?.get?.(String(question.id))
-    ?? questionNumberById?.[String(question.id)]
+    paperMeta?.questionNumber
     ?? question.question_number
     ?? null;
 
   return {
     id: String(question.id),
     questionNumber: questionNumber ? String(questionNumber) : null,
+    sortOrder: paperMeta?.sortOrder ?? null,
     label: formatQuestionPreview(question, 96),
     marks: Number(question.marks ?? 0) || null,
     topic_name: question.topic_name ?? null,
@@ -701,18 +702,14 @@ function buildTilePreviewItem(question, hitMeta = null, questionNumberById = nul
 }
 
 function sortTilePreviewItems(items = []) {
-  return [...items].sort((a, b) => {
-    const numberCompare = compareQuestionNumberLabels(a.questionNumber, b.questionNumber);
-    if (numberCompare !== 0) return numberCompare;
-    return a.label.localeCompare(b.label);
-  });
+  return sortItemsByQuestionNumber(items, (item) => item.questionNumber);
 }
 
 /** Scrollable question rows for each latest-paper stat tile (hover preview). */
 export function buildLatestPaperTileQuestionLists(
   analysis,
   latestPaperMeta = null,
-  questionNumberById = null,
+  questionMetaById = null,
 ) {
   const partition = computeLatestPaperQuestionPartition(analysis, latestPaperMeta);
   const hitQuestions = partition.hitQuestions;
@@ -732,12 +729,12 @@ export function buildLatestPaperTileQuestionLists(
 
   for (const hit of hitQuestions) {
     const question = latestById.get(String(hit.id)) ?? hit;
-    lists.all.push(buildTilePreviewItem(question, hit, questionNumberById));
+    lists.all.push(buildTilePreviewItem(question, hit, questionMetaById));
   }
 
   for (const question of latestQuestions) {
     const band = classifyLatestPaperQuestion(analysis, question.id, {}, hitById);
-    const item = buildTilePreviewItem(question, hitById.get(String(question.id)), questionNumberById);
+    const item = buildTilePreviewItem(question, hitById.get(String(question.id)), questionMetaById);
 
     if (band === PAPER_STUDY_BANDS.TOP_20) lists[20].push(item);
     else if (band === PAPER_STUDY_BANDS.TOP_30) lists[30].push(item);
@@ -750,6 +747,7 @@ export function buildLatestPaperTileQuestionLists(
     lists.not_in_db.push({
       id: `missing-${index + 1}`,
       questionNumber: String(partition.trackedCount + index + 1),
+      sortOrder: partition.trackedCount + index,
       label: `Paper slot ${partition.trackedCount + index + 1} — not digitized yet`,
       marks: null,
       topic_name: null,

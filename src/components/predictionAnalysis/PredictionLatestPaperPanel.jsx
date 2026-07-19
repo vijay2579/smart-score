@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RepeatIcon } from "../icons/sidebar";
 import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
-import { buildQuestionNumberLookup } from "../../utils/paperQuestions";
+import { buildQuestionPaperOrderMap, sortItemsByQuestionNumber } from "../../utils/paperQuestions";
 import {
   buildLatestPaperTileQuestionLists,
   computeLatestPaperQuestionPartition,
@@ -81,6 +81,10 @@ function RepeatHitTile({
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const previewId = `pred-tile-preview-${label.replace(/\s+/g, "-").toLowerCase()}`;
+  const sortedPreviewQuestions = useMemo(
+    () => sortItemsByQuestionNumber(previewQuestions, (item) => item.questionNumber),
+    [previewQuestions],
+  );
 
   useEffect(
     () => () => {
@@ -173,12 +177,12 @@ function RepeatHitTile({
               <div className="pred-repeat-tile__preview-head">
                 <span className="pred-repeat-tile__preview-title">{label}</span>
                 <span className="pred-repeat-tile__preview-count">
-                  {previewQuestions.length} listed · {value} counted
+                  {sortedPreviewQuestions.length} listed · {value} counted
                 </span>
               </div>
               <ul className="pred-repeat-tile__preview-list">
-                {previewQuestions.length > 0 ? (
-                  previewQuestions.map((item) => <TilePreviewItem key={item.id} item={item} />)
+                {sortedPreviewQuestions.length > 0 ? (
+                  sortedPreviewQuestions.map((item) => <TilePreviewItem key={item.id} item={item} />)
                 ) : (
                   <li className="pred-repeat-tile__preview-empty">No questions in this bucket.</li>
                 )}
@@ -213,8 +217,8 @@ export default function PredictionLatestPaperPanel({
     () => papers.find((paper) => paper.id === latestPaperId) ?? null,
     [papers, latestPaperId],
   );
-  const questionNumberById = useMemo(
-    () => buildQuestionNumberLookup(paperQuestions),
+  const questionMetaById = useMemo(
+    () => buildQuestionPaperOrderMap(paperQuestions),
     [paperQuestions],
   );
 
@@ -224,8 +228,8 @@ export default function PredictionLatestPaperPanel({
     [analysis, latestPaper],
   );
   const questionLists = useMemo(
-    () => buildLatestPaperTileQuestionLists(analysis, latestPaper, questionNumberById),
-    [analysis, latestPaper, questionNumberById],
+    () => buildLatestPaperTileQuestionLists(analysis, latestPaper, questionMetaById),
+    [analysis, latestPaper, questionMetaById],
   );
 
   const { bands, hitQuestions, outsideHits, otherTracked, otherMarks, notInDatabase, notInDatabaseMarks } =

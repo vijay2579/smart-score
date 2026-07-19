@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAuth } from "../../context/AuthContext";
-import { groupPaperQuestions } from "../../utils/paperQuestions";
+import { groupPaperQuestions, sortItemsByQuestionNumber, formatQuestionNumberLabel } from "../../utils/paperQuestions";
 import { formatPaperLabel } from "../../utils/examVariant";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import {
@@ -15,7 +14,7 @@ import {
   resolveExamMaxMarks,
 } from "../../utils/predictionAnalysis";
 import Loader from "../core/Loader";
-import QuestionCard from "../core/QuestionCard";
+import QuestionText from "../core/QuestionText";
 import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
 
 function CloseIcon(props) {
@@ -34,45 +33,156 @@ function CloseIcon(props) {
   );
 }
 
-function HitChips({ hit, band }) {
-  if (!hit) return null;
+function getBandToneClass(band) {
+  if (band === PAPER_STUDY_BANDS.TOP_20) return "tier-20";
+  if (band === PAPER_STUDY_BANDS.TOP_30) return "tier-30";
+  if (band === PAPER_STUDY_BANDS.TOP_40) return "tier-40";
+  if (band === PAPER_STUDY_BANDS.OUTSIDE) return "tier-outside";
+  if (band === PAPER_STUDY_BANDS.OTHER) return "tier-other";
+  return "";
+}
 
-  const tierLabel = getPaperStudyBandLabel(band) || "Repeat";
-  const tierClass =
-    band === PAPER_STUDY_BANDS.TOP_20
-      ? "pred-hit-chip--tier-20"
-      : band === PAPER_STUDY_BANDS.TOP_30
-        ? "pred-hit-chip--tier-30"
-        : band === PAPER_STUDY_BANDS.TOP_40
-          ? "pred-hit-chip--tier-40"
-          : "pred-hit-chip--tier-outside";
+function getItemQuestionNumberLabel(item, index = 0) {
+  const raw = item.appearance?.question_number;
+  if (raw != null && String(raw).trim()) return formatQuestionNumberLabel(raw, index);
+
+  const { rank, groupLabel, subLabel } = item;
+  if (subLabel) {
+    const base = String(groupLabel || rank || "").replace(/\.$/, "");
+    const part = String(subLabel).replace(/\)$/, "");
+    return base ? `${base}${part}` : part || String(subLabel);
+  }
+  if (rank != null) return String(rank).replace(/\.$/, "");
+  return String(index + 1);
+}
+
+function sumQuestionMarks(items) {
+  return items.reduce((sum, item) => sum + Number(item.appearance.question?.marks ?? 0), 0);
+}
+
+function PaperAnalyticsToolbar({
+  studyFilter,
+  onStudyFilterChange,
+  filterCounts,
+  visibleFilterOptions,
+  filterAnalytics,
+  partition,
+  totalMarks,
+}) {
+  const expectedTotal = partition.expectedTotal || 0;
+  const displayMarks =
+    totalMarks > 0 ? Math.min(filterAnalytics.marks, totalMarks) : filterAnalytics.marks;
+  const displayRepeatMarks =
+    totalMarks > 0
+      ? Math.min(filterAnalytics.repeatMarks, totalMarks)
+      : filterAnalytics.repeatMarks;
+
+  const marksValue =
+    totalMarks > 0 ? `${displayMarks} / ${totalMarks} marks` : `${displayMarks} marks`;
+  const questionsValue =
+    expectedTotal > 0 ? `${filterAnalytics.count} / ${expectedTotal}` : String(filterAnalytics.count);
+  const repeatsValue =
+    displayRepeatMarks > 0
+      ? `${filterAnalytics.repeats} · ${displayRepeatMarks}m`
+      : String(filterAnalytics.repeats);
 
   return (
-    <div
-      className="pred-paper-modal-row__chips"
-      aria-label={`${tierLabel} repeat · seen ${hit.prior_appearance_count} times before`}
-    >
-      <span className={`pred-hit-chip pred-hit-chip--repeat ${tierClass}`}>Repeat</span>
-      <span className={`pred-hit-chip ${tierClass}`}>{tierLabel}</span>
-      <span className="pred-hit-chip pred-hit-chip--count">{hit.prior_appearance_count}× before</span>
+    <div className="pred-paper-toolbar" aria-label="Paper filters and summary">
+      <div className="pred-paper-toolbar__stat-chips" aria-label="Summary for current filter">
+        <div className="pred-paper-stat-chip pred-paper-stat-chip--indigo">
+          <span className="pred-paper-stat-chip__label">Questions</span>
+          <span className="pred-paper-stat-chip__value">{questionsValue}</span>
+        </div>
+        <div className="pred-paper-stat-chip pred-paper-stat-chip--blue">
+          <span className="pred-paper-stat-chip__label">Marks</span>
+          <span className="pred-paper-stat-chip__value">{marksValue}</span>
+        </div>
+        <div className="pred-paper-stat-chip pred-paper-stat-chip--violet">
+          <span className="pred-paper-stat-chip__label">Repeats</span>
+          <span className="pred-paper-stat-chip__value">{repeatsValue}</span>
+        </div>
+        <div className="pred-paper-stat-chip pred-paper-stat-chip--teal">
+          <span className="pred-paper-stat-chip__label">Tracked</span>
+          <span className="pred-paper-stat-chip__value">{partition.trackedCount ?? 0}</span>
+        </div>
+      </div>
+
+      {visibleFilterOptions.length > 0 ? (
+        <div className="pred-paper-toolbar__filters" role="toolbar" aria-label="Filter paper questions">
+          {visibleFilterOptions.map((option) => {
+            const count = filterCounts[option.value] ?? 0;
+            const active = studyFilter === option.value;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                className={`pred-paper-toolbar__filter${active ? " pred-paper-toolbar__filter--active" : ""}`}
+                aria-pressed={active}
+                onClick={() => onStudyFilterChange(option.value)}
+              >
+                {option.label}
+                <span className="pred-paper-toolbar__filter-count">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-const LEGEND_ITEMS = [
-  { key: PAPER_STUDY_BANDS.TOP_20, label: "Top 20", tone: "20" },
-  { key: PAPER_STUDY_BANDS.TOP_30, label: "Top 30 add-on", tone: "30" },
-  { key: PAPER_STUDY_BANDS.TOP_40, label: "Top 40 add-on", tone: "40" },
-  { key: PAPER_STUDY_BANDS.OUTSIDE, label: "Below top 40", tone: "outside" },
-];
+function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
+  const { appearance, band, hit, isRepeat } = item;
+  const toneClass = getBandToneClass(band);
+  const bandLabel = getPaperStudyBandLabel(band) || "Unclassified";
+  const questionNumber = getItemQuestionNumberLabel(item, itemIndex);
+  const marks = appearance.question?.marks;
+  const topicName = appearance.question?.topic?.name ?? hit?.topic_name;
+  const questionText =
+    appearance.question_text || appearance.question?.question_text || "—";
 
-function getBandRowClass(band, isRepeat) {
-  if (!isRepeat) return "";
-  if (band === PAPER_STUDY_BANDS.TOP_20) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-20";
-  if (band === PAPER_STUDY_BANDS.TOP_30) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-30";
-  if (band === PAPER_STUDY_BANDS.TOP_40) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-40";
-  if (band === PAPER_STUDY_BANDS.OUTSIDE) return "pred-paper-modal-row--hit pred-paper-modal-row--tier-outside";
-  return "";
+  return (
+    <article
+      className={`pred-paper-analytics-row${toneClass ? ` pred-paper-analytics-row--${toneClass}` : ""}${isRepeat ? " pred-paper-analytics-row--repeat" : ""}`}
+    >
+      {toneClass ? <span className="pred-paper-analytics-row__accent" aria-hidden="true" /> : null}
+
+      <header className="pred-paper-analytics-row__meta">
+        <span className="pred-paper-analytics-row__qnum">{questionNumber}</span>
+
+        <span className={`pred-paper-analytics-row__band pred-paper-analytics-row__band--${toneClass || "neutral"}`}>
+          {bandLabel}
+        </span>
+
+        {isRepeat && hit ? (
+          <span className={`pred-paper-analytics-row__repeat pred-paper-analytics-row__repeat--${toneClass}`}>
+            Repeat · {hit.prior_appearance_count}× before
+          </span>
+        ) : null}
+
+        {marks != null && Number(marks) > 0 ? (
+          <span className="pred-paper-analytics-row__marks">{marks}m</span>
+        ) : null}
+
+        {topicName ? (
+          <span className="pred-paper-analytics-row__topic">{topicName}</span>
+        ) : null}
+      </header>
+
+      <div className="pred-paper-analytics-row__body">
+        <QuestionText
+          size="xs"
+          text={questionText}
+          content={appearance.content}
+          marks={marks}
+          pdfUrl={pdfUrl}
+          questionId={appearance.question?.id}
+          showFigures
+        />
+      </div>
+    </article>
+  );
 }
 
 export default function PredictionPaperModal({
@@ -84,7 +194,6 @@ export default function PredictionPaperModal({
   examLabel,
   latestPaper = null,
 }) {
-  const { profile } = useAuth();
   const [studyFilter, setStudyFilter] = useState("all");
   const latestPaperId = analysis?.latest_paper?.id;
 
@@ -163,15 +272,35 @@ export default function PredictionPaperModal({
     [enrichedItems, studyFilter],
   );
 
+  const sortedVisibleItems = useMemo(
+    () => sortItemsByQuestionNumber(visibleItems, (item, index) => getItemQuestionNumberLabel(item, index)),
+    [visibleItems],
+  );
+
+  const filterAnalytics = useMemo(() => {
+    const repeats = visibleItems.filter((item) => item.isRepeat);
+    return {
+      count: visibleItems.length,
+      marks: sumQuestionMarks(visibleItems),
+      repeats: repeats.length,
+      repeatMarks: sumQuestionMarks(repeats),
+    };
+  }, [visibleItems]);
+
+  const visibleFilterOptions = useMemo(
+    () => PAPER_STUDY_FILTER_OPTIONS.filter((option) => (filterCounts[option.value] ?? 0) > 0),
+    [filterCounts],
+  );
+
   const pdfUrl = resolveQuestionPaperPdfUrl(resolvedLatestPaper);
 
-  const programLine = [profile?.program?.name, profile?.branch?.name].filter(Boolean).join(" — ");
-  const universityName = profile?.university?.short_name || profile?.university?.name;
   const paperTitle = examLabel || formatPaperLabel(resolvedLatestPaper);
-  const maxMarks =
-    resolveExamMaxMarks(analysis?.latest_exam?.total_marks ?? 0)
+  const subjectName = subject?.full_name || subject?.canonical_name || "Subject";
+  const totalMarks =
+    partition.totalMarks
+    || resolveExamMaxMarks(analysis?.latest_exam?.total_marks ?? 0)
     || paperQuestions.reduce((sum, row) => sum + Number(row.question?.marks ?? 0), 0)
-    || 100;
+    || 0;
 
   const isLoading = papersLoading || questionsLoading;
 
@@ -179,6 +308,11 @@ export default function PredictionPaperModal({
     if (!open) {
       setStudyFilter("all");
       return undefined;
+    }
+
+    if (!isLoading && (filterCounts[studyFilter] ?? 0) === 0) {
+      const fallback = visibleFilterOptions[0]?.value ?? "all";
+      if (studyFilter !== fallback) setStudyFilter(fallback);
     }
 
     document.body.classList.add("pred-paper-modal-open");
@@ -201,7 +335,7 @@ export default function PredictionPaperModal({
       document.body.style.paddingRight = previousPaddingRight;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, isLoading, studyFilter, filterCounts, visibleFilterOptions]);
 
   if (!open) return null;
 
@@ -216,37 +350,32 @@ export default function PredictionPaperModal({
         <header className="pred-paper-modal__header">
           <div className="pred-paper-modal__header-text">
             <h2 id="pred-paper-modal-title" className="pred-paper-modal__title">
-              {paperTitle}
+              <span className="pred-paper-modal__subject">{subjectName}</span>
+              {paperTitle ? (
+                <>
+                  <span className="pred-paper-modal__title-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="pred-paper-modal__exam">{paperTitle}</span>
+                </>
+              ) : null}
             </h2>
-            <p className="pred-paper-modal__subtitle">
-              Full question paper with repeat highlights. Filter by study tier or view everything.
-            </p>
           </div>
           <button type="button" className="pred-paper-modal__close" onClick={onClose} aria-label="Close paper">
             <CloseIcon className="h-4.5 w-4.5" />
           </button>
         </header>
 
-        {!isLoading && (allItems.length > 0 || partition.expectedTotal > 0) ? (
-          <div className="pred-paper-modal__filters" role="toolbar" aria-label="Filter paper questions">
-            {PAPER_STUDY_FILTER_OPTIONS.map((option) => {
-              const count = filterCounts[option.value] ?? 0;
-              const active = studyFilter === option.value;
-
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`pred-paper-modal__filter${active ? " pred-paper-modal__filter--active" : ""}`}
-                  aria-pressed={active}
-                  onClick={() => setStudyFilter(option.value)}
-                >
-                  {option.label}
-                  <span className="pred-paper-modal__filter-count">{count}</span>
-                </button>
-              );
-            })}
-          </div>
+        {!isLoading && (visibleFilterOptions.length > 0 || partition.expectedTotal > 0) ? (
+          <PaperAnalyticsToolbar
+            studyFilter={studyFilter}
+            onStudyFilterChange={setStudyFilter}
+            filterCounts={filterCounts}
+            visibleFilterOptions={visibleFilterOptions}
+            filterAnalytics={filterAnalytics}
+            partition={partition}
+            totalMarks={totalMarks}
+          />
         ) : null}
 
         <div className="pred-paper-modal__body">
@@ -275,76 +404,16 @@ export default function PredictionPaperModal({
             <p className="pred-paper-modal__empty">No questions in this filter.</p>
           )}
 
-          {!isLoading && visibleItems.length > 0 && (
-            <div className="pred-paper-modal__sheet overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-5 font-serif">
-                <div className="text-center">
-                  {universityName && (
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{universityName}</p>
-                  )}
-                  <h3 className="mt-1 text-lg font-bold text-slate-900">
-                    {subject?.full_name || subject?.canonical_name || "Subject"}
-                  </h3>
-                  {programLine && <p className="mt-0.5 text-xs text-slate-500">{programLine}</p>}
-                  {paperTitle && <p className="mt-0.5 text-xs text-slate-500">{paperTitle}</p>}
-                </div>
-
-                <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-600">
-                  <span>Time: 3 Hrs</span>
-                  <span>
-                    Showing {visibleItems.length}/{partition.expectedTotal || allItems.length} · Max. Marks: {maxMarks}
-                  </span>
-                </div>
-
-                {hitQuestions.length > 0 && studyFilter === "all" ? (
-                  <div className="pred-paper-modal__legend" aria-label="Repeat highlight legend">
-                    <span className="pred-paper-modal__legend-title">Repeat highlights</span>
-                    {LEGEND_ITEMS.map((item) => (
-                      <span
-                        key={item.key}
-                        className={`pred-paper-modal__legend-item pred-paper-modal__legend-item--${item.tone}`}
-                      >
-                        {item.label}
-                      </span>
-                    ))}
-                    <span className="pred-paper-modal__legend-note">
-                      {hitQuestions.length} repeat hit{hitQuestions.length === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="px-6 pb-4">
-                {visibleItems.map(({ appearance, rank, groupLabel, subLabel, hideDivider, band, hit, isRepeat }) => (
-                  <div key={appearance.id} className={`pred-paper-modal-row ${getBandRowClass(band, isRepeat)}`}>
-                    {isRepeat ? <span className="pred-paper-modal-row__accent" aria-hidden="true" /> : null}
-                    {isRepeat ? (
-                      <div className="pred-paper-modal-row__hit-bar">
-                        <HitChips hit={hit} band={band} />
-                        <span className="pred-paper-modal-row__hit-label">Matched from past papers</span>
-                      </div>
-                    ) : null}
-                    <QuestionCard
-                      paperStyle
-                      rank={rank}
-                      groupLabel={groupLabel}
-                      subLabel={subLabel}
-                      hideDivider={hideDivider}
-                      question={{
-                        id: appearance.question?.id,
-                        question_text:
-                          appearance.question_text || appearance.question?.question_text || "—",
-                        content: appearance.content,
-                        marks: appearance.question?.marks,
-                        difficulty: appearance.question?.difficulty,
-                        topic_name: appearance.question?.topic?.name ?? hit?.topic_name,
-                      }}
-                      showBookmark={false}
-                      pdfUrl={pdfUrl}
-                    />
-                  </div>
-                ))}
-              </div>
+          {!isLoading && sortedVisibleItems.length > 0 && (
+            <div className="pred-paper-analytics-list">
+              {sortedVisibleItems.map((item, itemIndex) => (
+                <PaperAnalyticsQuestionRow
+                  key={item.appearance.id}
+                  item={item}
+                  pdfUrl={pdfUrl}
+                  itemIndex={itemIndex}
+                />
+              ))}
             </div>
           )}
         </div>
