@@ -1,8 +1,6 @@
 import PageShell from "../components/core/PageShell";
 import Loader from "../components/core/Loader";
-import ModelPapersPanel from "../components/core/ModelPapersPanel";
-import ModelPapersHero from "../components/core/ModelPapersHero";
-import SubjectPaywall from "../components/core/SubjectPaywall";
+import PredictedExamPaperLocked from "../components/core/PredictedExamPaperLocked";
 import ModelPapersSection from "../components/core/ModelPapersSection";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
@@ -14,23 +12,20 @@ export default function PredictedQuestionsPage() {
 
   return (
     <PageShell>
-      {!subject && <div className={EMPTY_STATE}>Select a subject to generate its model papers.</div>}
+      {!subject && (
+        <div className={EMPTY_STATE}>Select a subject to view must-prepare questions for your next exam.</div>
+      )}
       {subject && accessLoading && (
         <div className={`${EMPTY_STATE} flex items-center justify-center`}>
           <Loader label="Checking access…" />
         </div>
       )}
       {subject && !accessLoading && (
-        <>
-          <ModelPapersPanel>
-            {hasAccess ? (
-              <ModelPapersSection subjectId={subject.id} />
-            ) : (
-              <SubjectPaywall subject={subject} pricing={pricing} fullLock />
-            )}
-          </ModelPapersPanel>
-          <ModelPapersHero />
-        </>
+        hasAccess ? (
+          <ModelPapersSection subjectId={subject.id} />
+        ) : (
+          <PredictedExamPaperLocked subject={subject} pricing={pricing} />
+        )
       )}
     </PageShell>
   );

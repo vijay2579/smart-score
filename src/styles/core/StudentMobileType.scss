@@ -1,0 +1,448 @@
+@use "../variables" as v;
+
+// Phone-only typography (640px+ / tablet and desktop unchanged).
+$student-mobile-max: 639px;
+
+@media (max-width: $student-mobile-max) {
+  .app-student-surface {
+    // ── Hub heroes (overview, subscriptions, insights, model papers) ──
+    .dashboard-hub,
+    .subs-hub,
+    .insights-page,
+    .auth-ai-spotlight {
+      &__badge,
+      &__eyebrow {
+        font-size: 0.5625rem;
+      }
+
+      &__badge-icon {
+        height: 0.625rem;
+        width: 0.625rem;
+      }
+
+      &__title {
+        margin-top: 0.375rem;
+        font-size: 0.875rem;
+      }
+
+      &__lead {
+        font-size: 0.8125rem;
+      }
+
+      &__stat-value {
+        font-size: 0.75rem;
+      }
+
+      &__stat-label {
+        font-size: 0.5rem;
+      }
+
+      &__stat-icon {
+        height: 0.75rem;
+        width: 0.75rem;
+        padding: 0.3rem;
+      }
+
+      &__picker-label {
+        font-size: 0.5625rem;
+      }
+    }
+
+    .dashboard-spotlight,
+    .subs-section-head {
+      &__eyebrow {
+        font-size: 0.5625rem;
+      }
+
+      &__title {
+        font-size: 0.875rem;
+      }
+
+      &__detail {
+        font-size: 0.625rem;
+      }
+
+      &__subheading {
+        font-size: 0.6875rem;
+      }
+
+      &__paper-link {
+        font-size: 0.6875rem;
+      }
+
+      &__paper-meta {
+        font-size: 0.5625rem;
+      }
+
+      &__muted,
+      &__more-link,
+      &__lock-note,
+      &__empty-text {
+        font-size: 0.6875rem;
+      }
+    }
+
+    .subs-section-head__title {
+      font-size: 0.875rem;
+    }
+
+    .insights-page {
+      &__title {
+        font-size: 0.9375rem;
+      }
+
+      &__lead {
+        font-size: 0.75rem;
+      }
+
+      &__stat-value {
+        font-size: 0.8125rem;
+      }
+
+      &__stat-label {
+        font-size: 0.5rem;
+      }
+    }
+
+    .insights-card {
+      &__title {
+        font-size: 0.875rem;
+      }
+
+      &__summary {
+        font-size: 0.6875rem;
+      }
+    }
+
+    // ── Hub layout spacing (typography handled above) ──
+    .dashboard-hub {
+      &__intro {
+        padding: 0.875rem 0.875rem 0.75rem;
+      }
+
+      &__stats {
+        padding: 0.625rem 0.875rem 0.75rem;
+        gap: 0.375rem;
+      }
+
+      &__stat {
+        padding: 0.35rem 0.5rem;
+      }
+
+      &__picker {
+        padding: 0.75rem 0.875rem 0.875rem;
+      }
+
+      &__spotlight {
+        padding: 0.875rem 0.875rem 1rem;
+      }
+    }
+
+    .dashboard-spotlight {
+      &__stats {
+        margin-top: 0.5rem;
+      }
+
+      &__grid {
+        margin-top: 0.75rem;
+        gap: 0.625rem;
+      }
+
+      &__panel {
+        padding: 0.625rem;
+      }
+    }
+
+    // ── Global filter bar ──
+    .global-filter-bar {
+      &__subject-label,
+      &__picker-label {
+        font-size: 0.5625rem;
+      }
+
+      &__filter-btn {
+        font-size: 0.75rem;
+      }
+
+      &__chip {
+        font-size: 0.625rem;
+      }
+
+      &__clear {
+        font-size: 0.625rem;
+      }
+    }
+
+    .searchable-select__input {
+      font-size: 0.75rem;
+    }
+
+    // ── Question lists & accordions ──
+    .accordion-row {
+      &__title {
+        font-size: 0.875rem;
+      }
+
+      &__stats {
+        font-size: 0.625rem;
+      }
+    }
+
+    .question-card {
+      &__text {
+        font-size: 0.8125rem;
+      }
+
+      &__meta,
+      &__marks {
+        font-size: 0.625rem;
+      }
+    }
+
+    // ── Syllabus search ──
+    .syllabus-search {
+      &__title {
+        font-size: 0.875rem;
+      }
+
+      &__blocked-title,
+      &__progress-status {
+        font-size: 0.8125rem;
+      }
+
+      &__hint,
+      &__note {
+        font-size: 0.6875rem;
+      }
+    }
+
+    .search-query-panel {
+      &__title {
+        font-size: 0.875rem;
+      }
+
+      &__hint {
+        font-size: 0.6875rem;
+      }
+    }
+
+    // ── Reports (syllabus, prediction, insight) ──
+    .qs-report {
+      &__headline {
+        font-size: 0.875rem;
+      }
+
+      &__section-title {
+        font-size: 0.6875rem;
+      }
+
+      &__stat-value {
+        font-size: 0.6875rem;
+      }
+
+      &__stat-label {
+        font-size: 0.5rem;
+      }
+
+      &__body,
+      &__lead {
+        font-size: 0.75rem;
+      }
+    }
+
+    .report-frame--compact .qs-report__headline {
+      font-size: 0.875rem;
+    }
+
+    // ── Prediction analysis ──
+    .pred-study-report {
+      &__disclaimer {
+        font-size: 0.625rem;
+      }
+    }
+
+    .pred-prob-tile {
+      &__marks-value {
+        font-size: 0.9375rem;
+      }
+
+      &__label {
+        font-size: 0.5625rem;
+      }
+    }
+
+    .pred-repeat-tile {
+      &__value {
+        font-size: 0.875rem;
+      }
+
+      &__marks-value {
+        font-size: 0.8125rem;
+      }
+
+      &__label {
+        font-size: 0.5rem;
+      }
+    }
+
+    .pred-paper-stat-chip {
+      &__value {
+        font-size: 0.6875rem;
+      }
+
+      &__label {
+        font-size: 0.5rem;
+      }
+    }
+
+    .pred-confidence-note {
+      .dashboard-hub__stat-value {
+        font-size: 0.75rem;
+      }
+
+      .dashboard-hub__stat-label {
+        font-size: 0.5rem;
+      }
+
+      &__text {
+        font-size: 0.6875rem;
+      }
+    }
+
+    .auth-ai-spotlight {
+      &__chip-label {
+        font-size: 0.625rem;
+      }
+
+      &__chip-detail {
+        font-size: 0.5625rem;
+      }
+    }
+
+    .pred-paper-modal__title {
+      font-size: 0.8125rem;
+    }
+
+    .prediction-analysis__overlay-title {
+      font-size: 0.875rem;
+    }
+
+    .prediction-analysis__overlay-eyebrow {
+      font-size: 0.5625rem;
+    }
+
+    .pred-analysis-empty,
+    .pred-analysis-page-loading__detail {
+      font-size: 0.75rem;
+    }
+
+    .predicted-exam-proof {
+      &__story,
+      &__lede,
+      &__status {
+        font-size: 0.6875rem;
+      }
+
+      &__metric-value {
+        font-size: 0.75rem;
+      }
+    }
+
+    .predicted-exam-next {
+      &__lede,
+      &__title {
+        font-size: 0.6875rem;
+      }
+    }
+
+    .model-papers-section {
+      &__empty-message {
+        font-size: 0.75rem;
+      }
+    }
+
+    // ── Subscriptions billing ──
+    .subs-billing {
+      &__table {
+        font-size: 0.6875rem;
+      }
+
+      &__desc {
+        font-size: 0.75rem;
+      }
+
+      &__amount {
+        font-size: 0.8125rem;
+      }
+    }
+
+    .subs-active-card {
+      &__code {
+        font-size: 0.6875rem;
+      }
+
+      &__name,
+      &__expiry {
+        font-size: 0.5625rem;
+      }
+    }
+
+    // ── Auth, details, legal, 404 ──
+    .auth-headline {
+      font-size: 1.5rem;
+    }
+
+    .auth-lead,
+    .auth-mobile-tagline {
+      font-size: 0.875rem;
+    }
+
+    .auth-highlights__title {
+      font-size: 0.8125rem;
+    }
+
+    .auth-highlights__item {
+      font-size: 0.75rem;
+    }
+
+    .details-form {
+      &__title {
+        font-size: 1rem;
+      }
+
+      &__subtitle {
+        font-size: 0.75rem;
+      }
+    }
+
+    .legal-page {
+      &__title {
+        font-size: 1.0625rem;
+      }
+
+      &__heading {
+        font-size: 0.875rem;
+      }
+
+      &__intro,
+      &__paragraph,
+      &__list li {
+        font-size: 0.75rem;
+      }
+    }
+
+    .not-found-page {
+      &__code {
+        font-size: 2.25rem;
+      }
+
+      &__title {
+        font-size: 1rem;
+      }
+
+      &__body {
+        font-size: 0.75rem;
+      }
+    }
+  }
+}

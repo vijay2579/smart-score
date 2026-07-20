@@ -51,6 +51,7 @@ DROP TABLE IF EXISTS user_search_credit CASCADE;
 DROP TABLE IF EXISTS search_credit_pack CASCADE;
 DROP TABLE IF EXISTS search_credit_settings CASCADE;
 DROP TABLE IF EXISTS paywall_settings CASCADE;
+DROP TABLE IF EXISTS security_settings CASCADE;
 DROP TABLE IF EXISTS subject_pricing CASCADE;
 DROP TABLE IF EXISTS subject_pricing_defaults CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
@@ -520,8 +521,9 @@ CREATE TABLE app_user (
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Session/device limit enforcement (max 2 registered devices per
--- account, only one holding the active session at a time). A "device" is
+-- Session/device limit enforcement (max registered devices per account
+-- is admin-configurable via security_settings.max_registered_devices,
+-- default 5 — only one device holds the active session at a time). A "device" is
 -- identified by a client-computed fingerprint (browser/OS signals hashed
 -- — see src/utils/deviceFingerprint.js), not a cookie/localStorage id,
 -- specifically so clearing the browser's cache/site data doesn't let a
@@ -776,6 +778,16 @@ INSERT INTO paywall_settings (
     free_papers_count
 )
 VALUES (1, true, 10, 3, 3, 5, 3);
+
+-- Login-security caps (admin-editable). Permissions: 02_permissions.sql.
+CREATE TABLE security_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    max_registered_devices INTEGER NOT NULL DEFAULT 5 CHECK (max_registered_devices >= 1 AND max_registered_devices <= 20),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO security_settings (id, max_registered_devices)
+VALUES (1, 5);
 
 CREATE TABLE search_credit_pack (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1714,11 +1726,11 @@ GROUP BY q.id, q.question_text, q.content, q.occurrence_count, q.topic_id;
 --
 -- Backs the "AI-generated model papers" section on the Predicted
 -- Questions page: a Supabase Edge Function (supabase/functions/
--- generate-model-papers) analyses a subject's historical question
--- bank with Gemini, renders 3 VTU-format PDFs, uploads them to the
--- `model-papers` storage bucket, and caches the result here — so the
--- (paid) Gemini call only ever runs once per subject; every student
--- after the first is served the cached PDFs straight from this table.
+-- generate-model-papers) ranks Top Questions with optional Gemini
+-- curation for semantic diversity, and caches the list in
+-- questions_json — so the (paid) Gemini call only ever runs once per
+-- subject; every student after the first is served the cached list
+-- straight from this table.
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.model_question_paper (
@@ -1728,6 +1740,7 @@ CREATE TABLE IF NOT EXISTS public.model_question_paper (
   title TEXT NOT NULL,
   storage_path TEXT NOT NULL DEFAULT '',
   pdf_url TEXT NOT NULL DEFAULT '',
+  questions_json JSONB NOT NULL DEFAULT '{"version":1,"questions":[]}'::jsonb,
   status TEXT NOT NULL DEFAULT 'generating' CHECK (status IN ('generating', 'ready', 'failed')),
   source_question_count INTEGER NOT NULL DEFAULT 0,
   model_used TEXT,
@@ -1784,7 +1797,7 @@ ON CONFLICT (id) DO NOTHING;
 -- happen from the Edge Function using the service-role key, which
 -- bypasses RLS entirely, so no INSERT/UPDATE policy is needed either.
 -- Path layout: {university short_name}/{program code}/{branch code}/
--- {subject canonical_name}/model-paper-{1|2|3}.pdf
+-- {subject canonical_name}/model-paper-1.pdf
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('model-papers', 'model-papers', true)
 ON CONFLICT (id) DO NOTHING;

@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Loader from "../core/Loader";
-import UnlockSubjectButton from "../core/UnlockSubjectButton";
 import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
 import { usePaperArchive } from "../../context/PaperArchiveContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { ROUTES } from "../../routes/paths";
+import { AI_PREDICTED_QUESTIONS_LABEL, ROUTES } from "../../routes/paths";
 import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { formatPaperLabel } from "../../utils/examVariant";
@@ -138,9 +137,6 @@ export default function DashboardSubjectSpotlight({ subject }) {
         <p className="dashboard-spotlight__eyebrow">Subject spotlight</p>
         <div className="dashboard-spotlight__title-row">
           <h3 className="dashboard-spotlight__title">{name}</h3>
-          {isLocked && (
-            <UnlockSubjectButton className="dashboard-spotlight__unlock-btn">Unlock</UnlockSubjectButton>
-          )}
         </div>
       </div>
 
@@ -200,8 +196,7 @@ export default function DashboardSubjectSpotlight({ subject }) {
           )}
           {!showAllPapers && hiddenPaperCount > 0 && isLocked && (
             <p className="dashboard-spotlight__muted dashboard-spotlight__lock-note">
-              {hiddenPaperCount} more session{hiddenPaperCount === 1 ? "" : "s"} in the archive —{" "}
-              <UnlockSubjectButton>Unlock</UnlockSubjectButton>
+              {hiddenPaperCount} more session{hiddenPaperCount === 1 ? "" : "s"} in the archive.
             </p>
           )}
         </div>
@@ -226,7 +221,7 @@ export default function DashboardSubjectSpotlight({ subject }) {
           AI syllabus search
         </Link>
         <Link to={ROUTES.predicted} className="dashboard-spotlight__action">
-          AI Mock Papers
+          {AI_PREDICTED_QUESTIONS_LABEL}
         </Link>
       </div>
     </div>

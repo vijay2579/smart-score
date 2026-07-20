@@ -2,11 +2,9 @@ import { useMemo } from "react";
 import AppButton from "../core/AppButton";
 import { SparkleIcon } from "../icons";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
-import {
-  getLatestExamRepeatHits,
-  computeStudyCoverageBands,
-  resolveStudyDepthReport,
-} from "../../utils/predictionAnalysis";
+import { AI_PREDICTED_QUESTIONS_LABEL } from "../../routes/paths";
+import { buildTop40ShortlistSummary, PREDICTED_SHORTLIST_SIZE } from "../../utils/predictedExamPaper";
+import { MUST_PREPARE_QUESTIONS_LABEL } from "../../utils/predictionAnalysis";
 
 function LockIcon(props) {
   return (
@@ -48,15 +46,21 @@ function ProofStat({ tone, label, children }) {
 
 function ProofStats({ hitCount, hitMarks, totalMarks, hitRate }) {
   return (
-    <div className="dashboard-hub__stats pred-confidence-note__proof-stats" aria-label="Top 20 repeat results on latest paper">
-      <ProofStat tone="blue" label="Questions">
+    <div
+      className="dashboard-hub__stats pred-confidence-note__proof-stats"
+      aria-label="Shortlist results on latest paper"
+    >
+      <ProofStat tone="violet" label="Predicted">
+        {PREDICTED_SHORTLIST_SIZE}
+      </ProofStat>
+      <ProofStat tone="blue" label="Appeared">
         {hitCount}
       </ProofStat>
       <ProofStat tone="indigo" label="Marks">
         {hitMarks}
         <span className="pred-confidence-note__stat-total">/{totalMarks}</span>
       </ProofStat>
-      <ProofStat tone="violet" label="Paper">
+      <ProofStat tone="amber" label="Paper">
         {hitRate}%
       </ProofStat>
     </div>
@@ -71,36 +75,17 @@ export default function PredictionConfidenceNote({
   subject = null,
 }) {
   const { openUpgradeModal } = useUpgradeModal();
-  const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
-  const bands = useMemo(() => computeStudyCoverageBands(analysis), [analysis]);
-  const top20Hits = useMemo(() => {
-    const hits = getLatestExamRepeatHits(analysis);
-    return hits.filter((row) => row.study_tier === 20);
-  }, [analysis]);
+  const summary = useMemo(() => buildTop40ShortlistSummary(analysis), [analysis]);
+  const totalMarks = summary?.totalMarks ?? 0;
 
-  const tier20 = report.tiers.find((tier) => tier.study_question_count === 20);
-  const tier30 = report.tiers.find((tier) => tier.study_question_count === 30);
-  const totalMarks = report.total_marks ?? 0;
-
-  const studyMarks = tier20?.covered_marks ?? bands[20].marks;
-  const studyRate = tier20?.marks_rate ?? 0;
-  const tier30Marks = tier30?.covered_marks ?? bands[30]?.marks ?? 0;
-  const tier30Rate =
-    tier30?.marks_rate ?? (totalMarks > 0 ? Math.round((tier30Marks / totalMarks) * 100) : 0);
-  const hitMarks = top20Hits.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
-  const hitCount = top20Hits.length;
-  const hitRate = totalMarks > 0 && hitMarks > 0 ? Math.round((hitMarks / totalMarks) * 100) : 0;
-  const stretchMarks = tier30Marks;
-  const showStretch = stretchMarks > studyMarks && studyMarks > 0;
-
-  if (!totalMarks || (!tier30Marks && !studyMarks && !hitMarks)) return null;
+  if (!summary || !totalMarks || !summary.hasProof) return null;
 
   return (
     <aside className="pred-confidence-note" aria-label="How to read this report">
       <div className="pred-confidence-note__header">
         <span className="dashboard-hub__badge pred-confidence-note__badge">
           <SparkleIcon className="dashboard-hub__badge-icon" aria-hidden="true" />
-          Study smarter, not the whole syllabus
+          Shortlist proven on latest paper
         </span>
         {onViewPaper ? (
           <div className="pred-confidence-note__cta-wrap">
@@ -130,48 +115,40 @@ export default function PredictionConfidenceNote({
       </div>
 
       <ol className="pred-confidence-note__grid">
-        <ConfidencePanel title="Top 30 focus" tone="focus">
+        <ConfidencePanel title="Shortlist focus" tone="focus">
           <ul className="pred-confidence-note__bullets">
             <li>
-              Study the <strong>top 30 most repeated</strong> questions for a strong score on {examLabel}.
+              Study the <strong>{PREDICTED_SHORTLIST_SIZE} predicted questions</strong> — the same list on{" "}
+              <strong>{AI_PREDICTED_QUESTIONS_LABEL}</strong>.
             </li>
-            {tier30Marks > 0 ? (
+            <li>
+              On <strong>{examLabel}</strong>, <strong>{summary.hitCount} questions</strong> from this shortlist
+              matched the paper (
+              <strong>
+                {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
+              </strong>
+              ). Use <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> in View full paper to inspect each match.
+            </li>
+            {summary.allRepeatHitCount > summary.hitCount ? (
               <li>
-                That focused list covers about <strong>{tier30Marks}/{totalMarks} marks</strong> ({tier30Rate}%)
-                on the latest paper — without revising the whole syllabus.
+                The full paper has <strong>{summary.allRepeatHitCount} repeat matches</strong> in total — the extra{" "}
+                {summary.allRepeatHitCount - summary.hitCount} sit outside this shortlist.
               </li>
-            ) : (
-              <li>
-                The same questions keep coming back — a <strong>short focused list</strong> beats the whole
-                syllabus.
-              </li>
-            )}
+            ) : null}
           </ul>
         </ConfidencePanel>
 
-        <ConfidencePanel
-          title={hitMarks > 0 ? `${examLabel} proof` : "Top 20 coverage"}
-          tone="proof"
-        >
-          {hitMarks > 0 ? (
-            <>
-              <ProofStats
-                hitCount={hitCount}
-                hitMarks={hitMarks}
-                totalMarks={totalMarks}
-                hitRate={hitRate}
-              />
-              {showStretch ? (
-                <p className="dashboard-spotlight__muted pred-confidence-note__meta">
-                  Top 30 stretch → ~<strong>{stretchMarks}m</strong> on the latest paper
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <p className="dashboard-spotlight__muted">
-              ~<strong>{studyMarks}</strong>/{totalMarks} marks ({studyRate}%) from top 20.
-            </p>
-          )}
+        <ConfidencePanel title={`${examLabel} proof`} tone="proof">
+          <ProofStats
+            hitCount={summary.hitCount}
+            hitMarks={summary.hitMarks}
+            totalMarks={summary.totalMarks}
+            hitRate={summary.hitRate}
+          />
+          <p className="dashboard-spotlight__muted pred-confidence-note__meta">
+            Same numbers on {AI_PREDICTED_QUESTIONS_LABEL} and in the paper modal&apos;s{" "}
+            <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> filter.
+          </p>
         </ConfidencePanel>
       </ol>
     </aside>

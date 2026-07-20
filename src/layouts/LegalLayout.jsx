@@ -3,6 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/LegalLayout.scss";
+import "../styles/core/StudentMobileType.scss";
 
 const LEGAL_LINKS = [
   { to: ROUTES.privacyPolicy, label: "Privacy Policy" },
@@ -30,7 +31,7 @@ export default function LegalLayout() {
         </Link>
       </header>
 
-      <main className="legal-layout__main">
+      <main className="legal-layout__main app-student-surface">
         <Outlet />
       </main>
 

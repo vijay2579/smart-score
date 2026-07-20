@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { RepeatIcon } from "../icons/sidebar";
 import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
 import QuestionText from "./QuestionText";
@@ -18,17 +19,26 @@ const POPOVER_GAP = 12;
 
 const paperLabel = formatPaperLabel;
 
-function HistoryLabel({ open, showChevron = true }) {
+function HistoryLabel({ open, showChevron = true, iconOnly = false }) {
+  if (iconOnly) {
+    return (
+      <>
+        <RepeatIcon className="previous-appearances__history-icon" />
+        {showChevron && <ChevronIcon open={open} />}
+      </>
+    );
+  }
+
   return (
     <>
-      Previous appearances
+      <span className="previous-appearances__history-label">Previous appearances</span>
       {showChevron && <ChevronIcon open={open} />}
     </>
   );
 }
 
 function useIsMobile() {
-  const query = "(max-width: 767px)";
+  const query = "(max-width: 639px)";
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia(query).matches : false,
   );
@@ -202,17 +212,20 @@ export default function PreviousAppearances({
             type="button"
             onClick={() => subject && openUpgradeModal(subject)}
             className={historyChipClassName}
+            aria-label="Unlock to view previous appearances"
           >
-            Previous appearances · Unlock
+            <RepeatIcon className="previous-appearances__history-icon" />
+            <span className="previous-appearances__history-label">Previous appearances · Unlock</span>
           </button>
         ) : isMobile ? (
           <button
             type="button"
             onClick={() => setMobileOpen((value) => !value)}
             aria-expanded={mobileOpen}
-            className={historyChipClassName}
+            aria-label={mobileOpen ? "Hide previous appearances" : "Show previous appearances"}
+            className={`${historyChipClassName}${mobileOpen ? " previous-appearances__trigger--open" : ""}`}
           >
-            <HistoryLabel open={mobileOpen} showChevron={false} />
+            <HistoryLabel open={mobileOpen} showChevron={false} iconOnly />
           </button>
         ) : (
           <div
@@ -250,6 +263,19 @@ export default function PreviousAppearances({
 
       {isMobile && mobileOpen && !previewLocked && (
         <div className={`previous-appearances__mobile-history ${mobileHistoryClassName}`}>
+          <div className="previous-appearances__mobile-history-head">
+            <span className="previous-appearances__mobile-history-title">Previous appearances</span>
+            <button
+              type="button"
+              className="previous-appearances__mobile-history-close"
+              aria-label="Close previous appearances"
+              onClick={() => setMobileOpen(false)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
           <AppearanceHistory
             question={question}
             appearances={appearances}

@@ -13,6 +13,7 @@ import { clearPendingTour, hasCompletedTour } from "../lib/onboardingTour";
 import { ROUTES } from "../routes/paths";
 import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
 import "../styles/core/AppLayout.scss";
+import "../styles/core/StudentMobileType.scss";
 
 // Main app shell for every authenticated page: a full-width header on
 // top, with a persistent left sidebar + routed page content below it.
@@ -24,6 +25,7 @@ export default function AppLayout() {
   const { user, profile, loading } = useAuth();
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
+  const isAdminRoute = pathname.startsWith("/admin");
   const profileComplete = isDetailsComplete(profile);
   const { visible: ratingPromptVisible, dismiss: dismissRatingPrompt, closeAfterSubmit: closeRatingAfterSubmit } =
     useAppRatingPrompt();
@@ -71,7 +73,11 @@ export default function AppLayout() {
           collapsed={sidebarCollapsed}
           onToggleCollapse={toggleSidebarCollapsed}
         />
-        <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+        <main
+          className={`flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden${
+            isAdminRoute ? "" : " app-student-surface"
+          }`}
+        >
           {showFilterBar && <GlobalFilterBar />}
           <div className="app-layout__scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <Outlet />

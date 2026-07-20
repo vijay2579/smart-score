@@ -84,6 +84,8 @@ export const {
   useVerifyCreditPaymentMutation,
   useGetPaywallSettingsQuery,
   useSavePaywallSettingsMutation,
+  useGetSecuritySettingsQuery,
+  useSaveSecuritySettingsMutation,
   useGetMyAppRatingQuery,
   useSubmitAppRatingMutation,
   useGetMyFeedbackQuery,

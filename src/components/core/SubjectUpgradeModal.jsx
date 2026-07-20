@@ -62,7 +62,7 @@ function ShieldIcon(props) {
   );
 }
 
-const PERKS = ["All top questions", "Model papers", "Full paper archive"];
+const PERKS = ["All top questions", "Predicted exam paper", "Full paper archive"];
 
 function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabled }) {
   const { isPaidSubject, hasAccess, pricing, isLoading } = useSubjectAccess(subject.id);

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import { SparkleIcon } from "../components/icons";
+import { CoinIcon, PaymentsIcon, UpgradeIcon } from "../components/icons/sidebar";
 import PaymentHistoryTable from "../components/subscriptions/PaymentHistoryTable";
 import { useAuth } from "../context/AuthContext";
 import { useUpgradeModal } from "../context/UpgradeModalContext";
@@ -22,6 +23,24 @@ import SubjectLines from "../components/core/SubjectLines";
 import "../styles/component/SubscriptionsPage.scss";
 
 const EXPIRING_SOON_DAYS = 14;
+
+const SUMMARY_STATS = [
+  { key: "active", label: "Active unlocks", icon: UpgradeIcon, tone: "blue" },
+  { key: "spent", label: "Total spent", icon: PaymentsIcon, tone: "indigo" },
+  { key: "credits", label: "Search credits", icon: CoinIcon, tone: "amber" },
+];
+
+function SubsStatTile({ value, label, icon: Icon, tone }) {
+  return (
+    <div className={`subs-hub__stat subs-hub__stat--${tone}`}>
+      <Icon className="subs-hub__stat-icon" aria-hidden="true" />
+      <div className="subs-hub__stat-body">
+        <span className="subs-hub__stat-value">{value}</span>
+        <span className="subs-hub__stat-label">{label}</span>
+      </div>
+    </div>
+  );
+}
 
 function ActiveSubscriptionCard({ subscription }) {
   const remaining = daysUntil(subscription.expires_at);
@@ -58,14 +77,6 @@ function ActiveSubscriptionCard({ subscription }) {
         </span>
       </div>
     </article>
-  );
-}
-
-function ShieldIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
   );
 }
 
@@ -136,8 +147,13 @@ export default function SubscriptionsPage() {
     [discountTiers],
   );
 
+  const statValues = {
+    active: profile?.is_admin ? "∞" : active.length,
+    spent: profile?.is_admin ? "—" : formatPaymentAmount(totalSpent),
+    credits: credits?.balance ?? 0,
+  };
+
   const loading = subsLoading || paymentsLoading || creditPaymentsLoading;
-  const firstName = profile?.first_name?.trim();
 
   if (loading) {
     return (
@@ -155,127 +171,120 @@ export default function SubscriptionsPage() {
         <p className={BANNER_ERROR}>Couldn&apos;t load all subscription data. Try refreshing the page.</p>
       )}
 
-      <header className="subs-hero">
-        <span className="subs-hero__accent" aria-hidden="true" />
-        <div className="subs-hero__row">
-          <div className="subs-hero__copy">
-            <span className="subs-hero__badge">
-              <SparkleIcon className="subs-hero__badge-icon" />
-              Subscriptions
-            </span>
-            {firstName && <span className="subs-hero__name">{firstName}</span>}
-            <h1 className="subs-hero__title">
-              Unlock patterns. <span className="subs-hero__highlight">Score bigger.</span>
-            </h1>
-          </div>
+      <section className="subs-hub" aria-label="Subscriptions overview">
+        <header className="subs-hub__intro">
+          <div className="subs-hub__intro-row">
+            <div className="subs-hub__intro-copy">
+              <span className="subs-hub__badge">
+                <SparkleIcon className="subs-hub__badge-icon" />
+                Subscriptions & billing
+              </span>
+              <h1 className="subs-hub__title">Your unlocks, payments, and credits — in one place.</h1>
+            </div>
 
-          {!profile?.is_admin && paymentsEnabled && (
-            <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()} className="subs-hero__unlock">
-              Unlock more subjects
-            </AppButton>
-          )}
-        </div>
-
-        <div className="subs-hero__stats" aria-label="Subscription summary">
-          <div className="subs-stat subs-stat--active">
-            <span className="subs-stat__value">{profile?.is_admin ? "∞" : active.length}</span>
-            <span className="subs-stat__label">Active</span>
-          </div>
-          <div className="subs-stat subs-stat--spent">
-            <span className="subs-stat__value">{profile?.is_admin ? "—" : formatPaymentAmount(totalSpent)}</span>
-            <span className="subs-stat__label">Spent</span>
-          </div>
-          <div className="subs-stat subs-stat--credits">
-            <span className="subs-stat__value">{credits?.balance ?? 0}</span>
-            <span className="subs-stat__label">Credits</span>
-          </div>
-        </div>
-
-        {profile?.is_admin && (
-          <p className="subs-hero__note">
-            <ShieldIcon className="subs-hero__note-icon" />
-            Admin — full access on every subject.
-          </p>
-        )}
-
-        {!paymentsEnabled && !profile?.is_admin && (
-          <p className="subs-hero__note">
-            <ShieldIcon className="subs-hero__note-icon" />
-            All subjects unlocked — payments are off.
-          </p>
-        )}
-
-        {!profile?.is_admin && paymentsEnabled && maxDiscount > 0 && (
-          <p className="subs-hero__bundle">
-            Bundle {discountTiers[0]?.minSubjects ?? 2}+ subjects — save up to {maxDiscount}%
-          </p>
-        )}
-      </header>
-
-      <section className="subs-active" aria-labelledby="subs-active-title">
-        <div className="subs-section-head">
-          <h2 id="subs-active-title" className="subs-section-head__title">
-            Active subscriptions
-          </h2>
-          <p className="subs-section-head__detail">
-            {active.length === 0
-              ? "Unlock a subject to get full access to questions, papers, and insights."
-              : `${active.length} subject${active.length === 1 ? "" : "s"} unlocked right now.`}
-          </p>
-        </div>
-
-        {active.length === 0 ? (
-          <div className="subs-active__empty">
-            <p>No active unlocks yet.</p>
             {!profile?.is_admin && paymentsEnabled && (
-              <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()}>
-                Unlock a subject
+              <AppButton
+                variant="primary"
+                size="sm"
+                onClick={() => openUpgradeModal()}
+                className="subs-hub__unlock"
+              >
+                Unlock more subjects
               </AppButton>
             )}
           </div>
-        ) : (
-          <div className="subs-active__grid">
-            {active.map((subscription) => (
-              <ActiveSubscriptionCard key={subscription.id} subscription={subscription} />
-            ))}
-          </div>
-        )}
-      </section>
 
-      <section className="subs-billing" aria-labelledby="subs-billing-title">
-        <div className="subs-section-head">
-          <h2 id="subs-billing-title" className="subs-section-head__title">
-            Billing & invoices
-          </h2>
-          <p className="subs-section-head__detail">
-            Successful subject unlocks and credit purchases. Download a tax invoice for any payment below.
-          </p>
+          {profile?.is_admin && (
+            <p className="subs-hub__note">Admin — full access on every subject.</p>
+          )}
+
+          {!paymentsEnabled && !profile?.is_admin && (
+            <p className="subs-hub__note">All subjects unlocked — payments are off.</p>
+          )}
+
+          {!profile?.is_admin && paymentsEnabled && maxDiscount > 0 && (
+            <p className="subs-hub__bundle">
+              Bundle {discountTiers[0]?.minSubjects ?? 2}+ subjects — save up to {maxDiscount}%
+            </p>
+          )}
+        </header>
+
+        <div className="subs-hub__stats" aria-label="Subscription summary">
+          {SUMMARY_STATS.map(({ key, label, icon, tone }) => (
+            <SubsStatTile key={key} value={statValues[key]} label={label} icon={icon} tone={tone} />
+          ))}
         </div>
 
-        <PaymentHistoryTable
-          payments={completedPayments}
-          profile={profile}
-          user={user}
-          paymentQueryLookup={paymentQueryLookup}
-          creditsPerSubject={credits?.creditsPerSubject ?? 0}
-        />
-      </section>
-
-      {expired.length > 0 && (
-        <section className="subs-past" aria-labelledby="subs-past-title">
+        <section className="subs-hub__panel" aria-labelledby="subs-active-title">
           <div className="subs-section-head">
-            <h2 id="subs-past-title" className="subs-section-head__title">
-              Past subscriptions
+            <p className="subs-section-head__eyebrow">Active access</p>
+            <h2 id="subs-active-title" className="subs-section-head__title">
+              Unlocked subjects
             </h2>
-            <p className="subs-section-head__detail">Expired or refunded — renew anytime.</p>
+            <p className="subs-section-head__detail">
+              {active.length === 0
+                ? "Unlock a subject to get full access to questions, papers, and insights."
+                : `${active.length} subject${active.length === 1 ? "" : "s"} unlocked right now.`}
+            </p>
           </div>
-          <div className="subs-active__grid">
-            {expired.map((subscription) => (
-              <SubscriptionCard key={subscription.id} subscription={subscription} />
-            ))}
-          </div>
+
+          {active.length === 0 ? (
+            <div className="subs-active__empty">
+              <p>No active unlocks yet.</p>
+              {!profile?.is_admin && paymentsEnabled && (
+                <AppButton variant="primary" size="sm" onClick={() => openUpgradeModal()}>
+                  Unlock a subject
+                </AppButton>
+              )}
+            </div>
+          ) : (
+            <div className="subs-active__scroll">
+              <div className="subs-active__grid">
+                {active.map((subscription) => (
+                  <ActiveSubscriptionCard key={subscription.id} subscription={subscription} />
+                ))}
+              </div>
+            </div>
+          )}
         </section>
-      )}
+
+        <section className="subs-hub__panel subs-hub__panel--billing" aria-labelledby="subs-billing-title">
+          <div className="subs-section-head">
+            <p className="subs-section-head__eyebrow">Payment history</p>
+            <h2 id="subs-billing-title" className="subs-section-head__title">
+              Billing & invoices
+            </h2>
+            <p className="subs-section-head__detail">
+              Successful subject unlocks and credit purchases. Download a tax invoice for any payment below.
+            </p>
+          </div>
+
+          <PaymentHistoryTable
+            payments={completedPayments}
+            profile={profile}
+            user={user}
+            paymentQueryLookup={paymentQueryLookup}
+            creditsPerSubject={credits?.creditsPerSubject ?? 0}
+          />
+        </section>
+
+        {expired.length > 0 && (
+          <section className="subs-hub__panel" aria-labelledby="subs-past-title">
+            <div className="subs-section-head">
+              <p className="subs-section-head__eyebrow">History</p>
+              <h2 id="subs-past-title" className="subs-section-head__title">
+                Past subscriptions
+              </h2>
+              <p className="subs-section-head__detail">Expired or refunded — renew anytime.</p>
+            </div>
+            <div className="subs-active__grid">
+              {expired.map((subscription) => (
+                <SubscriptionCard key={subscription.id} subscription={subscription} />
+              ))}
+            </div>
+          </section>
+        )}
+      </section>
     </div>
   );
 }

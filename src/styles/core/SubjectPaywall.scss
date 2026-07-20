@@ -145,6 +145,12 @@ $paywall-gold-shadow: rgba(217, 119, 6, 0.28);
     padding: 0.875rem 1rem;
     text-align: left;
 
+    .subject-paywall__head,
+    .subject-paywall__pricing {
+      position: relative;
+      z-index: 1;
+    }
+
     .subject-paywall__head {
       display: flex;
       align-items: flex-start;
@@ -220,6 +226,78 @@ $paywall-gold-shadow: rgba(217, 119, 6, 0.28);
       min-width: 0;
       padding-left: 1rem;
       padding-right: 1rem;
+    }
+
+    @media (max-width: 639px) {
+      padding: 0.75rem 0.875rem;
+
+      .subject-paywall__head {
+        gap: 0.5rem;
+      }
+
+      .subject-paywall__icon-wrap {
+        height: 2rem;
+        width: 2rem;
+        border-radius: 0.625rem;
+      }
+
+      .subject-paywall__icon {
+        height: 0.875rem;
+        width: 0.875rem;
+      }
+
+      .subject-paywall__badge {
+        margin-bottom: 0.2rem;
+        padding: 0.1rem 0.4rem;
+        font-size: 0.5625rem;
+        letter-spacing: 0.05em;
+      }
+
+      .subject-paywall__title {
+        font-size: 0.8125rem;
+        line-height: 1.35;
+      }
+
+      .subject-paywall__desc {
+        margin-top: 0.2rem;
+        font-size: 0.6875rem;
+        line-height: 1.4;
+      }
+
+      .subject-paywall__pricing {
+        margin-top: 0.5rem;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.375rem;
+      }
+
+      .subject-paywall__price-row {
+        flex-wrap: wrap;
+        gap: 0.25rem 0.375rem;
+      }
+
+      .subject-paywall__price {
+        font-size: 1rem;
+      }
+
+      .subject-paywall__validity {
+        font-size: 0.5625rem;
+        padding: 0.1rem 0.35rem;
+      }
+
+      .subject-paywall__gst {
+        flex: none;
+        font-size: 0.625rem;
+        line-height: 1.35;
+        text-align: left;
+      }
+
+      .subject-paywall__cta {
+        width: 100%;
+        margin: 0.125rem 0 0;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.8125rem;
+      }
     }
 
     @media (min-width: 640px) {

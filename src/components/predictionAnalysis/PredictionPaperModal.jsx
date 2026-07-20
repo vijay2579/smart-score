@@ -1,18 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { groupPaperQuestions, sortItemsByQuestionNumber, formatQuestionNumberLabel } from "../../utils/paperQuestions";
+import {
+  buildQuestionPaperOrderMap,
+  groupPaperQuestions,
+  sortItemsByQuestionNumber,
+  formatQuestionNumberLabel,
+} from "../../utils/paperQuestions";
 import { formatPaperLabel } from "../../utils/examVariant";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import {
-  classifyLatestPaperQuestion,
+  buildModalItemFromLatestExamQuestion,
   computeLatestPaperQuestionPartition,
   getLatestExamRepeatHits,
   getPaperStudyBandLabel,
+  MUST_PREPARE_QUESTIONS_LABEL,
   PAPER_STUDY_BANDS,
   PAPER_STUDY_FILTER_OPTIONS,
   paperQuestionMatchesFilter,
   resolveExamMaxMarks,
 } from "../../utils/predictionAnalysis";
+import { getShortlistHitIdSet } from "../../utils/predictedExamPaper";
 import Loader from "../core/Loader";
 import QuestionText from "../core/QuestionText";
 import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
@@ -34,11 +41,8 @@ function CloseIcon(props) {
 }
 
 function getBandToneClass(band) {
-  if (band === PAPER_STUDY_BANDS.TOP_20) return "tier-20";
-  if (band === PAPER_STUDY_BANDS.TOP_30) return "tier-30";
-  if (band === PAPER_STUDY_BANDS.TOP_40) return "tier-40";
-  if (band === PAPER_STUDY_BANDS.OUTSIDE) return "tier-outside";
-  if (band === PAPER_STUDY_BANDS.OTHER) return "tier-other";
+  if (band === PAPER_STUDY_BANDS.TOP_40) return "top40";
+  if (band === PAPER_STUDY_BANDS.REMAINING) return "remaining";
   return "";
 }
 
@@ -68,6 +72,7 @@ function PaperAnalyticsToolbar({
   filterAnalytics,
   partition,
   totalMarks,
+  repeatLabel = "All repeats",
 }) {
   const expectedTotal = partition.expectedTotal || 0;
   const displayMarks =
@@ -98,7 +103,7 @@ function PaperAnalyticsToolbar({
           <span className="pred-paper-stat-chip__value">{marksValue}</span>
         </div>
         <div className="pred-paper-stat-chip pred-paper-stat-chip--violet">
-          <span className="pred-paper-stat-chip__label">Repeats</span>
+          <span className="pred-paper-stat-chip__label">{repeatLabel}</span>
           <span className="pred-paper-stat-chip__value">{repeatsValue}</span>
         </div>
         <div className="pred-paper-stat-chip pred-paper-stat-chip--teal">
@@ -194,14 +199,19 @@ export default function PredictionPaperModal({
   examLabel,
   latestPaper = null,
 }) {
-  const [studyFilter, setStudyFilter] = useState("all");
+  const [studyFilter, setStudyFilter] = useState(PAPER_STUDY_BANDS.TOP_40);
   const latestPaperId = analysis?.latest_paper?.id;
 
+  // Canonical repeat/shortlist data — the SAME functions the Confidence Note
+  // and the Latest Paper Panel tiles use, so this modal never disagrees with
+  // the proof numbers shown elsewhere for this exam.
   const hitQuestions = useMemo(() => getLatestExamRepeatHits(analysis), [analysis]);
   const hitById = useMemo(
     () => new Map(hitQuestions.map((row) => [String(row.id), row])),
     [hitQuestions],
   );
+  const shortlistHitIds = useMemo(() => getShortlistHitIdSet(analysis), [analysis]);
+  const latestQuestions = useMemo(() => analysis?.latest_exam_questions ?? [], [analysis]);
 
   const { data: papers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subjectId, {
     skip: !open || !subjectId,
@@ -223,53 +233,61 @@ export default function PredictionPaperModal({
 
   const groups = useMemo(() => groupPaperQuestions(paperQuestions), [paperQuestions]);
   const allItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const questionMetaById = useMemo(
+    () => buildQuestionPaperOrderMap(paperQuestions),
+    [paperQuestions],
+  );
 
-  const enrichedItems = useMemo(() => {
-    return allItems.map((item) => {
+  const paperItemByQuestionId = useMemo(() => {
+    const map = new Map();
+    for (const item of allItems) {
       const questionId = item.appearance.question?.id;
-      const band = questionId
-        ? classifyLatestPaperQuestion(
-            analysis,
-            questionId,
-            {
-              topic_id: item.appearance.question?.topic?.id,
-              topic_name: item.appearance.question?.topic?.name,
-            },
-            hitById,
-          )
-        : PAPER_STUDY_BANDS.OTHER;
-      const hit = questionId ? hitById.get(String(questionId)) : null;
-      const isRepeat = Boolean(hit);
+      if (questionId != null) map.set(String(questionId), item);
+    }
+    return map;
+  }, [allItems]);
 
-      return { ...item, questionId, band, hit, isRepeat };
+  // Every tracked question on the latest paper, in the canonical
+  // analysis.latest_exam_questions set — display data comes from the paper
+  // API when available, otherwise it's synthesized from the analysis row.
+  // Building rows this way (instead of from the paper API alone) is what
+  // keeps this modal's counts aligned with the tiles above it.
+  const allLatestItems = useMemo(() => {
+    return latestQuestions.map((row) => {
+      const questionId = String(row.id);
+      const hit = hitById.get(questionId) ?? null;
+      const band = shortlistHitIds.has(questionId)
+        ? PAPER_STUDY_BANDS.TOP_40
+        : PAPER_STUDY_BANDS.REMAINING;
+      const paperItem = paperItemByQuestionId.get(questionId);
+
+      if (paperItem) {
+        return {
+          ...paperItem,
+          questionId,
+          hit,
+          isRepeat: Boolean(hit),
+          isShortlistHit: band === PAPER_STUDY_BANDS.TOP_40,
+          band,
+        };
+      }
+
+      return buildModalItemFromLatestExamQuestion(row.id, analysis, questionMetaById, { hit, band });
     });
-  }, [allItems, analysis, hitById]);
+  }, [latestQuestions, hitById, shortlistHitIds, paperItemByQuestionId, analysis, questionMetaById]);
 
   const filterCounts = useMemo(() => {
-    const counts = {
-      all: partition.expectedTotal || enrichedItems.length,
-      [PAPER_STUDY_BANDS.TOP_20]: 0,
-      [PAPER_STUDY_BANDS.TOP_30]: 0,
-      [PAPER_STUDY_BANDS.TOP_40]: 0,
-      rest: 0,
+    const top40Count = allLatestItems.filter((item) => item.band === PAPER_STUDY_BANDS.TOP_40).length;
+    return {
+      [PAPER_STUDY_BANDS.TOP_40]: top40Count,
+      [PAPER_STUDY_BANDS.REMAINING]: allLatestItems.length - top40Count,
       [PAPER_STUDY_BANDS.NOT_IN_DB]: partition.notInDatabase,
     };
-
-    enrichedItems.forEach((item) => {
-      if (item.band === PAPER_STUDY_BANDS.TOP_20) counts[PAPER_STUDY_BANDS.TOP_20] += 1;
-      if (item.band === PAPER_STUDY_BANDS.TOP_30) counts[PAPER_STUDY_BANDS.TOP_30] += 1;
-      if (item.band === PAPER_STUDY_BANDS.TOP_40) counts[PAPER_STUDY_BANDS.TOP_40] += 1;
-      if (item.band === PAPER_STUDY_BANDS.OUTSIDE || item.band === PAPER_STUDY_BANDS.OTHER) {
-        counts.rest += 1;
-      }
-    });
-
-    return counts;
-  }, [enrichedItems, partition.expectedTotal, partition.notInDatabase]);
+  }, [allLatestItems, partition.notInDatabase]);
 
   const visibleItems = useMemo(
-    () => enrichedItems.filter((item) => paperQuestionMatchesFilter(item.band, studyFilter)),
-    [enrichedItems, studyFilter],
+    () => allLatestItems.filter((item) => paperQuestionMatchesFilter(item.band, studyFilter)),
+    [allLatestItems, studyFilter],
   );
 
   const sortedVisibleItems = useMemo(
@@ -286,6 +304,9 @@ export default function PredictionPaperModal({
       repeatMarks: sumQuestionMarks(repeats),
     };
   }, [visibleItems]);
+
+  const repeatLabel =
+    studyFilter === PAPER_STUDY_BANDS.TOP_40 ? MUST_PREPARE_QUESTIONS_LABEL : "All repeats";
 
   const visibleFilterOptions = useMemo(
     () => PAPER_STUDY_FILTER_OPTIONS.filter((option) => (filterCounts[option.value] ?? 0) > 0),
@@ -306,12 +327,12 @@ export default function PredictionPaperModal({
 
   useEffect(() => {
     if (!open) {
-      setStudyFilter("all");
+      setStudyFilter(PAPER_STUDY_BANDS.TOP_40);
       return undefined;
     }
 
     if (!isLoading && (filterCounts[studyFilter] ?? 0) === 0) {
-      const fallback = visibleFilterOptions[0]?.value ?? "all";
+      const fallback = visibleFilterOptions[0]?.value ?? PAPER_STUDY_BANDS.TOP_40;
       if (studyFilter !== fallback) setStudyFilter(fallback);
     }
 
@@ -375,6 +396,7 @@ export default function PredictionPaperModal({
             filterAnalytics={filterAnalytics}
             partition={partition}
             totalMarks={totalMarks}
+            repeatLabel={repeatLabel}
           />
         ) : null}
 
@@ -385,7 +407,7 @@ export default function PredictionPaperModal({
             </div>
           )}
 
-          {!isLoading && allItems.length === 0 && studyFilter !== PAPER_STUDY_BANDS.NOT_IN_DB && (
+          {!isLoading && allLatestItems.length === 0 && studyFilter !== PAPER_STUDY_BANDS.NOT_IN_DB && (
             <p className="pred-paper-modal__empty">No questions recorded for this paper yet.</p>
           )}
 
@@ -398,7 +420,7 @@ export default function PredictionPaperModal({
           )}
 
           {!isLoading
-            && allItems.length > 0
+            && allLatestItems.length > 0
             && visibleItems.length === 0
             && studyFilter !== PAPER_STUDY_BANDS.NOT_IN_DB && (
             <p className="pred-paper-modal__empty">No questions in this filter.</p>

@@ -11,6 +11,8 @@ import {
   signOut,
 } from "../lib/auth";
 
+import { SECURITY_DEFAULTS } from "../config/securityDefaults";
+
 export const AuthContext = createContext(null);
 
 export function useAuth() {
@@ -148,11 +150,11 @@ export function AuthProvider({ children }) {
   // refresh (see useInactivityLogout's isActive contract).
   useInactivityLogout(Boolean(session), handleInactivityTimeout);
 
-  const handleDeviceBlocked = useCallback(async () => {
+  const handleDeviceBlocked = useCallback(async (maxDevices = SECURITY_DEFAULTS.maxRegisteredDevices) => {
     await signOut();
     setProfile(null);
     showToast(
-      "This account already has 2 devices signed in. Sign out from one of them first, or contact support.",
+      `This account already has ${maxDevices} registered devices. Sign out from one of them first, or contact support.`,
       { type: "error", duration: 8000 },
     );
   }, [showToast]);
@@ -166,9 +168,9 @@ export function AuthProvider({ children }) {
     });
   }, [showToast]);
 
-  // Max 2 devices per account, one active session at a time — see
-  // useDeviceSessionGuard + register_device()/check_device_session() in
-  // 02_permissions.sql for the enforcement itself.
+  // Max registered devices per account (admin-configurable, default 5),
+  // one active session at a time — see useDeviceSessionGuard +
+  // register_device()/check_device_session() in 02_permissions.sql.
   useDeviceSessionGuard(Boolean(session), { onBlocked: handleDeviceBlocked, onKicked: handleDeviceKicked });
 
   const value = useMemo(

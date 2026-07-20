@@ -5,7 +5,8 @@ import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import SearchableSelect from "../../components/core/SearchableSelect";
-import { useGetAdminUsersQuery, useResetUserDevicesMutation } from "../../store/contentApi";
+import { useGetAdminUsersQuery, useGetSecuritySettingsQuery, useResetUserDevicesMutation } from "../../store/contentApi";
+import { SECURITY_DEFAULTS } from "../../config/securityDefaults";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDateOrDash } from "../../utils/date";
 import { supabase } from "../../utils/supabase";
@@ -37,14 +38,14 @@ function fullName(user) {
   return user.full_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || "—";
 }
 
-// "Reset devices" clears both registered device slots for this account
+// "Reset devices" clears every registered device slot for this account
 // (admin_reset_user_devices) — the support path for a user stuck at the
-// 2-device login cap (e.g. lost/sold an old device). Harmless to run
+// registered-device login cap (e.g. lost/sold an old device). Harmless to run
 // even below the cap, so the button is always available once at least
 // one device is registered. Admins are exempt from the cap entirely
 // (register_device() never records a row for them), so there's nothing
 // to show or reset for an admin row.
-function DevicesCell({ user }) {
+function DevicesCell({ user, maxDevices }) {
   const [resetDevices, { isLoading, error }] = useResetUserDevicesMutation();
   const [justReset, setJustReset] = useState(false);
 
@@ -64,8 +65,8 @@ function DevicesCell({ user }) {
 
   return (
     <div>
-      <span className={`${BADGE} ${user.deviceCount >= 2 ? BADGE_VARIANTS.amber : BADGE_VARIANTS.neutral}`}>
-        {user.deviceCount}/2 devices
+      <span className={`${BADGE} ${user.deviceCount >= maxDevices ? BADGE_VARIANTS.amber : BADGE_VARIANTS.neutral}`}>
+        {user.deviceCount}/{maxDevices} devices
       </span>
       {user.deviceCount > 0 && !justReset && (
         <div className="mt-1.5">
@@ -159,6 +160,8 @@ export default function AdminUsersPage() {
     isVerified: verifiedFilter === "all" ? undefined : verifiedFilter === "verified",
     isAdmin: adminFilter === "all" ? undefined : adminFilter === "admin",
   });
+  const { data: securitySettings } = useGetSecuritySettingsQuery();
+  const maxDevices = securitySettings?.maxRegisteredDevices ?? SECURITY_DEFAULTS.maxRegisteredDevices;
 
   const rows = data?.rows ?? [];
   const totalCount = data?.totalCount ?? 0;
@@ -255,7 +258,7 @@ export default function AdminUsersPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <DevicesCell user={user} />
+                      <DevicesCell user={user} maxDevices={maxDevices} />
                     </td>
                     <td className="px-4 py-3 text-slate-500">{formatDateOrDash(user.created_at)}</td>
                   </tr>

@@ -592,3 +592,187 @@
     }
   }
 }
+
+$checkout-mobile-max: 639px;
+
+@media (max-width: $checkout-mobile-max) {
+  .checkout-modal {
+    align-items: flex-end;
+    padding: 0;
+
+    &__dialog {
+      display: flex;
+      flex-direction: column;
+      max-width: 100%;
+      height: min(100dvh, 100vh);
+      max-height: min(100dvh, 100vh);
+      border-radius: 1rem 1rem 0 0;
+      border-bottom: 0;
+    }
+
+    &__header {
+      padding: 0.5rem 0.75rem;
+    }
+
+    &__header-title {
+      font-size: 0.625rem;
+      padding: 0.2rem 0.45rem;
+    }
+
+    &__close {
+      height: 1.625rem;
+      width: 1.625rem;
+    }
+
+    &__body {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    &__cart {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none;
+      padding: 0.75rem 0.875rem 0.625rem;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    &__perks {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.35rem;
+      margin-bottom: 0.75rem;
+    }
+
+    &__perk {
+      padding: 0.35rem 0.35rem;
+      font-size: 0.5625rem;
+      line-height: 1.25;
+    }
+
+    &__search-label {
+      font-size: 0.75rem;
+    }
+
+    &__empty {
+      margin-top: 0.625rem;
+      padding: 1.25rem 0.875rem;
+      font-size: 0.75rem;
+    }
+
+    &__cart-list {
+      margin-top: 0.5rem;
+      gap: 0.3125rem;
+    }
+
+    &__summary {
+      flex-shrink: 0;
+      max-height: min(46vh, 22rem);
+      border-top: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    &__summary-inner {
+      padding: 0.625rem 0.875rem 0.875rem;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    &__summary-banner {
+      padding: 0.4rem 0.625rem;
+    }
+
+    &__summary-title {
+      font-size: 0.75rem;
+    }
+
+    &__summary-count {
+      font-size: 0.5625rem;
+    }
+
+    &__summary-empty {
+      margin-top: 0.625rem;
+      padding: 0.875rem 0.75rem;
+      font-size: 0.75rem;
+    }
+
+    &__summary-card {
+      margin-top: 0.5rem;
+      padding: 0.625rem 0.75rem;
+    }
+
+    &__discount-row {
+      font-size: 0.6875rem;
+    }
+
+    &__total-box {
+      margin-top: 0.5rem;
+      padding: 0.45rem 0.625rem;
+    }
+
+    &__total-label {
+      font-size: 0.75rem;
+    }
+
+    &__total-amount {
+      font-size: 1rem;
+    }
+
+    &__gst-note {
+      font-size: 0.625rem;
+    }
+
+    &__callout {
+      padding: 0.4rem 0.625rem;
+      font-size: 0.6875rem;
+
+      &--upsell {
+        margin-top: 0.5rem;
+      }
+    }
+
+    &__pay-btn {
+      margin-top: 0.625rem;
+    }
+
+    &__pay-note {
+      font-size: 0.625rem;
+    }
+
+    &__secure {
+      margin-top: 0.625rem;
+      padding: 0.3rem 0.625rem;
+      font-size: 0.625rem;
+    }
+
+    &__legal {
+      margin-top: 0.375rem;
+      font-size: 0.625rem;
+    }
+  }
+
+  .checkout-cart-item {
+    padding: 0.375rem 0.5rem;
+
+    &__code {
+      font-size: 0.6875rem;
+    }
+
+    &__name {
+      font-size: 0.625rem;
+    }
+
+    &__amount {
+      font-size: 0.9375rem;
+    }
+
+    &__status {
+      font-size: 0.5625rem;
+    }
+
+    .checkout-modal__callout--access {
+      font-size: 0.5625rem;
+      padding: 0.15rem 0.4rem;
+    }
+  }
+}

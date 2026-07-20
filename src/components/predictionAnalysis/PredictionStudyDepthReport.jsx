@@ -1,7 +1,5 @@
-import { useMemo } from "react";
-import { getPredictionReportExamLabel, resolveStudyDepthReport } from "../../utils/predictionAnalysis";
+import { getPredictionReportExamLabel } from "../../utils/predictionAnalysis";
 import PredictionLatestPaperPanel from "./PredictionLatestPaperPanel";
-import PredictionTierCards from "./PredictionTierCards";
 
 export default function PredictionStudyDepthReport({
   analysis,
@@ -13,15 +11,12 @@ export default function PredictionStudyDepthReport({
   onPaperOpenChange,
 }) {
   const examLabel = getPredictionReportExamLabel(analysis);
-  const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
 
   return (
     <div
       className={`dashboard-spotlight pred-study-report${previewLocked ? " pred-study-report--preview" : ""}`}
       aria-label="Prediction analysis report"
     >
-      <PredictionTierCards tiers={report.tiers} totalMarks={report.total_marks} examLabel={examLabel} />
-
       {!previewLocked ? (
         <PredictionLatestPaperPanel
           analysis={analysis}

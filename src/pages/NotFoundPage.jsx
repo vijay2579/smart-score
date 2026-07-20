@@ -3,6 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/NotFoundPage.scss";
+import "../styles/core/StudentMobileType.scss";
 
 export default function NotFoundPage() {
   const { session } = useAuth();
@@ -10,7 +11,7 @@ export default function NotFoundPage() {
   const homeLabel = session ? "Back to dashboard" : "Back to sign in";
 
   return (
-    <div className="not-found-page">
+    <div className="not-found-page app-student-surface">
       <Link to={homeTo} className="not-found-page__brand text-inherit no-underline">
         <SmartScoreLogo markSize={30} />
       </Link>

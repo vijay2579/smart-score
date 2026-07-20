@@ -11,9 +11,9 @@ import { formatDate, formatDateTimeOrDash } from "../../utils/date";
 
 // Populated by register_device() (02_permissions.sql) — see comments
 // there and on the user_device/security_event tables (01_schema.sql)
-// for the full max-2-device/one-active-session design this feeds.
+// for the registered-device login cap design this feeds.
 const EVENT_TYPE_LABELS = {
-  blocked_third_device: "Blocked 3rd-device login",
+  blocked_third_device: "Blocked over device limit",
   device_signed_out: "Device signed out by new login",
 };
 
@@ -113,8 +113,8 @@ export default function AdminSecurityEventsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Security activity</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          Unusual login activity for the 2-device login limit — blocked logins from a 3rd device, and
-          devices signed out because the account was signed in elsewhere.
+          Unusual login activity for the registered-device limit — blocked sign-ins once the cap is reached,
+          and devices signed out because the account was signed in elsewhere.
         </p>
       </div>
 

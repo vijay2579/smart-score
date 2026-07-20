@@ -4,15 +4,10 @@ import { RepeatIcon } from "../icons/sidebar";
 import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
 import { buildQuestionPaperOrderMap, sortItemsByQuestionNumber } from "../../utils/paperQuestions";
 import {
-  buildLatestPaperTileQuestionLists,
-  computeLatestPaperQuestionPartition,
-  resolveStudyDepthReport,
+  buildLatestPaperTileStats,
+  MUST_PREPARE_QUESTIONS_LABEL,
 } from "../../utils/predictionAnalysis";
 import PredictionPaperModal from "./PredictionPaperModal";
-
-function sumHitMarks(rows = []) {
-  return rows.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
-}
 
 const PREVIEW_WIDTH = 352;
 const PREVIEW_MAX_HEIGHT = 224;
@@ -65,6 +60,22 @@ function TilePreviewItem({ item }) {
   );
 }
 
+function useIsMobileViewport() {
+  const query = "(max-width: 639px)";
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(query).matches : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = (event) => setIsMobile(event.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
+
 function RepeatHitTile({
   value,
   label,
@@ -72,20 +83,31 @@ function RepeatHitTile({
   detail,
   marks,
   marksLabel = "marks",
+  badgeValue = null,
+  badgeLabel = null,
+  showMarksBadge = true,
+  unit = "questions",
   tone,
   icon: Icon,
   previewQuestions = [],
   previewLocked = false,
 }) {
+  const isMobile = useIsMobileViewport();
   const tileRef = useRef(null);
+  const previewRef = useRef(null);
   const closeTimerRef = useRef(null);
-  const [open, setOpen] = useState(false);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
   const [position, setPosition] = useState(null);
+  const open = pinnedOpen || hoverOpen;
   const previewId = `pred-tile-preview-${label.replace(/\s+/g, "-").toLowerCase()}`;
   const sortedPreviewQuestions = useMemo(
     () => sortItemsByQuestionNumber(previewQuestions, (item) => item.questionNumber),
     [previewQuestions],
   );
+  const badgeDisplayValue = badgeValue ?? marks;
+  const badgeDisplayLabel = badgeLabel ?? marksLabel;
+  const unitLabel = value === 1 ? unit.replace(/s$/, "") : unit;
 
   useEffect(
     () => () => {
@@ -94,25 +116,87 @@ function RepeatHitTile({
     [],
   );
 
+  useEffect(() => {
+    if (!isMobile) setPinnedOpen(false);
+  }, [isMobile]);
+
+  function clearCloseTimer() {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }
+
   function updatePosition() {
     const rect = tileRef.current?.getBoundingClientRect();
     if (!rect) return;
     setPosition(computeTilePreviewPosition(rect));
   }
 
-  function showPreview() {
+  function openPreview() {
     if (previewLocked) return;
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
+    clearCloseTimer();
     updatePosition();
-    setOpen(true);
+    setHoverOpen(true);
   }
 
-  function hidePreview() {
-    closeTimerRef.current = setTimeout(() => setOpen(false), 120);
+  function scheduleHoverClose() {
+    if (pinnedOpen) return;
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => setHoverOpen(false), 200);
   }
+
+  function closePreview() {
+    clearCloseTimer();
+    setHoverOpen(false);
+    setPinnedOpen(false);
+  }
+
+  function togglePinnedPreview() {
+    if (previewLocked) return;
+    clearCloseTimer();
+    setPinnedOpen((current) => {
+      const next = !current;
+      if (next) {
+        updatePosition();
+        setHoverOpen(false);
+      }
+      return next;
+    });
+  }
+
+  function handleTileClick(event) {
+    event.stopPropagation();
+    togglePinnedPreview();
+  }
+
+  function handleTileKeyDown(event) {
+    if (previewLocked) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      togglePinnedPreview();
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      closePreview();
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function handlePointerDown(event) {
+      if (tileRef.current?.contains(event.target)) return;
+      if (previewRef.current?.contains(event.target)) return;
+      closePreview();
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+    };
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -131,13 +215,15 @@ function RepeatHitTile({
     <>
       <article
         ref={tileRef}
-        className={`pred-repeat-tile pred-repeat-tile--${tone} pred-repeat-tile--previewable`}
-        tabIndex={0}
+        className={`pred-repeat-tile pred-repeat-tile--${tone} pred-repeat-tile--previewable${open ? " pred-repeat-tile--preview-open" : ""}`}
+        tabIndex={previewLocked ? undefined : 0}
+        role={previewLocked ? undefined : "button"}
+        aria-expanded={previewLocked ? undefined : open}
         aria-describedby={open ? previewId : undefined}
-        onMouseEnter={showPreview}
-        onMouseLeave={hidePreview}
-        onFocus={showPreview}
-        onBlur={hidePreview}
+        onClick={previewLocked ? undefined : handleTileClick}
+        onKeyDown={previewLocked ? undefined : handleTileKeyDown}
+        onMouseEnter={previewLocked || isMobile ? undefined : openPreview}
+        onMouseLeave={previewLocked || isMobile ? undefined : scheduleHoverClose}
       >
         <span className="pred-repeat-tile__accent" aria-hidden="true" />
         <div className="pred-repeat-tile__top">
@@ -149,14 +235,19 @@ function RepeatHitTile({
             )}
             <span className="pred-repeat-tile__label">{label}</span>
           </div>
-          <div className="pred-repeat-tile__marks" aria-label={`${marks} ${marksLabel}`}>
-            <span className="pred-repeat-tile__marks-value">{marks}</span>
-            <span className="pred-repeat-tile__marks-label">{marksLabel}</span>
-          </div>
+          {showMarksBadge ? (
+            <div
+              className="pred-repeat-tile__marks"
+              aria-label={`${badgeDisplayValue} ${badgeDisplayLabel}`}
+            >
+              <span className="pred-repeat-tile__marks-value">{badgeDisplayValue}</span>
+              <span className="pred-repeat-tile__marks-label">{badgeDisplayLabel}</span>
+            </div>
+          ) : null}
         </div>
         <div className="pred-repeat-tile__stats">
           <span className="pred-repeat-tile__value">{value}</span>
-          <span className="pred-repeat-tile__unit">{value === 1 ? "question" : "questions"}</span>
+          <span className="pred-repeat-tile__unit">{unitLabel}</span>
         </div>
         <p className="pred-repeat-tile__headline">{headline}</p>
         <p className="pred-repeat-tile__detail">{detail}</p>
@@ -165,6 +256,7 @@ function RepeatHitTile({
       {open && position
         ? createPortal(
             <div
+              ref={previewRef}
               id={previewId}
               role="tooltip"
               className={`pred-repeat-tile__preview pred-repeat-tile__preview--fixed pred-repeat-tile__preview--${position.placement} pred-repeat-tile__preview--tone-${tone}`}
@@ -173,8 +265,8 @@ function RepeatHitTile({
                 left: position.left,
                 width: position.width,
               }}
-              onMouseEnter={showPreview}
-              onMouseLeave={hidePreview}
+              onMouseEnter={previewLocked || isMobile ? undefined : openPreview}
+              onMouseLeave={previewLocked || isMobile ? undefined : scheduleHoverClose}
             >
               <div className="pred-repeat-tile__preview-head">
                 <span className="pred-repeat-tile__preview-title">{label}</span>
@@ -225,138 +317,77 @@ export default function PredictionLatestPaperPanel({
     [paperQuestions],
   );
 
-  const report = useMemo(() => resolveStudyDepthReport(analysis), [analysis]);
-  const partition = useMemo(
-    () => computeLatestPaperQuestionPartition(analysis, latestPaper),
-    [analysis, latestPaper],
-  );
-  const questionLists = useMemo(
-    () => buildLatestPaperTileQuestionLists(analysis, latestPaper, questionMetaById),
+  const tileStats = useMemo(
+    () => buildLatestPaperTileStats(analysis, latestPaper, questionMetaById),
     [analysis, latestPaper, questionMetaById],
   );
-
-  const { bands, hitQuestions, outsideHits, otherTracked, otherMarks, notInDatabase, notInDatabaseMarks } =
-    partition;
-
-  const cumulative20 = bands[20].marks;
-  const cumulative30 = cumulative20 + bands[30].marks;
-  const cumulative40 = cumulative30 + bands[40].marks;
+  const { lists: questionLists } = tileStats;
 
   const repeatTiles = useMemo(() => {
-    const allHitMarks = sumHitMarks(hitQuestions);
-    const outsideMarks = sumHitMarks(outsideHits);
-    const expectedTotal = partition.expectedTotal;
-    const trackedCount = partition.trackedCount;
+    const { allRepeats, top40Study, remaining, notInDatabase, paperTotalMarks } = tileStats;
+    const marksContext =
+      paperTotalMarks > 0 ? `of ${paperTotalMarks}` : null;
+    const allInsideTop40 = allRepeats.count > 0 && allRepeats.count === top40Study.count;
+    const outsideTop40Count = Math.max(0, allRepeats.count - top40Study.count);
 
     const tiles = [
       {
         key: "all",
-        value: hitQuestions.length,
+        value: allRepeats.count,
+        unit: "repeats",
         label: "All hits",
-        headline: "Direct repeat matches on the latest paper",
-        detail: `Tagged repeats on ${examLabel} · hover to inspect each match`,
-        marks: allHitMarks,
-        marksLabel: "marks",
+        headline: "Questions from past papers that came back",
+        detail: allInsideTop40
+          ? `All ${allRepeats.count} are inside the ${MUST_PREPARE_QUESTIONS_LABEL} tile below · hover to see each one`
+          : `${top40Study.count} inside ${MUST_PREPARE_QUESTIONS_LABEL} · ${outsideTop40Count} outside it · hover to see each one`,
+        showMarksBadge: false,
         tone: "indigo",
         icon: RepeatIcon,
         previewQuestions: questionLists.all,
       },
       {
-        key: "20",
-        value: bands[20].questions,
-        label: "Top 20 coverage",
-        headline: "Latest-paper marks covered by studying ranks 1–20",
-        detail: `${bands[20].marks} marks from ${bands[20].questions} question${bands[20].questions === 1 ? "" : "s"} · hover to inspect`,
-        marks: cumulative20,
-        marksLabel: "probable marks",
+        key: "top40",
+        value: top40Study.count,
+        label: MUST_PREPARE_QUESTIONS_LABEL,
+        headline: "Predicted questions that actually appeared",
+        detail: `Same ${top40Study.count} questions matched above · hover to inspect`,
+        marks: top40Study.marks,
+        badgeValue: top40Study.marks,
+        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
         tone: "blue",
-        previewQuestions: questionLists[20],
+        previewQuestions: questionLists.top40,
       },
       {
-        key: "30",
-        value: bands[30].questions,
-        label: "Top 30 add-on",
-        headline: "Extra marks from ranks 21–30 only",
-        detail:
-          bands[30].questions > 0
-            ? `${bands[30].marks} marks from ${bands[30].questions} question${bands[30].questions === 1 ? "" : "s"} · hover to inspect`
-            : `No extra latest-paper marks from ranks 21–30 · hover to inspect`,
-        marks: cumulative30,
-        marksLabel: "probable marks",
-        tone: "violet",
-        previewQuestions: questionLists[30],
-      },
-      {
-        key: "40",
-        value: bands[40].questions,
-        label: "Top 40 add-on",
-        headline: "Extra marks from ranks 31–40 only",
-        detail:
-          bands[40].questions > 0
-            ? `${bands[40].marks} marks from ${bands[40].questions} question${bands[40].questions === 1 ? "" : "s"} · hover to inspect`
-            : `No extra latest-paper marks from ranks 31–40 · hover to inspect`,
-        marks: cumulative40,
-        marksLabel: "probable marks",
-        tone: "amber",
-        previewQuestions: questionLists[40],
-      },
-      {
-        key: "outside",
-        value: outsideHits.length,
-        label: "Outside top 40",
-        headline: "Repeat hits not covered by the top-40 shortlist",
-        detail: "Direct repeat match on the paper · hover to inspect",
-        marks: outsideMarks,
-        marksLabel: "marks",
+        key: "remaining",
+        value: remaining.count,
+        label: "Remaining",
+        headline: "Rest of this paper in Smart Score",
+        detail: `${remaining.count} questions outside the ${MUST_PREPARE_QUESTIONS_LABEL} list · hover to inspect`,
+        marks: remaining.marks,
+        badgeValue: remaining.marks,
+        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
         tone: "slate",
-        previewQuestions: questionLists.outside,
+        previewQuestions: questionLists.remaining,
+      },
+      {
+        key: "not_in_system",
+        value: notInDatabase.count,
+        label: "Not in our system",
+        headline: "On the printed paper but not saved in Smart Score yet",
+        detail:
+          notInDatabase.count > 0
+            ? `${notInDatabase.count} questions we cannot show yet · hover for slots`
+            : "Nothing missing from our database",
+        marks: notInDatabase.marks,
+        badgeValue: notInDatabase.marks,
+        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
+        tone: "rose",
+        previewQuestions: questionLists.not_in_db,
       },
     ];
 
-    tiles.push({
-      key: "other",
-      value: otherTracked,
-      label: "Tracked, no repeat",
-      headline: "Digitized on the paper but not a repeat match",
-      detail: "In Smart Score, but outside repeat/study buckets · hover to inspect",
-      marks: otherMarks,
-      marksLabel: "marks",
-      tone: "teal",
-      previewQuestions: questionLists.other,
-    });
-
-    tiles.push({
-      key: "not_in_db",
-      value: notInDatabase,
-      label: "Not in database",
-      headline: "Paper slots not yet digitized in Smart Score",
-      detail:
-        expectedTotal > 0
-          ? `${trackedCount}/${expectedTotal} tracked · hover to see missing slots`
-          : "Questions on the printed paper that are not yet in Smart Score",
-      marks: notInDatabaseMarks,
-      marksLabel: "marks gap",
-      tone: "rose",
-      previewQuestions: questionLists.not_in_db,
-    });
-
     return tiles.filter((tile) => tile.value > 0);
-  }, [
-    bands,
-    cumulative20,
-    cumulative30,
-    cumulative40,
-    examLabel,
-    hitQuestions,
-    notInDatabase,
-    notInDatabaseMarks,
-    otherMarks,
-    otherTracked,
-    outsideHits,
-    partition.expectedTotal,
-    partition.trackedCount,
-    questionLists,
-  ]);
+  }, [questionLists, tileStats]);
 
   const visibleTiles = previewLocked
     ? repeatTiles.slice(0, 2)
@@ -369,9 +400,9 @@ export default function PredictionLatestPaperPanel({
 
   return (
     <>
-      <div className={wrapperClass} aria-label="Latest paper repeat hits">
+      <div className={wrapperClass} aria-label="Latest paper breakdown">
         {showTiles ? (
-          <div className="pred-repeat-tiles" aria-label="Repeat hits and study coverage">
+          <div className="pred-repeat-tiles" aria-label="Paper question breakdown">
             {visibleTiles.map((tile) => (
               <RepeatHitTile key={tile.key} {...tile} previewLocked={previewLocked} />
             ))}

@@ -1,15 +1,12 @@
-// Generates 3 VTU-format "model question papers" for a subject by
-// analysing its historical question bank with Gemini, rendering each
-// paper as a PDF, and caching the result in `model_question_paper` /
-// the `model-papers` storage bucket — so Gemini is only ever called
-// once per subject; every student after the first gets the cached
-// PDFs straight back with no AI call at all.
+// Builds one cached "Predicted Exam Paper" per subject: the top 40
+// unique repeat questions (same ranking as Top Questions), optionally
+// curated by Gemini for semantic diversity. Stored in
+// model_question_paper.questions_json — no VTU PDF assembly.
 //
 // Deploy: supabase functions deploy generate-model-papers
 // Secrets:  supabase secrets set GEMINI_API_KEY=your-key-here
 //           (optionally) GEMINI_MODEL=gemini-2.5-flash
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
-import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,11 +15,11 @@ const CORS_HEADERS = {
 };
 
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
-const STORAGE_BUCKET = "model-papers";
-const PAPER_NUMBERS = [1, 2, 3];
-const GENERATING_STALE_MS = 3 * 60 * 1000; // a stuck "generating" row older than this is retried
-const MAX_QUESTIONS_PER_MODULE = 8;
-const MAX_MODULES = 5;
+const PAPER_NUMBERS = [1];
+const GENERATING_STALE_MS = 3 * 60 * 1000;
+const TOP_QUESTIONS_LIMIT = 40;
+const CANDIDATE_POOL_LIMIT = 60;
+const MIN_COMPLETED_PAPERS = 5;
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -37,25 +34,19 @@ function jsonResponse(body, status = 200) {
   });
 }
 
-function slugify(value) {
-  return (value || "unknown")
-    .toString()
-    .trim()
-    .replace(/[^a-zA-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .toUpperCase() || "UNKNOWN";
-}
-
 function isStale(generatedAt) {
   if (!generatedAt) return true;
   return Date.now() - new Date(generatedAt).getTime() > GENERATING_STALE_MS;
 }
 
-// ── Supabase data loading ──────────────────────────────────────────────
+function normalizeQuestionText(text) {
+  return String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 async function fetchCachedPapers(db, subjectId) {
   const { data, error } = await db
     .from("model_question_paper")
-    .select("id, paper_number, title, pdf_url, status, generated_at")
+    .select("id, paper_number, title, pdf_url, questions_json, status, generated_at")
     .eq("subject_id", subjectId);
   if (error) throw httpError(500, `Failed to read cache: ${error.message}`);
 
@@ -63,13 +54,19 @@ async function fetchCachedPapers(db, subjectId) {
   return PAPER_NUMBERS.map((n) => rows.find((r) => r.paper_number === n) ?? null);
 }
 
+function paperHasQuestions(row) {
+  const questions = row?.questions_json?.questions;
+  return Array.isArray(questions) && questions.length > 0;
+}
+
 async function claimGenerationSlot(db, subjectId) {
   const placeholders = PAPER_NUMBERS.map((n) => ({
     subject_id: subjectId,
     paper_number: n,
-    title: `Model Paper ${n}`,
+    title: "Predicted Exam Paper",
     storage_path: "",
     pdf_url: "",
+    questions_json: { version: 1, questions: [] },
     status: "generating",
     generated_at: new Date().toISOString(),
   }));
@@ -87,153 +84,136 @@ async function markFailed(db, subjectId) {
     .eq("status", "generating");
 }
 
-async function loadSubjectContext(db, subjectId) {
+async function countCompletedPapers(db, subjectId) {
+  const { data: aliases, error: aliasError } = await db
+    .from("subject_alias")
+    .select("id")
+    .eq("subject_id", subjectId);
+  if (aliasError) throw httpError(500, `Failed to load subject aliases: ${aliasError.message}`);
+
+  const aliasIds = (aliases ?? []).map((alias) => alias.id);
+  if (aliasIds.length === 0) return 0;
+
+  const { count, error } = await db
+    .from("question_paper")
+    .select("id", { count: "exact", head: true })
+    .in("subject_alias_id", aliasIds)
+    .eq("processing_status", "completed");
+  if (error) throw httpError(500, `Failed to count completed papers: ${error.message}`);
+
+  return count ?? 0;
+}
+
+async function loadSubjectQuestions(db, subjectId) {
   const { data: subject, error: subjectError } = await db
     .from("subject")
-    .select("id, canonical_name, full_name, branch_id")
+    .select("id, canonical_name, full_name")
     .eq("id", subjectId)
     .single();
   if (subjectError || !subject) throw httpError(404, "Subject not found");
 
-  const { data: branch } = subject.branch_id
-    ? await db.from("branch").select("id, name, code, program_id").eq("id", subject.branch_id).maybeSingle()
-    : { data: null };
-  const { data: program } = branch?.program_id
-    ? await db.from("program").select("id, name, code, university_id").eq("id", branch.program_id).maybeSingle()
-    : { data: null };
-  const { data: university } = program?.university_id
-    ? await db.from("university").select("id, name, short_name").eq("id", program.university_id).maybeSingle()
-    : { data: null };
-
   const { data: topics, error: topicError } = await db
     .from("topic")
-    .select("id, name, unit_number")
+    .select("id, name")
     .eq("subject_id", subjectId)
     .eq("is_active", true);
   if (topicError) throw httpError(500, `Failed to load topics: ${topicError.message}`);
 
-  const sortedTopics = (topics ?? [])
-    .slice()
-    .sort((a, b) => (a.unit_number ?? 999) - (b.unit_number ?? 999));
-  const topicIds = sortedTopics.map((t) => t.id);
-
-  const questionsByTopic = new Map();
-  let totalQuestionCount = 0;
-
-  if (topicIds.length > 0) {
-    const { data: questions, error: questionError } = await db
-      .from("question")
-      .select("id, question_text, marks, occurrence_count, ai_importance_score, topic_id")
-      .in("topic_id", topicIds)
-      .eq("is_active", true)
-      .order("occurrence_count", { ascending: false });
-    if (questionError) throw httpError(500, `Failed to load questions: ${questionError.message}`);
-
-    for (const q of questions ?? []) {
-      totalQuestionCount += 1;
-      const list = questionsByTopic.get(q.topic_id) ?? [];
-      if (list.length < MAX_QUESTIONS_PER_MODULE) list.push(q);
-      questionsByTopic.set(q.topic_id, list);
-    }
+  const topicById = new Map((topics ?? []).map((topic) => [topic.id, topic.name]));
+  const topicIds = [...topicById.keys()];
+  if (topicIds.length === 0) {
+    return { subject, rankedQuestions: [], uniqueCandidates: [], totalQuestionCount: 0 };
   }
 
-  const modules = sortedTopics
-    .map((topic, index) => ({
-      moduleNumber: index + 1,
-      topicName: topic.name,
-      questions: questionsByTopic.get(topic.id) ?? [],
-    }))
-    .filter((m) => m.questions.length > 0)
-    .slice(0, MAX_MODULES)
-    .map((m, index) => ({ ...m, moduleNumber: index + 1 }));
+  const { data: questions, error: questionError } = await db
+    .from("question")
+    .select(
+      "id, question_text, content, marks, occurrence_count, ai_importance_score, topic_id, difficulty, question_type",
+    )
+    .in("topic_id", topicIds)
+    .eq("is_active", true)
+    .order("occurrence_count", { ascending: false })
+    .order("ai_importance_score", { ascending: false });
+  if (questionError) throw httpError(500, `Failed to load questions: ${questionError.message}`);
 
-  return { subject, branch, program, university, modules, totalQuestionCount };
+  const rankedQuestions = (questions ?? [])
+    .slice()
+    .sort((a, b) => {
+      const occurrenceDiff = (b.occurrence_count ?? 0) - (a.occurrence_count ?? 0);
+      if (occurrenceDiff !== 0) return occurrenceDiff;
+      return (b.ai_importance_score ?? 0) - (a.ai_importance_score ?? 0);
+    })
+    .map((question) => ({
+      ...question,
+      topic_name: topicById.get(question.topic_id) ?? "",
+    }));
+
+  const seenText = new Set();
+  const uniqueCandidates = [];
+  for (const question of rankedQuestions) {
+    const key = normalizeQuestionText(question.question_text);
+    if (!key || seenText.has(key)) continue;
+    seenText.add(key);
+    uniqueCandidates.push(question);
+    if (uniqueCandidates.length >= CANDIDATE_POOL_LIMIT) break;
+  }
+
+  return {
+    subject,
+    rankedQuestions,
+    uniqueCandidates,
+    totalQuestionCount: rankedQuestions.length,
+  };
 }
 
-function buildStoragePath(context, paperNumber) {
-  const segments = [
-    context.university?.short_name || context.university?.name,
-    context.program?.code || context.program?.name,
-    context.branch?.code || context.branch?.name,
-    context.subject.canonical_name || context.subject.full_name,
-  ].map(slugify);
-  return `${segments.join("/")}/model-paper-${paperNumber}.pdf`;
+function serializeQuestion(question, rank) {
+  return {
+    id: question.id,
+    rank,
+    question_text: question.question_text ?? "",
+    content: question.content ?? null,
+    marks: question.marks ?? null,
+    occurrence_count: question.occurrence_count ?? 0,
+    topic_name: question.topic_name ?? "",
+    difficulty: question.difficulty ?? null,
+    question_type: question.question_type ?? null,
+  };
 }
 
-// ── Gemini ───────────────────────────────────────────────────────────
-const PAPERS_SCHEMA = {
+const CURATION_SCHEMA = {
   type: "OBJECT",
   properties: {
-    papers: {
+    questionIds: {
       type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          paperNumber: { type: "INTEGER" },
-          modules: {
-            type: "ARRAY",
-            items: {
-              type: "OBJECT",
-              properties: {
-                moduleNumber: { type: "INTEGER" },
-                questionChoices: {
-                  type: "ARRAY",
-                  items: {
-                    type: "OBJECT",
-                    properties: {
-                      subQuestions: {
-                        type: "ARRAY",
-                        items: {
-                          type: "OBJECT",
-                          properties: {
-                            label: { type: "STRING" },
-                            text: { type: "STRING" },
-                            marks: { type: "INTEGER" },
-                          },
-                          required: ["label", "text", "marks"],
-                        },
-                      },
-                    },
-                    required: ["subQuestions"],
-                  },
-                },
-              },
-              required: ["moduleNumber", "questionChoices"],
-            },
-          },
-        },
-        required: ["paperNumber", "modules"],
-      },
+      items: { type: "STRING" },
     },
   },
-  required: ["papers"],
+  required: ["questionIds"],
 };
 
-function buildPrompt(context) {
-  const subjectName = context.subject.full_name || context.subject.canonical_name;
-  const moduleBlocks = context.modules
-    .map((m) => {
-      const lines = m.questions
-        .map((q) => `- (${q.marks ?? "?"} marks, seen in ${q.occurrence_count ?? 1} past paper(s)) ${q.question_text}`)
-        .join("\n");
-      return `Module ${m.moduleNumber} — ${m.topicName}:\n${lines}`;
-    })
-    .join("\n\n");
+function buildCurationPrompt(subjectName, candidates) {
+  const lines = candidates
+    .map(
+      (q, index) =>
+        `${index + 1}. id=${q.id} · ${q.occurrence_count ?? 0}× · [${q.topic_name}] ${String(q.question_text ?? "").slice(0, 220)}`,
+    )
+    .join("\n");
 
-  return `You are an expert VTU (Visvesvaraya Technological University) exam paper setter for the subject "${subjectName}".
+  return `You are curating a predicted exam question list for "${subjectName}".
 
-Here is real historical exam question data for this subject, grouped by module, with the marks each question was originally worth and how many past papers a similar question has appeared in:
+Below are candidate questions from Smart Score's Top Questions ranking (already de-duplicated by exact wording). Pick exactly ${TOP_QUESTIONS_LIMIT} question IDs for the final list.
 
-${moduleBlocks}
+Rules:
+1. Every selected ID must appear in the candidate list — do not invent IDs.
+2. No two selected questions may cover the same concept or be paraphrases of each other.
+3. Prefer higher repeat counts (the × number) when choosing between similar options.
+4. Spread selections across different topics/modules when possible.
+5. Return exactly ${TOP_QUESTIONS_LIMIT} IDs unless fewer than ${TOP_QUESTIONS_LIMIT} candidates exist.
 
-Using ONLY this data, construct 3 DIFFERENT full VTU-format model question papers that reflect realistic exam patterns for this subject. Follow these rules strictly:
-1. Each paper must contain exactly ${context.modules.length} modules, numbered 1 to ${context.modules.length}, matching the modules above in the same order.
-2. Each module has exactly 2 alternative full questions (a student answers only ONE of the two — standard VTU "answer one full question from each module" pattern).
-3. Each full question is split into 2 or 3 sub-questions (label them "a", "b", and optionally "c") whose marks add up to exactly 20.
-4. Prioritize the most frequently-asked and highest-importance questions from the data above, but reword/rephrase them naturally so the 3 papers read differently from each other and from the source wording.
-5. Do not invent content unrelated to a module's listed questions/topic — stay grounded in the provided data.
-6. Keep each sub-question's "text" concise and exam-style.
-7. Respond ONLY with JSON matching the required schema — no extra commentary.`;
+Candidates:
+${lines}
+
+Respond ONLY with JSON matching the schema: { "questionIds": ["uuid", ...] }`;
 }
 
 async function callGemini(apiKey, prompt) {
@@ -244,9 +224,9 @@ async function callGemini(apiKey, prompt) {
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 0.6,
+        temperature: 0.2,
         responseMimeType: "application/json",
-        responseSchema: PAPERS_SCHEMA,
+        responseSchema: CURATION_SCHEMA,
       },
     }),
   });
@@ -267,265 +247,56 @@ async function callGemini(apiKey, prompt) {
   }
 }
 
-// ── PDF rendering (VTU layout) ──────────────────────────────────────
-const PAGE_WIDTH = 595.28; // A4 pt
-const PAGE_HEIGHT = 841.89;
-const MARGIN = 50;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-
-// Standard-14 PDF fonts (Times Roman etc.) only support WinAnsiEncoding
-// (~Latin-1 + the CP1252 extras) — Gemini-generated question text can
-// easily contain math/logic/set-theory symbols (⋈, ∈, ≤, →, Greek
-// letters, …) well outside that range, which otherwise throws mid-
-// render and takes down the whole PDF. Known symbols are swapped for a
-// readable ASCII equivalent first; anything still unencodable after
-// that is dropped rather than crashing the render.
-const PDF_SYMBOL_REPLACEMENTS = {
-  "⋈": "JOIN",
-  "×": "x",
-  "÷": "/",
-  "≤": "<=",
-  "≥": ">=",
-  "≠": "!=",
-  "≈": "~=",
-  "→": "->",
-  "←": "<-",
-  "↔": "<->",
-  "⇒": "=>",
-  "⇔": "<=>",
-  "∈": " in ",
-  "∉": " not in ",
-  "⊆": " subset-of ",
-  "⊂": " proper-subset-of ",
-  "∪": " union ",
-  "∩": " intersect ",
-  "∅": "empty set",
-  "∀": "for all ",
-  "∃": "there exists ",
-  "¬": "NOT ",
-  "∧": " AND ",
-  "∨": " OR ",
-  "⊕": " XOR ",
-  "√": "sqrt",
-  "∞": "infinity",
-  "∑": "sum",
-  "∏": "product",
-  "π": "pi",
-  "σ": "sigma",
-  "τ": "tau",
-  "ρ": "rho",
-  "Δ": "delta",
-  "α": "alpha",
-  "β": "beta",
-  "γ": "gamma",
-  "λ": "lambda",
-  "μ": "mu",
-  "ω": "omega",
-  "Ω": "Omega",
-  "θ": "theta",
-  "Θ": "Theta",
-  "φ": "phi",
-  "Φ": "Phi",
-  "ψ": "psi",
-  "Ψ": "Psi",
-  "ε": "epsilon",
-  "η": "eta",
-  "ν": "nu",
-  "ξ": "xi",
-  "ζ": "zeta",
-  "κ": "kappa",
-  "δ": "delta",
-  "∫": "integral",
-  "∂": "partial",
-  "±": "+/-",
-  "·": "*",
-  "′": "'",
-  "″": "''",
-  "°": " deg",
-  "²": "^2",
-  "³": "^3",
-  "½": "1/2",
-  "¼": "1/4",
-  "¾": "3/4",
-  "•": "-",
-  "…": "...",
-};
-
-function sanitizeForPdf(_font, value) {
-  if (!value) return "";
-  let text = String(value);
-  for (const [symbol, replacement] of Object.entries(PDF_SYMBOL_REPLACEMENTS)) {
-    if (text.includes(symbol)) text = text.split(symbol).join(replacement);
-  }
-
-  // Standard-14 fonts only support WinAnsi — keep printable ASCII after replacements.
-  return text
-    .replace(/[^\x20-\x7E\n\r\t]/g, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
+function selectQuestionsDeterministic(candidates, limit = TOP_QUESTIONS_LIMIT) {
+  return candidates.slice(0, limit);
 }
 
-function safeWidthOfTextAtSize(font, text, size) {
-  const safe = sanitizeForPdf(font, text);
-  return font.widthOfTextAtSize(safe, size);
+function mergeCuratedSelection(candidates, requestedIds) {
+  const byId = new Map(candidates.map((question) => [String(question.id), question]));
+  const picked = [];
+  const seenText = new Set();
+
+  for (const rawId of requestedIds ?? []) {
+    const question = byId.get(String(rawId));
+    if (!question) continue;
+    const key = normalizeQuestionText(question.question_text);
+    if (!key || seenText.has(key)) continue;
+    seenText.add(key);
+    picked.push(question);
+    if (picked.length >= TOP_QUESTIONS_LIMIT) break;
+  }
+
+  for (const question of candidates) {
+    if (picked.length >= TOP_QUESTIONS_LIMIT) break;
+    const key = normalizeQuestionText(question.question_text);
+    if (!key || seenText.has(key)) continue;
+    seenText.add(key);
+    picked.push(question);
+  }
+
+  return picked;
 }
 
-function wrapText(text, font, size, maxWidth) {
-  const safeText = sanitizeForPdf(font, text);
-  const words = safeText.split(/\s+/).filter(Boolean);
-  const lines = [];
-  let current = "";
-  for (const word of words) {
-    const attempt = current ? `${current} ${word}` : word;
-    if (current && safeWidthOfTextAtSize(font, attempt, size) > maxWidth) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = attempt;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.length ? lines : [""];
-}
+async function buildPredictedQuestionList(geminiKey, context) {
+  const { subject, uniqueCandidates } = context;
+  if (uniqueCandidates.length === 0) return [];
 
-async function buildPaperPdf({ university, program, branch, subject, paperNumber, modules }) {
-  const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.TimesRoman);
-  const boldFont = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
-
-  let page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-  let y = PAGE_HEIGHT - MARGIN;
-
-  function ensureSpace(height) {
-    if (y - height < MARGIN) {
-      page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-      y = PAGE_HEIGHT - MARGIN;
-    }
+  if (uniqueCandidates.length <= TOP_QUESTIONS_LIMIT) {
+    return selectQuestionsDeterministic(uniqueCandidates, TOP_QUESTIONS_LIMIT);
   }
 
-  function drawCentered(text, useFont, size, gapAfter = 4) {
-    const safeText = sanitizeForPdf(font, text);
-    ensureSpace(size + gapAfter);
-    const width = safeWidthOfTextAtSize(useFont, safeText, size);
-    page.drawText(safeText, { x: (PAGE_WIDTH - width) / 2, y, size, font: useFont });
-    y -= size + gapAfter;
-  }
-
-  function drawLine() {
-    ensureSpace(10);
-    page.drawLine({
-      start: { x: MARGIN, y },
-      end: { x: PAGE_WIDTH - MARGIN, y },
-      thickness: 0.75,
-      color: rgb(0.15, 0.15, 0.15),
-    });
-    y -= 10;
-  }
-
-  function drawWrapped(text, useFont, size, lineGap = 3) {
-    for (const line of wrapText(text, useFont, size, CONTENT_WIDTH)) {
-      ensureSpace(size + lineGap);
-      page.drawText(line, { x: MARGIN, y, size, font: useFont });
-      y -= size + lineGap;
-    }
-  }
-  ensureSpace(28);
-  page.drawText("USN", { x: MARGIN, y: y - 4, size: 10, font: boldFont });
-  for (let i = 0; i < 10; i += 1) {
-    page.drawRectangle({
-      x: MARGIN + 32 + i * 15,
-      y: y - 8,
-      width: 14,
-      height: 16,
-      borderColor: rgb(0, 0, 0),
-      borderWidth: 0.75,
-    });
-  }
-  y -= 26;
-
-  drawCentered(
-    sanitizeForPdf(font, (university?.short_name || university?.name || "UNIVERSITY").toUpperCase()),
-    boldFont,
-    13,
-    4,
-  );
-  drawCentered("MODEL QUESTION PAPER", boldFont, 12, 4);
-  drawCentered(`(AI-generated - Model Paper ${paperNumber})`, font, 8.5, 6);
-  if (program?.name || branch?.name) {
-    drawCentered(
-      sanitizeForPdf(font, [program?.name, branch?.name].filter(Boolean).join(" - ")),
-      font,
-      10,
-      4,
+  try {
+    const aiResult = await callGemini(
+      geminiKey,
+      buildCurationPrompt(subject.full_name || subject.canonical_name, uniqueCandidates),
     );
+    return mergeCuratedSelection(uniqueCandidates, aiResult?.questionIds);
+  } catch (error) {
+    console.warn("Gemini curation failed, using deterministic top list", error);
+    return selectQuestionsDeterministic(uniqueCandidates, TOP_QUESTIONS_LIMIT);
   }
-  drawCentered(sanitizeForPdf(font, subject.full_name || subject.canonical_name), boldFont, 11, 10);
-
-  ensureSpace(16);
-  page.drawText("Time: 3 Hrs", { x: MARGIN, y, size: 10, font });
-  const maxMarksText = "Max. Marks: 100";
-  page.drawText(maxMarksText, {
-    x: PAGE_WIDTH - MARGIN - font.widthOfTextAtSize(maxMarksText, 10),
-    y,
-    size: 10,
-    font,
-  });
-  y -= 18;
-
-  drawWrapped("Note: Answer any FIVE full questions, choosing ONE full question from each module.", font, 9.5);
-  y -= 6;
-  drawLine();
-  y -= 8;
-
-  for (const mod of modules) {
-    ensureSpace(20);
-    drawCentered(`Module ${mod.moduleNumber}`, boldFont, 11, 8);
-
-    mod.questionChoices.forEach((choice, choiceIndex) => {
-      const questionNumber = (mod.moduleNumber - 1) * 2 + choiceIndex + 1;
-
-      choice.subQuestions.forEach((sub) => {
-        const subLabel = sub.label ? sanitizeForPdf(font, sub.label) : "";
-        const subText = sanitizeForPdf(font, sub.text);
-        const marksText = `[${sub.marks} Marks]`;
-        const marksWidth = font.widthOfTextAtSize(marksText, 9.5);
-        const labelWidth = 30;
-        const maxTextWidth = CONTENT_WIDTH - labelWidth - marksWidth - 10;
-        const lines = wrapText(subText, font, 10.5, maxTextWidth);
-
-        lines.forEach((line, lineIndex) => {
-          ensureSpace(15);
-          if (lineIndex === 0) {
-            const label = subLabel ? `${questionNumber}. ${subLabel})` : `${questionNumber}.`;
-            page.drawText(label, { x: MARGIN, y, size: 10.5, font: boldFont });
-          }
-          page.drawText(line, { x: MARGIN + labelWidth, y, size: 10.5, font });
-          if (lineIndex === lines.length - 1) {
-            page.drawText(marksText, {
-              x: PAGE_WIDTH - MARGIN - marksWidth,
-              y,
-              size: 9.5,
-              font,
-            });
-          }
-          y -= 14;
-        });
-      });
-
-      y -= 4;
-      if (choiceIndex === 0) {
-        ensureSpace(16);
-        drawCentered("OR", boldFont, 10, 8);
-      }
-    });
-
-    y -= 8;
-  }
-
-  return pdfDoc.save();
 }
 
-// ── Handler ──────────────────────────────────────────────────────────
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
@@ -542,8 +313,6 @@ Deno.serve(async (req) => {
     }
     if (!geminiKey) throw httpError(500, "Server misconfigured: missing GEMINI_API_KEY secret");
 
-    // Requires a signed-in student — supabase-js's functions.invoke()
-    // automatically forwards the caller's session as this header.
     const authHeader = req.headers.get("Authorization") ?? "";
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
@@ -563,8 +332,9 @@ Deno.serve(async (req) => {
     const db = createClient(supabaseUrl, serviceRoleKey);
 
     const existing = await fetchCachedPapers(db, subjectId);
-    if (!forceRegenerate && existing.every((row) => row?.status === "ready")) {
-      return jsonResponse({ papers: existing });
+    const cached = existing[0];
+    if (!forceRegenerate && cached?.status === "ready" && paperHasQuestions(cached)) {
+      return jsonResponse({ papers: existing.filter(Boolean) });
     }
     if (
       !forceRegenerate
@@ -576,51 +346,55 @@ Deno.serve(async (req) => {
     await claimGenerationSlot(db, subjectId);
 
     try {
-      const context = await loadSubjectContext(db, subjectId);
-      if (!context.modules.length) {
-        throw httpError(422, "Not enough question data yet to generate model papers for this subject.");
+      const completedPaperCount = await countCompletedPapers(db, subjectId);
+      if (completedPaperCount < MIN_COMPLETED_PAPERS) {
+        throw httpError(
+          422,
+          `Not enough past papers yet to build predictions for this subject (${completedPaperCount}/${MIN_COMPLETED_PAPERS} completed).`,
+        );
       }
 
-      const aiResult = await callGemini(geminiKey, buildPrompt(context));
-      if (!Array.isArray(aiResult?.papers) || aiResult.papers.length === 0) {
-        throw httpError(502, "Gemini did not return any papers");
+      const context = await loadSubjectQuestions(db, subjectId);
+      if (context.uniqueCandidates.length === 0) {
+        throw httpError(422, "Not enough question data yet to generate a predicted exam paper for this subject.");
       }
 
-      const finalRows = [];
-      for (const paper of aiResult.papers.slice(0, 3)) {
-        const paperNumber = PAPER_NUMBERS.includes(paper.paperNumber)
-          ? paper.paperNumber
-          : finalRows.length + 1;
-        const bytes = await buildPaperPdf({ ...context, paperNumber, modules: paper.modules ?? [] });
-        const path = buildStoragePath(context, paperNumber);
-
-        const { error: uploadError } = await db.storage.from(STORAGE_BUCKET).upload(path, bytes, {
-          contentType: "application/pdf",
-          upsert: true,
-        });
-        if (uploadError) throw httpError(500, `Upload failed: ${uploadError.message}`);
-
-        const { data: pub } = db.storage.from(STORAGE_BUCKET).getPublicUrl(path);
-
-        finalRows.push({
-          subject_id: subjectId,
-          paper_number: paperNumber,
-          title: `Model Paper ${paperNumber}`,
-          storage_path: path,
-          pdf_url: pub.publicUrl,
-          status: "ready",
-          source_question_count: context.totalQuestionCount,
-          model_used: GEMINI_MODEL,
-          generated_at: new Date().toISOString(),
-        });
+      const selected = await buildPredictedQuestionList(geminiKey, context);
+      if (selected.length === 0) {
+        throw httpError(502, "Could not build a predicted question list");
       }
+
+      const questionsJson = {
+        version: 1,
+        question_count: selected.length,
+        questions: selected.map((question, index) => serializeQuestion(question, index + 1)),
+      };
+
+      const finalRow = {
+        subject_id: subjectId,
+        paper_number: 1,
+        title: "Predicted Exam Paper",
+        storage_path: "",
+        pdf_url: "",
+        questions_json: questionsJson,
+        status: "ready",
+        source_question_count: context.totalQuestionCount,
+        model_used: GEMINI_MODEL,
+        generated_at: new Date().toISOString(),
+      };
 
       const { error: upsertError } = await db
         .from("model_question_paper")
-        .upsert(finalRows, { onConflict: "subject_id,paper_number" });
-      if (upsertError) throw httpError(500, `Failed to save generated papers: ${upsertError.message}`);
+        .upsert(finalRow, { onConflict: "subject_id,paper_number" });
+      if (upsertError) throw httpError(500, `Failed to save predicted paper: ${upsertError.message}`);
 
-      return jsonResponse({ papers: finalRows });
+      await db
+        .from("model_question_paper")
+        .delete()
+        .eq("subject_id", subjectId)
+        .gt("paper_number", 1);
+
+      return jsonResponse({ papers: [finalRow] });
     } catch (genErr) {
       await markFailed(db, subjectId);
       throw genErr;

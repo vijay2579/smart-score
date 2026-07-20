@@ -33,17 +33,17 @@ export default function SubjectPaywall({
   const resolvedTitle =
     title ??
     (fullLock
-      ? `Unlock model papers for ${subjectLabel}`
+      ? `Unlock the predicted exam paper for ${subjectLabel}`
       : isPreviewVariant
         ? `Unlock full access to ${subjectLabel}`
         : "You've reached the free preview limit");
   const resolvedDescription =
     description ??
     (fullLock
-      ? "Unlock this subject to view every model paper, archived session, and AI report."
+      ? "Unlock this subject to view your predicted exam paper, the full archive, and AI reports."
       : isPreviewVariant
         ? `Free preview only. Unlock ${subjectLabel} for all questions, filters, downloads, and AI insights.`
-        : `Free limit reached. Unlock ${subjectLabel} for the full bank, model papers, and premium reports.`);
+        : `Free limit reached. Unlock ${subjectLabel} for the full bank, predicted exam paper, and premium reports.`);
 
   const paywallBody = isCompact ? (
     <>
@@ -98,7 +98,7 @@ export default function SubjectPaywall({
           onClick={() => openUpgradeModal(subject)}
           className="subject-paywall__cta"
         >
-          {`Unlock ${subjectLabel}`}
+          {isCompact ? `Unlock ${subjectLabel}` : "Unlock now"}
         </AppButton>
       </div>
     </div>

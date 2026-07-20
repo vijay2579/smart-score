@@ -2,7 +2,7 @@
 @use "../variables" as v;
 
 .sidebar {
-  --sidebar-width-expanded: 16rem;
+  --sidebar-width-expanded: 19rem;
   --sidebar-width-collapsed: 3.25rem;
   --sidebar-width: var(--sidebar-width-expanded);
 
@@ -40,7 +40,7 @@
     bottom: 0;
     z-index: 30;
     display: flex;
-    width: min(16rem, 85vw);
+    width: min(19rem, 88vw);
     flex-direction: column;
     box-shadow: 8px 0 32px -12px rgba(v.$blue-600, 0.22);
     transform: translateX(-100%);
@@ -132,7 +132,7 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  max-width: 12rem;
+  max-width: 15rem;
   opacity: 1;
   transition:
     max-width 0.22s cubic-bezier(0.4, 0, 0.2, 1),

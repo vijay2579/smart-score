@@ -1,5 +1,6 @@
 import { supabase } from "../../../utils/supabase";
 import { normalizePaywallSettings, validatePaywallSettings } from "../../../lib/paywallSettings";
+import { normalizeSecuritySettings, validateSecuritySettings } from "../../../lib/securitySettings";
 
 export function buildSettingsEndpoints(builder) {
   return {
@@ -53,6 +54,46 @@ export function buildSettingsEndpoints(builder) {
         };
       },
       invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
+    }),
+
+    getSecuritySettings: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("security_settings")
+          .select("max_registered_devices")
+          .eq("id", 1)
+          .maybeSingle();
+
+        if (error) return { error };
+        return { data: normalizeSecuritySettings(data) };
+      },
+      providesTags: [{ type: "SecuritySettings", id: "CONFIG" }],
+    }),
+
+    saveSecuritySettings: builder.mutation({
+      async queryFn(payload) {
+        const validation = validateSecuritySettings(payload);
+        if (!validation.ok) {
+          return { error: { message: validation.message } };
+        }
+
+        const { error } = await supabase.from("security_settings").upsert(
+          {
+            id: 1,
+            max_registered_devices: Number(payload.maxRegisteredDevices),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+
+        if (error) return { error };
+        return {
+          data: {
+            maxRegisteredDevices: Number(payload.maxRegisteredDevices),
+          },
+        };
+      },
+      invalidatesTags: [{ type: "SecuritySettings", id: "CONFIG" }],
     }),
   };
 }

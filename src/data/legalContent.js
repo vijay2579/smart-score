@@ -38,7 +38,7 @@ export const PRIVACY_POLICY = {
         "Sign-in data — your email address from Google Sign-In, used for identifying your account and sending invoices; we don't request or store your Google profile photo.",
         "Payment data — order amounts, currency, and Razorpay's order/payment reference IDs. We never see or store your card, UPI, or bank details — Razorpay's own checkout handles that directly.",
         "Usage data — the subjects you view, questions you star/bookmark, filters you apply, and syllabus text you paste into Units & Modules (used to match questions and generate your AI report).",
-        "Device & security data — a non-identifying device fingerprint (derived from browser/device signals, not your IP address) and session activity, used to enforce the two-device login limit and detect unusual login activity.",
+        "Device & security data — a non-identifying device fingerprint (derived from browser/device signals, not your IP address) and session activity, used to enforce the registered-device login limit and detect unusual login activity.",
       ],
     },
     {
@@ -47,7 +47,7 @@ export const PRIVACY_POLICY = {
         "To show you the right subjects, papers, and pricing for your university, branch, and semester.",
         "To process subject unlocks and search-credit purchases, and to generate invoices.",
         "To run your Units & Modules searches through our AI provider and return matched questions plus a study report.",
-        "To enforce login-security limits (max two registered devices, one active session) and flag unusual activity for review.",
+        "To enforce login-security limits (a configurable maximum of registered devices, one active session) and flag unusual activity for review.",
         "To respond to support requests, payment queries, and refund requests you submit in-app.",
       ],
     },
@@ -81,7 +81,7 @@ export const PRIVACY_POLICY = {
     {
       heading: "7. Security",
       paragraphs: [
-        "We limit each account to two registered devices with only one active session at a time, automatically sign you out after 8 hours of inactivity, and flag unusual login patterns for admin review. No system is perfectly secure, but we take reasonable, industry-standard measures to protect your data.",
+        "We limit each account to a configurable number of registered devices with only one active session at a time, automatically sign you out after 8 hours of inactivity, and flag unusual login patterns for admin review. No system is perfectly secure, but we take reasonable, industry-standard measures to protect your data.",
       ],
     },
     {
@@ -120,7 +120,7 @@ export const TERMS_OF_SERVICE = {
       list: [
         "You sign in with Google and complete a profile (university, program, branch, semester, phone number) — this determines which subjects and papers you see, so keep it accurate.",
         "One account is for one person. You're responsible for keeping your account secure and for all activity under it.",
-        "We limit accounts to two registered devices with one active session at a time; signing in on a third device will sign out an existing one, and unusual activity may be flagged for review.",
+        "We limit accounts to a configurable number of registered devices with one active session at a time; signing in once the cap is reached will block the new device until an existing one is removed or support resets your slots, and unusual activity may be flagged for review.",
       ],
     },
     {

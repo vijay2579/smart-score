@@ -31,7 +31,7 @@ function settingsEqual(a, b) {
   );
 }
 
-export default function PaywallSettingsCard({ settings, onSave, isSaving }) {
+export default function PaywallSettingsCard({ settings, onSave, isSaving, className = "" }) {
   const initial = settings ?? PAYWALL_DEFAULTS;
   const [paymentsEnabled, setPaymentsEnabled] = useState(Boolean(initial.paymentsEnabled));
   const [freeQuestionLimit, setFreeQuestionLimit] = useState(String(initial.freeQuestionLimit));
@@ -87,6 +87,7 @@ export default function PaywallSettingsCard({ settings, onSave, isSaving }) {
       icon={ShieldIcon}
       title="Free preview & payments"
       description="Control Razorpay paywalls and how much content unpaid students can preview before unlocking a subject."
+      className={className}
     >
       <div className="space-y-4 px-5 py-4">
         <label className="flex items-start gap-3 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-3">

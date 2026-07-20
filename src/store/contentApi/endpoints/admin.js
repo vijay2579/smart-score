@@ -191,8 +191,8 @@ export function buildAdminEndpoints(builder) {
       providesTags: [{ type: "AdminUsers", id: "LIST" }],
     }),
 
-    // Support action for a user stuck at the 2-device login cap (e.g.
-    // lost/sold an old device) — clears both registered device rows via
+    // Support action for a user stuck at the registered-device login cap (e.g.
+    // lost/sold an old device) — clears all registered device rows via
     // admin_reset_user_devices() so their next sign-in registers fresh.
     resetUserDevices: builder.mutation({
       async queryFn({ userId }) {
@@ -210,7 +210,7 @@ export function buildAdminEndpoints(builder) {
 
     // ── Admin: Security activity ──────────────────────────────────
     // Unusual-activity feed populated by register_device() — blocked
-    // 3rd-device logins and devices bumped by a newer sign-in elsewhere.
+    // over-limit logins and devices bumped by a newer sign-in elsewhere.
     // Reachable via the "admin_read_all_security_events" RLS policy.
     getAdminSecurityEvents: builder.query({
       async queryFn({ page = 1, pageSize = 15, eventTypes, dateFrom, dateTo } = {}) {

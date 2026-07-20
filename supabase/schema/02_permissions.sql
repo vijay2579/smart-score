@@ -158,6 +158,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.pricing_discount_tier TO authenti
 GRANT SELECT ON public.paywall_settings TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.paywall_settings TO authenticated;
 
+-- security_settings: registered-device login cap (admin → Settings).
+GRANT SELECT ON public.security_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.security_settings TO authenticated;
+
 
 -- ============================================================
 -- (e) Row Level Security
@@ -566,6 +570,22 @@ CREATE POLICY "Anyone authenticated can view paywall settings"
 DROP POLICY IF EXISTS "Admins manage paywall settings" ON public.paywall_settings;
 CREATE POLICY "Admins manage paywall settings"
   ON public.paywall_settings FOR ALL TO authenticated
+  USING (public.is_admin_user())
+  WITH CHECK (public.is_admin_user());
+
+
+-- ── Security / login settings ─────────────────────────────────
+GRANT ALL ON public.security_settings TO postgres, service_role;
+
+ALTER TABLE public.security_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Anyone authenticated can view security settings" ON public.security_settings;
+CREATE POLICY "Anyone authenticated can view security settings"
+  ON public.security_settings FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Admins manage security settings" ON public.security_settings;
+CREATE POLICY "Admins manage security settings"
+  ON public.security_settings FOR ALL TO authenticated
   USING (public.is_admin_user())
   WITH CHECK (public.is_admin_user());
 
@@ -1803,7 +1823,7 @@ BEGIN
           'question_count', qc.question_count,
           'papers_ready_count', COALESCE(ms.ready_count, 0),
           'report_status', CASE
-            WHEN COALESCE(ms.ready_count, 0) >= 3 THEN 'ready'
+            WHEN COALESCE(ms.ready_count, 0) >= 1 THEN 'ready'
             WHEN COALESCE(ms.failed_count, 0) > 0 THEN 'failed'
             WHEN COALESCE(ms.generating_count, 0) > 0 THEN 'generating'
             WHEN COALESCE(ms.ready_count, 0) > 0 THEN 'partial'
@@ -2194,11 +2214,26 @@ GRANT EXECUTE ON FUNCTION public.admin_delete_subject(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_delete_subject(UUID) TO service_role;
 
 -- ============================================================
--- Session/device limit: register_device(), check_device_session(),
--- admin_reset_user_devices() — see user_device/security_event comments
--- in 01_schema.sql for the overall design. Called from
--- src/hooks/useDeviceSessionGuard.js.
+-- Session/device limit: get_max_registered_devices(),
+-- register_device(), check_device_session(), admin_reset_user_devices()
+-- — see user_device/security_event comments in 01_schema.sql for the
+-- overall design. Called from src/hooks/useDeviceSessionGuard.js.
 -- ============================================================
+
+CREATE OR REPLACE FUNCTION public.get_max_registered_devices()
+RETURNS INTEGER
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(
+    (SELECT max_registered_devices FROM public.security_settings WHERE id = 1),
+    5
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_max_registered_devices() TO authenticated;
 
 -- Called once per app load/sign-in (not on every token refresh) with a
 -- fingerprint computed client-side from browser/OS signals (never a
@@ -2219,6 +2254,7 @@ DECLARE
   v_user_id UUID := auth.uid();
   v_existing_id UUID;
   v_device_count INT;
+  v_max_devices INT;
   v_previous_active RECORD;
 BEGIN
   IF v_user_id IS NULL THEN
@@ -2236,9 +2272,11 @@ BEGIN
     RETURN jsonb_build_object('allowed', TRUE);
   END IF;
 
+  v_max_devices := public.get_max_registered_devices();
+
   -- Serializes concurrent registrations for the same user so two brand
   -- new devices signing in at the same instant can't both squeeze past
-  -- the 2-device cap (check-then-insert below would otherwise race).
+  -- the device cap (check-then-insert below would otherwise race).
   PERFORM pg_advisory_xact_lock(hashtext(v_user_id::text));
 
   SELECT id INTO v_existing_id FROM public.user_device
@@ -2248,13 +2286,22 @@ BEGIN
   -- re-registering (e.g. reopening the app) never counts against itself.
   IF v_existing_id IS NULL THEN
     SELECT COUNT(*) INTO v_device_count FROM public.user_device WHERE user_id = v_user_id;
-    IF v_device_count >= 2 THEN
+    IF v_device_count >= v_max_devices THEN
       INSERT INTO public.security_event (user_id, event_type, device_label, detail)
       VALUES (
         v_user_id, 'blocked_third_device', p_label,
-        'Login blocked — this account already has 2 registered devices.'
+        format(
+          'Login blocked — this account already has %s registered devices (limit %s).',
+          v_device_count,
+          v_max_devices
+        )
       );
-      RETURN jsonb_build_object('allowed', FALSE, 'reason', 'device_limit_reached');
+      RETURN jsonb_build_object(
+        'allowed', FALSE,
+        'reason', 'device_limit_reached',
+        'max_devices', v_max_devices,
+        'device_count', v_device_count
+      );
     END IF;
   END IF;
 
@@ -2334,9 +2381,9 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.check_device_session(TEXT) TO authenticated;
 
--- Support path for a user stuck at the 2-device cap (e.g. lost/sold an
--- old device) — admin clears both registered device rows, freeing both
--- slots. The user's next sign-in registers fresh, from scratch.
+-- Support path for a user stuck at the registered-device cap (e.g.
+-- lost/sold an old device) — admin clears all registered device rows,
+-- freeing every slot. The user's next sign-in registers fresh, from scratch.
 CREATE OR REPLACE FUNCTION public.admin_reset_user_devices(
   p_user_id UUID
 )

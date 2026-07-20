@@ -32,6 +32,7 @@ export default function ReportQuestionList({
   priorityTiers = null,
   aiPrioritiesById = {},
   showRank = true,
+  hideAppearances = false,
   className = "",
   schemeIds,
 }) {
@@ -106,6 +107,7 @@ export default function ReportQuestionList({
                   studyMinutes={studyMinutesById.get(question.id) ?? null}
                   howToAnswer={howToAnswer}
                   schemeIds={schemeIds}
+                  hideAppearances={hideAppearances}
                 />
               </div>
             </div>

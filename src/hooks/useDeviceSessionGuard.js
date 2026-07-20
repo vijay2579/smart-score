@@ -7,12 +7,13 @@ import { getDeviceFingerprint, getDeviceLabel } from "../utils/deviceFingerprint
 // worst case a bumped device notices up to this long after the fact.
 const CHECK_INTERVAL_MS = 45 * 1000;
 
-// Enforces "max 2 devices per account, only one active session at a
-// time" (server-side, via register_device()/check_device_session() in
+// Enforces the registered-device cap per account (admin-configurable via
+// security_settings, default 5) and only one active session at a time
+// (server-side, via register_device()/check_device_session() in
 // 02_permissions.sql):
-//   1. On sign-in, registers this device. If the account already has 2
-//      OTHER registered devices, the sign-in is rejected — onBlocked()
-//      is called (should sign the user back out immediately).
+//   1. On sign-in, registers this device. If the account already has the
+//      maximum number of OTHER registered devices, the sign-in is rejected —
+//      onBlocked(maxDevices) is called (should sign the user back out).
 //   2. Otherwise, periodically confirms this device is still the active
 //      one; if a different device has since signed in and taken over,
 //      onKicked() is called (should sign out with a distinct message).
@@ -70,7 +71,7 @@ export default function useDeviceSessionGuard(isActive, { onBlocked, onKicked })
       }
 
       if (!data?.allowed) {
-        onBlockedRef.current();
+        onBlockedRef.current(data?.max_devices ?? undefined);
         return;
       }
 

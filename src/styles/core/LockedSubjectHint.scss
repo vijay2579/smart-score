@@ -65,7 +65,7 @@
   }
 
   &__label {
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -74,5 +74,21 @@
   &__icon {
     width: 0.875rem;
     height: 0.875rem;
+  }
+
+  @media (max-width: 767px) {
+    &--labeled {
+      gap: 0.25rem;
+      padding: 0.3rem 0.55rem;
+    }
+
+    &--labeled &__label {
+      font-size: 0.6875rem;
+    }
+
+    &--labeled &__icon {
+      width: 0.75rem;
+      height: 0.75rem;
+    }
   }
 }

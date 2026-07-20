@@ -3,7 +3,7 @@ import {
   UNIT_SEARCH_LABEL,
   INSIGHTS_LABEL,
   STARRED_QUESTIONS_LABEL,
-  MODEL_PAPERS_LABEL,
+  AI_PREDICTED_QUESTIONS_LABEL,
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
   PREDICTION_ANALYSIS_LABEL,
@@ -36,7 +36,6 @@ export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
   { to: ROUTES.mostTopics, label: KEY_TOPICS_LABEL, icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: KEYWORD_TRENDS_LABEL, icon: KeywordIcon },
-  { to: ROUTES.predicted, label: MODEL_PAPERS_LABEL, icon: PredictIcon },
   { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
   { to: ROUTES.bookmarks, label: STARRED_QUESTIONS_LABEL, icon: StarIcon },
 ];
@@ -49,6 +48,12 @@ export const AI_INSIGHT_NAV_ITEMS = [
     label: PREDICTION_ANALYSIS_LABEL,
     icon: TargetIcon,
     dataTour: "sidebar-prediction-analysis",
+  },
+  {
+    to: ROUTES.predicted,
+    label: AI_PREDICTED_QUESTIONS_LABEL,
+    icon: PredictIcon,
+    dataTour: "sidebar-predicted-exam-paper",
   },
 ];
 

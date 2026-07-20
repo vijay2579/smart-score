@@ -13,6 +13,7 @@ export const CONTENT_API_TAG_TYPES = [
   "MyCreditPayments",
   "SearchInsights",
   "PaywallSettings",
+  "SecuritySettings",
   "AppRating",
   "UserFeedback",
   "AdminFeedback",

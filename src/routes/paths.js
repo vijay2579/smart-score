@@ -41,8 +41,11 @@ export const STARRED_QUESTIONS_LABEL = "Starred questions";
 /** Retrospective repeat-hit analysis for the latest exam (Useful AI insights nav). */
 export const PREDICTION_ANALYSIS_LABEL = "Prediction Analysis";
 
-/** AI-assembled practice papers from past-paper patterns (sidebar). */
-export const MODEL_PAPERS_LABEL = "AI Mock Papers";
+/** Parent nav section for the predicted exam paper tools. */
+export const MODEL_PAPERS_LABEL = "Predicted Exam Paper";
+
+/** Student-facing page for the ranked must-prepare question shortlist. */
+export const AI_PREDICTED_QUESTIONS_LABEL = "Must-prepare for next exam";
 
 /** AI-ranked topic clusters from parsed past papers (sidebar). */
 export const KEY_TOPICS_LABEL = "AI Key Topics";

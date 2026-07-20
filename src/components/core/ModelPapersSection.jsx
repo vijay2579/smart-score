@@ -1,33 +1,63 @@
-import { useEffect, useRef, useState } from "react";
-import { useGetCachedModelPapersQuery, useGenerateModelPapersMutation } from "../../store/contentApi";
-import PdfViewerModal from "./PdfViewerModal";
+import { useEffect, useMemo, useRef, useState } from "react";
+import AiProcessingStatus from "./AiProcessingStatus";
+import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
+import PredictedExamNextSection from "./PredictedExamNextSection";
+import ReportQuestionList from "../report/ReportQuestionList";
+import {
+  useGenerateModelPapersMutation,
+  useGetCachedModelPapersQuery,
+  useGetPapersForSubjectQuery,
+} from "../../store/contentApi";
+import {
+  buildPredictedExamInsufficientDataMessage,
+  hasEnoughDataForPredictedExam,
+} from "../../utils/predictedExamPaper";
+import "../../styles/component/DashboardOverview.scss";
 import "../../styles/core/ModelPapersSection.scss";
+import "../../styles/component/QuestionSetAnalyticsReport.scss";
+import "../../styles/component/ReportQuestionList.scss";
+import "../../styles/component/PredictedExamPaperIntro.scss";
 
-const PAPER_SLOTS = [1, 2, 3];
+const PAPER_NUMBER = 1;
 const POLL_INTERVAL_MS = 4000;
 
-function statusMeta(status) {
-  switch (status) {
-    case "ready":
-      return { label: "Ready", tone: "ready", action: "View" };
-    case "generating":
-      return { label: "Preparing", tone: "generating", action: "Wait…" };
-    case "failed":
-      return { label: "Failed", tone: "failed", action: "N/A" };
-    default:
-      return { label: "Queued", tone: "neutral", action: "Wait…" };
-  }
-}
+const BUILDING_LABELS = {
+  checking: "Checking your past papers…",
+  building: "AI is processing to get your results",
+  refreshing: "AI is refreshing your results",
+};
 
 function errorMessage(err) {
-  return err?.data?.error || err?.message || err?.error || "Couldn't generate model papers. Please try again.";
+  return err?.data?.error || err?.message || err?.error || "Couldn't generate the predicted exam paper. Please try again.";
+}
+
+function normalizeCachedQuestions(paper, subjectId) {
+  const rows = paper?.questions_json?.questions;
+  if (!Array.isArray(rows)) return [];
+  return rows.map((question) => ({
+    id: question.id,
+    subject_id: subjectId,
+    question_text: question.question_text ?? "",
+    content: question.content ?? null,
+    marks: question.marks ?? null,
+    occurrence_count: question.occurrence_count ?? 0,
+    topic_name: question.topic_name ?? "",
+    difficulty: question.difficulty ?? null,
+    question_type: question.question_type ?? null,
+  }));
 }
 
 export default function ModelPapersSection({ subjectId, className = "" }) {
-  const [viewingPaper, setViewingPaper] = useState(null);
   const [generateError, setGenerateError] = useState(null);
   const [pollMs, setPollMs] = useState(0);
   const triggeredSubjectsRef = useRef(new Set());
+  const legacyRegenerateRef = useRef(new Set());
+
+  const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subjectId, {
+    skip: !subjectId,
+  });
+  const completedPaperCount = completedPapers.length;
+  const hasEnoughData = hasEnoughDataForPredictedExam(completedPaperCount);
 
   const { data: papers = [], isFetching } = useGetCachedModelPapersQuery(subjectId, {
     skip: !subjectId,
@@ -35,89 +65,87 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   });
   const [generateModelPapers, { isLoading: isInvoking }] = useGenerateModelPapersMutation();
 
-  const slots = PAPER_SLOTS.map((n) => papers.find((p) => p.paper_number === n) ?? null);
-  const anyGenerating = slots.some((s) => s?.status === "generating");
-  const allReady = slots.every((s) => s?.status === "ready");
+  const paper = papers.find((row) => row.paper_number === PAPER_NUMBER) ?? null;
+  const questions = useMemo(() => normalizeCachedQuestions(paper, subjectId), [paper, subjectId]);
+  const isGenerating = paper?.status === "generating";
+  const isReady = hasEnoughData && paper?.status === "ready" && questions.length > 0;
+  const isLegacyReady = hasEnoughData && paper?.status === "ready" && questions.length === 0;
 
-  const desiredPollMs = subjectId && anyGenerating ? POLL_INTERVAL_MS : 0;
+  const desiredPollMs = subjectId && hasEnoughData && (isGenerating || isInvoking) ? POLL_INTERVAL_MS : 0;
   if (desiredPollMs !== pollMs) setPollMs(desiredPollMs);
 
-  function trigger(id) {
+  function trigger(id, { forceRegenerate = false } = {}) {
     setGenerateError(null);
-    generateModelPapers({ subjectId: id })
+    generateModelPapers({ subjectId: id, forceRegenerate })
       .unwrap()
       .catch((err) => setGenerateError({ subjectId: id, message: errorMessage(err) }));
   }
 
   useEffect(() => {
-    if (!subjectId || isFetching || anyGenerating || allReady) return;
+    if (!subjectId || !hasEnoughData || isFetching || isGenerating || isInvoking) return;
+    if (isReady) return;
+    if (isLegacyReady) {
+      if (legacyRegenerateRef.current.has(subjectId)) return;
+      legacyRegenerateRef.current.add(subjectId);
+      trigger(subjectId, { forceRegenerate: true });
+      return;
+    }
     if (triggeredSubjectsRef.current.has(subjectId)) return;
     triggeredSubjectsRef.current.add(subjectId);
     trigger(subjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot kickoff per subject
-  }, [subjectId, isFetching, anyGenerating, allReady]);
+  }, [subjectId, hasEnoughData, isFetching, isGenerating, isInvoking, isReady, isLegacyReady]);
 
   if (!subjectId) return null;
 
   const currentError = generateError?.subjectId === subjectId ? generateError.message : null;
+  const questionCount = isReady ? questions.length : 40;
+  const insufficientDataMessage = buildPredictedExamInsufficientDataMessage(completedPaperCount);
+  const showInsufficientData = !papersLoading && !hasEnoughData;
+  const listStatus = papersLoading ? "checking" : isLegacyReady ? "refreshing" : !isReady ? "building" : "idle";
+  const buildingLabel = BUILDING_LABELS[listStatus] ?? null;
+  const showQuestionsSection = hasEnoughData && (Boolean(currentError) || !isReady || isReady);
 
   return (
-    <section className={`model-papers-section ${className}`.trim()} aria-label="Model question papers">
-      {currentError && (
-        <div className="model-papers-section__error">
-          {currentError}
-          <button
-            type="button"
-            onClick={() => trigger(subjectId)}
-            disabled={isInvoking}
-            className="model-papers-section__retry"
-          >
-            Try again
-          </button>
+    <section className={`dashboard-hub model-papers-section ${className}`.trim()} aria-label="Must-prepare questions">
+      {hasEnoughData ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
+
+      {showInsufficientData && (
+        <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
+          <p className="dashboard-spotlight__empty-text model-papers-section__empty-message">
+            {insufficientDataMessage}
+          </p>
         </div>
       )}
 
-      <div className="model-papers-section__grid">
-        {slots.map((paper, index) => {
-          const number = index + 1;
-          const meta = statusMeta(paper?.status);
-          const isReady = paper?.status === "ready";
-
-          return (
-            <article
-              key={number}
-              className={`model-papers-section__card${
-                isReady ? " model-papers-section__card--ready" : ""
-              }${paper?.status === "generating" ? " model-papers-section__card--generating" : ""}${
-                paper?.status === "failed" ? " model-papers-section__card--failed" : ""
-              }`}
-            >
-              <span className="model-papers-section__number">{number}</span>
-
-              <div className="model-papers-section__card-main">
-                <h3 className="model-papers-section__card-title">Paper {number}</h3>
-                <span className={`model-papers-section__status model-papers-section__status--${meta.tone}`}>
-                  {meta.label}
-                </span>
-              </div>
-
+      {showQuestionsSection && !showInsufficientData && (
+        <PredictedExamNextSection subjectId={subjectId} questionCount={questionCount} className="model-papers-section__questions">
+          {currentError && (
+            <div className="model-papers-section__error">
+              {currentError}
               <button
                 type="button"
-                disabled={!isReady}
-                onClick={() => setViewingPaper(paper)}
-                className={`model-papers-section__action ${
-                  isReady ? "model-papers-section__action--ready" : "model-papers-section__action--disabled"
-                }`}
+                onClick={() => trigger(subjectId, { forceRegenerate: true })}
+                disabled={isInvoking}
+                className="model-papers-section__retry"
               >
-                {meta.action}
+                Try again
               </button>
-            </article>
-          );
-        })}
-      </div>
+            </div>
+          )}
 
-      {viewingPaper && (
-        <PdfViewerModal pdfUrl={viewingPaper.pdf_url} title={viewingPaper.title} onClose={() => setViewingPaper(null)} />
+          {!isReady && buildingLabel && (
+            <div className="model-papers-section__status-card">
+              <AiProcessingStatus title={buildingLabel} />
+            </div>
+          )}
+
+          {isReady && (
+            <div className="report-question-list-page model-papers-section__list">
+              <ReportQuestionList questions={questions} showRank hideAppearances />
+            </div>
+          )}
+        </PredictedExamNextSection>
       )}
     </section>
   );

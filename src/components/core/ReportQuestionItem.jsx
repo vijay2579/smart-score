@@ -18,6 +18,7 @@ export default function ReportQuestionItem({
   studyMinutes,
   howToAnswer,
   schemeIds,
+  hideAppearances = false,
   omitListWrapper = false,
 }) {
   const marks = Number(question.marks) || 0;
@@ -46,13 +47,15 @@ export default function ReportQuestionItem({
             />
           )}
           {typeLabel && <ReportMetaTile label={typeLabel} className="qs-report__meta-tile--type" />}
-          <PreviousAppearances
-            question={question}
-            chipClassName="qs-report__meta-tile qs-report__meta-tile--occurrence"
-            historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action"
-            mobileHistoryClassName="qs-report__mobile-history"
-            schemeIds={schemeIds}
-          />
+          {!hideAppearances ? (
+            <PreviousAppearances
+              question={question}
+              chipClassName="qs-report__meta-tile qs-report__meta-tile--occurrence"
+              historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action"
+              mobileHistoryClassName="qs-report__mobile-history"
+              schemeIds={schemeIds}
+            />
+          ) : null}
           {isCompoundQuestion(question) && <ReportMetaTile label="Compound" />}
           {studyMinutes != null && <ReportMetaTile label={formatStudyMinutes(studyMinutes)} />}
           {howToAnswer && (

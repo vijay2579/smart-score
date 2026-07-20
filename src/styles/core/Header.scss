@@ -204,4 +204,17 @@
     margin: 0.3125rem 0.25rem;
     border-top: 1px solid rgba(226, 232, 240, 0.9);
   }
+
+  @media (max-width: 767px) {
+    padding: 0 0.75rem;
+
+    &__left {
+      gap: 0.5rem;
+      min-width: 0;
+    }
+
+    &__right {
+      gap: 0.25rem;
+    }
+  }
 }

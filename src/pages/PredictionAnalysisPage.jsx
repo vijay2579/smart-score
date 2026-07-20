@@ -3,14 +3,19 @@ import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
+import PredictionGenerateAction from "../components/predictionAnalysis/PredictionGenerateAction";
 import PredictionStaleReportBanner from "../components/predictionAnalysis/PredictionStaleReportBanner";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
 import {
+  buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
+  buildPredictionGenerateDisabledMessage,
+  buildPredictionGeneratePromptMessage,
+  canGeneratePredictionReport,
   getPredictionCurrentExamLabel,
   getPredictionReportExamLabel,
-  hasPredictionPreviewData,
+  shouldShowPredictionGenerateButton,
 } from "../utils/predictionAnalysis";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
@@ -26,16 +31,72 @@ const PAYWALL_TITLE = (subject) =>
 const PAYWALL_DESCRIPTION =
   "See the full tier breakdown, every repeat hit on the latest paper, and the complete analytics view.";
 
-function renderPredictionIdleState({ error, previewLocked, paywall }) {
+function renderPredictionIdleState({
+  analysis,
+  error,
+  previewLocked,
+  paywall,
+  isAdmin,
+  generateError,
+  isReportGenerating,
+  isRegenerateAction,
+  onGenerate,
+}) {
   if (error) {
-    return buildPredictionAnalysisErrorMessage(error);
+    return (
+      <div className="pred-analysis-empty">
+        <p className="pred-analysis-empty__message">{buildPredictionAnalysisErrorMessage(error)}</p>
+      </div>
+    );
   }
 
   if (previewLocked) {
     return <div className="pred-analysis-empty pred-analysis-empty--paywall">{paywall}</div>;
   }
 
-  return null;
+  const eligibilityMessage = buildEligibilityMessage(analysis);
+  if (eligibilityMessage) {
+    return (
+      <div className="pred-analysis-empty">
+        <p className="pred-analysis-empty__message">{eligibilityMessage}</p>
+      </div>
+    );
+  }
+
+  const promptMessage = buildPredictionGeneratePromptMessage(analysis, {
+    generateError,
+    placement: "inline",
+  });
+  const showGenerateButton = shouldShowPredictionGenerateButton(analysis, { isAdmin });
+  const disabledReason = buildPredictionGenerateDisabledMessage(analysis);
+
+  if (!promptMessage && !showGenerateButton) {
+    return (
+      <div className="pred-analysis-empty">
+        <p className="pred-analysis-empty__message">
+          Prediction analysis is not ready for this subject yet.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pred-analysis-empty pred-analysis-empty--generate">
+      {promptMessage ? <p className="pred-analysis-empty__message">{promptMessage}</p> : null}
+      {showGenerateButton ? (
+        <PredictionGenerateAction
+          className="pred-analysis-empty__actions"
+          buttonClassName="pred-analysis-empty__btn"
+          isRegenerate={isRegenerateAction}
+          isReportGenerating={isReportGenerating}
+          generateError={generateError}
+          disabled={!canGeneratePredictionReport(analysis)}
+          disabledReason={disabledReason}
+          onGenerate={onGenerate}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 export default function PredictionAnalysisPage() {
@@ -43,24 +104,23 @@ export default function PredictionAnalysisPage() {
     subject,
     analysis,
     error,
+    isAdmin,
     isReportGenerating,
     isAnalysisBusy,
     previewLocked,
     pricing,
     isSubjectLoading,
     isRegenerateAction,
+    handleGenerate,
+    generateError,
+    showReportContent,
+    showIdleState,
+    showInlineGenerateIdle,
   } = usePredictionAnalysisGenerate();
 
   const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";
   const currentExamLabel = analysis ? getPredictionCurrentExamLabel(analysis) : getSubjectDisplayName(subject);
   const subjectName = getSubjectDisplayName(subject);
-
-  const showReportContent =
-    Boolean(subject) &&
-    !isSubjectLoading &&
-    hasPredictionPreviewData(analysis, { requireAiReport: previewLocked }) &&
-    !isAnalysisBusy;
-  const showIdleState = Boolean(subject) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
   const [paperOpen, setPaperOpen] = useState(false);
 
   const paywall = previewLocked ? (
@@ -75,9 +135,15 @@ export default function PredictionAnalysisPage() {
   ) : null;
 
   const idleState = renderPredictionIdleState({
+    analysis,
     error,
     previewLocked,
     paywall,
+    isAdmin,
+    generateError,
+    isReportGenerating,
+    isRegenerateAction,
+    onGenerate: handleGenerate,
   });
 
   return (

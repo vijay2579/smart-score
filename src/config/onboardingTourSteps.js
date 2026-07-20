@@ -1,10 +1,12 @@
 import {
   AI_INSIGHTS_NAV_LABEL,
+  AI_PREDICTED_QUESTIONS_LABEL,
   INSIGHTS_LABEL,
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
   MODEL_PAPERS_LABEL,
   PAST_PAPERS_NAV_LABEL,
+  PREDICTION_ANALYSIS_LABEL,
   STARRED_QUESTIONS_LABEL,
   UNIT_SEARCH_LABEL,
 } from "../routes/paths";
@@ -90,10 +92,25 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       bullets: [
         "Top Questions — highest-repeat questions first",
         `${KEY_TOPICS_LABEL} & ${KEYWORD_TRENDS_LABEL} — AI-ranked clusters where marks land`,
-        `${MODEL_PAPERS_LABEL} — AI-built practice papers from real patterns`,
         `Paper Archive & ${STARRED_QUESTIONS_LABEL} — browse papers and save questions to revise`,
       ],
       icon: "globe",
+    },
+    {
+      id: "sidebar-predicted-exam-paper",
+      target: '[data-tour="sidebar-predicted-exam-paper"]',
+      placement: "right",
+      mobilePlacement: "center",
+      openSidebarOnMobile: true,
+      eyebrow: MODEL_PAPERS_LABEL,
+      title: "Your AI-ranked revision shortlist",
+      body: `${AI_PREDICTED_QUESTIONS_LABEL} picks the top 40 unique repeat questions for a subject. Prediction Analysis shows how that shortlist matched the latest real exam.`,
+      bullets: [
+        `${AI_PREDICTED_QUESTIONS_LABEL} — ranked shortlist to revise first`,
+        "Linked to Prediction Analysis for latest-paper proof",
+        "Needs at least five completed past papers per subject",
+      ],
+      icon: "sparkle",
     },
     {
       id: "sidebar-ai-insights",
@@ -103,11 +120,12 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       openSidebarOnMobile: true,
       eyebrow: AI_INSIGHTS_NAV_LABEL,
       title: "Search your syllabus, get a full report",
-      body: `Two tools work together: ${UNIT_SEARCH_LABEL} finds questions for whatever you're studying right now; ${INSIGHTS_LABEL} stores every analytics run for seven days.`,
+      body: `Useful AI insights covers syllabus search, saved reports, prediction proof on the latest exam, and your ranked revision shortlist.`,
       bullets: [
         `${UNIT_SEARCH_LABEL} — paste unit or module notes, get matched questions + AI report`,
         `${INSIGHTS_LABEL} — reopen saved priorities, study plans, and guidance`,
-        "Ideal when your test covers specific chapters, not the whole subject",
+        `${PREDICTION_ANALYSIS_LABEL} — see how repeat predictions matched the latest paper`,
+        `${AI_PREDICTED_QUESTIONS_LABEL} — top 40 ranked questions to revise first`,
       ],
       icon: "book",
     },
@@ -150,7 +168,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       placement: "bottom",
       eyebrow: "Unlock more",
       title: "Upgrade when you need the full bank",
-      body: "Free previews let you explore. Tap the lock in the header to unlock every question, AI mock papers, filters, and extra search credits for syllabus runs.",
+      body: "Free previews let you explore. Tap the lock in the header to unlock every question, your predicted exam paper, filters, and extra search credits for syllabus runs.",
       bullets: [
         "Lock icon appears when the selected subject is paid and locked",
         "Pay per subject — only unlock what you're writing",

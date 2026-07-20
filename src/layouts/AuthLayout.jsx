@@ -5,6 +5,7 @@ import LegalLinkButton from "../components/legal/LegalLinkButton";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/AuthLayout.scss";
 import "../styles/core/SmartScoreLogo.scss";
+import "../styles/core/StudentMobileType.scss";
 
 function TargetIcon(props) {
   return (
@@ -169,8 +170,8 @@ const AI_ENGINES = [
   },
   {
     icon: PaperIcon,
-    label: "Model papers",
-    detail: "Builds full AI mock exams for you.",
+    label: "Predicted paper",
+    detail: "Assembles a likely exam paper from repeat hits.",
     tone: "sky",
   },
 ];
@@ -190,8 +191,8 @@ function AiSpotlight({ compact = false }) {
       </h2>
       <p className="auth-ai-spotlight__message">
         Smart Score combines four specialised AI systems — each handles a
-        different layer of exam prep, so your rankings, predictions, and model
-        papers are sharper than any single model alone.
+        different layer of exam prep, so your rankings, predictions, and predicted exam papers are sharper than any
+        single model alone.
       </p>
       <ul className="auth-ai-spotlight__grid">
         {AI_ENGINES.map(({ icon: Icon, label, detail, tone }) => (
@@ -215,7 +216,7 @@ function AiSpotlight({ compact = false }) {
 
 export default function AuthLayout() {
   return (
-    <div className="auth-backdrop relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
+    <div className="auth-backdrop app-student-surface relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
       <div className="hidden w-full max-w-md lg:block">
         <Link
           to={ROUTES.signIn}

@@ -98,20 +98,6 @@ export function buildPredictionStaleReportMessage(analysis) {
   return `A newer exam (${currentLabel}) is available. You're viewing the report for ${reportLabel}. Regenerate to analyse the latest paper.`;
 }
 
-export function getStudyDepthTiers(analysis) {
-  return resolveStudyDepthReport(analysis).tiers;
-}
-
-export function getStudyDepthTier(analysis, studyQuestionCount) {
-  return getStudyDepthTiers(analysis).find((tier) => tier.study_question_count === studyQuestionCount) ?? null;
-}
-
-export function isStudyDepthAiEnhanced(analysis) {
-  return Boolean(resolveStudyDepthReport(analysis).ai_enhanced);
-}
-
-export const STUDY_DEPTH_COUNTS = [20, 30, 40];
-
 /** VTU papers print 100 or 200 max; summing every sub-part over-counts optional/alternate rows. */
 const STANDARD_EXAM_MAX_MARKS = [100, 200];
 const EXAM_MAX_SNAP_TOLERANCE = 15;
@@ -121,28 +107,6 @@ export function resolveExamMaxMarks(rawTotal) {
   if (!Number.isFinite(total) || total <= 0) return 0;
   const snap = STANDARD_EXAM_MAX_MARKS.find((max) => Math.abs(total - max) <= EXAM_MAX_SNAP_TOLERANCE);
   return snap ?? total;
-}
-
-function normalizeStudyDepthReport(report) {
-  if (!report) return report;
-  const rawTotal = Number(report.total_marks ?? 0);
-  const maxMarks = resolveExamMaxMarks(rawTotal);
-  if (!maxMarks || maxMarks === rawTotal) return report;
-
-  const tiers = (report.tiers ?? []).map((tier) => ({
-    ...tier,
-    marks_rate:
-      maxMarks > 0
-        ? Math.round((Number(tier.covered_marks ?? 0) / maxMarks) * 100)
-        : tier.marks_rate,
-  }));
-
-  return {
-    ...report,
-    total_marks: maxMarks,
-    raw_total_marks: rawTotal,
-    tiers,
-  };
 }
 
 function normalizeRankedQuestion(question) {
@@ -187,7 +151,7 @@ export function getRepeatBankSize(analysis) {
 }
 
 /** Top-N repeat bank rows in official repeat_rank order (matches SQL study tiers). */
-function getStudyPoolByRepeatRank(analysis, limit) {
+export function getStudyPoolByRepeatRank(analysis, limit) {
   const ranked = [...(analysis?.ranked_prior_questions ?? [])]
     .filter((row) => Number(row.repeat_rank) > 0)
     .sort((a, b) => Number(a.repeat_rank) - Number(b.repeat_rank));
@@ -199,211 +163,38 @@ function getStudyPoolByRepeatRank(analysis, limit) {
   return getRankedPriorQuestions(analysis).slice(0, limit);
 }
 
-function latestExamQuestions(analysis) {
-  return analysis?.latest_exam_questions ?? [];
-}
+export function isShortlistPreparedHit(hit, latestRow, poolIds) {
+  if (poolIds.has(String(hit.id))) return true;
 
-function latestQuestionMatchesPool(question, pool) {
-  const poolIds = new Set(pool.map((row) => String(row.id)));
-  const poolTopicIds = new Set(pool.map((row) => String(row.topic_id)).filter((id) => id && id !== "null"));
-  const poolTopicNames = new Set(pool.map((row) => row.topic_name).filter(Boolean));
-
-  if (poolIds.has(String(question.id))) return true;
-  if (question.topic_id && poolTopicIds.has(String(question.topic_id))) return true;
-  if (question.topic_name && poolTopicNames.has(question.topic_name)) return true;
-  if (question.was_predicted && poolIds.has(String(question.id))) return true;
-  return false;
-}
-
-function buildTierFromPool(pool, latestQuestions, studyQuestionCount, totalMarks, totalQuestions) {
-  const poolMarks = pool.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
-  const poolTopics = new Set(pool.map((row) => row.topic_id ?? row.topic_name).filter(Boolean));
-
-  let coveredMarks = 0;
-  let coveredQuestions = 0;
-  const coveredTopicIds = new Set();
-
-  for (const question of latestQuestions) {
-    if (!latestQuestionMatchesPool(question, pool)) continue;
-    coveredMarks += Number(question.marks ?? 0);
-    coveredQuestions += 1;
-    if (question.topic_id ?? question.topic_name) {
-      coveredTopicIds.add(String(question.topic_id ?? question.topic_name));
-    }
-  }
-
-  return {
-    study_question_count: studyQuestionCount,
-    pool_questions: pool.length,
-    pool_marks: poolMarks,
-    avg_repeat_count: pool.length
-      ? Math.round((pool.reduce((sum, row) => sum + row.prior_appearance_count, 0) / pool.length) * 10) / 10
-      : 0,
-    pool_topics: poolTopics.size,
-    exam_topics_covered: coveredTopicIds.size,
-    covered_marks: coveredMarks,
-    covered_questions: coveredQuestions,
-    marks_rate: totalMarks > 0 ? Math.round((coveredMarks / totalMarks) * 100) : 0,
-    question_rate: totalQuestions > 0 ? Math.round((coveredQuestions / totalQuestions) * 100) : 0,
-  };
-}
-
-function enrichTierMarginals(tiers) {
-  return tiers.map((tier, index) => {
-    const previous = index > 0 ? tiers[index - 1] : null;
-    return {
-      ...tier,
-      marginal_marks: Math.max(0, tier.covered_marks - (previous?.covered_marks ?? 0)),
-      marginal_questions: Math.max(0, tier.pool_questions - (previous?.pool_questions ?? 0)),
-    };
-  });
-}
-
-export function computeStudyDepthReport(analysis) {
-  const latestQuestions = latestExamQuestions(analysis);
-  const rawTotalMarks = analysis?.study_depth_report?.total_marks ?? analysis?.latest_exam?.total_marks ?? 0;
-  const totalMarks = resolveExamMaxMarks(rawTotalMarks);
-  const totalQuestions = analysis?.study_depth_report?.total_questions ?? analysis?.latest_exam?.question_count ?? latestQuestions.length;
-  const repeatBankSize = (analysis?.ranked_prior_questions ?? []).length || getRankedPriorQuestions(analysis).length;
-
-  const tiers = enrichTierMarginals(
-    STUDY_DEPTH_COUNTS.map((count) => {
-      const pool = getStudyPoolByRepeatRank(analysis, count);
-      return buildTierFromPool(pool, latestQuestions, count, totalMarks, totalQuestions);
-    }),
+  const matchedPriorId = String(
+    hit.matched_prior_question_id
+    ?? latestRow?.ai_matched_prior_question_id
+    ?? latestRow?.matched_prior_question_id
+    ?? "",
   );
 
-  return normalizeStudyDepthReport({
-    total_marks: totalMarks,
-    raw_total_marks: rawTotalMarks !== totalMarks ? rawTotalMarks : undefined,
-    total_questions: totalQuestions,
-    repeat_bank_size: repeatBankSize,
-    tiers,
-    computed_client_side: true,
-    ai_enhanced: Boolean(analysis?.study_depth_report?.ai_enhanced),
-  });
+  return matchedPriorId !== "" && poolIds.has(matchedPriorId);
 }
 
-export function resolveStudyDepthReport(analysis) {
-  const computed = computeStudyDepthReport(analysis);
-  const serverReport = analysis?.study_depth_report;
+/** Prepared repeat matches on the latest paper linked to the top-N study shortlist pool. */
+export function getShortlistHitsOnLatest(analysis, shortlistSize = 40) {
+  const pool = getStudyPoolByRepeatRank(analysis, shortlistSize);
+  const poolIds = new Set(pool.map((row) => String(row.id)));
+  const latestById = new Map(
+    (analysis?.latest_exam_questions ?? []).map((row) => [String(row.id), row]),
+  );
 
-  if (!serverReport) return computed;
-
-  return normalizeStudyDepthReport({
-    ...computed,
-    ai_enhanced: Boolean(serverReport.ai_enhanced),
-    computed_client_side: true,
-  });
+  return getLatestExamRepeatHits(analysis).filter((hit) =>
+    isShortlistPreparedHit(hit, latestById.get(String(hit.id)), poolIds),
+  );
 }
 
-export function buildStudyDepthChartData(analysis) {
-  const report = resolveStudyDepthReport(analysis);
-  return report.tiers.map((tier) => ({
-    label: `Top ${tier.study_question_count}`,
-    studyCount: tier.study_question_count,
-    coveredMarks: tier.covered_marks,
-    poolMarks: tier.pool_marks,
-    marksRate: tier.marks_rate,
-    marginalMarks: tier.marginal_marks ?? 0,
-  }));
+export function getShortlistHitIdSet(analysis, shortlistSize = 40) {
+  return new Set(getShortlistHitsOnLatest(analysis, shortlistSize).map((hit) => String(hit.id)));
 }
 
-export function buildStudyDepthInsights(analysis) {
-  const report = resolveStudyDepthReport(analysis);
-  const tiers = report.tiers;
-  if (tiers.length === 0) return [];
-
-  const bestValue = [...tiers].sort((a, b) => {
-    const aEff = a.pool_questions > 0 ? a.covered_marks / a.pool_questions : 0;
-    const bEff = b.pool_questions > 0 ? b.covered_marks / b.pool_questions : 0;
-    return bEff - aEff;
-  })[0];
-
-  const tier20 = tiers.find((tier) => tier.study_question_count === 20);
-  const tier40 = tiers.find((tier) => tier.study_question_count === 40);
-  const insights = [];
-
-  if (bestValue) {
-    insights.push({
-      tone: "violet",
-      title: "Best effort-to-payoff",
-      copy: `Top ${bestValue.study_question_count} repeats give about ${bestValue.covered_marks}/${report.total_marks} marks on the latest paper (${bestValue.marks_rate}%).`,
-    });
-  }
-
-  if (tier20 && tier40 && tier40.marginal_marks > 0) {
-    insights.push({
-      tone: "blue",
-      title: "Stretch goal",
-      copy: `Going from 20 to 40 repeats adds about ${tier40.covered_marks - tier20.covered_marks} more marks of coverage for ${tier40.marginal_questions} extra questions.`,
-    });
-  }
-
-  if (tier20?.pool_topics) {
-    insights.push({
-      tone: "green",
-      title: "Topic spread",
-      copy: `Top 20 repeats span ${tier20.pool_topics} topics and touch ${tier20.exam_topics_covered} topics that appeared on the latest exam.`,
-    });
-  }
-
-  return insights;
-}
-
-export function buildPreparednessHeadline({ preparedness, latestPaper, ai_status: aiStatus, ai_headline: aiHeadline }) {
-  if (aiStatus === "ready" && aiHeadline) return aiHeadline;
-
-  const examLabel = formatLatestPaperLabel(latestPaper);
-  const tier20 = preparedness?.tier_20_marks;
-  const totalMarks = preparedness?.total_marks ?? 0;
-
-  if (tier20 != null && totalMarks > 0) {
-    return `If you had revised the top 20 repeat questions before ${examLabel}, you could have been ready for about ${tier20}/${totalMarks} marks on that paper.`;
-  }
-
-  const preparedMarks = preparedness?.prepared_marks ?? 0;
-  const marksRate = preparedness?.marks_rate ?? 0;
-
-  if (totalMarks <= 0) {
-    return `Smart Score already had past-paper data before ${examLabel}.`;
-  }
-
-  return `If you had used Smart Score before ${examLabel}, you could have been ready for about ${preparedMarks}/${totalMarks} marks (${marksRate}%) from data we already had.`;
-}
-
-export function buildPreparednessSummary(analysis) {
-  if (isPredictionAiReady(analysis) && analysis.ai_summary) {
-    return analysis.ai_summary;
-  }
-
-  const examLabel = formatLatestPaperLabel(analysis?.latest_paper);
-  const priorCount = analysis?.prior_paper_count ?? 0;
-  const tier30 = resolveStudyDepthReport(analysis).tiers.find((tier) => tier.study_question_count === 30);
-
-  if (tier30) {
-    return `Built from ${priorCount} past papers before ${examLabel}. Study-depth estimates use the most repeated questions from that window only.`;
-  }
-
-  return `Built from ${priorCount} past papers before ${examLabel}. Rankings use only data that existed before that sitting.`;
-}
-
-export function enrichPreparednessDisplay(analysis) {
-  const preparedness = { ...(analysis?.preparedness ?? {}) };
-  const report = resolveStudyDepthReport(analysis);
-  const tier20 = report.tiers.find((tier) => tier.study_question_count === 20);
-  const tier40 = report.tiers.find((tier) => tier.study_question_count === 40);
-
-  if (tier20) {
-    preparedness.tier_20_marks = tier20.covered_marks;
-    preparedness.tier_20_rate = tier20.marks_rate;
-  }
-  if (tier40) {
-    preparedness.tier_40_marks = tier40.covered_marks;
-    preparedness.tier_40_rate = tier40.marks_rate;
-  }
-
-  return preparedness;
+export function sumTilePreviewMarks(items = []) {
+  return items.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
 }
 
 export function buildEligibilityMessage(analysis) {
@@ -526,35 +317,6 @@ function latestQuestionMatchesPrior(latestQuestion, priorQuestion) {
   return false;
 }
 
-export function computeStudyCoverageBands(analysis) {
-  const latestQuestions = latestExamQuestions(analysis);
-  const pool20 = getStudyPoolByRepeatRank(analysis, 20);
-  const pool30 = getStudyPoolByRepeatRank(analysis, 30);
-  const pool40 = getStudyPoolByRepeatRank(analysis, 40);
-
-  const bands = {
-    20: { questions: 0, marks: 0 },
-    30: { questions: 0, marks: 0 },
-    40: { questions: 0, marks: 0 },
-  };
-
-  for (const question of latestQuestions) {
-    const marks = Number(question.marks ?? 0);
-    if (latestQuestionMatchesPool(question, pool20)) {
-      bands[20].questions += 1;
-      bands[20].marks += marks;
-    } else if (latestQuestionMatchesPool(question, pool30)) {
-      bands[30].questions += 1;
-      bands[30].marks += marks;
-    } else if (latestQuestionMatchesPool(question, pool40)) {
-      bands[40].questions += 1;
-      bands[40].marks += marks;
-    }
-  }
-
-  return bands;
-}
-
 function getStudyTierFromRepeatRank(repeatRank) {
   if (repeatRank == null || repeatRank > 40) return null;
   if (repeatRank <= 20) return 20;
@@ -591,20 +353,20 @@ export function getLatestExamRepeatHits(analysis) {
   return (analysis?.latest_exam_questions ?? [])
     .filter((question) => question.was_predicted || question.ai_prepared)
     .map((question) => {
-      const priorId =
+      const matchedPriorId =
         question.ai_matched_prior_question_id
         ?? question.matched_prior_question_id
-        ?? question.id;
-      const prior = priorById.get(String(priorId));
+        ?? null;
+      const prior = matchedPriorId ? priorById.get(String(matchedPriorId)) : null;
       const repeatRank =
-        getBestRepeatRankForLatestQuestion(analysis, question)
-        ?? getRepeatRankForQuestion(analysis, priorId)
-        ?? getRepeatRankForQuestion(analysis, question.id);
+        (matchedPriorId != null ? getRepeatRankForQuestion(analysis, matchedPriorId) : null)
+        ?? getBestRepeatRankForLatestQuestion(analysis, question);
 
       return {
         id: question.id,
         marks: question.marks,
         topic_name: question.topic_name,
+        matched_prior_question_id: matchedPriorId,
         prior_appearance_count:
           prior?.prior_appearance_count
           ?? question.matched_prior_appearance_count
@@ -617,88 +379,86 @@ export function getLatestExamRepeatHits(analysis) {
     });
 }
 
-/** Repeat hits on the latest paper that are outside the top-40 study shortlist. */
-export function getRepeatHitsOutsideTop40(analysis, hitQuestions = getLatestExamRepeatHits(analysis)) {
-  const pool40 = getStudyPoolByRepeatRank(analysis, 40);
-  const latestById = new Map(
-    (analysis?.latest_exam_questions ?? []).map((row) => [String(row.id), row]),
-  );
-
-  return hitQuestions.filter((hit) => {
-    const latestRow = latestById.get(String(hit.id));
-    if (!latestRow) return true;
-    return !latestQuestionMatchesPool(latestRow, pool40);
-  });
-}
-
+/**
+ * Three canonical, non-overlapping bands used everywhere the full latest
+ * paper is broken down (panel tiles + "View full paper" modal filters):
+ *  - TOP_40: tracked question whose repeat is linked (by id or
+ *    matched_prior_question_id) to the top-40 study shortlist. This is the
+ *    SAME rule as `getShortlistHitsOnLatest` / "Shortlist proof", so this
+ *    band always agrees with the Confidence Note proof numbers.
+ *  - REMAINING: every other tracked question on the paper (repeat or not).
+ *  - NOT_IN_DB: paper slots we don't have digitized at all (synthetic rows,
+ *    never matched against a real question).
+ */
 export const PAPER_STUDY_BANDS = {
-  TOP_20: "20",
-  TOP_30: "30",
-  TOP_40: "40",
-  OUTSIDE: "outside",
-  OTHER: "other",
+  TOP_40: "top40",
+  REMAINING: "remaining",
   NOT_IN_DB: "not_in_db",
 };
 
+/**
+ * Single relatable name for the top-40 study shortlist, reused everywhere it
+ * appears to a student: the "View full paper" modal filter/band, the Latest
+ * Paper Panel tile (Prediction Analysis page), and the Must-prepare page —
+ * so the same list is never called three different things.
+ */
+export const MUST_PREPARE_QUESTIONS_LABEL = "Must-prepare questions";
+
 export const PAPER_STUDY_FILTER_OPTIONS = [
-  { value: "all", label: "All questions" },
-  { value: PAPER_STUDY_BANDS.TOP_20, label: "Top 20" },
-  { value: PAPER_STUDY_BANDS.TOP_30, label: "Top 30 add-on" },
-  { value: PAPER_STUDY_BANDS.TOP_40, label: "Top 40 add-on" },
-  { value: "rest", label: "Rest" },
-  { value: PAPER_STUDY_BANDS.NOT_IN_DB, label: "Not in database" },
+  { value: PAPER_STUDY_BANDS.TOP_40, label: MUST_PREPARE_QUESTIONS_LABEL },
+  { value: PAPER_STUDY_BANDS.REMAINING, label: "Remaining" },
+  { value: PAPER_STUDY_BANDS.NOT_IN_DB, label: "Not in our database" },
 ];
-
-function buildLatestQuestionView(analysis, questionId, appearanceMeta = {}) {
-  const latestRow = (analysis?.latest_exam_questions ?? []).find(
-    (row) => String(row.id) === String(questionId),
-  );
-
-  return (
-    latestRow ?? {
-      id: questionId,
-      topic_id: appearanceMeta.topic_id ?? null,
-      topic_name: appearanceMeta.topic_name ?? null,
-      was_predicted: false,
-      ai_prepared: false,
-    }
-  );
-}
-
-/** Disjoint study band for a latest-paper row (matches coverage tiles). */
-export function classifyLatestPaperQuestion(analysis, questionId, appearanceMeta = {}, hitById = null) {
-  const question = buildLatestQuestionView(analysis, questionId, appearanceMeta);
-  const pool20 = getStudyPoolByRepeatRank(analysis, 20);
-  const pool30 = getStudyPoolByRepeatRank(analysis, 30);
-  const pool40 = getStudyPoolByRepeatRank(analysis, 40);
-
-  if (latestQuestionMatchesPool(question, pool20)) return PAPER_STUDY_BANDS.TOP_20;
-  if (latestQuestionMatchesPool(question, pool30)) return PAPER_STUDY_BANDS.TOP_30;
-  if (latestQuestionMatchesPool(question, pool40)) return PAPER_STUDY_BANDS.TOP_40;
-
-  const isRepeat =
-    Boolean(question.was_predicted || question.ai_prepared)
-    || (hitById && hitById.has(String(questionId)));
-
-  if (isRepeat) return PAPER_STUDY_BANDS.OUTSIDE;
-  return PAPER_STUDY_BANDS.OTHER;
-}
 
 export function paperQuestionMatchesFilter(band, filter) {
   if (!filter || filter === "all") return true;
   if (filter === PAPER_STUDY_BANDS.NOT_IN_DB) return false;
-  if (filter === "rest") return band === PAPER_STUDY_BANDS.OUTSIDE || band === PAPER_STUDY_BANDS.OTHER;
   return band === filter;
 }
 
 export function getPaperStudyBandLabel(band) {
-  if (band === PAPER_STUDY_BANDS.TOP_20) return "Top 20";
-  if (band === PAPER_STUDY_BANDS.TOP_30) return "Top 30 add-on";
-  if (band === PAPER_STUDY_BANDS.TOP_40) return "Top 40 add-on";
-  if (band === PAPER_STUDY_BANDS.OUTSIDE) return "Below top 40";
-  if (band === PAPER_STUDY_BANDS.OTHER) return "Tracked, no repeat";
-  if (band === PAPER_STUDY_BANDS.NOT_IN_DB) return "Not in database";
+  if (band === PAPER_STUDY_BANDS.TOP_40) return MUST_PREPARE_QUESTIONS_LABEL;
+  if (band === PAPER_STUDY_BANDS.REMAINING) return "Remaining";
+  if (band === PAPER_STUDY_BANDS.NOT_IN_DB) return "Not in our database";
   return "";
+}
+
+/** Modal row for any latest-exam-question id — uses paper display when available, else latest-exam data. */
+export function buildModalItemFromLatestExamQuestion(
+  questionId,
+  analysis,
+  questionMetaById = null,
+  { hit = null, band = null } = {},
+) {
+  const latestRow = (analysis?.latest_exam_questions ?? []).find(
+    (row) => String(row.id) === String(questionId),
+  );
+  const paperMeta = questionMetaById?.get?.(String(questionId));
+  const questionNumber = paperMeta?.questionNumber ?? latestRow?.question_number ?? null;
+
+  return {
+    appearance: {
+      id: questionId,
+      question_number: questionNumber,
+      question_text: latestRow?.question_text ?? latestRow?.content ?? null,
+      content: latestRow?.content ?? null,
+      question: {
+        id: questionId,
+        marks: hit?.marks ?? latestRow?.marks ?? 0,
+        question_text: latestRow?.question_text ?? latestRow?.content ?? null,
+        topic: latestRow?.topic_name ? { name: latestRow.topic_name } : null,
+      },
+    },
+    questionId: String(questionId),
+    band,
+    hit,
+    isRepeat: Boolean(hit),
+    isShortlistHit: band === PAPER_STUDY_BANDS.TOP_40,
+    rank: questionNumber,
+    groupLabel: null,
+    subLabel: null,
+    sortOrder: paperMeta?.sortOrder ?? null,
+  };
 }
 
 /** Expected question slots on the printed paper (e.g. 200 for a full VTU paper). */
@@ -711,54 +471,49 @@ export function resolveExpectedLatestPaperQuestionCount(analysis, latestPaperMet
   return Math.max(fromExam, trackedCount);
 }
 
+/**
+ * Ground-truth paper total. When every printed slot is digitized
+ * (`notInDatabase` would be 0), the real max marks IS the sum of tracked
+ * question marks — trusting the declared/snapped exam total instead would
+ * invent marks that belong to no tile (a "not in our system" bucket with 0
+ * questions but >0 marks, which then gets hidden from the UI entirely).
+ * The declared total is only used as a fallback while slots are still
+ * missing, to size the "not in our system" gap.
+ */
+export function resolveLatestPaperTotalMarks(analysis, latestPaperMeta = null) {
+  const expectedTotal = resolveExpectedLatestPaperQuestionCount(analysis, latestPaperMeta);
+  const latestQuestions = analysis?.latest_exam_questions ?? [];
+  const trackedCount = latestQuestions.length;
+  const trackedMarks = latestQuestions.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
+
+  if (expectedTotal <= trackedCount) return trackedMarks;
+
+  const declaredTotalMarks = resolveExamMaxMarks(
+    analysis?.study_depth_report?.total_marks ?? analysis?.latest_exam?.total_marks ?? 0,
+  );
+  return Math.max(declaredTotalMarks, trackedMarks);
+}
+
 /** Disjoint buckets that sum to the expected paper question count. */
 export function computeLatestPaperQuestionPartition(analysis, latestPaperMeta = null) {
   const expectedTotal = resolveExpectedLatestPaperQuestionCount(analysis, latestPaperMeta);
-  const bands = computeStudyCoverageBands(analysis);
   const hitQuestions = getLatestExamRepeatHits(analysis);
-  const hitById = new Map(hitQuestions.map((row) => [String(row.id), row]));
-  const outsideHits = getRepeatHitsOutsideTop40(analysis, hitQuestions);
   const latestQuestions = analysis?.latest_exam_questions ?? [];
   const trackedCount = latestQuestions.length;
 
-  let otherTracked = 0;
-  let otherMarks = 0;
-
-  for (const question of latestQuestions) {
-    const band = classifyLatestPaperQuestion(analysis, question.id, {}, hitById);
-    if (band !== PAPER_STUDY_BANDS.OTHER) continue;
-    otherTracked += 1;
-    otherMarks += Number(question.marks ?? 0);
-  }
-
   const trackedMarks = latestQuestions.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
-  const totalMarks = resolveExamMaxMarks(
-    analysis?.study_depth_report?.total_marks ?? analysis?.latest_exam?.total_marks ?? 0,
-  );
+  const totalMarks = resolveLatestPaperTotalMarks(analysis, latestPaperMeta);
   const notInDatabase = Math.max(0, expectedTotal - trackedCount);
   const notInDatabaseMarks = Math.max(0, totalMarks - trackedMarks);
-
-  const partitionQuestions =
-    bands[20].questions
-    + bands[30].questions
-    + bands[40].questions
-    + outsideHits.length
-    + otherTracked
-    + notInDatabase;
 
   return {
     expectedTotal,
     trackedCount,
     trackedMarks,
     totalMarks,
-    bands,
     hitQuestions,
-    outsideHits,
-    otherTracked,
-    otherMarks,
     notInDatabase,
     notInDatabaseMarks,
-    partitionQuestions,
   };
 }
 
@@ -805,11 +560,8 @@ export function buildLatestPaperTileQuestionLists(
 
   const lists = {
     all: [],
-    20: [],
-    30: [],
-    40: [],
-    outside: [],
-    other: [],
+    top40: [],
+    remaining: [],
     not_in_db: [],
   };
 
@@ -818,15 +570,27 @@ export function buildLatestPaperTileQuestionLists(
     lists.all.push(buildTilePreviewItem(question, hit, questionMetaById));
   }
 
-  for (const question of latestQuestions) {
-    const band = classifyLatestPaperQuestion(analysis, question.id, {}, hitById);
-    const item = buildTilePreviewItem(question, hitById.get(String(question.id)), questionMetaById);
+  // "Top 40" is the SAME pool + matching rule as Shortlist proof
+  // (matched_prior_question_id / id against ranks 1..40) so this tile always
+  // agrees with the Shortlist proof numbers shown above it and with the
+  // "Top 40" filter in the full-paper modal — a single source of truth for
+  // "top 40" everywhere it appears in the UI.
+  const shortlistPool = getStudyPoolByRepeatRank(analysis, 40);
+  const shortlistPoolIds = new Set(shortlistPool.map((row) => String(row.id)));
+  const shortlistHitIds = new Set();
+  for (const hit of hitQuestions) {
+    const latestRow = latestById.get(String(hit.id));
+    if (!isShortlistPreparedHit(hit, latestRow, shortlistPoolIds)) continue;
+    const question = latestRow ?? hit;
+    lists.top40.push(buildTilePreviewItem(question, hit, questionMetaById));
+    shortlistHitIds.add(String(hit.id));
+  }
 
-    if (band === PAPER_STUDY_BANDS.TOP_20) lists[20].push(item);
-    else if (band === PAPER_STUDY_BANDS.TOP_30) lists[30].push(item);
-    else if (band === PAPER_STUDY_BANDS.TOP_40) lists[40].push(item);
-    else if (band === PAPER_STUDY_BANDS.OUTSIDE) lists.outside.push(item);
-    else if (band === PAPER_STUDY_BANDS.OTHER) lists.other.push(item);
+  for (const question of latestQuestions) {
+    if (shortlistHitIds.has(String(question.id))) continue;
+    lists.remaining.push(
+      buildTilePreviewItem(question, hitById.get(String(question.id)), questionMetaById),
+    );
   }
 
   for (let index = 0; index < partition.notInDatabase; index += 1) {
@@ -847,6 +611,92 @@ export function buildLatestPaperTileQuestionLists(
   }
 
   return lists;
+}
+
+/** Tile counts/marks derived from the same preview lists — repeat buckets partition All hits. */
+export function buildLatestPaperTileStats(
+  analysis,
+  latestPaperMeta = null,
+  questionMetaById = null,
+) {
+  const partition = computeLatestPaperQuestionPartition(analysis, latestPaperMeta);
+  const lists = buildLatestPaperTileQuestionLists(analysis, latestPaperMeta, questionMetaById);
+
+  const allRepeats = lists.all;
+  const top40Study = lists.top40;
+  const remaining = lists.remaining;
+  const top40Marks = sumTilePreviewMarks(top40Study);
+  const remainingMarks = sumTilePreviewMarks(remaining);
+  const trackedMarks = top40Marks + remainingMarks;
+
+  const stats = {
+    lists,
+    partition,
+    paperTotalMarks: partition.totalMarks,
+    trackedMarks,
+    allRepeats: {
+      count: allRepeats.length,
+      marks: sumTilePreviewMarks(allRepeats),
+    },
+    top40Study: {
+      count: top40Study.length,
+      marks: top40Marks,
+    },
+    remaining: {
+      count: remaining.length,
+      marks: remainingMarks,
+    },
+    notInDatabase: {
+      count: partition.notInDatabase,
+      marks: partition.notInDatabaseMarks,
+    },
+  };
+
+  stats.validation = validateLatestPaperTileStats(stats);
+  return stats;
+}
+
+/** Sanity checks so tile marks partition the paper total and repeats do not double-count. */
+export function validateLatestPaperTileStats(stats) {
+  const {
+    paperTotalMarks = 0,
+    trackedMarks = 0,
+    allRepeats = { count: 0, marks: 0 },
+    top40Study = { count: 0, marks: 0 },
+    remaining = { count: 0, marks: 0 },
+    notInDatabase = { count: 0, marks: 0 },
+    partition = null,
+  } = stats ?? {};
+
+  const checks = [
+    {
+      id: "tracked_marks_sum",
+      ok: top40Study.marks + remaining.marks === trackedMarks,
+      message: `Top 40 (${top40Study.marks}) + Remaining (${remaining.marks}) = ${trackedMarks} tracked marks`,
+    },
+    {
+      id: "paper_marks_sum",
+      ok: trackedMarks + notInDatabase.marks === paperTotalMarks,
+      message: `Tracked (${trackedMarks}) + not in system (${notInDatabase.marks}) = ${paperTotalMarks} paper marks`,
+    },
+    {
+      id: "tracked_questions_sum",
+      ok:
+        !partition
+        || top40Study.count + remaining.count === partition.trackedCount,
+      message: `Top 40 (${top40Study.count}) + Remaining (${remaining.count}) = ${partition?.trackedCount ?? "—"} tracked questions`,
+    },
+    {
+      id: "repeats_within_paper",
+      ok: allRepeats.marks <= paperTotalMarks,
+      message: `All repeat marks (${allRepeats.marks}) fit within paper total (${paperTotalMarks})`,
+    },
+  ];
+
+  return {
+    valid: checks.every((check) => check.ok),
+    checks,
+  };
 }
 
 export function aiPreparedQuestionsOnLatest(latestExamQuestions = []) {

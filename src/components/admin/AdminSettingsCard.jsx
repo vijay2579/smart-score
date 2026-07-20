@@ -13,6 +13,10 @@ const ICON_TONES = {
     shell: "from-amber-50 to-white",
     icon: "bg-amber-600 shadow-amber-200",
   },
+  indigo: {
+    shell: "from-indigo-50 to-white",
+    icon: "bg-indigo-600 shadow-indigo-200",
+  },
 };
 
 function SectionChevron({ minimized }) {

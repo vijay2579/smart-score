@@ -85,7 +85,7 @@ export function buildPaperEndpoints(builder) {
 
         const { data, error } = await supabase
           .from("model_question_paper")
-          .select("id, paper_number, title, pdf_url, status, generated_at")
+          .select("id, paper_number, title, pdf_url, questions_json, status, generated_at")
           .eq("subject_id", subjectId)
           .order("paper_number", { ascending: true });
 

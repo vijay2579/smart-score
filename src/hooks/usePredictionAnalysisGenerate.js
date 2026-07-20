@@ -7,12 +7,13 @@ import {
   useGetPredictionRetrospectiveAnalysisQuery,
 } from "../store/contentApi";
 import {
+  canGeneratePredictionReport,
+  hasPredictionPreviewData,
   isPredictionAiGenerating,
   isPredictionAiReady,
   isPredictionPreviewLocked,
   isPredictionRegenerateAction,
   isPredictionReportStale,
-  canGeneratePredictionReport,
 } from "../utils/predictionAnalysis";
 
 const AI_POLL_INTERVAL_MS = 4000;
@@ -102,6 +103,14 @@ export default function usePredictionAnalysisGenerate() {
   );
   const displayAnalysis = isSubjectLoading ? null : analysis;
 
+  const showReportContent =
+    Boolean(subject?.id) &&
+    !isSubjectLoading &&
+    hasPredictionPreviewData(displayAnalysis, { requireAiReport: previewLocked }) &&
+    !isAnalysisBusy;
+  const showIdleState = Boolean(subject?.id) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
+  const showInlineGenerateIdle = showIdleState && !previewLocked && !error;
+
   useEffect(() => {
     const nextPoll = subject?.id && aiGenerating ? AI_POLL_INTERVAL_MS : 0;
     setPollMs(nextPoll);
@@ -170,5 +179,8 @@ export default function usePredictionAnalysisGenerate() {
     accessLoading,
     pricing,
     isRegenerateAction: isPredictionRegenerateAction(displayAnalysis, { isAdmin }),
+    showReportContent,
+    showIdleState,
+    showInlineGenerateIdle,
   };
 }

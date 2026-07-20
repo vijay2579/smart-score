@@ -30,7 +30,7 @@ const MIN_PAPERS_DEFAULT = 5;
 const MIN_QUESTIONS_DEFAULT = 1;
 
 const STATUS_FILTER_OPTIONS = [
-  { value: "ready", label: "Ready (3/3)" },
+  { value: "ready", label: "Ready" },
   { value: "partial", label: "Partial" },
   { value: "failed", label: "Failed" },
   { value: "none", label: "Not generated" },
@@ -44,7 +44,7 @@ const STATUS_LABELS = {
     }
     return "none";
   },
-  ready: "Ready (3/3)",
+  ready: "Ready",
   partial: "Partial",
   failed: "Failed",
   generating: "Generating",
@@ -58,7 +58,13 @@ function normalizeReportStatus(status) {
 function isGenerationSuccess(result) {
   const papers = result?.papers ?? [];
   if (result?.status === "generating") return true;
-  return papers.length >= 3 && papers.every((paper) => paper.status === "ready");
+  return papers.some(
+    (paper) =>
+      paper.paper_number === 1
+      && paper.status === "ready"
+      && Array.isArray(paper.questions_json?.questions)
+      && paper.questions_json.questions.length > 0,
+  );
 }
 
 export default function ModelPapersBulkCard() {
@@ -201,7 +207,7 @@ export default function ModelPapersBulkCard() {
       if (!isGenerationSuccess(result)) {
         showToast(`Retry failed for ${row.subject_name}.`, { type: "error" });
       } else {
-        showToast(`Generated model papers for ${row.subject_name}.`);
+        showToast(`Generated predicted exam paper for ${row.subject_name}.`);
       }
       refetch();
     } catch {
@@ -225,8 +231,8 @@ export default function ModelPapersBulkCard() {
       compact
       forceExpanded={running}
       minimizedDescription={minimizedDescription}
-      title="AI Mock Papers — bulk generate"
-      description="~30–60s per subject · 3 PDFs · keep tab open"
+      title="Predicted Exam Paper — bulk generate"
+      description="~15–30s per subject · top 40 questions · keep tab open"
       className="mt-6"
     >
       <div className="space-y-2 px-4 py-3">
@@ -257,7 +263,7 @@ export default function ModelPapersBulkCard() {
               disabled={running || forceRegenerate}
               onChange={(event) => setSkipReady(event.target.checked)}
               label="Skip ready"
-              title="Leave subjects that already have all 3 PDFs cached"
+              title="Leave subjects that already have a cached predicted exam paper"
             />
             <CompactCheckbox
               checked={forceRegenerate}
@@ -386,7 +392,7 @@ export default function ModelPapersBulkCard() {
                       <th className="px-3 py-2">Subject</th>
                       <th className="px-3 py-2">Papers</th>
                       <th className="px-3 py-2">Qs</th>
-                      <th className="px-3 py-2">PDFs</th>
+                      <th className="px-3 py-2">Paper</th>
                       <th className="px-3 py-2">Status</th>
                       <th className="px-3 py-2 text-right">Action</th>
                     </tr>
@@ -410,7 +416,7 @@ export default function ModelPapersBulkCard() {
                           <td className="px-3 py-2 font-semibold tabular-nums">{row.completed_paper_count}</td>
                           <td className="px-3 py-2 tabular-nums">{row.question_count}</td>
                           <td className="px-3 py-2 font-semibold tabular-nums">
-                            {row.papers_ready_count ?? 0}/3
+                            {row.papers_ready_count ?? 0}/1
                           </td>
                           <td className="px-3 py-2">
                             <span className={`${BADGE} ${badge.variant}`}>{badge.label}</span>

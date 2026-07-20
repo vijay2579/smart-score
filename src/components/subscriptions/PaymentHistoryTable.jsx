@@ -143,23 +143,25 @@ export default function PaymentHistoryTable({ payments, profile, user, paymentQu
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="subs-billing__icon-btn"
+                        className="subs-billing__icon-btn subs-billing__icon-btn--view"
                         aria-label="View invoice PDF"
                         title="View invoice PDF"
                         onClick={() => setViewInvoice(invoice)}
                       >
                         <ViewIcon className="subs-billing__invoice-icon" />
+                        <span className="subs-billing__action-text">View</span>
                       </AppButton>
                       <AppButton
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="subs-billing__icon-btn"
+                        className="subs-billing__icon-btn subs-billing__icon-btn--download"
                         aria-label="Download invoice PDF"
                         title="Download invoice PDF"
                         onClick={() => handleDownload(invoice)}
                       >
                         <DownloadIcon className="subs-billing__invoice-icon" />
+                        <span className="subs-billing__action-text">Download</span>
                       </AppButton>
                     </div>
                   </td>

@@ -1139,8 +1139,25 @@
     }
 
     // Compact meta row: abbreviate marks, drop the least essential
-    // tiles, and pull the star out of flow so chips get the width
-    // it was reserving.
+    // tiles, icon-only previous appearances, history panel below chips.
+    &__matched-meta {
+      flex-wrap: wrap;
+      gap: 0.25rem;
+
+      .previous-appearances__chips {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+      }
+    }
+
+    &__meta-tile {
+      flex-shrink: 0;
+      padding: 0.2rem 0.4rem;
+      font-size: 0.625rem;
+      min-height: 1.625rem;
+      box-sizing: border-box;
+    }
+
     &__meta-tile-full {
       display: none;
     }
@@ -1154,14 +1171,26 @@
       display: none;
     }
 
-    // Occurrence chip stays visible but collapses to "4×" instead of
-    // "Appeared 4×" to save width.
-    .previous-appearances__occurrence-full {
-      display: none;
+    &__meta-tile--action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.625rem;
+      height: 1.625rem;
+      min-width: 1.625rem;
+      padding: 0 !important;
+      box-sizing: border-box;
+
+      svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
     }
 
-    .previous-appearances__occurrence-compact {
-      display: inline;
+    &__meta-tile--occurrence {
+      padding: 0.2rem 0.35rem;
+      min-height: 1.625rem;
+      box-sizing: border-box;
     }
 
     &__matched-item {
