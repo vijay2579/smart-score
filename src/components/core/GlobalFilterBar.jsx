@@ -22,7 +22,6 @@ import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
 import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
 import SubjectMismatchPopover from "../syllabus/SubjectMismatchPopover";
-import PredictionFilterGenerateButton from "../predictionAnalysis/PredictionFilterGenerateButton";
 import "../../styles/core/GlobalFilterBar.scss";
 
 function XIcon(props) {
@@ -216,10 +215,7 @@ export default function GlobalFilterBar() {
             }${isPredictionCompactBar ? " global-filter-bar__subject--prediction" : ""}`}
           >
             {isPredictionCompactBar ? (
-              <div className="global-filter-bar__subject-prediction">
-                <SubjectPicker bar className="w-full" />
-                <PredictionFilterGenerateButton />
-              </div>
+              <SubjectPicker bar className="w-full" />
             ) : (
               <>
                 <SubjectPicker bar className="w-full" />

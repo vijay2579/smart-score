@@ -3,10 +3,7 @@ import AiProcessingStatus from "./AiProcessingStatus";
 import { SparkleIcon } from "../icons";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
-import {
-  buildEligibilityMessage,
-  isPredictionAiReady,
-} from "../../utils/predictionAnalysis";
+import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
 import {
   buildTop40ShortlistSummary,
   PREDICTED_SHORTLIST_SIZE,
@@ -29,10 +26,20 @@ export default function PredictedExamPaperProofSection({ subjectId }) {
     { skip: !subjectId },
   );
 
-  const summary = buildTop40ShortlistSummary(analysis);
-  const eligibilityMessage = buildEligibilityMessage(analysis);
-  const proofReady = Boolean(analysis?.eligible && (isPredictionAiReady(analysis) || summary?.hasProof));
-  const proofLoading = Boolean(subjectId && analysisLoading);
+  const reportReady = isMustPrepareReportReady(analysis);
+  const summary = reportReady ? buildTop40ShortlistSummary(analysis) : null;
+
+  if (!subjectId) return null;
+  if (analysisLoading && !reportReady) {
+    return (
+      <section className="predicted-exam-proof" aria-label="Past prediction proof">
+        <div className="predicted-exam-proof__card">
+          <AiProcessingStatus className="predicted-exam-proof__status" />
+        </div>
+      </section>
+    );
+  }
+  if (!reportReady || !summary) return null;
 
   return (
     <section className="predicted-exam-proof" aria-label="Past prediction proof">
@@ -49,80 +56,59 @@ export default function PredictedExamPaperProofSection({ subjectId }) {
           </p>
         </header>
 
-        {proofLoading ? (
-          <AiProcessingStatus className="predicted-exam-proof__status" />
-        ) : proofReady && summary?.hasProof ? (
-          <div className="predicted-exam-proof__body">
-            <div className="predicted-exam-proof__metrics" aria-label="Prediction proof summary">
-              <ProofMetric value={PREDICTED_SHORTLIST_SIZE} label="Predicted" tone="violet" />
-              <ProofMetric value={summary.hitCount} label="Appeared" tone="indigo" />
-              <ProofMetric
-                value={summary.totalMarks > 0 ? `${summary.hitMarks}/${summary.totalMarks}` : summary.hitMarks}
-                label={summary.totalMarks > 0 ? "Marks (incl. optional)" : "Marks"}
-                tone="blue"
-              />
-              {summary.hitRate > 0 ? (
-                <ProofMetric value={`${summary.hitRate}%`} label="Of paper" tone="amber" />
-              ) : null}
-            </div>
-
-            <p className="predicted-exam-proof__story">
-              We predicted <strong>{PREDICTED_SHORTLIST_SIZE} questions</strong> from past papers — the same shortlist
-              in <strong>{PREDICTION_ANALYSIS_LABEL}</strong> — and <strong>{summary.hitCount} questions</strong> matched
-              on the <strong>{summary.examLabel}</strong> paper, worth{" "}
-              <strong>{summary.marksContext.marksLabel}</strong>
-              {summary.marksContext.totalContext ? (
-                <span className="predicted-exam-proof__marks-note">
-                  {" "}
-                  ({summary.marksContext.totalContext})
-                </span>
-              ) : null}
-              {summary.hitRate > 0 ? (
-                <>
-                  {" "}
-                  — about <strong>{summary.hitRate}%</strong> of that paper your senior batchmate could have prepared
-                  straight from this list
-                </>
-              ) : null}
-              .
-            </p>
-
-            <div className="predicted-exam-proof__foot">
-              <Link to={ROUTES.predictionAnalysis} className="predicted-exam-proof__cta">
-                See full breakdown in {PREDICTION_ANALYSIS_LABEL}
-                <span className="predicted-exam-proof__cta-arrow" aria-hidden="true">
-                  →
-                </span>
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="predicted-exam-proof__body">
-            <p className="predicted-exam-proof__story">
-              We predicted <strong>{PREDICTED_SHORTLIST_SIZE} questions</strong> from past papers — the same shortlist
-              in <strong>{PREDICTION_ANALYSIS_LABEL}</strong>.{" "}
-              {eligibilityMessage
-                ? eligibilityMessage
-                : `Open ${PREDICTION_ANALYSIS_LABEL} to see how many of those questions appeared on the latest paper, with marks breakdown.`}
-            </p>
-
-            {summary?.examLabel ? (
+        <div className="predicted-exam-proof__body">
+          {summary.hasProof ? (
+            <>
               <div className="predicted-exam-proof__metrics" aria-label="Prediction proof summary">
                 <ProofMetric value={PREDICTED_SHORTLIST_SIZE} label="Predicted" tone="violet" />
-                <ProofMetric value={summary.examLabel} label="Latest exam" tone="indigo" />
+                <ProofMetric value={summary.hitCount} label="Appeared" tone="indigo" />
+                <ProofMetric
+                  value={summary.totalMarks > 0 ? `${summary.hitMarks}/${summary.totalMarks}` : summary.hitMarks}
+                  label={summary.totalMarks > 0 ? "Marks (incl. optional)" : "Marks"}
+                  tone="blue"
+                />
+                {summary.hitRate > 0 ? (
+                  <ProofMetric value={`${summary.hitRate}%`} label="Of paper" tone="amber" />
+                ) : null}
               </div>
-            ) : null}
 
-            <div className="predicted-exam-proof__foot">
-              <Link to={ROUTES.predictionAnalysis} className="predicted-exam-proof__cta">
-                Open {PREDICTION_ANALYSIS_LABEL}
-                <span className="predicted-exam-proof__cta-arrow" aria-hidden="true">
-                  →
-                </span>
-              </Link>
-            </div>
+              <p className="predicted-exam-proof__story">
+                We predicted <strong>{PREDICTED_SHORTLIST_SIZE} questions</strong> from past papers — the same shortlist
+                in <strong>{PREDICTION_ANALYSIS_LABEL}</strong> — and <strong>{summary.hitCount} questions</strong> matched
+                on the <strong>{summary.examLabel}</strong> paper, worth{" "}
+                <strong>{summary.marksContext.marksLabel}</strong>
+                {summary.marksContext.totalContext ? (
+                  <span className="predicted-exam-proof__marks-note">
+                    {" "}
+                    ({summary.marksContext.totalContext})
+                  </span>
+                ) : null}
+                {summary.hitRate > 0 ? (
+                  <>
+                    {" "}
+                    — about <strong>{summary.hitRate}%</strong> of that paper your senior batchmate could have prepared
+                    straight from this list
+                  </>
+                ) : null}
+                .
+              </p>
+            </>
+          ) : (
+            <p className="predicted-exam-proof__story">
+              Your {PREDICTION_ANALYSIS_LABEL} shortlist is ready for <strong>{summary.examLabel}</strong>. Open the full
+              report to see repeat hits and marks breakdown on the latest paper.
+            </p>
+          )}
+
+          <div className="predicted-exam-proof__foot">
+            <Link
+              to={ROUTES.predictionAnalysis}
+              className="app-btn app-btn--primary app-btn--sm predicted-exam-proof__cta"
+            >
+              See full breakdown in {PREDICTION_ANALYSIS_LABEL}
+            </Link>
           </div>
-        )}
+        </div>
       </div>
     </section>
   );

@@ -20,6 +20,7 @@ import {
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
+import "../styles/core/PageActionFooter.scss";
 
 function getSubjectDisplayName(subject) {
   return subjectDisplayName(subject);
@@ -52,9 +53,6 @@ function renderPredictionIdleState({
   paywall,
   isAdmin,
   generateError,
-  isReportGenerating,
-  isRegenerateAction,
-  onGenerate,
 }) {
   if (error) {
     return (
@@ -84,7 +82,6 @@ function renderPredictionIdleState({
   }
 
   const showGenerateButton = shouldShowPredictionGenerateButton(analysis, { isAdmin });
-  const disabledReason = buildPredictionGenerateDisabledMessage(analysis);
   const compactMessage = buildCompactReportPromptMessage(analysis, { generateError });
 
   if (!showGenerateButton) {
@@ -104,18 +101,7 @@ function renderPredictionIdleState({
       badge="AI report"
       title="Generate your prediction report"
       message={compactMessage}
-    >
-      <PredictionGenerateAction
-        isRegenerate={isRegenerateAction}
-        isReportGenerating={isReportGenerating}
-        generateError={generateError}
-        disabled={!canGeneratePredictionReport(analysis)}
-        disabledReason={disabledReason}
-        onGenerate={onGenerate}
-        errorClassName="pred-report-prompt__error"
-        disabledReasonClassName="pred-report-prompt__hint"
-      />
-    </PredictionReportPrompt>
+    />
   );
 }
 
@@ -152,6 +138,12 @@ export default function PredictionAnalysisPage() {
     />
   ) : null;
 
+  const showGenerateButton =
+    Boolean(subject) &&
+    !isSubjectLoading &&
+    shouldShowPredictionGenerateButton(analysis, { isAdmin });
+  const generateDisabledReason = buildPredictionGenerateDisabledMessage(analysis);
+
   const idleState = renderPredictionIdleState({
     analysis,
     error,
@@ -159,60 +151,77 @@ export default function PredictionAnalysisPage() {
     paywall,
     isAdmin,
     generateError,
-    isReportGenerating,
-    isRegenerateAction,
-    onGenerate: handleGenerate,
   });
 
   return (
     <>
-      <QuestionListPageShell
-        subject={subject}
-        isLoading={isSubjectLoading}
-        loadingLabel="Loading prediction analysis…"
-        loadingDetail={
-          subjectName
-            ? `Fetching report data for ${subjectName}. Your previous subject’s report is hidden until the new one is ready.`
-            : null
-        }
-        noSubjectMessage="Select a subject to see latest-exam readiness."
-        emptyMessage={showIdleState ? idleState : null}
-        emptyClassName="pred-report-prompt-wrap"
-        hasSourceItems={showReportContent}
-        hasVisibleItems={showReportContent}
-      >
-        {showReportContent && (
-          <div className="dashboard-overview">
-            <section
-              className={`dashboard-hub${previewLocked ? " dashboard-hub--preview" : ""}`}
-              aria-label="Prediction analysis"
-            >
-              <PredictionStaleReportBanner analysis={analysis} />
-              <header className="dashboard-hub__intro">
-                <PredictionConfidenceNote
-                  analysis={analysis}
-                  examLabel={reportExamLabel}
-                  previewLocked={previewLocked}
-                  subject={subject}
-                  onViewPaper={() => setPaperOpen(true)}
-                />
-              </header>
+      <div className="page-with-action-footer pred-analysis-page">
+        <div className="page-with-action-footer__scroll">
+          <QuestionListPageShell
+            subject={subject}
+            isLoading={isSubjectLoading}
+            loadingLabel="Loading prediction analysis…"
+            loadingDetail={
+              subjectName
+                ? `Fetching report data for ${subjectName}. Your previous subject’s report is hidden until the new one is ready.`
+                : null
+            }
+            noSubjectMessage="Select a subject to see latest-exam readiness."
+            emptyMessage={showIdleState ? idleState : null}
+            emptyClassName="pred-report-prompt-wrap"
+            hasSourceItems={showReportContent}
+            hasVisibleItems={showReportContent}
+          >
+            {showReportContent && (
+              <div className="dashboard-overview">
+                <section
+                  className={`dashboard-hub${previewLocked ? " dashboard-hub--preview" : ""}`}
+                  aria-label="Prediction analysis"
+                >
+                  <PredictionStaleReportBanner analysis={analysis} />
+                  <header className="dashboard-hub__intro">
+                    <PredictionConfidenceNote
+                      analysis={analysis}
+                      examLabel={reportExamLabel}
+                      previewLocked={previewLocked}
+                      subject={subject}
+                      onViewPaper={() => setPaperOpen(true)}
+                    />
+                  </header>
 
-              <div className="dashboard-hub__spotlight">
-                <PredictionStudyDepthReport
-                  analysis={analysis}
-                  subjectId={subject?.id}
-                  subject={subject}
-                  previewLocked={previewLocked}
-                  paywall={paywall}
-                  paperOpen={paperOpen}
-                  onPaperOpenChange={setPaperOpen}
-                />
+                  <div className="dashboard-hub__spotlight">
+                    <PredictionStudyDepthReport
+                      analysis={analysis}
+                      subjectId={subject?.id}
+                      subject={subject}
+                      previewLocked={previewLocked}
+                      paywall={paywall}
+                      paperOpen={paperOpen}
+                      onPaperOpenChange={setPaperOpen}
+                    />
+                  </div>
+                </section>
               </div>
-            </section>
+            )}
+          </QuestionListPageShell>
+        </div>
+
+        {showGenerateButton ? (
+          <div className="page-action-footer pred-analysis-page__footer">
+            <PredictionGenerateAction
+              fullWidth
+              isRegenerate={isRegenerateAction}
+              isReportGenerating={isReportGenerating}
+              generateError={generateError}
+              disabled={!canGeneratePredictionReport(analysis)}
+              disabledReason={generateDisabledReason}
+              onGenerate={handleGenerate}
+              errorClassName="pred-analysis-page__footer-error"
+              disabledReasonClassName="pred-analysis-page__footer-hint"
+            />
           </div>
-        )}
-      </QuestionListPageShell>
+        ) : null}
+      </div>
 
       {subject && isReportGenerating && (
         <PredictionAnalysisGeneratingOverlay

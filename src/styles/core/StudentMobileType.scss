@@ -8,8 +8,7 @@ $student-mobile-max: 639px;
     // ── Hub heroes (overview, subscriptions, insights, model papers) ──
     .dashboard-hub,
     .subs-hub,
-    .insights-page,
-    .auth-ai-spotlight {
+    .insights-page {
       &__badge,
       &__eyebrow {
         font-size: 0.5625rem;
@@ -306,16 +305,6 @@ $student-mobile-max: 639px;
 
       &__text {
         font-size: 0.6875rem;
-      }
-    }
-
-    .auth-ai-spotlight {
-      &__chip-label {
-        font-size: 0.625rem;
-      }
-
-      &__chip-detail {
-        font-size: 0.5625rem;
       }
     }
 

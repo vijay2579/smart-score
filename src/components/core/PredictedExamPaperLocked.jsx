@@ -1,12 +1,15 @@
+import { Link } from "react-router-dom";
 import SubjectPaywall from "./SubjectPaywall";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
-import { useGetPapersForSubjectQuery } from "../../store/contentApi";
+import { useGetPapersForSubjectQuery, useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
+import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
 import {
   buildPredictedExamInsufficientDataMessage,
   hasEnoughDataForPredictedExam,
 } from "../../utils/predictedExamPaper";
+import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
 import "../../styles/component/DashboardOverview.scss";
 import "../../styles/core/ModelPapersSection.scss";
 import "../../styles/component/PredictedExamPaperIntro.scss";
@@ -45,13 +48,20 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
   const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId,
   });
+  const { data: analysis, isFetching: analysisLoading } = useGetPredictionRetrospectiveAnalysisQuery(
+    { subjectId, schemeIds: [] },
+    { skip: !subjectId },
+  );
   const completedPaperCount = completedPapers.length;
   const hasEnoughData = hasEnoughDataForPredictedExam(completedPaperCount);
   const showInsufficientData = !papersLoading && !hasEnoughData;
+  const reportReady = isMustPrepareReportReady(analysis);
+  const showReportPrompt =
+    hasEnoughData && !showInsufficientData && !analysisLoading && !reportReady;
 
   return (
     <section className="dashboard-hub predicted-exam-lock" aria-label="Must-prepare questions preview">
-      {hasEnoughData ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
+      {hasEnoughData && reportReady ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
 
       {showInsufficientData && (
         <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
@@ -61,8 +71,25 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
         </div>
       )}
 
-      {!showInsufficientData && hasEnoughData && (
-        <PredictedExamNextSection subjectId={subjectId} questionCount={40} className="predicted-exam-lock__next">
+      {showReportPrompt && (
+        <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
+          <p className="dashboard-spotlight__empty-text model-papers-section__empty-message">
+            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — must-prepare questions unlock here
+            once that report is ready.
+          </p>
+          <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">
+            Open {PREDICTION_ANALYSIS_LABEL}
+          </Link>
+        </div>
+      )}
+
+      {!showInsufficientData && hasEnoughData && reportReady && (
+        <PredictedExamNextSection
+          subjectId={subjectId}
+          questionCount={40}
+          analysisReady
+          className="predicted-exam-lock__next"
+        >
           <div className="predicted-exam-lock__preview" aria-hidden="true">
             <ul className="predicted-exam-lock__preview-list">
               {PREVIEW_ROWS.map((row) => (

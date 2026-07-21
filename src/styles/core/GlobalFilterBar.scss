@@ -65,13 +65,6 @@ $filter-bar-breakpoint: 768px;
       display: none;
     }
 
-    @media (max-width: ($filter-bar-breakpoint - 1px)) {
-      max-height: min(46dvh, 17.5rem);
-      overflow-x: hidden;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-    }
-
     .global-filter-bar__row {
       flex-direction: column;
       align-items: stretch;
@@ -85,104 +78,6 @@ $filter-bar-breakpoint: 768px;
     .global-filter-bar__subject--prediction {
       flex: 0 0 auto;
       max-width: none;
-      width: 100%;
-    }
-
-    .global-filter-bar__subject-card {
-      @media (max-width: ($filter-bar-breakpoint - 1px)) {
-        min-height: 0;
-      }
-    }
-
-    .global-filter-bar__subject-cascade {
-      @media (max-width: ($filter-bar-breakpoint - 1px)) {
-        min-height: 0;
-      }
-    }
-
-    .global-filter-bar__prediction-footer {
-      flex-shrink: 0;
-    }
-  }
-
-  &__subject-prediction {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    overflow: visible;
-    border-radius: 0.875rem;
-    border: 1px solid rgba(147, 197, 253, 0.65);
-    background: linear-gradient(145deg, #ffffff 0%, #f8fbff 100%);
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 0 0 1px rgba(255, 255, 255, 0.8) inset,
-      0 6px 16px -8px rgba(37, 99, 235, 0.22);
-
-    .global-filter-bar__subject-card {
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
-      background: transparent;
-    }
-  }
-
-  &__prediction-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem 0.75rem;
-    padding: 0.5rem 0.75rem 0.625rem;
-    border-top: 1px dashed rgba(147, 197, 253, 0.55);
-    background: rgba(239, 246, 255, 0.72);
-  }
-
-  &__prediction-hint {
-    flex: 1 1 12rem;
-    min-width: 0;
-    margin: 0;
-    font-size: 0.6875rem;
-    line-height: 1.45;
-    text-align: left;
-    color: #64748b;
-
-    @media (max-width: ($filter-bar-breakpoint - 1px)) {
-      flex: 1 1 100%;
-      font-size: 0.75rem;
-      line-height: 1.5;
-    }
-  }
-
-  &__prediction-actions {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-left: auto;
-
-    @media (max-width: ($filter-bar-breakpoint - 1px)) {
-      width: 100%;
-      margin-left: 0;
-    }
-  }
-
-  &__prediction-error {
-    margin: 0;
-    max-width: 5rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: #dc2626;
-  }
-
-  &__prediction-btn {
-    white-space: nowrap;
-
-    @media (max-width: ($filter-bar-breakpoint - 1px)) {
       width: 100%;
     }
   }

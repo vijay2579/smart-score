@@ -15,6 +15,11 @@ export function isPredictionAiReady(analysis) {
   return analysis?.ai_status === "ready" && Boolean(analysis?.ai_summary);
 }
 
+/** Must-prepare / proof blocks only after a saved prediction analysis report exists. */
+export function isMustPrepareReportReady(analysis) {
+  return isPredictionAiReady(analysis);
+}
+
 function isPredictionAiFailed(analysis) {
   return analysis?.ai_status === "failed";
 }
@@ -243,16 +248,13 @@ export function buildPredictionAnalysisErrorMessage(error) {
 
 export function buildPredictionGeneratePromptMessage(
   analysis,
-  { generateError, placement = "toolbar" } = {},
+  { generateError } = {},
 ) {
   if (!analysis || isPredictionAiReady(analysis)) return null;
   if (!analysis.eligible) return null;
 
   const examLabel = getPredictionCurrentExamLabel(analysis);
-  const actionHint =
-    placement === "inline"
-      ? "Tap Generate report below"
-      : "Click Generate report above";
+  const actionHint = "Tap Generate report below";
 
   if (generateError) {
     return `Report generation failed. ${actionHint} to try again for ${examLabel}.`;

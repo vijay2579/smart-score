@@ -171,36 +171,9 @@
 
   &__cta {
     display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    border-radius: 9999px;
-    border: 1px solid rgba(v.$blue-300, 0.55);
-    background: rgba(255, 255, 255, 0.92);
-    padding: 0.25rem 0.5625rem;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    color: v.$blue-700;
+    width: auto;
+    justify-content: center;
     text-decoration: none;
-    transition:
-      border-color 0.15s ease,
-      color 0.15s ease,
-      background 0.15s ease;
-
-    &:hover {
-      border-color: rgba(v.$blue-400, 0.85);
-      background: v.$blue-50;
-      color: v.$blue-800;
-    }
-
-    &:focus-visible {
-      outline: 2px solid rgba(v.$blue-400, 0.85);
-      outline-offset: 2px;
-    }
-  }
-
-  &__cta-arrow {
-    font-size: 0.75rem;
-    line-height: 1;
   }
 }
 
@@ -493,7 +466,6 @@
 
     &__cta {
       width: 100%;
-      justify-content: center;
     }
   }
 

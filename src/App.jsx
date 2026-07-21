@@ -12,7 +12,6 @@ import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import { useAuth } from "./context/AuthContext";
-import AiCreditBadge from "./components/core/AiCreditBadge";
 import ConnectivityListener from "./components/core/ConnectivityListener";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
@@ -300,7 +299,6 @@ function App() {
           </OnboardingTourProvider>
         </PaywallSettingsProvider>
       </AuthProvider>
-      <AiCreditBadge />
     </ToastProvider>
   );
 }

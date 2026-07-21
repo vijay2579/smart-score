@@ -1,6 +1,7 @@
 import Loader from "./Loader";
 import PageShell from "./PageShell";
 import { EMPTY_STATE } from "../../styles/ui";
+import "../../styles/core/QuestionListPageShell.scss";
 
 /**
  * Shared subject-gated loading / empty states for question list pages.
@@ -24,8 +25,8 @@ export default function QuestionListPageShell({
       {!subject && <div className={EMPTY_STATE}>{noSubjectMessage}</div>}
 
       {subject && isLoading && (
-        <div className={`${EMPTY_STATE} pred-analysis-page-loading flex flex-col items-center justify-center`}>
-          <Loader label={loadingLabel} size="lg" />
+        <div className="pred-analysis-page-loading" role="status" aria-live="polite">
+          <Loader label={loadingLabel} size="sm" />
           {loadingDetail ? <p className="pred-analysis-page-loading__detail">{loadingDetail}</p> : null}
         </div>
       )}

@@ -109,7 +109,6 @@ export default function usePredictionAnalysisGenerate() {
     hasPredictionPreviewData(displayAnalysis, { requireAiReport: true }) &&
     !isAnalysisBusy;
   const showIdleState = Boolean(subject?.id) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
-  const showInlineGenerateIdle = showIdleState && !previewLocked && !error;
 
   useEffect(() => {
     const nextPoll = subject?.id && aiGenerating ? AI_POLL_INTERVAL_MS : 0;
@@ -181,6 +180,5 @@ export default function usePredictionAnalysisGenerate() {
     isRegenerateAction: isPredictionRegenerateAction(displayAnalysis, { isAdmin }),
     showReportContent,
     showIdleState,
-    showInlineGenerateIdle,
   };
 }

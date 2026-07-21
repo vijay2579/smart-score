@@ -17,6 +17,7 @@ import {
   buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
   canGeneratePredictionReport,
+  isMustPrepareReportReady,
 } from "../../utils/predictionAnalysis";
 import "../../styles/component/DashboardOverview.scss";
 import "../../styles/core/ModelPapersSection.scss";
@@ -49,6 +50,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   const completedPaperCount = completedPapers.length;
   const hasEnoughData = hasEnoughDataForPredictedExam(completedPaperCount);
   const isActiveSubject = subject?.id === subjectId;
+  const reportReady = aiReady && isMustPrepareReportReady(analysis);
 
   useEffect(() => {
     autoTriggeredRef.current = false;
@@ -56,7 +58,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
 
   useEffect(() => {
     if (!isActiveSubject || !subjectId || !hasEnoughData) return;
-    if (isSubjectLoading || isReportGenerating || aiReady) return;
+    if (isSubjectLoading || isReportGenerating || reportReady) return;
     if (!canGeneratePredictionReport(analysis)) return;
     if (autoTriggeredRef.current) return;
 
@@ -68,39 +70,44 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
     hasEnoughData,
     isSubjectLoading,
     isReportGenerating,
-    aiReady,
+    reportReady,
     analysis,
     handleGenerate,
   ]);
 
   const questions = useMemo(
-    () => (aiReady ? buildMustPrepareQuestionsFromAnalysis(analysis) : []),
-    [aiReady, analysis],
+    () => (reportReady ? buildMustPrepareQuestionsFromAnalysis(analysis) : []),
+    [reportReady, analysis],
   );
-  const isReady = hasEnoughData && aiReady && questions.length > 0;
+  const isReady = reportReady && questions.length > 0;
 
   if (!subjectId) return null;
 
   const insufficientDataMessage = buildPredictedExamInsufficientDataMessage(completedPaperCount);
   const showInsufficientData = !papersLoading && !hasEnoughData;
   const eligibilityMessage = buildEligibilityMessage(analysis);
-  const analysisBlocked = hasEnoughData && !isSubjectLoading && !aiReady && !isReportGenerating && !canGeneratePredictionReport(analysis);
+  const analysisBlocked =
+    hasEnoughData && !isSubjectLoading && !reportReady && !isReportGenerating && !canGeneratePredictionReport(analysis);
   const currentError =
     generateError
     || (analysisError ? buildPredictionAnalysisErrorMessage(analysisError) : null);
-  const listStatus = papersLoading || isSubjectLoading
-    ? "checking"
-    : isReportGenerating
-      ? "building"
-      : !isReady
-        ? "building"
-        : "idle";
-  const buildingLabel = BUILDING_LABELS[listStatus] ?? null;
-  const showQuestionsSection = hasEnoughData && (Boolean(currentError) || !isReady || isReady);
+  const isBusy = papersLoading || isSubjectLoading || isReportGenerating;
+  const buildingLabel = isBusy
+    ? isReportGenerating
+      ? BUILDING_LABELS.building
+      : BUILDING_LABELS.checking
+    : null;
+  const showReportPrompt =
+    hasEnoughData
+    && !showInsufficientData
+    && !analysisBlocked
+    && !isBusy
+    && !reportReady
+    && !currentError;
 
   return (
     <section className={`dashboard-hub model-papers-section ${className}`.trim()} aria-label="Must-prepare questions">
-      {hasEnoughData ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
+      {hasEnoughData && reportReady ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
 
       {showInsufficientData && (
         <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
@@ -118,48 +125,60 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
         </div>
       )}
 
-      {showQuestionsSection && !showInsufficientData && !analysisBlocked && (
+      {hasEnoughData && !showInsufficientData && !analysisBlocked && isBusy && !currentError && (
+        <div className="model-papers-section__status-card">
+          <AiProcessingStatus
+            title={buildingLabel}
+            message={`Your ${PREDICTED_SHORTLIST_SIZE} must-prepare questions come from the same shortlist as ${PREDICTION_ANALYSIS_LABEL}. Usually under a minute.`}
+          />
+          <p className="model-papers-section__analysis-note">
+            We build {PREDICTION_ANALYSIS_LABEL} first so this list matches the repeat hits and paper breakdown there.
+            {" "}
+            <Link to={ROUTES.predictionAnalysis} className="model-papers-section__analysis-link">
+              Open {PREDICTION_ANALYSIS_LABEL}
+            </Link>
+          </p>
+        </div>
+      )}
+
+      {showReportPrompt && (
+        <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
+          <p className="dashboard-spotlight__empty-text model-papers-section__empty-message">
+            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — your must-prepare shortlist appears
+            here once that report is ready.
+          </p>
+          <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">
+            Open {PREDICTION_ANALYSIS_LABEL}
+          </Link>
+        </div>
+      )}
+
+      {hasEnoughData && !showInsufficientData && !analysisBlocked && currentError && (
+        <div className="model-papers-section__error-wrap">
+          <div className="model-papers-section__error">
+            {currentError}
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={isReportGenerating || !canGeneratePredictionReport(analysis)}
+              className="model-papers-section__retry"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isReady && (
         <PredictedExamNextSection
           subjectId={subjectId}
-          questionCount={isReady ? questions.length : PREDICTED_SHORTLIST_SIZE}
-          analysisReady={aiReady}
+          questionCount={questions.length}
+          analysisReady
           className="model-papers-section__questions"
         >
-          {currentError && (
-            <div className="model-papers-section__error">
-              {currentError}
-              <button
-                type="button"
-                onClick={handleGenerate}
-                disabled={isReportGenerating || !canGeneratePredictionReport(analysis)}
-                className="model-papers-section__retry"
-              >
-                Try again
-              </button>
-            </div>
-          )}
-
-          {!isReady && buildingLabel && !currentError && (
-            <div className="model-papers-section__status-card">
-              <AiProcessingStatus
-                title={buildingLabel}
-                message={`Your ${PREDICTED_SHORTLIST_SIZE} must-prepare questions come from the same shortlist as ${PREDICTION_ANALYSIS_LABEL}. Usually under a minute.`}
-              />
-              <p className="model-papers-section__analysis-note">
-                We build {PREDICTION_ANALYSIS_LABEL} first so this list matches the repeat hits and paper breakdown there.
-                {" "}
-                <Link to={ROUTES.predictionAnalysis} className="model-papers-section__analysis-link">
-                  Open {PREDICTION_ANALYSIS_LABEL}
-                </Link>
-              </p>
-            </div>
-          )}
-
-          {isReady && (
-            <div className="report-question-list-page model-papers-section__list">
-              <ReportQuestionList questions={questions} showRank hideAppearances />
-            </div>
-          )}
+          <div className="report-question-list-page model-papers-section__list">
+            <ReportQuestionList questions={questions} showRank hideAppearances />
+          </div>
         </PredictedExamNextSection>
       )}
     </section>

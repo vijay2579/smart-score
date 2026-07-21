@@ -1,6 +1,7 @@
 import { SparkleIcon } from "../icons";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { AI_PREDICTED_QUESTIONS_LABEL, PREDICTION_ANALYSIS_LABEL } from "../../routes/paths";
+import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
 import {
   buildTop40ShortlistSummary,
   PREDICTED_SHORTLIST_SIZE,
@@ -10,7 +11,7 @@ import "../../styles/component/PredictedExamPaperIntro.scss";
 export default function PredictedExamNextSection({
   subjectId,
   questionCount,
-  analysisReady = true,
+  analysisReady = false,
   children,
   className = "",
 }) {
@@ -18,9 +19,12 @@ export default function PredictedExamNextSection({
     { subjectId, schemeIds: [] },
     { skip: !subjectId },
   );
-  const summary = buildTop40ShortlistSummary(analysis);
+  const reportReady = analysisReady && isMustPrepareReportReady(analysis);
+  const summary = reportReady ? buildTop40ShortlistSummary(analysis) : null;
   const listCount =
     Number.isFinite(questionCount) && questionCount > 0 ? questionCount : PREDICTED_SHORTLIST_SIZE;
+
+  if (!reportReady) return null;
 
   return (
     <section
@@ -44,11 +48,6 @@ export default function PredictedExamNextSection({
                   {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
                 </strong>
                 ) — start here for your next exam.
-              </>
-            ) : !analysisReady ? (
-              <>
-                Your must-prepare shortlist is pulled from <strong>{PREDICTION_ANALYSIS_LABEL}</strong> once that report
-                finishes — the same top {listCount} repeat questions ranked from past papers before the latest exam.
               </>
             ) : (
               <>

@@ -21,6 +21,7 @@ $filter-bar-breakpoint: 768px;
     min-height: 42dvh;
   }
 
+  &--page-footer,
   &--details {
     display: flex;
     flex-direction: column;

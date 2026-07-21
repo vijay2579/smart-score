@@ -12,6 +12,7 @@ export default function PredictionGenerateAction({
   buttonClassName = "",
   errorClassName = "pred-analysis-empty__error",
   disabledReasonClassName = "pred-analysis-empty__disabled-reason",
+  fullWidth = false,
 }) {
   const isDisabled = isReportGenerating || disabled;
 
@@ -27,6 +28,7 @@ export default function PredictionGenerateAction({
         size="sm"
         onClick={onGenerate}
         disabled={isDisabled}
+        fullWidth={fullWidth}
         className={buttonClassName}
       >
         {isReportGenerating ? (

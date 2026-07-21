@@ -25,6 +25,7 @@ import {
 import "../styles/component/SyllabusSearchPage.scss";
 import "../styles/component/ReportFrameCompact.scss";
 import "../styles/component/ReportQuestionList.scss";
+import "../styles/core/PageActionFooter.scss";
 import {
   BANNER_ERROR,
   EMPTY_STATE,
@@ -265,238 +266,246 @@ export default function SyllabusSearchPage() {
     (error ? "Couldn't analyse that text. Please try again." : null);
 
   return (
-    <PageShell>
+    <PageShell className="syllabus-search-page">
       {verifyingPayment && (
         <PaymentProcessingOverlay
           label="Confirming your payment…"
           detail="Please wait while we add your search credits. This usually takes a few seconds."
         />
       )}
-      <form className="syllabus-search" onSubmit={handleSearch}>
-        <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
+      <form
+        id="syllabus-search-form"
+        className="syllabus-search-page__form page-with-action-footer"
+        onSubmit={handleSearch}
+      >
+        <div className="page-with-action-footer__scroll syllabus-search-page__scroll">
+          <div className="syllabus-search">
+            <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
 
-        {!isAdmin && profile?.id && !creditsLoading && (
-          <SyllabusSearchCreditsPanel
-            balance={balance}
-            hasCredits={hasCredits}
-            paymentsEnabled={paymentsEnabled}
-            showBuyCredits={showBuyCredits}
-            onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
-            packs={packs}
-            checkoutBusy={checkoutBusy}
-            openingPayment={openingPayment}
-            verifyingPayment={verifyingPayment}
-            buyError={buyError}
-            onBuyPack={handleBuyPack}
-          />
-        )}
+            {!isAdmin && profile?.id && !creditsLoading && (
+              <SyllabusSearchCreditsPanel
+                balance={balance}
+                hasCredits={hasCredits}
+                paymentsEnabled={paymentsEnabled}
+                showBuyCredits={showBuyCredits}
+                onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
+                packs={packs}
+                checkoutBusy={checkoutBusy}
+                openingPayment={openingPayment}
+                verifyingPayment={verifyingPayment}
+                buyError={buyError}
+                onBuyPack={handleBuyPack}
+              />
+            )}
 
-        <div
-          className={`syllabus-search__tip${tipEmphasis ? " syllabus-search__tip--emphasis" : ""}`}
-          role="note"
-          aria-live={tipEmphasis ? "polite" : undefined}
-        >
-          <span className="syllabus-search__tip-badge">Required</span>
-          <p className="syllabus-search__tip-text">
-            Copy the <strong>full unit, units, module, or modules</strong> from
-            your official syllabus — topics, subtopics, and the details you are
-            meant to study. The more you paste, the sharper your question
-            matches. Chapter titles or short bullet lists alone usually are not
-            enough.
-          </p>
-        </div>
-
-        <label className="syllabus-search__label" htmlFor="syllabus-paste">
-          Units &amp; modules
-        </label>
-
-        {!profileReady || !subject ? (
-          <div
-            className="syllabus-search__blocked"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="syllabus-search__blocked-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 8v5" />
-                <path d="M12 16h.01" />
-              </svg>
-            </span>
-            <div className="syllabus-search__blocked-copy">
-              <p className="syllabus-search__blocked-title">
-                {!profileReady ? "Profile incomplete" : "No subject selected"}
-              </p>
-              <p className="syllabus-search__blocked-message">
-                {!profileReady
-                  ? "Open Profile and set your university and branch, then pick a subject from the bar above."
-                  : "Choose a subject from the subject picker in the bar above to paste a unit description."}
-              </p>
-            </div>
-            <span className="syllabus-search__blocked-arrow" aria-hidden="true">
-              ↑
-            </span>
-          </div>
-        ) : !hasCredits && !isAdmin ? (
-          <div
-            className="syllabus-search__blocked syllabus-search__blocked--credits"
-            role="status"
-          >
-            <span className="syllabus-search__blocked-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 8v5" />
-                <path d="M12 16h.01" />
-              </svg>
-            </span>
-            <div className="syllabus-search__blocked-copy">
-              <p className="syllabus-search__blocked-title">
-                No search credits left
-              </p>
-              <p className="syllabus-search__blocked-message">
-                {paymentsEnabled
-                  ? "Buy a credit pack above to continue searching. Each search uses 1 credit."
-                  : "Each search uses 1 credit. Check back once more credits are available."}
-              </p>
-            </div>
-          </div>
-        ) : isLoading ? (
-          <SyllabusSearchProgress />
-        ) : (
-          <>
-            <textarea
-              ref={textareaRef}
-              id="syllabus-paste"
-              value={text}
-              onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
-              onPaste={handlePaste}
-              onFocus={() => setTipEmphasis(true)}
-              rows={7}
-              placeholder="Paste full units or modules from your syllabus — topics, subtopics, and details for best matches…"
-              maxLength={MAX_CHARS}
-              className={`${FORM_INPUT} syllabus-search__textarea`}
-            />
-            <div className="syllabus-search__meta">
-              <span>
-                {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
-                {!isAdmin && <>{" · "}1 credit</>}
-              </span>
-              <AppButton
-                type="submit"
-                disabled={!canSearch}
-                size="sm"
-                className="syllabus-search__submit"
-              >
-                Generate AI report
-              </AppButton>
-            </div>
-          </>
-        )}
-      </form>
-
-      {errorMessage && <p className={`${BANNER_ERROR} mt-4`}>{errorMessage}</p>}
-
-      {!isLoading && result && (
-        <div className="syllabus-search__results mt-4">
-          {showReportSections && (
             <div
-              ref={reportContainerRef}
-              className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
+              className={`syllabus-search__tip${tipEmphasis ? " syllabus-search__tip--emphasis" : ""}`}
+              role="note"
+              aria-live={tipEmphasis ? "polite" : undefined}
             >
-              <ReportSectionNav
-                containerRef={reportContainerRef}
-                sections={reportSections}
-                onLockedSectionClick={previewLocked ? revealPaywall : undefined}
-              />
-
-              <div className="report-frame--compact__frame">
-                <div className="report-frame--compact__query-wrap">
-                  <SearchQueryPanel
-                    sectionId={REPORT_SECTION_IDS.query}
-                    syllabusText={text.trim()}
-                    subjectName={subject?.full_name || subject?.canonical_name}
-                    className="report-frame--compact__query"
-                  />
-                </div>
-
-                {result.reportId && (
-                  <p className="syllabus-search__saved">
-                    Saved to{" "}
-                    <Link to={ROUTES.insights} className="syllabus-search__saved-link">
-                      {INSIGHTS_LABEL}
-                    </Link>
-                    {" — "}
-                    <Link
-                      to={`${ROUTES.insights}/${result.reportId}`}
-                      className="syllabus-search__saved-link"
-                    >
-                      open this report
-                    </Link>
-                    {result.expiresAt
-                      ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
-                      : " · available for 7 days"}
-                  </p>
-                )}
-
-                <QuestionSetAnalyticsReport
-                  variant="dashboard"
-                  previewLocked={previewLocked}
-                  questions={reportQuestions}
-                  aiReport={result.aiReport}
-                  subjectLabel={subject?.full_name || subject?.canonical_name}
-                  className="report-frame--compact__report"
-                />
-
-                {previewLocked && !accessLoading && (
-                  <div id={REPORT_SECTION_IDS.paywall} className="syllabus-search__report-paywall">
-                    <SubjectPaywall
-                      subject={subject}
-                      pricing={pricing}
-                      variant="preview"
-                      title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
-                      description="See priority questions, study plans, breakdown charts, and exam strategy for this subject."
-                    />
-                  </div>
-                )}
-              </div>
+              <span className="syllabus-search__tip-badge">Required</span>
+              <p className="syllabus-search__tip-text">
+                Copy the <strong>full unit, units, module, or modules</strong> from
+                your official syllabus — topics, subtopics, and the details you are
+                meant to study. The more you paste, the sharper your question
+                matches. Chapter titles or short bullet lists alone usually are not
+                enough.
+              </p>
             </div>
-          )}
 
-          {!showReportSections && (
-            <>
-              <SearchQueryPanel
-                syllabusText={text.trim()}
-                subjectName={subject?.full_name || subject?.canonical_name}
-                className="syllabus-search__query"
-              />
-              {questions.length === 0 ? (
-                <div className={EMPTY_STATE}>
-                  {result.message ||
-                    "No questions matched those topics for this subject."}
+            <label className="syllabus-search__label" htmlFor="syllabus-paste">
+              Units &amp; modules
+            </label>
+
+            {!profileReady || !subject ? (
+              <div
+                className="syllabus-search__blocked"
+                role="status"
+                aria-live="polite"
+              >
+                <span className="syllabus-search__blocked-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v5" />
+                    <path d="M12 16h.01" />
+                  </svg>
+                </span>
+                <div className="syllabus-search__blocked-copy">
+                  <p className="syllabus-search__blocked-title">
+                    {!profileReady ? "Profile incomplete" : "No subject selected"}
+                  </p>
+                  <p className="syllabus-search__blocked-message">
+                    {!profileReady
+                      ? "Open Profile and set your university and branch, then pick a subject from the bar above."
+                      : "Choose a subject from the subject picker in the bar above to paste a unit description."}
+                  </p>
                 </div>
-              ) : (
-                <div className={EMPTY_STATE}>
-                  No questions match the selected filters.
+                <span className="syllabus-search__blocked-arrow" aria-hidden="true">
+                  ↑
+                </span>
+              </div>
+            ) : !hasCredits && !isAdmin ? (
+              <div
+                className="syllabus-search__blocked syllabus-search__blocked--credits"
+                role="status"
+              >
+                <span className="syllabus-search__blocked-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v5" />
+                    <path d="M12 16h.01" />
+                  </svg>
+                </span>
+                <div className="syllabus-search__blocked-copy">
+                  <p className="syllabus-search__blocked-title">
+                    No search credits left
+                  </p>
+                  <p className="syllabus-search__blocked-message">
+                    {paymentsEnabled
+                      ? "Buy a credit pack above to continue searching. Each search uses 1 credit."
+                      : "Each search uses 1 credit. Check back once more credits are available."}
+                  </p>
+                </div>
+              </div>
+            ) : isLoading ? (
+              <SyllabusSearchProgress />
+            ) : (
+              <>
+                <textarea
+                  ref={textareaRef}
+                  id="syllabus-paste"
+                  value={text}
+                  onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+                  onPaste={handlePaste}
+                  onFocus={() => setTipEmphasis(true)}
+                  rows={7}
+                  placeholder="Paste full units or modules from your syllabus — topics, subtopics, and details for best matches…"
+                  maxLength={MAX_CHARS}
+                  className={`${FORM_INPUT} syllabus-search__textarea`}
+                />
+                <div className="syllabus-search__meta">
+                  <span>
+                    {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+                    {!isAdmin && <>{" · "}1 credit</>}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+
+          {errorMessage && <p className={`${BANNER_ERROR} mt-4`}>{errorMessage}</p>}
+
+          {!isLoading && result && (
+            <div className="syllabus-search__results mt-4">
+              {showReportSections && (
+                <div
+                  ref={reportContainerRef}
+                  className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
+                >
+                  <ReportSectionNav
+                    containerRef={reportContainerRef}
+                    sections={reportSections}
+                    onLockedSectionClick={previewLocked ? revealPaywall : undefined}
+                  />
+
+                  <div className="report-frame--compact__frame">
+                    <div className="report-frame--compact__query-wrap">
+                      <SearchQueryPanel
+                        sectionId={REPORT_SECTION_IDS.query}
+                        syllabusText={text.trim()}
+                        subjectName={subject?.full_name || subject?.canonical_name}
+                        className="report-frame--compact__query"
+                      />
+                    </div>
+
+                    {result.reportId && (
+                      <p className="syllabus-search__saved">
+                        Saved to{" "}
+                        <Link to={ROUTES.insights} className="syllabus-search__saved-link">
+                          {INSIGHTS_LABEL}
+                        </Link>
+                        {" — "}
+                        <Link
+                          to={`${ROUTES.insights}/${result.reportId}`}
+                          className="syllabus-search__saved-link"
+                        >
+                          open this report
+                        </Link>
+                        {result.expiresAt
+                          ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                          : " · available for 7 days"}
+                      </p>
+                    )}
+
+                    <QuestionSetAnalyticsReport
+                      variant="dashboard"
+                      previewLocked={previewLocked}
+                      questions={reportQuestions}
+                      aiReport={result.aiReport}
+                      subjectLabel={subject?.full_name || subject?.canonical_name}
+                      className="report-frame--compact__report"
+                    />
+
+                    {previewLocked && !accessLoading && (
+                      <div id={REPORT_SECTION_IDS.paywall} className="syllabus-search__report-paywall">
+                        <SubjectPaywall
+                          subject={subject}
+                          pricing={pricing}
+                          variant="preview"
+                          title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
+                          description="See priority questions, study plans, breakdown charts, and exam strategy for this subject."
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
-            </>
+
+              {!showReportSections && (
+                <>
+                  <SearchQueryPanel
+                    syllabusText={text.trim()}
+                    subjectName={subject?.full_name || subject?.canonical_name}
+                    className="syllabus-search__query"
+                  />
+                  {questions.length === 0 ? (
+                    <div className={EMPTY_STATE}>
+                      {result.message ||
+                        "No questions matched those topics for this subject."}
+                    </div>
+                  ) : (
+                    <div className={EMPTY_STATE}>
+                      No questions match the selected filters.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           )}
         </div>
-      )}
+
+        {formReady ? (
+          <div className="page-action-footer syllabus-search-page__footer">
+            <AppButton type="submit" disabled={!canSearch} fullWidth className="syllabus-search-page__submit">
+              Generate AI report
+            </AppButton>
+          </div>
+        ) : null}
+      </form>
     </PageShell>
   );
 }

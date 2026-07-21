@@ -13,6 +13,7 @@ import { clearPendingTour, hasCompletedTour } from "../lib/onboardingTour";
 import { ROUTES } from "../routes/paths";
 import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
 import "../styles/core/AppLayout.scss";
+import "../styles/core/PageActionFooter.scss";
 import "../styles/core/StudentMobileType.scss";
 
 // Main app shell for every authenticated page: a full-width header on
@@ -25,7 +26,10 @@ export default function AppLayout() {
   const { user, profile, loading } = useAuth();
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
-  const isDetailsRoute = pathname === ROUTES.details;
+  const isPageFooterRoute =
+    pathname === ROUTES.details ||
+    pathname === ROUTES.predictionAnalysis ||
+    pathname === ROUTES.syllabusSearch;
   const isAdminRoute = pathname.startsWith("/admin");
   const profileComplete = isDetailsComplete(profile);
   const { visible: ratingPromptVisible, dismiss: dismissRatingPrompt, closeAfterSubmit: closeRatingAfterSubmit } =
@@ -82,7 +86,7 @@ export default function AppLayout() {
           {showFilterBar && <GlobalFilterBar />}
           <div
             className={`app-layout__scroll min-h-0 flex-1 overflow-x-hidden${
-              isDetailsRoute ? " app-layout__scroll--details" : " overflow-y-auto"
+              isPageFooterRoute ? " app-layout__scroll--page-footer" : " overflow-y-auto"
             }`}
           >
             <Outlet />
