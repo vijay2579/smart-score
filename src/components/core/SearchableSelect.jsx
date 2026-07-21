@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Loader from "./Loader";
+import useOutsideClick from "../../hooks/useOutsideClick";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SearchableSelect.scss";
 
@@ -133,23 +134,15 @@ export default function SearchableSelect({
     };
   }, [open]);
 
-  useEffect(() => {
-    function handleClickOutside(event) {
-      const inContainer = containerRef.current && containerRef.current.contains(event.target);
-      const inPopup = popupRef.current && popupRef.current.contains(event.target);
-      if (!inContainer && !inPopup) {
-        setOpen(false);
-        setFocused(false);
-        if (selectionAsPlaceholder) {
-          setQuery("");
-        } else {
-          setQuery(displayValue ?? "");
-        }
-      }
+  useOutsideClick([containerRef, popupRef], () => {
+    setOpen(false);
+    setFocused(false);
+    if (selectionAsPlaceholder) {
+      setQuery("");
+    } else {
+      setQuery(displayValue ?? "");
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [displayValue, selectionAsPlaceholder]);
+  });
 
   function handleSelect(option) {
     onChange(option);

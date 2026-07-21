@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import useOutsideClick from "../../hooks/useOutsideClick";
 import { ROUTES } from "../../routes/paths";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
@@ -69,25 +70,17 @@ export default function Header({ onToggleSidebar }) {
 
   const initial = (user?.email?.[0] || "?").toUpperCase();
 
+  useOutsideClick(profileRef, () => setMenuOpen(false), { active: menuOpen });
+
   useEffect(() => {
     if (!menuOpen) return undefined;
-
-    function handleClickOutside(event) {
-      if (profileRef.current && !profileRef.current.contains(event.target)) {
-        setMenuOpen(false);
-      }
-    }
 
     function handleEscape(event) {
       if (event.key === "Escape") setMenuOpen(false);
     }
 
-    document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
+    return () => document.removeEventListener("keydown", handleEscape);
   }, [menuOpen]);
 
   async function handleSignOut() {

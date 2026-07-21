@@ -1,8 +1,8 @@
-export const SEMESTERS = Array.from({ length: 8 }, (_, i) => i + 1);
+const SEMESTERS = Array.from({ length: 8 }, (_, i) => i + 1);
 
 export const SEMESTER_OPTIONS = SEMESTERS.map((sem) => ({ value: sem, label: `Semester ${sem}` }));
 
-export const OTHER_COLLEGE_ID = "__other__";
+const OTHER_COLLEGE_ID = "__other__";
 
 export const OTHER_COLLEGE_OPTION = {
   id: OTHER_COLLEGE_ID,
@@ -18,12 +18,6 @@ export function isOtherCollegeOption(college) {
 
 export function collegeLabel(college) {
   return college?.canonical_name ?? "";
-}
-
-export function collegeDescription(college) {
-  return [college.short_name, college.city, college.kea_code ? `KEA ${college.kea_code}` : null]
-    .filter(Boolean)
-    .join(" • ");
 }
 
 export function filterByQuery(list, query, fields) {

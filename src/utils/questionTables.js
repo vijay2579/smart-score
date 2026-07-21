@@ -30,7 +30,7 @@ function parsePipeTableLines(lines) {
 }
 
 /** Pull pipe-delimited table blocks out of plain text (works on existing DB rows). */
-export function extractTablesFromText(text) {
+function extractTablesFromText(text) {
   if (typeof text !== "string" || !text.trim()) {
     return { prose: typeof text === "string" ? text : "", tables: [] };
   }
@@ -76,7 +76,7 @@ export function extractTablesFromText(text) {
   };
 }
 
-export function normalizeQuestionTable(raw) {
+function normalizeQuestionTable(raw) {
   if (!raw || typeof raw !== "object") return null;
 
   const headers = Array.isArray(raw.headers)
@@ -105,7 +105,7 @@ export function normalizeQuestionTable(raw) {
   };
 }
 
-export function getExplicitQuestionTables(raw) {
+function getExplicitQuestionTables(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map(normalizeQuestionTable).filter(Boolean);
 }

@@ -48,24 +48,7 @@ export function buildFeedbackEndpoints(builder) {
 
         return { data };
       },
-      invalidatesTags: ["AppRating", "AdminFeedback"],
-    }),
-
-    getMyFeedback: builder.query({
-      async queryFn(userId) {
-        if (!userId) return { data: [] };
-
-        const { data, error } = await supabase
-          .from("user_feedback")
-          .select("id, category, message, created_at")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false })
-          .limit(20);
-
-        if (error) return { error };
-        return { data: data ?? [] };
-      },
-      providesTags: ["UserFeedback"],
+      invalidatesTags: ["AppRating"],
     }),
 
     submitFeedback: builder.mutation({
@@ -89,7 +72,6 @@ export function buildFeedbackEndpoints(builder) {
         if (error) return { error };
         return { data };
       },
-      invalidatesTags: ["UserFeedback", "AdminFeedback"],
     }),
   };
 }

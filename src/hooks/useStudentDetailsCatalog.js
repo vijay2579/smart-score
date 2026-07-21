@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../utils/supabase";
 import {
   SEMESTER_OPTIONS,
-  collegeDescription,
   collegeLabel,
   filterByQuery,
 } from "../utils/collegeFormUtils";
 
-export { collegeDescription, collegeLabel };
+export { collegeLabel };
 
 export default function useStudentDetailsCatalog() {
   const [universities, setUniversities] = useState([]);
@@ -142,11 +141,6 @@ export default function useStudentDetailsCatalog() {
     setProgramId(program?.id ?? "");
     setBranches([]);
     return program;
-  }
-
-  function initCatalogFromProfile(profile) {
-    setUniversityId(profile.university_id ?? "");
-    setProgramId(profile.program_id ?? "");
   }
 
   const initCatalogFromProfileStable = useCallback((profile) => {

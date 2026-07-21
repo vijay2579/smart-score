@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import DefaultPricingCard from "../../components/admin/DefaultPricingCard";
 import DiscountTiersCard from "../../components/admin/DiscountTiersCard";
 import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
@@ -39,8 +38,6 @@ export default function AdminPricingPage() {
   const [saveDiscountTiers, { isLoading: isSavingTiers }] = useSaveDiscountTiersMutation();
   const [applyDefaultSubjectPricing, { isLoading: isApplyingDefault }] = useApplyDefaultSubjectPricingMutation();
   const [saveSearchCreditPacks, { isLoading: isSavingPacks }] = useSaveSearchCreditPacksMutation();
-
-  const stats = useMemo(() => ({ total: subjects.length }), [subjects]);
 
   async function handleSaveTiers(nextTiers) {
     try {
@@ -91,7 +88,6 @@ export default function AdminPricingPage() {
           <div className="mt-6">
             <DefaultPricingCard
               currency={CURRENCY}
-              totalCount={stats.total}
               initialAmount={pricingDefaults?.baseAmount}
               initialValidityDays={pricingDefaults?.validityDays}
               onApply={handleApplyDefault}

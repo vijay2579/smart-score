@@ -113,7 +113,7 @@ export function groupPaperQuestions(appearances) {
 }
 
 /** Map question id → paper label (e.g. "1", "2a") for preview lists. */
-export function buildQuestionNumberLookup(appearances = []) {
+function buildQuestionNumberLookup(appearances = []) {
   const map = new Map();
 
   appearances.forEach((appearance, index) => {
@@ -154,7 +154,7 @@ export function buildQuestionPaperOrderMap(appearances = []) {
   return orderByQuestionId;
 }
 
-export function compareQuestionNumberLabels(left, right, leftIndex = 0, rightIndex = 0) {
+function compareQuestionNumberLabels(left, right, leftIndex = 0, rightIndex = 0) {
   const a = parseQuestionNumber(left, leftIndex);
   const b = parseQuestionNumber(right, rightIndex);
 

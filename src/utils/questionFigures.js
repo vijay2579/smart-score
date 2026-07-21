@@ -173,11 +173,6 @@ export function getQuestionFigureSources(content) {
   return { storedImages, pdfVisuals: dedupePdfVisuals(pdfVisuals) };
 }
 
-export function questionHasFigure(content) {
-  const { storedImages, pdfVisuals } = getQuestionFigureSources(content);
-  return storedImages.length > 0 || pdfVisuals.length > 0;
-}
-
 export function questionNeedsPdfUrl(content) {
   const { storedImages, pdfVisuals } = getQuestionFigureSources(content);
   return storedImages.length === 0 && pdfVisuals.length > 0;

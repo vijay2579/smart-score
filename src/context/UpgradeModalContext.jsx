@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import SubjectUpgradeModal from "../components/core/SubjectUpgradeModal";
 
-export const UpgradeModalContext = createContext(null);
+const UpgradeModalContext = createContext(null);
 
 export function useUpgradeModal() {
   const context = useContext(UpgradeModalContext);

@@ -3,16 +3,16 @@ import { replaceQuestionIdsInText } from "./questionContent";
 const MAX_BULLETS = 6;
 const BULLET_MAX = 88;
 
-export function truncateBullet(text, max = BULLET_MAX) {
+function truncateBullet(text, max = BULLET_MAX) {
   const clean = String(text ?? "").replace(/\s+/g, " ").trim();
   if (!clean) return "";
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max - 1).trim()}…`;
 }
 
-export function stripQuestionRefs(text) {
+function stripQuestionRefs(text) {
   return String(text ?? "")
-    .replace(/\s*[(\[]Q\d+(?:\s*,\s*Q\d+)*[)\]]/gi, "")
+    .replace(/\s*[([]Q\d+(?:\s*,\s*Q\d+)*[)\]]/gi, "")
     .replace(/\s*[–—-]\s*$/, "")
     .replace(/\s+/g, " ")
     .trim();

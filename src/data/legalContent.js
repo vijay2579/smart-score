@@ -8,7 +8,7 @@
 // require these to be accurate, not placeholders. Everything else here
 // (data collected, third-party processors, subscription/credit
 // mechanics, dispute flow) reflects what the product actually does.
-export const LEGAL_ENTITY = {
+const LEGAL_ENTITY = {
   name: "Smart Score",
   registeredAddress: "[Add your registered business address here]",
   gstin: "[Add your GSTIN here, if registered]",
@@ -16,7 +16,7 @@ export const LEGAL_ENTITY = {
   jurisdiction: "[Add your governing-law jurisdiction, e.g. courts of <city>, India]",
 };
 
-export const LEGAL_LAST_UPDATED = "14 July 2026";
+const LEGAL_LAST_UPDATED = "14 July 2026";
 
 export const PRIVACY_POLICY = {
   title: "Privacy Policy",

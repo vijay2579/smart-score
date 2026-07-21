@@ -69,37 +69,6 @@ export function BulkSubjectTable({ children, maxHeightClass = "max-h-72" }) {
   );
 }
 
-export function OptionToggle({ checked, disabled, onChange, title, description, activeTone = "emerald" }) {
-  const activeClass =
-    activeTone === "violet"
-      ? "border-violet-200 bg-violet-50/70"
-      : "border-emerald-200 bg-emerald-50/70";
-  const checkboxClass =
-    activeTone === "violet" ? "text-violet-600 focus:ring-violet-500/20" : "text-emerald-600 focus:ring-emerald-500/20";
-
-  return (
-    <label
-      className={`flex items-start gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
-        checked ? activeClass : "border-slate-200 bg-white hover:border-slate-300"
-      } ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        className={`mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 ${checkboxClass}`}
-      />
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-slate-900">{title}</span>
-        {description ? (
-          <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">{description}</span>
-        ) : null}
-      </span>
-    </label>
-  );
-}
-
 export function StatPill({ label, value, tone = "slate" }) {
   const tones = {
     slate: "border-slate-200 bg-slate-50 text-slate-700",

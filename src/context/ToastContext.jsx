@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import ToastViewport from "../components/core/ToastViewport";
 
-export const ToastContext = createContext(null);
+const ToastContext = createContext(null);
 
 export function useToast() {
   const context = useContext(ToastContext);

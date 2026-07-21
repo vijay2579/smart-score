@@ -6,9 +6,6 @@ export const FORM_INPUT =
   "transition focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 " +
   "disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
-/** Prefer `<AppButton />` from `../components/core/AppButton` for new UI. */
-export { default as AppButton } from "../components/core/AppButton";
-
 export const BANNER_ERROR =
   "rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700";
 
@@ -21,10 +18,6 @@ export const BANNER_WARNING =
 export const PAGE_CONTAINER = "mx-auto max-w-5xl px-4 py-3 sm:py-4";
 
 export const PAGE_SHELL = "w-full min-h-full bg-white pl-4 pr-4 py-3 sm:py-4";
-
-export const CONTENT_CARD = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
-
-export const CONTENT_CARD_QUESTIONS = "question-list-shell";
 
 export const BADGE = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold";
 

@@ -5,10 +5,10 @@ import {
   resolveLatestPaperTotalMarks,
 } from "./predictionAnalysis";
 
-export const PREDICTED_EXAM_MIN_COMPLETED_PAPERS = 5;
+const PREDICTED_EXAM_MIN_COMPLETED_PAPERS = 5;
 export const PREDICTED_SHORTLIST_SIZE = 40;
 
-export { getShortlistHitsOnLatest, getShortlistHitIdSet } from "./predictionAnalysis";
+export { getShortlistHitIdSet } from "./predictionAnalysis";
 
 export function hasEnoughDataForPredictedExam(completedPaperCount) {
   return Number(completedPaperCount) >= PREDICTED_EXAM_MIN_COMPLETED_PAPERS;
@@ -29,7 +29,7 @@ export function buildPredictedExamInsufficientDataMessage(completedPaperCount) {
 }
 
 /** e.g. totalContext: "out of 200 marks including optional marks" */
-export function buildPredictedProofMarksContext(hitMarks, totalMarks) {
+function buildPredictedProofMarksContext(hitMarks, totalMarks) {
   const marks = Number(hitMarks);
   const total = Number(totalMarks);
   if (!Number.isFinite(marks) || marks < 0) {

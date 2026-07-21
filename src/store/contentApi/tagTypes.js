@@ -15,8 +15,6 @@ export const CONTENT_API_TAG_TYPES = [
   "PaywallSettings",
   "SecuritySettings",
   "AppRating",
-  "UserFeedback",
-  "AdminFeedback",
   "UserPaymentQuery",
   "AdminPaymentQueries",
   "AdminPaperIssues",

@@ -16,16 +16,6 @@ export function tierPercentFor(subjectCount, tiers) {
   return percent;
 }
 
-// Applies a discount % to an amount — used both for the admin preview
-// (a single subject's flat price) and the checkout modal's cart
-// subtotal (many subjects' combined flat prices).
-export function computeDiscountedPricing(baseAmount, discountPercent) {
-  const amount = Number(baseAmount) || 0;
-  const percent = Number(discountPercent) || 0;
-  const discountAmount = Math.round(((amount * percent) / 100) * 100) / 100;
-  return { discountAmount, finalAmount: Math.max(amount - discountAmount, 0) };
-}
-
 // The smallest tier a purchase hasn't reached yet, if any — powers a
 // "add 1 more subject to save 10%" upsell hint in the checkout modal.
 export function nextTierFor(subjectCount, tiers) {

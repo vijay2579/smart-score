@@ -106,7 +106,6 @@ export default function PredictionAnalysisPage() {
     error,
     isAdmin,
     isReportGenerating,
-    isAnalysisBusy,
     previewLocked,
     pricing,
     isSubjectLoading,
@@ -115,7 +114,6 @@ export default function PredictionAnalysisPage() {
     generateError,
     showReportContent,
     showIdleState,
-    showInlineGenerateIdle,
   } = usePredictionAnalysisGenerate();
 
   const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";

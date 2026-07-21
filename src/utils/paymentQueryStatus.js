@@ -1,7 +1,7 @@
 import { paymentOrderReferences } from "./invoice";
 import { paymentQueryStatusOrDefault } from "../store/contentApi/endpoints/paymentQueries";
 
-export const STUDENT_DISPUTE_STATUS_META = {
+const STUDENT_DISPUTE_STATUS_META = {
   pending: {
     label: "Pending review",
     tone: "amber",
@@ -29,7 +29,7 @@ export function studentDisputeStatusMeta(status) {
   return STUDENT_DISPUTE_STATUS_META[normalized] ?? STUDENT_DISPUTE_STATUS_META.pending;
 }
 
-export function paymentLinkedKey(kind, paymentId) {
+function paymentLinkedKey(kind, paymentId) {
   if (!kind || !paymentId) return null;
   return `${kind}:${paymentId}`;
 }

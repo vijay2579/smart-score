@@ -25,7 +25,7 @@ export async function signOut() {
   if (error) throw error;
 }
 
-export async function fetchAppUserProfile(userId) {
+async function fetchAppUserProfile(userId) {
   const { data, error } = await supabase
     .from("app_user")
     .select(PROFILE_SELECT)

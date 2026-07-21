@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RepeatIcon } from "../icons/sidebar";
+import useOutsideClick from "../../hooks/useOutsideClick";
 import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
 import { buildQuestionPaperOrderMap, sortItemsByQuestionNumber } from "../../utils/paperQuestions";
 import {
@@ -13,6 +14,7 @@ const PREVIEW_WIDTH = 352;
 const PREVIEW_MAX_HEIGHT = 224;
 const PREVIEW_GAP = 8;
 const VIEWPORT_PAD = 16;
+const OUTSIDE_CLICK_EVENTS = ["mousedown", "touchstart"];
 
 function computeTilePreviewPosition(anchorRect) {
   const width = Math.min(PREVIEW_WIDTH, window.innerWidth - VIEWPORT_PAD * 2);
@@ -181,22 +183,10 @@ function RepeatHitTile({
     }
   }
 
-  useEffect(() => {
-    if (!open) return undefined;
-
-    function handlePointerDown(event) {
-      if (tileRef.current?.contains(event.target)) return;
-      if (previewRef.current?.contains(event.target)) return;
-      closePreview();
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown, { passive: true });
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
-    };
-  }, [open]);
+  useOutsideClick([tileRef, previewRef], closePreview, {
+    active: open,
+    events: OUTSIDE_CLICK_EVENTS,
+  });
 
   useLayoutEffect(() => {
     if (!open) return undefined;

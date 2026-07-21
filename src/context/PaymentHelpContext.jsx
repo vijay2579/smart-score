@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import PaymentQueryPanel from "../components/core/PaymentQueryPanel";
 
-export const PaymentHelpContext = createContext(null);
+const PaymentHelpContext = createContext(null);
 
 export function usePaymentHelp() {
   const context = useContext(PaymentHelpContext);

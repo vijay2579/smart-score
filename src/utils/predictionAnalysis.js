@@ -2,7 +2,7 @@ import { formatPaperLabel } from "./examVariant";
 import { sortItemsByQuestionNumber } from "./paperQuestions";
 import { formatQuestionPreview } from "./questionContent";
 
-export function formatLatestPaperLabel(latestPaper) {
+function formatLatestPaperLabel(latestPaper) {
   if (!latestPaper) return "the latest exam";
   return formatPaperLabel(latestPaper);
 }
@@ -15,16 +15,12 @@ export function isPredictionAiReady(analysis) {
   return analysis?.ai_status === "ready" && Boolean(analysis?.ai_summary);
 }
 
-export function isPredictionAiFailed(analysis) {
+function isPredictionAiFailed(analysis) {
   return analysis?.ai_status === "failed";
 }
 
-export function isPredictionAiIdle(analysis) {
-  return !analysis?.ai_status || analysis.ai_status === "idle";
-}
-
 /** At least required_prior_papers completed exams before the latest sitting (admin default: 4 prior → 5 total). */
-export function meetsPredictionPaperThreshold(analysis) {
+function meetsPredictionPaperThreshold(analysis) {
   if (!analysis?.latest_paper) return false;
   const requiredPrior = Number(analysis.required_prior_papers ?? 4);
   const priorCount = Number(analysis.prior_paper_count ?? 0);
@@ -68,9 +64,6 @@ export function hasPredictionPreviewData(analysis, { requireAiReport = false } =
       analysis.preparedness?.total_marks,
   );
 }
-
-export const PREDICTION_PREVIEW_TIER_LIMIT = 1;
-export const PREDICTION_PREVIEW_TILE_LIMIT = 2;
 
 /** True when the server will accept a new generate request (enough past papers, etc.). */
 export function canGeneratePredictionReport(analysis) {
@@ -120,7 +113,7 @@ function normalizeRankedQuestion(question) {
   };
 }
 
-export function getRankedPriorQuestions(analysis) {
+function getRankedPriorQuestions(analysis) {
   const merged = new Map();
 
   for (const source of [
@@ -144,14 +137,8 @@ export function getRankedPriorQuestions(analysis) {
   );
 }
 
-export function getRepeatBankSize(analysis) {
-  const ranked = getRankedPriorQuestions(analysis);
-  if (ranked.length > 0) return ranked.length;
-  return analysis?.exam_snapshot?.distinct_repeat_questions ?? 0;
-}
-
 /** Top-N repeat bank rows in official repeat_rank order (matches SQL study tiers). */
-export function getStudyPoolByRepeatRank(analysis, limit) {
+function getStudyPoolByRepeatRank(analysis, limit) {
   const ranked = [...(analysis?.ranked_prior_questions ?? [])]
     .filter((row) => Number(row.repeat_rank) > 0)
     .sort((a, b) => Number(a.repeat_rank) - Number(b.repeat_rank));
@@ -163,7 +150,7 @@ export function getStudyPoolByRepeatRank(analysis, limit) {
   return getRankedPriorQuestions(analysis).slice(0, limit);
 }
 
-export function isShortlistPreparedHit(hit, latestRow, poolIds) {
+function isShortlistPreparedHit(hit, latestRow, poolIds) {
   if (poolIds.has(String(hit.id))) return true;
 
   const matchedPriorId = String(
@@ -193,7 +180,7 @@ export function getShortlistHitIdSet(analysis, shortlistSize = 40) {
   return new Set(getShortlistHitsOnLatest(analysis, shortlistSize).map((hit) => String(hit.id)));
 }
 
-export function sumTilePreviewMarks(items = []) {
+function sumTilePreviewMarks(items = []) {
   return items.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
 }
 
@@ -216,11 +203,6 @@ export function buildPredictionGenerateDisabledMessage(analysis) {
     buildEligibilityMessage(analysis) ??
     "Generate unlocks once this subject has enough completed past papers."
   );
-}
-
-export function buildPredictionViewPaperDisabledMessage(previewLocked = false) {
-  if (!previewLocked) return null;
-  return "Unlock this subject to open the full latest-paper breakdown with every repeat match.";
 }
 
 export function buildPredictionAnalysisErrorMessage(error) {
@@ -270,10 +252,6 @@ export function buildPredictionGeneratePromptMessage(
   }
 
   return `No prediction report has been generated for this subject yet. ${actionHint} to create one for ${examLabel}.`;
-}
-
-export function predictedQuestionsOnLatest(predictedQuestions = []) {
-  return predictedQuestions.filter((question) => question.appeared_on_latest_exam);
 }
 
 function buildPriorQuestionLookup(analysis) {
@@ -462,7 +440,7 @@ export function buildModalItemFromLatestExamQuestion(
 }
 
 /** Expected question slots on the printed paper (e.g. 200 for a full VTU paper). */
-export function resolveExpectedLatestPaperQuestionCount(analysis, latestPaperMeta = null) {
+function resolveExpectedLatestPaperQuestionCount(analysis, latestPaperMeta = null) {
   const fromPaper = Number(latestPaperMeta?.total_questions ?? 0);
   if (Number.isFinite(fromPaper) && fromPaper > 0) return fromPaper;
 
@@ -547,7 +525,7 @@ function sortTilePreviewItems(items = []) {
 }
 
 /** Scrollable question rows for each latest-paper stat tile (hover preview). */
-export function buildLatestPaperTileQuestionLists(
+function buildLatestPaperTileQuestionLists(
   analysis,
   latestPaperMeta = null,
   questionMetaById = null,
@@ -657,7 +635,7 @@ export function buildLatestPaperTileStats(
 }
 
 /** Sanity checks so tile marks partition the paper total and repeats do not double-count. */
-export function validateLatestPaperTileStats(stats) {
+function validateLatestPaperTileStats(stats) {
   const {
     paperTotalMarks = 0,
     trackedMarks = 0,
@@ -697,8 +675,4 @@ export function validateLatestPaperTileStats(stats) {
     valid: checks.every((check) => check.ok),
     checks,
   };
-}
-
-export function aiPreparedQuestionsOnLatest(latestExamQuestions = []) {
-  return latestExamQuestions.filter((question) => question.ai_prepared || question.was_predicted);
 }

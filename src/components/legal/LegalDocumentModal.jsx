@@ -1,22 +1,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import { CloseIcon } from "../icons";
 import LegalPage from "./LegalPage";
-
-function CloseIcon(props) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.25}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <path d="M18 6L6 18M6 6l12 12" />
-    </svg>
-  );
-}
 
 // Shows a Privacy/Terms/Refund document as a popup instead of navigating
 // away — critical inside the checkout modal, where leaving the page

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
-export const QuestionFiltersContext = createContext(null);
+const QuestionFiltersContext = createContext(null);
 
 export function useQuestionFilterSelections() {
   const context = useContext(QuestionFiltersContext);

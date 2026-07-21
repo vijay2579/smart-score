@@ -27,6 +27,3 @@ export function resolveQuestionPaperPdfUrl(paper) {
   return legacyUrl || null;
 }
 
-export function questionPaperHasPdf(paper) {
-  return Boolean(resolveQuestionPaperPdfUrl(paper));
-}

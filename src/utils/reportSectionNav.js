@@ -11,13 +11,6 @@ export const REPORT_SECTION_IDS = {
   paywall: "report-paywall",
 };
 
-/** Sections visible without unlocking the subject (search query + overview + coverage). */
-export const REPORT_PAYWALL_PREVIEW_SECTION_IDS = new Set([
-  REPORT_SECTION_IDS.query,
-  REPORT_SECTION_IDS.overview,
-  REPORT_SECTION_IDS.coverage,
-]);
-
 export const SCROLL_SPY_LOCK_MS = 1000;
 const SCROLL_OFFSET_GAP = 10;
 const SECTION_ACTIVATION_BUFFER = 40;
@@ -59,11 +52,6 @@ export function buildReportSectionNav({
   return sections;
 }
 
-export function isReportSectionLocked(sectionId, { paywallPreview = false } = {}) {
-  if (!paywallPreview) return false;
-  return !REPORT_PAYWALL_PREVIEW_SECTION_IDS.has(sectionId);
-}
-
 export function getScrollParent(element) {
   let node = element;
 
@@ -78,7 +66,7 @@ export function getScrollParent(element) {
   return document.scrollingElement ?? document.documentElement;
 }
 
-export function getScrollMarker(_scrollRoot, sectionNavEl) {
+function getScrollMarker(_scrollRoot, sectionNavEl) {
   if (!sectionNavEl) return 72 + SCROLL_OFFSET_GAP;
   return sectionNavEl.offsetHeight + SCROLL_OFFSET_GAP;
 }

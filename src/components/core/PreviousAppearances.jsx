@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronIcon } from "../icons";
 import { RepeatIcon } from "../icons/sidebar";
 import Loader from "./Loader";
 import PdfViewerModal from "./PdfViewerModal";
@@ -19,12 +20,16 @@ const POPOVER_GAP = 12;
 
 const paperLabel = formatPaperLabel;
 
+function HistoryChevron({ open }) {
+  return <ChevronIcon className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />;
+}
+
 function HistoryLabel({ open, showChevron = true, iconOnly = false }) {
   if (iconOnly) {
     return (
       <>
         <RepeatIcon className="previous-appearances__history-icon" />
-        {showChevron && <ChevronIcon open={open} />}
+        {showChevron && <HistoryChevron open={open} />}
       </>
     );
   }
@@ -32,7 +37,7 @@ function HistoryLabel({ open, showChevron = true, iconOnly = false }) {
   return (
     <>
       <span className="previous-appearances__history-label">Previous appearances</span>
-      {showChevron && <ChevronIcon open={open} />}
+      {showChevron && <HistoryChevron open={open} />}
     </>
   );
 }
@@ -51,22 +56,6 @@ function useIsMobile() {
   }, []);
 
   return isMobile;
-}
-
-function ChevronIcon({ open }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
 }
 
 function AppearanceHistory({ question, appearances, isFetching, onViewPaper, previewLocked = false }) {

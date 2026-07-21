@@ -1,6 +1,6 @@
 import { ROUTES } from "../routes/paths";
 
-export const FILTER_BAR_ROUTES = new Set([
+const FILTER_BAR_ROUTES = new Set([
   ROUTES.mostAppeared,
   ROUTES.predictionAnalysis,
   ROUTES.mostTopics,

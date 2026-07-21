@@ -1,12 +1,12 @@
 import { loadRazorpayCheckout } from "./razorpay";
 
-export const RAZORPAY_THEME_COLOR = "#2563eb";
+const RAZORPAY_THEME_COLOR = "#2563eb";
 
 export function getErrorMessage(err, fallback = "Something went wrong. Please try again.") {
   return err?.data?.error || err?.data?.message || err?.message || err?.error || fallback;
 }
 
-export function buildRazorpayPrefill(profile) {
+function buildRazorpayPrefill(profile) {
   return {
     name: [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.full_name || "",
     contact: profile?.phone || "",

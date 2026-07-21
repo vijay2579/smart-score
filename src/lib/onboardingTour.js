@@ -1,7 +1,7 @@
 const TOUR_COMPLETED_PREFIX = "smart-score-onboarding-tour-v1";
-export const TOUR_PENDING_KEY = "smart-score-pending-tour";
+const TOUR_PENDING_KEY = "smart-score-pending-tour";
 
-export function tourStorageKey(userId) {
+function tourStorageKey(userId) {
   return `${TOUR_COMPLETED_PREFIX}-${userId}`;
 }
 

@@ -14,7 +14,7 @@ export function formatDateOrDash(iso) {
 }
 
 /** Date + time for admin audit tables. */
-export function formatDateTime(iso) {
+function formatDateTime(iso) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("en-IN", {
     day: "numeric",

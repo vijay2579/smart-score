@@ -20,7 +20,6 @@ function WandIcon(props) {
 // subjects.
 export default function DefaultPricingCard({
   currency,
-  totalCount,
   initialAmount,
   initialValidityDays,
   onApply,

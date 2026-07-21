@@ -5,7 +5,7 @@ import { useAuth } from "./AuthContext";
 import { usePaywallSettings } from "./PaywallSettingsContext";
 import { markTourCompleted } from "../lib/onboardingTour";
 
-export const OnboardingTourContext = createContext(null);
+const OnboardingTourContext = createContext(null);
 
 export function useOnboardingTour() {
   const context = useContext(OnboardingTourContext);

@@ -1,28 +1,10 @@
 import { useMemo } from "react";
 import AppButton from "../core/AppButton";
-import { SparkleIcon } from "../icons";
+import { LockIcon, SparkleIcon } from "../icons";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { AI_PREDICTED_QUESTIONS_LABEL } from "../../routes/paths";
 import { buildTop40ShortlistSummary, PREDICTED_SHORTLIST_SIZE } from "../../utils/predictedExamPaper";
 import { MUST_PREPARE_QUESTIONS_LABEL } from "../../utils/predictionAnalysis";
-
-function LockIcon(props) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      <rect x="4" y="10" width="16" height="10" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
 
 function ConfidencePanel({ title, tone, children }) {
   return (

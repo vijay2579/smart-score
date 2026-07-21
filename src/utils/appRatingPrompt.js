@@ -1,7 +1,7 @@
 const STORAGE_PREFIX = "smart-score-rating-dismissed";
 
-export const RATING_MIN_ACCOUNT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-export const RATING_REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+const RATING_MIN_ACCOUNT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const RATING_REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 
 function storageKey(userId) {
   return `${STORAGE_PREFIX}-${userId}`;
@@ -20,12 +20,7 @@ export function writeRatingDismissedAt(userId) {
   localStorage.setItem(storageKey(userId), String(Date.now()));
 }
 
-export function clearRatingDismissedAt(userId) {
-  if (!userId) return;
-  localStorage.removeItem(storageKey(userId));
-}
-
-export function getAccountAgeMs(user) {
+function getAccountAgeMs(user) {
   const createdAt = user?.created_at;
   if (!createdAt) return 0;
   const signedUpAt = new Date(createdAt).getTime();

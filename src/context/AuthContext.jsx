@@ -13,7 +13,7 @@ import {
 
 import { SECURITY_DEFAULTS } from "../config/securityDefaults";
 
-export const AuthContext = createContext(null);
+const AuthContext = createContext(null);
 
 export function useAuth() {
   const context = useContext(AuthContext);

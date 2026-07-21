@@ -1,6 +1,6 @@
 import { formatPaymentAmount as formatPaymentAmountValue } from "./currency";
 import { formatDate } from "./date";
-import { subjectDisplayLines, subjectInvoiceLines, subjectPaymentLabel } from "./subjectDisplay";
+import { subjectInvoiceLines, subjectPaymentLabel } from "./subjectDisplay";
 
 const SELLER = {
   name: "Smart Score",
@@ -13,7 +13,7 @@ function shortInvoiceNumber(id) {
   return String(id).replace(/-/g, "").slice(0, 8).toUpperCase();
 }
 
-export function customerFromProfile(profile, user) {
+function customerFromProfile(profile, user) {
   const name =
     profile?.full_name ||
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
@@ -26,7 +26,7 @@ export function customerFromProfile(profile, user) {
   };
 }
 
-export function invoiceFromSubscriptionOrder(order, { profile, user }) {
+function invoiceFromSubscriptionOrder(order, { profile, user }) {
   const items = (order.payment_order_item ?? []).map((item) => {
     const { description, descriptionSub } = subjectInvoiceLines(item.subject, item.validity_days ?? 180);
     return {
@@ -75,7 +75,7 @@ export function invoiceFromSubscriptionOrder(order, { profile, user }) {
   };
 }
 
-export function invoiceFromCreditOrder(order, { profile, user }) {
+function invoiceFromCreditOrder(order, { profile, user }) {
   const credits = Number(order.credits ?? 0);
   const total = Number(order.amount_paid ?? order.amount_total ?? 0);
 
@@ -107,7 +107,7 @@ export function invoiceFromCreditOrder(order, { profile, user }) {
   };
 }
 
-export function paymentDescription(payment) {
+function paymentDescription(payment) {
   if (payment.kind === "credit") {
     const credits = payment.credits ?? 0;
     return `${credits} search credit${credits === 1 ? "" : "s"}`;
@@ -149,7 +149,7 @@ export function formatPaymentDate(payment) {
   return formatDate(payment.created_at);
 }
 
-export function paymentOrderReference(payment) {
+function paymentOrderReference(payment) {
   return payment.gateway_payment_id || payment.gateway_order_id || payment.id || "";
 }
 

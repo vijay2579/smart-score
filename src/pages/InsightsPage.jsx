@@ -68,7 +68,7 @@ function buildInsightsOverview(reports) {
   };
 }
 
-function InsightsHero({ reports, overview, paymentsEnabled = true }) {
+function InsightsHero({ overview, paymentsEnabled = true }) {
   if (!overview) {
     return (
       <header className="insights-page__hero">
@@ -310,7 +310,7 @@ export default function InsightsPage() {
   return (
     <PageShell>
       <div className="insights-page">
-        {!isLoading && <InsightsHero reports={reports} overview={overview} paymentsEnabled={paymentsEnabled} />}
+        {!isLoading && <InsightsHero overview={overview} paymentsEnabled={paymentsEnabled} />}
 
         {isLoading && (
           <header className="insights-page__hero insights-page__hero--loading">

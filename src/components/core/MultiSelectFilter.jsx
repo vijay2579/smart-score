@@ -1,23 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronIcon } from "../icons";
+import useOutsideClick from "../../hooks/useOutsideClick";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/MultiSelectFilter.scss";
-
-function ChevronIcon({ open }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
 
 // A searchable, checkbox-based multi-select dropdown used for filter
 // bars (marks / topic / type / appearance count, etc). `options` is an
@@ -85,19 +71,11 @@ export default function MultiSelectFilter({
     };
   }, [open, options.length, query]);
 
-  useEffect(() => {
-    function handleClickOutside(event) {
-      const inContainer = containerRef.current && containerRef.current.contains(event.target);
-      const inPopup = popupRef.current && popupRef.current.contains(event.target);
-      if (!inContainer && !inPopup) {
-        setOpen(false);
-        setQuery("");
-        setPopupPosition(null);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  useOutsideClick([containerRef, popupRef], () => {
+    setOpen(false);
+    setQuery("");
+    setPopupPosition(null);
+  });
 
   const trimmedQuery = query.trim().toLowerCase();
   const filteredOptions = trimmedQuery
@@ -148,7 +126,7 @@ export default function MultiSelectFilter({
               {selected.length}
             </span>
           )}
-          <ChevronIcon open={open} />
+          <ChevronIcon className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
 

@@ -2,26 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { CloseIcon } from "../icons";
 import Loader from "./Loader";
 import "../../styles/core/PdfViewerModal.scss";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
-
-function CloseIcon(props) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.25}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <path d="M18 6L6 18M6 6l12 12" />
-    </svg>
-  );
-}
 
 // Renders every page of a PDF onto plain <canvas> elements (rather than
 // handing the browser's own PDF plugin an <iframe src="...pdf">) so

@@ -1,21 +1,5 @@
+import { ChevronIcon } from "../icons";
 import "../../styles/core/AccordionRow.scss";
-
-function ChevronIcon({ open }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`accordion-row__chevron${open ? " accordion-row__chevron--open" : ""}`}
-      aria-hidden="true"
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
 
 // Ranked accordion row for Key Topics and Keyword Trends.
 export default function AccordionRow({
@@ -40,7 +24,7 @@ export default function AccordionRow({
         <span className="accordion-row__rank">{rank}</span>
         <span className="accordion-row__title">{title}</span>
         {stats && <span className="accordion-row__stats">{stats}</span>}
-        <ChevronIcon open={isOpen} />
+        <ChevronIcon className={`accordion-row__chevron${isOpen ? " accordion-row__chevron--open" : ""}`} />
       </button>
 
       {isOpen && (

@@ -39,7 +39,7 @@ export const PAPER_ISSUE_STAGE_FILTER_OPTIONS = [
   { value: "extraction", label: PAPER_ISSUE_STAGE_LABELS.extraction },
 ];
 
-export const PAPER_ISSUE_OUTCOME_FILTER_OPTIONS = [
+const PAPER_ISSUE_OUTCOME_FILTER_OPTIONS = [
   { value: "completed", label: PAPER_ISSUE_OUTCOME_LABELS.completed },
   { value: "pending", label: PAPER_ISSUE_OUTCOME_LABELS.pending },
   { value: "processing", label: PAPER_ISSUE_OUTCOME_LABELS.processing },
@@ -49,7 +49,7 @@ export const PAPER_ISSUE_OUTCOME_FILTER_OPTIONS = [
   { value: "skipped", label: PAPER_ISSUE_OUTCOME_LABELS.skipped },
 ];
 
-export const PAPER_PROCESSING_OUTCOMES_BY_STAGE = {
+const PAPER_PROCESSING_OUTCOMES_BY_STAGE = {
   upload: ["completed", "rejected", "failed", "skipped", "flagged"],
   extraction: ["completed", "pending", "processing", "failed", "skipped", "flagged"],
 };
@@ -68,16 +68,6 @@ export function paperProcessingOutcomeFilterOptions(selectedStages = []) {
 
   return PAPER_ISSUE_OUTCOME_FILTER_OPTIONS.filter((option) => allowed.has(option.value));
 }
-
-export const PAPER_ISSUE_STAGE_OPTIONS = [
-  { value: "all", label: "All stages" },
-  ...PAPER_ISSUE_STAGE_FILTER_OPTIONS,
-];
-
-export const PAPER_ISSUE_OUTCOME_OPTIONS = [
-  { value: "all", label: "All outcomes" },
-  ...PAPER_ISSUE_OUTCOME_FILTER_OPTIONS,
-];
 
 // Issue codes that all resolve the same way — pick/confirm a scheme via
 // the admin "Fix scheme" action (admin_fix_question_paper_scheme RPC).
@@ -125,7 +115,7 @@ function basePaperRowFields(paper) {
   };
 }
 
-export function normalizePaperIssueRow(row) {
+function normalizePaperIssueRow(row) {
   return {
     id: row.id,
     questionPaperId: row.question_paper_id ?? null,
@@ -161,8 +151,7 @@ export function normalizePaperIssueRow(row) {
   };
 }
 
-export function normalizeLegacyFailedPaperRow(paper) {
-  const subject = paper.subject_alias?.subject;
+function normalizeLegacyFailedPaperRow(paper) {
   const technicalDetail = paper.processing_error ?? "Question extraction failed.";
   const lower = technicalDetail.toLowerCase();
   let issueCode = "extraction_failed";
@@ -194,7 +183,7 @@ export function normalizeLegacyFailedPaperRow(paper) {
   };
 }
 
-export function normalizeQuestionPaperRow(paper) {
+function normalizeQuestionPaperRow(paper) {
   const status = paper.processing_status;
   const base = basePaperRowFields(paper);
   const questionCount = paper.total_questions ?? 0;

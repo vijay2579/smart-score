@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { useSelectedSubject } from "./SelectedSubjectContext";
 
-export const PaperArchiveContext = createContext(null);
+const PaperArchiveContext = createContext(null);
 
 export function usePaperArchive() {
   const context = useContext(PaperArchiveContext);

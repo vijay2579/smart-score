@@ -2,6 +2,7 @@ import { useState } from "react";
 import AppButton from "../core/AppButton";
 import SubjectLines from "../core/SubjectLines";
 import { usePaymentHelp } from "../../context/PaymentHelpContext";
+import { DownloadIcon } from "../icons";
 import InvoiceViewModal from "./InvoiceViewModal";
 import {
   formatPaymentAmount,
@@ -16,15 +17,6 @@ import {
   findPaymentQueryForPayment,
   studentDisputeStatusMeta,
 } from "../../utils/paymentQueryStatus";
-
-function DownloadIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
-      <path d="M12 3v12m0 0l4-4m-4 4l-4-4" />
-      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-    </svg>
-  );
-}
 
 function ViewIcon(props) {
   return (

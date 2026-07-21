@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import FeedbackPanel from "../components/core/FeedbackPanel";
 
-export const FeedbackContext = createContext(null);
+const FeedbackContext = createContext(null);
 
 export function useFeedback() {
   const context = useContext(FeedbackContext);

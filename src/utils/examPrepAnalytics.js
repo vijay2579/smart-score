@@ -115,7 +115,7 @@ function studyHintForTopic(types) {
 /**
  * Cumulative "cover the exam with less" curve — top-N questions vs marks covered.
  */
-export function buildCoverageSimulator(questions = []) {
+function buildCoverageSimulator(questions = []) {
   if (!questions.length) {
     return {
       totalMarks: 0,
@@ -187,7 +187,7 @@ export function buildCoverageSimulator(questions = []) {
 /**
  * Topic × question-type cross-tab with study hints per topic.
  */
-export function buildTopicTypeCrossTab(questions = []) {
+function buildTopicTypeCrossTab(questions = []) {
   const topicMap = new Map();
 
   for (const question of questions) {
@@ -229,7 +229,7 @@ export function buildTopicTypeCrossTab(questions = []) {
 /**
  * Difficulty vs marks — where heavy marks actually sit.
  */
-export function buildDifficultyMarksReport(questions = []) {
+function buildDifficultyMarksReport(questions = []) {
   const buckets = new Map();
 
   for (const question of questions) {
@@ -273,7 +273,7 @@ export function buildDifficultyMarksReport(questions = []) {
 /**
  * Long-tail list — appeared once, for students ahead of schedule.
  */
-export function buildLongTailList(questions = [], limit = 12) {
+function buildLongTailList(questions = [], limit = 12) {
   return [...questions]
     .filter((q) => (Number(q.occurrence_count) || 0) <= 1)
     .sort(
@@ -295,7 +295,7 @@ export function buildLongTailList(questions = [], limit = 12) {
 /**
  * Sub-part-level repeat clusters — same ask across differently-worded compound questions.
  */
-export function analyzeSubPartRepeats(questions = [], similarityThreshold = 0.52) {
+function analyzeSubPartRepeats(questions = [], similarityThreshold = 0.52) {
   const asks = [];
 
   for (const question of questions) {

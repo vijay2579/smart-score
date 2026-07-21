@@ -75,11 +75,6 @@ export const PaperIcon = strokeIcon(
   "PaperIcon",
 );
 
-export const BookmarkIcon = strokeIcon(
-  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
-  "BookmarkIcon",
-);
-
 export const StarIcon = strokeIcon(
   <path d="M12 3.5l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z" />,
   "StarIcon",

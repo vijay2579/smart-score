@@ -6,7 +6,7 @@ import {
   saveSelectedSubject,
 } from "../utils/selectedSubjectStorage";
 
-export const SelectedSubjectContext = createContext(null);
+const SelectedSubjectContext = createContext(null);
 
 export function useSelectedSubject() {
   const context = useContext(SelectedSubjectContext);

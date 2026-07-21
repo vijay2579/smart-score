@@ -12,6 +12,7 @@ import AppButton from "./AppButton";
 import SubjectLines from "./SubjectLines";
 import { subjectDisplayName, subjectDisplayLines } from "../../utils/subjectDisplay";
 import LegalLinkButton from "../legal/LegalLinkButton";
+import { CheckIcon, CloseIcon, LockIcon } from "../icons";
 import { FORM_INPUT } from "../../styles/ui";
 import "../../styles/core/SubjectUpgradeModal.scss";
 
@@ -26,31 +27,6 @@ function subjectLabel(subject) {
 function subjectDescription(subject) {
   const { secondary } = subjectDisplayLines(subject);
   return secondary ?? "";
-}
-
-function CloseIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="M18 6L6 18M6 6l12 12" />
-    </svg>
-  );
-}
-
-function CheckIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="M20 6L9 17l-5-5" />
-    </svg>
-  );
-}
-
-function LockIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <rect x="4" y="10" width="16" height="10" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
 }
 
 function ShieldIcon(props) {
@@ -90,7 +66,7 @@ function CartLineItem({ subject, onRemove, onStatusChange, paymentStatus, disabl
     statusClass = "checkout-cart-item__status--paid";
     statusContent = (
       <>
-        <CheckIcon className="h-3 w-3" /> Paid
+        <CheckIcon strokeWidth={2.5} className="h-3 w-3" /> Paid
       </>
     );
   } else if (isLoading) {
@@ -364,7 +340,7 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
 
                 {allPaid ? (
                   <div className="checkout-modal__paid">
-                    <CheckIcon className="h-4 w-4" />
+                    <CheckIcon strokeWidth={2.5} className="h-4 w-4" />
                     All set — you&apos;re unlocked.
                   </div>
                 ) : (

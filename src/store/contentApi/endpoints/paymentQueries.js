@@ -1,7 +1,7 @@
 import { supabase } from "../../../utils/supabase";
 import { uploadPaymentQueryAttachment } from "../../../utils/paymentQueryAttachment";
 
-export const PAYMENT_QUERY_CATEGORY_IDS = [
+const PAYMENT_QUERY_CATEGORY_IDS = [
   "dispute",
   "not_activated",
   "wrong_amount",
@@ -56,7 +56,7 @@ export function isMissingStatusColumnError(error) {
   );
 }
 
-export function isRecoverablePaymentQuerySelectError(error) {
+function isRecoverablePaymentQuerySelectError(error) {
   return isMissingLinkedPaymentColumnError(error) || isMissingStatusColumnError(error);
 }
 

@@ -10,13 +10,6 @@ function capitalize(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function truncate(text, max = 120) {
-  if (!text) return "";
-  const clean = String(text).replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 1)}…`;
-}
-
 const ONE_DAY_STUDY_MINUTES = 8 * 60;
 const TWO_DAY_STUDY_MINUTES = 16 * 60;
 const THREE_DAY_STUDY_MINUTES = 24 * 60;
@@ -154,7 +147,7 @@ function defaultPriorityReason(question, tier) {
 /**
  * Rank questions into high / medium / low tiers with estimated study minutes.
  */
-export function buildQuestionPriorityTiers(questions = []) {
+function buildQuestionPriorityTiers(questions = []) {
   if (!Array.isArray(questions) || questions.length === 0) {
     return {
       high: [],
@@ -182,7 +175,6 @@ export function buildQuestionPriorityTiers(questions = []) {
   const highMinutes = sumMinutes(high);
   const mediumMinutes = sumMinutes(medium);
   const lowMinutes = sumMinutes(low);
-  const totalMinutes = highMinutes + mediumMinutes + lowMinutes;
 
   const order = [
     ...high.map((item) => item.id),
@@ -246,7 +238,6 @@ export function mergeAiQuestionPriorities(baseTiers, aiPriorities = []) {
   const highMinutes = sumMinutes(high);
   const mediumMinutes = sumMinutes(medium);
   const lowMinutes = sumMinutes(low);
-  const totalMinutes = highMinutes + mediumMinutes + lowMinutes;
 
   return {
     high,
@@ -255,14 +246,6 @@ export function mergeAiQuestionPriorities(baseTiers, aiPriorities = []) {
     order: [...high, ...medium, ...low].map((item) => item.id),
     timeBudget: buildTimeBudget(highMinutes, mediumMinutes, lowMinutes),
   };
-}
-
-export function sortQuestionsByPriority(questions = [], order = []) {
-  if (!order.length) return questions;
-  const rank = new Map(order.map((id, index) => [id, index]));
-  return [...questions].sort(
-    (a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999),
-  );
 }
 
 export function formatStudyMinutes(minutes) {
