@@ -1,13 +1,14 @@
 import { useState } from "react";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
+import PredictionAnalysisGeneratingStatus from "../components/predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
 import PredictionGenerateAction from "../components/predictionAnalysis/PredictionGenerateAction";
 import PredictionReportPrompt from "../components/predictionAnalysis/PredictionReportPrompt";
 import PredictionStaleReportBanner from "../components/predictionAnalysis/PredictionStaleReportBanner";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
+import { PREDICTION_ANALYSIS_LABEL } from "../routes/paths";
 import {
   buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
@@ -20,6 +21,7 @@ import {
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
+import "../styles/component/PredictionAnalysisGeneratingStatus.scss";
 import "../styles/core/PageActionFooter.scss";
 
 function getSubjectDisplayName(subject) {
@@ -120,11 +122,13 @@ export default function PredictionAnalysisPage() {
     generateError,
     showReportContent,
     showIdleState,
+    currentExamLabel,
+    generatingStartedAt,
   } = usePredictionAnalysisGenerate();
 
   const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";
-  const currentExamLabel = analysis ? getPredictionCurrentExamLabel(analysis) : getSubjectDisplayName(subject);
   const subjectName = getSubjectDisplayName(subject);
+  const examLabel = currentExamLabel || subjectName;
   const [paperOpen, setPaperOpen] = useState(false);
 
   const paywall = previewLocked ? (
@@ -152,6 +156,17 @@ export default function PredictionAnalysisPage() {
     isAdmin,
     generateError,
   });
+  const generatingState = (
+    <div className="pred-report-prompt-wrap">
+      <PredictionAnalysisGeneratingStatus
+        examLabel={examLabel}
+        isRegenerate={isRegenerateAction}
+        startedAtMs={generatingStartedAt}
+        footerNote={`Your ${PREDICTION_ANALYSIS_LABEL} and must-prepare shortlist share the same ranked list.`}
+      />
+    </div>
+  );
+  const pagePlaceholder = isReportGenerating ? generatingState : showIdleState ? idleState : null;
 
   return (
     <>
@@ -159,7 +174,7 @@ export default function PredictionAnalysisPage() {
         <div className="page-with-action-footer__scroll">
           <QuestionListPageShell
             subject={subject}
-            isLoading={isSubjectLoading}
+            isLoading={isSubjectLoading && !isReportGenerating}
             loadingLabel="Loading prediction analysis…"
             loadingDetail={
               subjectName
@@ -167,7 +182,7 @@ export default function PredictionAnalysisPage() {
                 : null
             }
             noSubjectMessage="Select a subject to see latest-exam readiness."
-            emptyMessage={showIdleState ? idleState : null}
+            emptyMessage={pagePlaceholder}
             emptyClassName="pred-report-prompt-wrap"
             hasSourceItems={showReportContent}
             hasVisibleItems={showReportContent}
@@ -222,14 +237,6 @@ export default function PredictionAnalysisPage() {
           </div>
         ) : null}
       </div>
-
-      {subject && isReportGenerating && (
-        <PredictionAnalysisGeneratingOverlay
-          fullPage
-          examLabel={currentExamLabel}
-          isRegenerate={isRegenerateAction}
-        />
-      )}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { SparkleIcon } from "../icons";
+import { useAuth } from "../../context/AuthContext";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { AI_PREDICTED_QUESTIONS_LABEL, PREDICTION_ANALYSIS_LABEL } from "../../routes/paths";
 import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
@@ -15,9 +16,10 @@ export default function PredictedExamNextSection({
   children,
   className = "",
 }) {
+  const { session, loading: authLoading } = useAuth();
   const { data: analysis } = useGetPredictionRetrospectiveAnalysisQuery(
     { subjectId, schemeIds: [] },
-    { skip: !subjectId },
+    { skip: !subjectId || authLoading || !session?.access_token },
   );
   const reportReady = analysisReady && isMustPrepareReportReady(analysis);
   const summary = reportReady ? buildTop40ShortlistSummary(analysis) : null;

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
-import AiProcessingStatus from "./AiProcessingStatus";
+import Loader from "./Loader";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
 import ReportQuestionList from "../report/ReportQuestionList";
+import PredictionAnalysisGeneratingStatus from "../predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import usePredictionAnalysisGenerate from "../../hooks/usePredictionAnalysisGenerate";
 import { useGetPapersForSubjectQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
@@ -19,17 +20,14 @@ import {
   canGeneratePredictionReport,
   isMustPrepareReportReady,
 } from "../../utils/predictionAnalysis";
+import { subjectDisplayName } from "../../utils/subjectDisplay";
 import "../../styles/component/DashboardOverview.scss";
 import "../../styles/core/ModelPapersSection.scss";
+import "../../styles/core/QuestionListPageShell.scss";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
 import "../../styles/component/ReportQuestionList.scss";
 import "../../styles/component/PredictedExamPaperIntro.scss";
-
-const BUILDING_LABELS = {
-  checking: "Checking prediction analysis…",
-  building: "Building prediction analysis for your must-prepare shortlist",
-  refreshing: "Refreshing prediction analysis",
-};
+import "../../styles/component/PredictionAnalysisGeneratingStatus.scss";
 
 export default function ModelPapersSection({ subjectId, className = "" }) {
   const autoTriggeredRef = useRef(false);
@@ -42,6 +40,9 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
     handleGenerate,
     generateError,
     error: analysisError,
+    isRegenerateAction,
+    currentExamLabel,
+    generatingStartedAt,
   } = usePredictionAnalysisGenerate();
 
   const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subjectId, {
@@ -51,6 +52,8 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   const hasEnoughData = hasEnoughDataForPredictedExam(completedPaperCount);
   const isActiveSubject = subject?.id === subjectId;
   const reportReady = aiReady && isMustPrepareReportReady(analysis);
+  const subjectName = subjectDisplayName(subject);
+  const examLabel = currentExamLabel || subjectName;
 
   useEffect(() => {
     autoTriggeredRef.current = false;
@@ -86,28 +89,58 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   const insufficientDataMessage = buildPredictedExamInsufficientDataMessage(completedPaperCount);
   const showInsufficientData = !papersLoading && !hasEnoughData;
   const eligibilityMessage = buildEligibilityMessage(analysis);
+  const willAutoGenerate =
+    isActiveSubject
+    && Boolean(subjectId)
+    && hasEnoughData
+    && !isSubjectLoading
+    && !isReportGenerating
+    && !reportReady
+    && canGeneratePredictionReport(analysis);
   const analysisBlocked =
-    hasEnoughData && !isSubjectLoading && !reportReady && !isReportGenerating && !canGeneratePredictionReport(analysis);
+    hasEnoughData
+    && !isSubjectLoading
+    && !reportReady
+    && !isReportGenerating
+    && !willAutoGenerate
+    && !canGeneratePredictionReport(analysis);
   const currentError =
     generateError
     || (analysisError ? buildPredictionAnalysisErrorMessage(analysisError) : null);
-  const isBusy = papersLoading || isSubjectLoading || isReportGenerating;
-  const buildingLabel = isBusy
-    ? isReportGenerating
-      ? BUILDING_LABELS.building
-      : BUILDING_LABELS.checking
-    : null;
+  const showGenerating =
+    isReportGenerating
+    && !currentError
+    && !showInsufficientData
+    && !analysisBlocked;
+  const showChecking =
+    hasEnoughData
+    && !showInsufficientData
+    && !analysisBlocked
+    && !showGenerating
+    && !willAutoGenerate
+    && !currentError
+    && (papersLoading || isSubjectLoading);
   const showReportPrompt =
     hasEnoughData
     && !showInsufficientData
     && !analysisBlocked
-    && !isBusy
+    && !showGenerating
+    && !willAutoGenerate
+    && !showChecking
     && !reportReady
     && !currentError;
+  const showPapersLoading = papersLoading && !hasEnoughData && !showInsufficientData;
 
   return (
     <section className={`dashboard-hub model-papers-section ${className}`.trim()} aria-label="Must-prepare questions">
       {hasEnoughData && reportReady ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
+
+      {showPapersLoading && (
+        <div className="model-papers-section__loading pred-analysis-page-loading" role="status" aria-live="polite">
+          <Loader label="Loading past papers…" size="sm" />
+          <p className="pred-analysis-page-loading__detail">Checking whether this subject has enough data for predictions.</p>
+        </div>
+      )}
 
       {showInsufficientData && (
         <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
@@ -125,18 +158,21 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
         </div>
       )}
 
-      {hasEnoughData && !showInsufficientData && !analysisBlocked && isBusy && !currentError && (
-        <div className="model-papers-section__status-card">
-          <AiProcessingStatus
-            title={buildingLabel}
-            message={`Your ${PREDICTED_SHORTLIST_SIZE} must-prepare questions come from the same shortlist as ${PREDICTION_ANALYSIS_LABEL}. Usually under a minute.`}
-          />
-          <p className="model-papers-section__analysis-note">
-            We build {PREDICTION_ANALYSIS_LABEL} first so this list matches the repeat hits and paper breakdown there.
-            {" "}
-            <Link to={ROUTES.predictionAnalysis} className="model-papers-section__analysis-link">
-              Open {PREDICTION_ANALYSIS_LABEL}
-            </Link>
+      {(showGenerating || willAutoGenerate) && (
+        <PredictionAnalysisGeneratingStatus
+          examLabel={examLabel}
+          isRegenerate={isRegenerateAction}
+          startedAtMs={generatingStartedAt}
+          footerNote={`Your ${PREDICTED_SHORTLIST_SIZE} must-prepare questions use the same ranked list — they will appear here as soon as the report finishes.`}
+          className="model-papers-section__generating"
+        />
+      )}
+
+      {showChecking && (
+        <div className="model-papers-section__loading pred-analysis-page-loading" role="status" aria-live="polite">
+          <Loader label="Checking prediction analysis…" size="sm" />
+          <p className="pred-analysis-page-loading__detail">
+            Looking for an existing report for {subjectName || "this subject"}.
           </p>
         </div>
       )}

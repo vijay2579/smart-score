@@ -5,13 +5,14 @@ import ModelPapersSection from "../components/core/ModelPapersSection";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { EMPTY_STATE } from "../styles/ui";
+import "../styles/component/PredictedQuestionsPage.scss";
 
 export default function PredictedQuestionsPage() {
   const { subject } = useSelectedSubject();
   const { hasAccess, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
 
   return (
-    <PageShell>
+    <PageShell className="predicted-questions-page">
       {!subject && (
         <div className={EMPTY_STATE}>Select a subject to view must-prepare questions for your next exam.</div>
       )}

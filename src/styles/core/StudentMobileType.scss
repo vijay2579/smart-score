@@ -348,6 +348,30 @@ $student-mobile-max: 639px;
       &__empty-message {
         font-size: 0.75rem;
       }
+
+      &__generating,
+      &__loading {
+        margin-inline: 0.625rem;
+      }
+    }
+
+    .prediction-analysis-generating {
+      &__copy,
+      &__footer {
+        font-size: 0.6875rem;
+      }
+
+      &__almost-done-title {
+        font-size: 0.75rem;
+      }
+
+      &__almost-done-copy {
+        font-size: 0.6875rem;
+      }
+
+      &__step {
+        font-size: 0.6875rem;
+      }
     }
 
     // ── Subscriptions billing ──

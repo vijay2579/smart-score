@@ -28,6 +28,16 @@
     text-align: center;
     color: #64748b;
   }
+
+  @media (max-width: 639px) {
+    .pred-report-prompt-wrap {
+      margin-inline: 0;
+    }
+
+    .prediction-analysis-generating {
+      margin-inline: 0;
+    }
+  }
 }
 
 .pred-analysis__generate-btn-inner {

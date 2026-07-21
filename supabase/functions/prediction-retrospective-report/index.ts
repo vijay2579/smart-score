@@ -78,16 +78,16 @@ function httpError(status: number, message: string) {
 async function requireAuthenticatedUser(
   req: Request,
   supabaseUrl: string,
-  serviceRoleKey: string,
+  anonKey: string,
 ) {
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
   if (!token) throw httpError(401, "Sign in required");
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
   });
-  const { data, error } = await admin.auth.getUser(token);
+  const { data, error } = await userClient.auth.getUser();
   if (error || !data?.user) throw httpError(401, "Sign in required");
   return data.user;
 }
@@ -443,12 +443,13 @@ Deno.serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!supabaseUrl || !serviceRoleKey) throw httpError(500, "Missing Supabase env");
+    if (!supabaseUrl || !anonKey || !serviceRoleKey) throw httpError(500, "Missing Supabase env");
     if (!geminiKey) throw httpError(500, "GEMINI_API_KEY is not configured");
 
-    const user = await requireAuthenticatedUser(req, supabaseUrl, serviceRoleKey);
+    const user = await requireAuthenticatedUser(req, supabaseUrl, anonKey);
 
     let subjectId: string;
     let schemeIds: string[] = [];
@@ -510,7 +511,9 @@ Deno.serve(async (req) => {
     if (cached?.status === "generating" && !isStale(cached.generated_at)) {
       return jsonResponse({
         status: "generating",
-        analysis: withAiMeta((cached.stats_analysis as Analysis) || analysis, "generating"),
+        analysis: withAiMeta((cached.stats_analysis as Analysis) || analysis, "generating", {
+          report_generated_at: cached.generated_at,
+        }),
       });
     }
 

@@ -23,11 +23,32 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function getAccessToken() {
+async function getAccessToken({ forceRefresh = false } = {}) {
+  if (forceRefresh) {
+    const { data, error } = await supabase.auth.refreshSession();
+    if (!error && data.session?.access_token) {
+      return data.session.access_token;
+    }
+  }
+
+  // getSession() alone can return an expired JWT from storage — validate
+  // (and refresh when possible) before calling authenticated Edge Functions.
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError || !user) return null;
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
   return session?.access_token ?? null;
+}
+
+function isSignInRequiredFailure(result) {
+  if (result?.data?.error === "Sign in required") return true;
+  const message = String(result?.error?.message ?? "");
+  return message.includes("Sign in required");
 }
 
 // Retries cold-start / network blips that often fail only on the first
@@ -55,20 +76,28 @@ export async function invokeAuthenticatedEdgeFunction(
   options = {},
   invokeOptions = {},
 ) {
-  const accessToken = await getAccessToken();
-  if (!accessToken) {
-    return { data: null, error: { message: "Sign in required" } };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const accessToken = await getAccessToken({ forceRefresh: attempt > 0 });
+    if (!accessToken) {
+      return { data: null, error: { message: "Sign in required" } };
+    }
+
+    const result = await invokeEdgeFunction(
+      name,
+      {
+        ...options,
+        headers: {
+          ...(options.headers ?? {}),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+      invokeOptions,
+    );
+
+    if (!isSignInRequiredFailure(result) || attempt === 1) {
+      return result;
+    }
   }
 
-  return invokeEdgeFunction(
-    name,
-    {
-      ...options,
-      headers: {
-        ...(options.headers ?? {}),
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
-    invokeOptions,
-  );
+  return { data: null, error: { message: "Sign in required" } };
 }

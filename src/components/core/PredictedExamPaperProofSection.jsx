@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import AiProcessingStatus from "./AiProcessingStatus";
 import { SparkleIcon } from "../icons";
+import { useAuth } from "../../context/AuthContext";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
 import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
@@ -21,9 +22,10 @@ function ProofMetric({ value, label, tone = "blue" }) {
 }
 
 export default function PredictedExamPaperProofSection({ subjectId }) {
+  const { session, loading: authLoading } = useAuth();
   const { data: analysis, isFetching: analysisLoading } = useGetPredictionRetrospectiveAnalysisQuery(
     { subjectId, schemeIds: [] },
-    { skip: !subjectId },
+    { skip: !subjectId || authLoading || !session?.access_token },
   );
 
   const reportReady = isMustPrepareReportReady(analysis);

@@ -1,0 +1,193 @@
+@use "../variables" as v;
+
+.prediction-analysis-generating {
+  width: 100%;
+
+  &__card {
+    position: relative;
+    width: 100%;
+    border-radius: 0.875rem;
+    border: 1px solid rgba(v.$blue-300, 0.55);
+    background:
+      radial-gradient(ellipse 80% 120% at 0% 0%, rgba(239, 246, 255, 0.85) 0%, transparent 55%),
+      linear-gradient(165deg, rgba(v.$blue-50, 0.98) 0%, #fff 55%);
+    padding: 1rem 1rem 0.875rem;
+    box-shadow: 0 4px 14px -10px rgba(37, 99, 235, 0.18);
+    overflow: hidden;
+  }
+
+  &__glow {
+    position: absolute;
+    inset: -35% auto auto 50%;
+    width: 10rem;
+    height: 10rem;
+    transform: translateX(-50%);
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(124, 58, 237, 0.18) 0%, transparent 68%);
+    pointer-events: none;
+  }
+
+  &__timer {
+    position: relative;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin: 0 0 0.625rem;
+  }
+
+  &__timer-ring {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  &__timer-track,
+  &__timer-progress {
+    fill: none;
+    stroke-width: 4;
+  }
+
+  &__timer-track {
+    stroke: rgba(v.$blue-200, 0.95);
+  }
+
+  &__timer-progress {
+    stroke: v.$blue-600;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.95s linear;
+  }
+
+  &__timer-value {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9375rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: v.$blue-700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__almost-done {
+    margin: 0 0 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(v.$blue-200, 0.9);
+    background: rgba(255, 255, 255, 0.82);
+  }
+
+  &__almost-done-title {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: v.$blue-700;
+  }
+
+  &__almost-done-copy {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: v.$slate-600;
+  }
+
+  &__eyebrow {
+    margin: 0;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: v.$blue-700;
+  }
+
+  &__title {
+    margin: 0.1875rem 0 0;
+    font-size: 0.9375rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+  }
+
+  &__copy {
+    margin: 0.375rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: v.$slate-600;
+  }
+
+  &__steps {
+    margin: 0.625rem 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  &__step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4375rem;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: v.$slate-700;
+    text-align: left;
+  }
+
+  &__step-dot {
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-top: 0.3rem;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, v.$blue-600, v.$violet-600);
+    flex-shrink: 0;
+  }
+
+  &__footer {
+    margin: 0.625rem 0 0;
+    padding-top: 0.625rem;
+    border-top: 1px dashed rgba(v.$blue-200, 0.85);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: #64748b;
+  }
+
+  &--overlay {
+    .prediction-analysis-generating__card {
+      width: min(100%, 22rem);
+      margin-inline: auto;
+      padding: 1.5rem 1.25rem;
+      text-align: center;
+      box-shadow:
+        0 24px 48px -28px rgba(79, 70, 229, 0.45),
+        0 0 0 1px rgba(#fff, 0.85) inset;
+    }
+
+    .prediction-analysis-generating__timer {
+      width: 4.5rem;
+      height: 4.5rem;
+      margin: 0 auto 0.75rem;
+    }
+
+    .prediction-analysis-generating__timer-value {
+      font-size: 1.125rem;
+    }
+
+    .prediction-analysis-generating__eyebrow {
+      font-size: 0.6875rem;
+    }
+
+    .prediction-analysis-generating__title {
+      font-size: 1.0625rem;
+    }
+
+    .prediction-analysis-generating__copy {
+      font-size: 0.75rem;
+    }
+
+    .prediction-analysis-generating__step {
+      justify-content: center;
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import SubjectPaywall from "./SubjectPaywall";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
+import { useAuth } from "../../context/AuthContext";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { useGetPapersForSubjectQuery, useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
@@ -42,6 +43,7 @@ const PREVIEW_ROWS = [
 ];
 
 export default function PredictedExamPaperLocked({ subject, pricing }) {
+  const { session, loading: authLoading } = useAuth();
   const subjectLabel = subjectDisplayName(subject);
   const subjectId = subject?.id;
 
@@ -50,7 +52,7 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
   });
   const { data: analysis, isFetching: analysisLoading } = useGetPredictionRetrospectiveAnalysisQuery(
     { subjectId, schemeIds: [] },
-    { skip: !subjectId },
+    { skip: !subjectId || authLoading || !session?.access_token },
   );
   const completedPaperCount = completedPapers.length;
   const hasEnoughData = hasEnoughDataForPredictedExam(completedPaperCount);

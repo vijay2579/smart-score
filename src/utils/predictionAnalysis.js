@@ -48,6 +48,80 @@ export function getPredictionCurrentExamLabel(analysis) {
   return formatLatestPaperLabel(analysis?.current_latest_paper ?? analysis?.latest_paper);
 }
 
+export function buildPredictionReportReadyToast(analysis) {
+  const examLabel = getPredictionCurrentExamLabel(analysis);
+  return `Prediction analysis is ready for ${examLabel}. Your must-prepare shortlist is updated too.`;
+}
+
+export function buildPredictionReportFailedToast(analysis, errorMessage) {
+  const examLabel = getPredictionCurrentExamLabel(analysis);
+  const detail = sanitizePredictionReportErrorDetail(errorMessage);
+  if (detail) {
+    return `Couldn't generate prediction analysis for ${examLabel}. ${detail}`;
+  }
+  return `Prediction analysis could not finish for ${examLabel}. Try generating again.`;
+}
+
+function sanitizePredictionReportErrorDetail(errorMessage) {
+  if (isTransientPredictionReportError(errorMessage)) return "";
+  return String(errorMessage ?? "").trim();
+}
+
+export function isTransientPredictionReportError(errorMessage) {
+  const detail = String(errorMessage ?? "").trim();
+  if (!detail) return false;
+
+  const lower = detail.toLowerCase();
+  return (
+    lower.includes("failed to fetch")
+    || lower.includes("networkerror")
+    || lower.includes("network request failed")
+    || lower.includes("failed to send a request to the edge function")
+    || lower.includes("query rejected")
+    || lower.includes("query failed")
+    || lower.includes("non-2xx")
+    || lower.includes("aborted")
+    || lower.includes("aborterror")
+    || lower.includes("timeout")
+    || lower.includes("timed out")
+    || lower.includes("503")
+    || lower.includes("504")
+    || lower.includes("546")
+    || lower.includes("functionshttperror")
+    || lower.includes("functionsfetcherror")
+    || lower.includes("load failed")
+    || lower.includes("gateway")
+    || lower.includes("econnreset")
+    || lower.includes("socket hang up")
+  );
+}
+
+export function isDefinitivePredictionGenerateRejection(errorMessage) {
+  const lower = String(errorMessage ?? "").trim().toLowerCase();
+  if (!lower) return false;
+
+  return (
+    lower.includes("not enough past papers")
+    || lower.includes("subjectid is required")
+    || lower.includes("only admins can force-regenerate")
+    || lower.includes("sign in required")
+    || lower.includes("gemini_api_key")
+    || lower.includes("missing supabase env")
+  );
+}
+
+export function extractPredictionReportErrorMessage(error) {
+  if (!error) return "Could not generate AI report.";
+  if (typeof error === "string") return error;
+  return (
+    error?.data?.error
+    || error?.data?.message
+    || error?.message
+    || error?.error
+    || "Could not generate AI report."
+  );
+}
+
 /** CTA label for opening the latest-paper question breakdown modal. */
 export function buildLatestPaperQuestionsLabel(examLabel) {
   const label = String(examLabel ?? "").trim();
