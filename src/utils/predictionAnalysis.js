@@ -43,6 +43,13 @@ export function getPredictionCurrentExamLabel(analysis) {
   return formatLatestPaperLabel(analysis?.current_latest_paper ?? analysis?.latest_paper);
 }
 
+/** CTA label for opening the latest-paper question breakdown modal. */
+export function buildLatestPaperQuestionsLabel(examLabel) {
+  const label = String(examLabel ?? "").trim();
+  if (!label || label === "the latest exam") return "Questions on latest paper";
+  return `Questions on ${label}`;
+}
+
 /** Client-side paywall: paid subject without unlock sees a preview slice only. */
 export function isPredictionPreviewLocked({
   paymentsEnabled = true,

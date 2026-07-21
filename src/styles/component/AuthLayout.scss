@@ -26,6 +26,12 @@
     padding: 2rem 4rem;
     overflow-y: visible;
   }
+
+  &--spotlight-open {
+    @media (max-width: 1023px) {
+      padding-top: calc(10.5rem + env(safe-area-inset-top, 0px));
+    }
+  }
 }
 
 .auth-brand {
@@ -64,16 +70,85 @@
   @include box.model-papers-box;
   margin-top: 1.5rem;
   padding: 0.875rem 1rem;
-  animation: auth-ai-spotlight-in 0.35s ease-out;
 
   &--visible {
     animation: auth-ai-spotlight-in 0.35s ease-out;
+  }
+
+  &--floating {
+    position: fixed;
+    z-index: 60;
+    top: calc(0.875rem + env(safe-area-inset-top, 0px));
+    left: 50%;
+    width: min(calc(100vw - 1.5rem), 22rem);
+    margin: 0;
+    transform: translateX(-50%);
+    animation: auth-ai-spotlight-in-mobile 0.35s ease-out;
+    box-shadow:
+      0 0 0 1px rgba(124, 58, 237, 0.12),
+      0 16px 40px -20px rgba(79, 70, 229, 0.45),
+      0 28px 56px -24px rgba(15, 23, 42, 0.28);
+
+    @media (max-width: 1023px) {
+      width: calc(100vw - 1rem);
+      max-height: min(9.5rem, 38vh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+
+      .auth-ai-spotlight__message {
+        display: none;
+      }
+
+      .auth-ai-spotlight__title {
+        margin-top: 0.35rem;
+        font-size: 0.8125rem;
+      }
+
+      .auth-ai-spotlight__grid {
+        margin-top: 0.5rem;
+        gap: 0.25rem;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      top: 1.25rem;
+      right: 1.5rem;
+      left: auto;
+      width: min(24rem, calc(100vw - 3rem));
+      transform: none;
+      animation-name: auth-ai-spotlight-in-desktop;
+    }
   }
 
   @keyframes auth-ai-spotlight-in {
     from {
       opacity: 0;
       transform: translateY(0.35rem);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes auth-ai-spotlight-in-mobile {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-0.5rem);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  }
+
+  @keyframes auth-ai-spotlight-in-desktop {
+    from {
+      opacity: 0;
+      transform: translateY(-0.5rem);
     }
 
     to {

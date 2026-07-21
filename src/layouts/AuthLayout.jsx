@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Link, Outlet } from "react-router-dom";
 import { SparkleIcon } from "../components/icons";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
@@ -177,13 +178,15 @@ const AI_ENGINES = [
   },
 ];
 
-function AiSpotlight({ compact = false, visible = true }) {
+function AiSpotlight({ visible = true }) {
   if (!visible) return null;
 
-  return (
+  return createPortal(
     <section
-      className={`auth-ai-spotlight auth-ai-spotlight--visible${compact ? " auth-ai-spotlight--compact" : ""}`}
+      className="auth-ai-spotlight auth-ai-spotlight--floating auth-ai-spotlight--visible"
       aria-label="AI-powered platform"
+      role="status"
+      aria-live="polite"
     >
       <span className="auth-ai-spotlight__badge">
         <SparkleIcon className="auth-ai-spotlight__sparkle" />4 AI's · one
@@ -213,7 +216,8 @@ function AiSpotlight({ compact = false, visible = true }) {
           </li>
         ))}
       </ul>
-    </section>
+    </section>,
+    document.body,
   );
 }
 
@@ -221,7 +225,7 @@ export default function AuthLayout() {
   const { visible: showAiSpotlight } = useAuthAiSpotlightCycle();
 
   return (
-    <div className="auth-backdrop app-student-surface relative">
+    <div className={`auth-backdrop app-student-surface relative${showAiSpotlight ? " auth-backdrop--spotlight-open" : ""}`}>
       <div className="hidden w-full max-w-md lg:block">
         <Link
           to={ROUTES.signIn}
@@ -266,8 +270,6 @@ export default function AuthLayout() {
           </p>
         </div>
 
-        <AiSpotlight compact visible={showAiSpotlight} />
-
         <div className="auth-card">
           <Outlet />
         </div>
@@ -279,6 +281,8 @@ export default function AuthLayout() {
           <LegalLinkButton doc="refund">Refund Policy</LegalLinkButton>.
         </p>
       </div>
+
+      <AiSpotlight visible={showAiSpotlight} />
     </div>
   );
 }

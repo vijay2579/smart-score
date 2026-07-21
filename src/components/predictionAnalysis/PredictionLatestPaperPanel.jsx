@@ -13,12 +13,30 @@ import PredictionPaperModal from "./PredictionPaperModal";
 import PredictionReportPrompt from "./PredictionReportPrompt";
 
 const PREVIEW_WIDTH = 352;
-const PREVIEW_MAX_HEIGHT = 224;
+const PREVIEW_HEAD_HEIGHT = 52;
+const PREVIEW_LIST_MAX_HEIGHT = 224;
+const PREVIEW_ESTIMATED_HEIGHT = PREVIEW_HEAD_HEIGHT + PREVIEW_LIST_MAX_HEIGHT;
 const PREVIEW_GAP = 8;
 const VIEWPORT_PAD = 16;
 const OUTSIDE_CLICK_EVENTS = ["mousedown", "touchstart"];
 
-function computeTilePreviewPosition(anchorRect) {
+function computeTilePreviewPosition(anchorRect, previewHeight = PREVIEW_ESTIMATED_HEIGHT, isMobile = false) {
+  if (isMobile) {
+    const width = window.innerWidth - VIEWPORT_PAD * 2;
+    const left = VIEWPORT_PAD;
+    let top = anchorRect.bottom + PREVIEW_GAP;
+    let placement = "below";
+
+    if (top + previewHeight > window.innerHeight - VIEWPORT_PAD) {
+      top = anchorRect.top - previewHeight - PREVIEW_GAP;
+      placement = "above";
+    }
+
+    top = Math.max(VIEWPORT_PAD, Math.min(top, window.innerHeight - previewHeight - VIEWPORT_PAD));
+
+    return { left, top, width, placement };
+  }
+
   const width = Math.min(PREVIEW_WIDTH, window.innerWidth - VIEWPORT_PAD * 2);
   const spaceRight = window.innerWidth - anchorRect.right - PREVIEW_GAP - VIEWPORT_PAD;
   const spaceLeft = anchorRect.left - PREVIEW_GAP - VIEWPORT_PAD;
@@ -33,8 +51,9 @@ function computeTilePreviewPosition(anchorRect) {
     left = Math.max(VIEWPORT_PAD, left);
   }
 
+  // Open beside the tile with tops aligned — avoids covering the CTA above the tiles.
   let top = anchorRect.top;
-  top = Math.max(VIEWPORT_PAD, Math.min(top, window.innerHeight - PREVIEW_MAX_HEIGHT - VIEWPORT_PAD));
+  top = Math.max(VIEWPORT_PAD, Math.min(top, window.innerHeight - previewHeight - VIEWPORT_PAD));
 
   return {
     left,
@@ -134,7 +153,10 @@ function RepeatHitTile({
   function updatePosition() {
     const rect = tileRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setPosition(computeTilePreviewPosition(rect));
+    const measuredHeight = previewRef.current?.getBoundingClientRect().height;
+    const previewHeight =
+      measuredHeight && measuredHeight > 0 ? measuredHeight : PREVIEW_ESTIMATED_HEIGHT;
+    setPosition(computeTilePreviewPosition(rect, previewHeight, isMobile));
   }
 
   function openPreview() {
@@ -201,7 +223,7 @@ function RepeatHitTile({
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
     };
-  }, [open]);
+  }, [open, sortedPreviewQuestions.length, isMobile]);
 
   return (
     <>

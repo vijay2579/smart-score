@@ -4,7 +4,7 @@ import { LockIcon, SparkleIcon } from "../icons";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { AI_PREDICTED_QUESTIONS_LABEL } from "../../routes/paths";
 import { buildTop40ShortlistSummary, PREDICTED_SHORTLIST_SIZE } from "../../utils/predictedExamPaper";
-import { MUST_PREPARE_QUESTIONS_LABEL } from "../../utils/predictionAnalysis";
+import { MUST_PREPARE_QUESTIONS_LABEL, buildLatestPaperQuestionsLabel } from "../../utils/predictionAnalysis";
 
 function ConfidencePanel({ title, tone, children }) {
   return (
@@ -59,6 +59,7 @@ export default function PredictionConfidenceNote({
   const { openUpgradeModal } = useUpgradeModal();
   const summary = useMemo(() => buildTop40ShortlistSummary(analysis), [analysis]);
   const totalMarks = summary?.totalMarks ?? 0;
+  const paperQuestionsLabel = buildLatestPaperQuestionsLabel(examLabel);
 
   if (!summary || !totalMarks || !summary.hasProof) return null;
 
@@ -77,7 +78,7 @@ export default function PredictionConfidenceNote({
                   type="button"
                   className="pred-confidence-note__unlock-btn"
                   onClick={() => openUpgradeModal(subject)}
-                  aria-label="Unlock subject to view full paper breakdown"
+                  aria-label={`Unlock subject to see questions on ${examLabel}`}
                 >
                   <LockIcon className="pred-confidence-note__unlock-icon" />
                 </button>
@@ -89,7 +90,7 @@ export default function PredictionConfidenceNote({
                 disabled={previewLocked}
                 onClick={previewLocked ? undefined : onViewPaper}
               >
-                View full paper
+                {paperQuestionsLabel}
               </AppButton>
             </div>
           </div>
@@ -109,11 +110,12 @@ export default function PredictionConfidenceNote({
               <strong>
                 {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
               </strong>
-              ). Use <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> in View full paper to inspect each match.
+              ). Use <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> in{" "}
+              <strong>{paperQuestionsLabel}</strong> to inspect each match.
             </li>
             {summary.allRepeatHitCount > summary.hitCount ? (
               <li>
-                The full paper has <strong>{summary.allRepeatHitCount} repeat matches</strong> in total — the extra{" "}
+                <strong>{examLabel}</strong> has <strong>{summary.allRepeatHitCount} repeat matches</strong> in total — the extra{" "}
                 {summary.allRepeatHitCount - summary.hitCount} sit outside this shortlist.
               </li>
             ) : null}
@@ -128,7 +130,8 @@ export default function PredictionConfidenceNote({
             hitRate={summary.hitRate}
           />
           <p className="dashboard-spotlight__muted pred-confidence-note__meta">
-            Same numbers on {AI_PREDICTED_QUESTIONS_LABEL} and in the paper modal&apos;s{" "}
+            Same numbers on {AI_PREDICTED_QUESTIONS_LABEL} and in{" "}
+            <strong>{paperQuestionsLabel}</strong> under the{" "}
             <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> filter.
           </p>
         </ConfidencePanel>

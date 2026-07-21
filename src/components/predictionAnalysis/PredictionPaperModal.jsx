@@ -9,6 +9,7 @@ import {
 import { formatPaperLabel } from "../../utils/examVariant";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import {
+  buildLatestPaperQuestionsLabel,
   buildModalItemFromLatestExamQuestion,
   computeLatestPaperQuestionPartition,
   getLatestExamRepeatHits,
@@ -301,6 +302,7 @@ export default function PredictionPaperModal({
   const pdfUrl = resolveQuestionPaperPdfUrl(resolvedLatestPaper);
 
   const paperTitle = examLabel || formatPaperLabel(resolvedLatestPaper);
+  const paperQuestionsLabel = buildLatestPaperQuestionsLabel(paperTitle);
   const subjectName = subject?.full_name || subject?.canonical_name || "Subject";
   const totalMarks =
     partition.totalMarks
@@ -366,8 +368,11 @@ export default function PredictionPaperModal({
                 </>
               ) : null}
             </h2>
+            <p className="pred-paper-modal__subtitle">
+              {paperQuestionsLabel} — see which repeat and must-prepare questions appeared on this exam paper.
+            </p>
           </div>
-          <button type="button" className="pred-paper-modal__close" onClick={onClose} aria-label="Close paper">
+          <button type="button" className="pred-paper-modal__close" onClick={onClose} aria-label="Close">
             <CloseIcon className="h-4.5 w-4.5" />
           </button>
         </header>
