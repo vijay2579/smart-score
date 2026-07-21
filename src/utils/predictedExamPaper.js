@@ -1,5 +1,6 @@
 import {
   getLatestExamRepeatHits,
+  getMustPrepareShortlistPool,
   getPredictionReportExamLabel,
   getShortlistHitsOnLatest,
   resolveLatestPaperTotalMarks,
@@ -45,6 +46,25 @@ function buildPredictedProofMarksContext(hitMarks, totalMarks) {
     marksLabel,
     totalContext: `out of ${total} marks including optional marks`,
   };
+}
+
+/** Shared shortlist proof numbers — prepared repeats linked to the shortlist pool. */
+export function buildMustPrepareQuestionsFromAnalysis(analysis, shortlistSize = PREDICTED_SHORTLIST_SIZE) {
+  if (!analysis) return [];
+
+  return getMustPrepareShortlistPool(analysis, shortlistSize)
+    .map((row) => ({
+      id: row.id ?? row.question_id,
+      subject_id: analysis.subject_id ?? null,
+      question_text: row.question_text ?? "",
+      content: row.content ?? null,
+      marks: row.marks ?? null,
+      occurrence_count: Number(row.prior_appearance_count ?? row.occurrence_count ?? 0),
+      topic_name: row.topic_name ?? "",
+      difficulty: row.difficulty ?? null,
+      question_type: row.question_type ?? null,
+    }))
+    .filter((question) => question.id);
 }
 
 /** Shared shortlist proof numbers — prepared repeats linked to the shortlist pool. */

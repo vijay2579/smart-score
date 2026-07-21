@@ -100,6 +100,8 @@ export const {
   useDeleteQuestionPaperMutation,
   useDeleteSubjectMutation,
   useGetAdminPredictionReportCandidatesQuery,
+  useClearAdminPredictionReportMutation,
+  useClearAllAdminPredictionReportsMutation,
   useGetAdminModelPaperCandidatesQuery,
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,

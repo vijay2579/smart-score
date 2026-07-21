@@ -777,6 +777,43 @@ export function buildAdminEndpoints(builder) {
       providesTags: [{ type: "PredictionAnalysis", id: "ADMIN_CANDIDATES" }],
     }),
 
+    clearAdminPredictionReport: builder.mutation({
+      async queryFn({ subjectId, latestPaperId }) {
+        if (!subjectId || !latestPaperId) {
+          return { error: { message: "Subject and latest paper are required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_clear_prediction_report", {
+          p_subject_id: subjectId,
+          p_latest_paper_id: latestPaperId,
+        });
+        if (error) return { error };
+        if (data?.success === false) {
+          return { error: { message: data.error ?? "Could not clear this report." } };
+        }
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "PredictionAnalysis", id: "ADMIN_CANDIDATES" },
+        { type: "PredictionAnalysis", id: "LIST" },
+      ],
+    }),
+
+    clearAllAdminPredictionReports: builder.mutation({
+      async queryFn() {
+        const { data, error } = await supabase.rpc("admin_clear_all_prediction_reports");
+        if (error) return { error };
+        if (data?.success === false) {
+          return { error: { message: data.error ?? "Could not clear reports." } };
+        }
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "PredictionAnalysis", id: "ADMIN_CANDIDATES" },
+        { type: "PredictionAnalysis", id: "LIST" },
+      ],
+    }),
+
     getAdminModelPaperCandidates: builder.query({
       async queryFn({ minCompletedPapers = 5, minQuestions = 1 } = {}) {
         const { data, error } = await supabase.rpc("admin_list_model_paper_candidates", {

@@ -6,9 +6,11 @@ import { useGetPaperQuestionsQuery, useGetPapersForSubjectQuery } from "../../st
 import { buildQuestionPaperOrderMap, sortItemsByQuestionNumber } from "../../utils/paperQuestions";
 import {
   buildLatestPaperTileStats,
+  isPredictionAiReady,
   MUST_PREPARE_QUESTIONS_LABEL,
 } from "../../utils/predictionAnalysis";
 import PredictionPaperModal from "./PredictionPaperModal";
+import PredictionReportPrompt from "./PredictionReportPrompt";
 
 const PREVIEW_WIDTH = 352;
 const PREVIEW_MAX_HEIGHT = 224;
@@ -382,7 +384,8 @@ export default function PredictionLatestPaperPanel({
   const visibleTiles = previewLocked
     ? repeatTiles.slice(0, 2)
     : repeatTiles;
-  const showTiles = visibleTiles.length > 0;
+  const reportReady = isPredictionAiReady(analysis);
+  const showTiles = reportReady && visibleTiles.length > 0;
 
   const wrapperClass = embedded
     ? "pred-latest-paper pred-latest-paper--embedded"
@@ -398,9 +401,16 @@ export default function PredictionLatestPaperPanel({
             ))}
           </div>
         ) : (
-          <p className="pred-latest-paper__empty">
-            Generate the report to see repeat hits on the latest paper.
-          </p>
+          <PredictionReportPrompt
+            tone="slate"
+            badge="AI report"
+            title={reportReady ? "No repeat hits yet" : "Report not generated"}
+            message={
+              reportReady
+                ? "This paper has no repeat matches from past exams in our data."
+                : "Generate the report to see Must-prepare, remaining, and repeat-hit breakdown."
+            }
+          />
         )}
       </div>
 

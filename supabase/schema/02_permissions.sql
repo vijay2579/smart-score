@@ -1759,6 +1759,74 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.admin_list_prediction_report_candidates(INTEGER) TO authenticated;
 
+-- Admin: remove cached prediction analysis reports (AI + stats cache rows).
+DROP FUNCTION IF EXISTS public.admin_clear_prediction_report(UUID, UUID);
+DROP FUNCTION IF EXISTS public.admin_clear_all_prediction_reports();
+
+CREATE OR REPLACE FUNCTION public.admin_clear_prediction_report(
+  p_subject_id UUID,
+  p_latest_paper_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deleted INT;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can clear prediction reports.';
+  END IF;
+
+  IF p_subject_id IS NULL OR p_latest_paper_id IS NULL THEN
+    RAISE EXCEPTION 'subject_id and latest_paper_id are required.';
+  END IF;
+
+  DELETE FROM public.prediction_retrospective_report
+  WHERE subject_id = p_subject_id
+    AND latest_paper_id = p_latest_paper_id
+    AND scheme_key = '';
+
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+
+  RETURN jsonb_build_object(
+    'success', TRUE,
+    'deleted_count', v_deleted
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_clear_all_prediction_reports()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deleted INT;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can clear prediction reports.';
+  END IF;
+
+  DELETE FROM public.prediction_retrospective_report
+  WHERE true;
+
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+
+  RETURN jsonb_build_object(
+    'success', TRUE,
+    'deleted_count', v_deleted
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_clear_prediction_report(UUID, UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_clear_prediction_report(UUID, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_clear_all_prediction_reports() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_clear_all_prediction_reports() TO service_role;
+
 -- Admin: subjects eligible for bulk AI model paper pre-generation.
 DROP FUNCTION IF EXISTS public.admin_list_model_paper_candidates(INTEGER, INTEGER);
 

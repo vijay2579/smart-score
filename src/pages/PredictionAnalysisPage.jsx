@@ -4,6 +4,7 @@ import SubjectPaywall from "../components/core/SubjectPaywall";
 import PredictionAnalysisGeneratingOverlay from "../components/predictionAnalysis/PredictionAnalysisGeneratingOverlay";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
 import PredictionGenerateAction from "../components/predictionAnalysis/PredictionGenerateAction";
+import PredictionReportPrompt from "../components/predictionAnalysis/PredictionReportPrompt";
 import PredictionStaleReportBanner from "../components/predictionAnalysis/PredictionStaleReportBanner";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
@@ -11,7 +12,6 @@ import {
   buildEligibilityMessage,
   buildPredictionAnalysisErrorMessage,
   buildPredictionGenerateDisabledMessage,
-  buildPredictionGeneratePromptMessage,
   canGeneratePredictionReport,
   getPredictionCurrentExamLabel,
   getPredictionReportExamLabel,
@@ -31,6 +31,20 @@ const PAYWALL_TITLE = (subject) =>
 const PAYWALL_DESCRIPTION =
   "See the full tier breakdown, every repeat hit on the latest paper, and the complete analytics view.";
 
+function buildCompactReportPromptMessage(analysis, { generateError } = {}) {
+  const examLabel = getPredictionCurrentExamLabel(analysis);
+
+  if (generateError) {
+    return `Generation failed for ${examLabel}. Tap Generate report to try again.`;
+  }
+
+  if (analysis?.ai_status === "failed") {
+    return `Last run did not finish for ${examLabel}. Generate again to retry.`;
+  }
+
+  return `No report yet for ${examLabel}. Generate to see repeat hits and paper breakdown.`;
+}
+
 function renderPredictionIdleState({
   analysis,
   error,
@@ -44,58 +58,64 @@ function renderPredictionIdleState({
 }) {
   if (error) {
     return (
-      <div className="pred-analysis-empty">
-        <p className="pred-analysis-empty__message">{buildPredictionAnalysisErrorMessage(error)}</p>
-      </div>
+      <PredictionReportPrompt
+        tone="rose"
+        badge="Unavailable"
+        title="Could not load prediction analysis"
+        message={buildPredictionAnalysisErrorMessage(error)}
+      />
     );
   }
 
   if (previewLocked) {
-    return <div className="pred-analysis-empty pred-analysis-empty--paywall">{paywall}</div>;
+    return <div className="pred-report-prompt-wrap pred-report-prompt-wrap--paywall">{paywall}</div>;
   }
 
   const eligibilityMessage = buildEligibilityMessage(analysis);
   if (eligibilityMessage) {
     return (
-      <div className="pred-analysis-empty">
-        <p className="pred-analysis-empty__message">{eligibilityMessage}</p>
-      </div>
+      <PredictionReportPrompt
+        tone="blue"
+        badge="Not ready"
+        title="More past papers needed"
+        message={eligibilityMessage}
+      />
     );
   }
 
-  const promptMessage = buildPredictionGeneratePromptMessage(analysis, {
-    generateError,
-    placement: "inline",
-  });
   const showGenerateButton = shouldShowPredictionGenerateButton(analysis, { isAdmin });
   const disabledReason = buildPredictionGenerateDisabledMessage(analysis);
+  const compactMessage = buildCompactReportPromptMessage(analysis, { generateError });
 
-  if (!promptMessage && !showGenerateButton) {
+  if (!showGenerateButton) {
     return (
-      <div className="pred-analysis-empty">
-        <p className="pred-analysis-empty__message">
-          Prediction analysis is not ready for this subject yet.
-        </p>
-      </div>
+      <PredictionReportPrompt
+        tone="slate"
+        badge="AI report"
+        title="Report not available"
+        message={compactMessage || "Prediction analysis is not ready for this subject yet."}
+      />
     );
   }
 
   return (
-    <div className="pred-analysis-empty pred-analysis-empty--generate">
-      {promptMessage ? <p className="pred-analysis-empty__message">{promptMessage}</p> : null}
-      {showGenerateButton ? (
-        <PredictionGenerateAction
-          className="pred-analysis-empty__actions"
-          buttonClassName="pred-analysis-empty__btn"
-          isRegenerate={isRegenerateAction}
-          isReportGenerating={isReportGenerating}
-          generateError={generateError}
-          disabled={!canGeneratePredictionReport(analysis)}
-          disabledReason={disabledReason}
-          onGenerate={onGenerate}
-        />
-      ) : null}
-    </div>
+    <PredictionReportPrompt
+      tone="violet"
+      badge="AI report"
+      title="Generate your prediction report"
+      message={compactMessage}
+    >
+      <PredictionGenerateAction
+        isRegenerate={isRegenerateAction}
+        isReportGenerating={isReportGenerating}
+        generateError={generateError}
+        disabled={!canGeneratePredictionReport(analysis)}
+        disabledReason={disabledReason}
+        onGenerate={onGenerate}
+        errorClassName="pred-report-prompt__error"
+        disabledReasonClassName="pred-report-prompt__hint"
+      />
+    </PredictionReportPrompt>
   );
 }
 
@@ -157,6 +177,7 @@ export default function PredictionAnalysisPage() {
         }
         noSubjectMessage="Select a subject to see latest-exam readiness."
         emptyMessage={showIdleState ? idleState : null}
+        emptyClassName="pred-report-prompt-wrap"
         hasSourceItems={showReportContent}
         hasVisibleItems={showReportContent}
       >

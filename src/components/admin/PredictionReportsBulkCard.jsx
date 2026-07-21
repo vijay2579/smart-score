@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import AppButton from "../core/AppButton";
+import ConfirmDialog from "../core/ConfirmDialog";
 import Loader from "../core/Loader";
 import MultiSelectFilter from "../core/MultiSelectFilter";
 import AdminNumberField from "./AdminNumberField";
@@ -9,6 +10,8 @@ import { matchesAdminSubjectSearch, CompactCheckbox, BulkControlPanel, BulkContr
 import { TargetIcon } from "../icons/sidebar";
 import { useToast } from "../../context/ToastContext";
 import {
+  useClearAdminPredictionReportMutation,
+  useClearAllAdminPredictionReportsMutation,
   useGeneratePredictionAnalysisMutation,
   useGetAdminPredictionReportCandidatesQuery,
 } from "../../store/contentApi";
@@ -50,6 +53,8 @@ export default function PredictionReportsBulkCard() {
   const [selectedBranches, setSelectedBranches] = useState([]);
   const [running, setRunning] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
+  const [clearingId, setClearingId] = useState(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [progress, setProgress] = useState(null);
 
   const minCompletedPapers = Math.max(1, Number(minPapers) || MIN_PAPERS_DEFAULT);
@@ -61,6 +66,8 @@ export default function PredictionReportsBulkCard() {
     refetch,
   } = useGetAdminPredictionReportCandidatesQuery(minCompletedPapers);
   const [generatePredictionAnalysis] = useGeneratePredictionAnalysisMutation();
+  const [clearPredictionReport] = useClearAdminPredictionReportMutation();
+  const [clearAllPredictionReports, { isLoading: clearingAll }] = useClearAllAdminPredictionReportsMutation();
 
   const branchOptions = useMemo(() => {
     const branches = new Map();
@@ -99,6 +106,11 @@ export default function PredictionReportsBulkCard() {
   const failedInView = useMemo(
     () => filteredCandidates.filter((row) => normalizeReportStatus(row.report_status) === "failed"),
     [filteredCandidates],
+  );
+
+  const totalReportsCached = useMemo(
+    () => candidates.filter((row) => normalizeReportStatus(row.report_status) !== "none").length,
+    [candidates],
   );
 
   async function runSubjects(subjects, { forceRegenerateAll = false, label = "Bulk run" } = {}) {
@@ -187,6 +199,45 @@ export default function PredictionReportsBulkCard() {
     }
   }
 
+  async function handleClearOne(row) {
+    if (running || clearingId || !row.latest_paper_id) return;
+
+    setClearingId(row.subject_id);
+    try {
+      const result = await clearPredictionReport({
+        subjectId: row.subject_id,
+        latestPaperId: row.latest_paper_id,
+      }).unwrap();
+
+      const deleted = Number(result?.deleted_count ?? 0);
+      if (deleted > 0) {
+        showToast(`Cleared report for ${row.subject_name}.`);
+      } else {
+        showToast(`No cached report to clear for ${row.subject_name}.`);
+      }
+      refetch();
+    } catch {
+      showToast(`Could not clear report for ${row.subject_name}.`, { type: "error" });
+    } finally {
+      setClearingId(null);
+    }
+  }
+
+  async function handleClearAll() {
+    if (running || clearingAll || totalReportsCached === 0) return;
+
+    try {
+      const result = await clearAllPredictionReports().unwrap();
+      const deleted = Number(result?.deleted_count ?? 0);
+      showToast(`Cleared ${deleted} prediction report${deleted === 1 ? "" : "s"}.`);
+      refetch();
+    } catch {
+      showToast("Could not clear prediction reports.", { type: "error" });
+    } finally {
+      setConfirmClearAll(false);
+    }
+  }
+
   const filtersActive =
     searchQuery.trim().length > 0 || selectedStatuses.length > 0 || selectedBranches.length > 0;
 
@@ -251,6 +302,15 @@ export default function PredictionReportsBulkCard() {
                 onClick={handleRetryFailed}
               >
                 Retry {failedInView.length}
+              </AppButton>
+              <AppButton
+                variant="outline"
+                size="sm"
+                className="w-auto px-3 text-red-700 hover:border-red-200 hover:bg-red-50"
+                disabled={running || clearingAll || totalReportsCached === 0 || isLoading}
+                onClick={() => setConfirmClearAll(true)}
+              >
+                {clearingAll ? "Clearing…" : `Clear all (${totalReportsCached})`}
               </AppButton>
             </div>
           </BulkControlRow>
@@ -361,6 +421,8 @@ export default function PredictionReportsBulkCard() {
                       const status = normalizeReportStatus(row.report_status);
                       const badge = reportStatusBadge(row.report_status);
                       const isRetrying = retryingId === row.subject_id;
+                      const isClearing = clearingId === row.subject_id;
+                      const hasReport = status !== "none";
 
                       return (
                         <tr key={row.subject_id} className="text-slate-700">
@@ -377,19 +439,32 @@ export default function PredictionReportsBulkCard() {
                             <span className={`${BADGE} ${badge.variant}`}>{badge.label}</span>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            {status === "failed" || status === "none" ? (
-                              <AppButton
-                                variant="outline"
-                                size="xs"
-                                className="w-auto"
-                                disabled={running || isRetrying}
-                                onClick={() => handleRetryOne(row)}
-                              >
-                                {isRetrying ? "…" : status === "failed" ? "Retry" : "Go"}
-                              </AppButton>
-                            ) : (
-                              <span className="text-slate-300">—</span>
-                            )}
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {status === "failed" || status === "none" ? (
+                                <AppButton
+                                  variant="outline"
+                                  size="xs"
+                                  className="w-auto"
+                                  disabled={running || isRetrying || isClearing}
+                                  onClick={() => handleRetryOne(row)}
+                                >
+                                  {isRetrying ? "…" : status === "failed" ? "Retry" : "Go"}
+                                </AppButton>
+                              ) : null}
+                              {hasReport ? (
+                                <AppButton
+                                  variant="outline"
+                                  size="xs"
+                                  className="w-auto text-red-700 hover:border-red-200 hover:bg-red-50"
+                                  disabled={running || isRetrying || isClearing || !row.latest_paper_id}
+                                  onClick={() => handleClearOne(row)}
+                                >
+                                  {isClearing ? "…" : "Clear"}
+                                </AppButton>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -401,6 +476,18 @@ export default function PredictionReportsBulkCard() {
           </>
         ) : null}
       </div>
+
+      {confirmClearAll ? (
+        <ConfirmDialog
+          title="Clear all prediction reports?"
+          message={`This removes every cached prediction analysis report (${totalReportsCached} on this list). Students will need a fresh generate run.`}
+          confirmLabel={clearingAll ? "Clearing…" : "Clear all"}
+          danger
+          loading={clearingAll}
+          onConfirm={handleClearAll}
+          onCancel={() => setConfirmClearAll(false)}
+        />
+      ) : null}
     </AdminSettingsCard>
   );
 }

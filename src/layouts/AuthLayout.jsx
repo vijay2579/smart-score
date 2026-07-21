@@ -2,6 +2,7 @@ import { Link, Outlet } from "react-router-dom";
 import { SparkleIcon } from "../components/icons";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import LegalLinkButton from "../components/legal/LegalLinkButton";
+import useAuthAiSpotlightCycle from "../hooks/useAuthAiSpotlightCycle";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/AuthLayout.scss";
 import "../styles/core/SmartScoreLogo.scss";
@@ -176,10 +177,12 @@ const AI_ENGINES = [
   },
 ];
 
-function AiSpotlight({ compact = false }) {
+function AiSpotlight({ compact = false, visible = true }) {
+  if (!visible) return null;
+
   return (
     <section
-      className={`auth-ai-spotlight${compact ? " auth-ai-spotlight--compact" : ""}`}
+      className={`auth-ai-spotlight auth-ai-spotlight--visible${compact ? " auth-ai-spotlight--compact" : ""}`}
       aria-label="AI-powered platform"
     >
       <span className="auth-ai-spotlight__badge">
@@ -215,6 +218,8 @@ function AiSpotlight({ compact = false }) {
 }
 
 export default function AuthLayout() {
+  const { visible: showAiSpotlight } = useAuthAiSpotlightCycle();
+
   return (
     <div className="auth-backdrop app-student-surface relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
       <div className="hidden w-full max-w-md lg:block">
@@ -261,7 +266,7 @@ export default function AuthLayout() {
           </p>
         </div>
 
-        <AiSpotlight compact />
+        <AiSpotlight compact visible={showAiSpotlight} />
 
         <div className="auth-card">
           <Outlet />

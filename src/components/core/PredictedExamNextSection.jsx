@@ -7,7 +7,13 @@ import {
 } from "../../utils/predictedExamPaper";
 import "../../styles/component/PredictedExamPaperIntro.scss";
 
-export default function PredictedExamNextSection({ subjectId, questionCount, children, className = "" }) {
+export default function PredictedExamNextSection({
+  subjectId,
+  questionCount,
+  analysisReady = true,
+  children,
+  className = "",
+}) {
   const { data: analysis } = useGetPredictionRetrospectiveAnalysisQuery(
     { subjectId, schemeIds: [] },
     { skip: !subjectId },
@@ -38,6 +44,11 @@ export default function PredictedExamNextSection({ subjectId, questionCount, chi
                   {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
                 </strong>
                 ) — start here for your next exam.
+              </>
+            ) : !analysisReady ? (
+              <>
+                Your must-prepare shortlist is pulled from <strong>{PREDICTION_ANALYSIS_LABEL}</strong> once that report
+                finishes — the same top {listCount} repeat questions ranked from past papers before the latest exam.
               </>
             ) : (
               <>

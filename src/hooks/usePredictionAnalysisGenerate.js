@@ -106,7 +106,7 @@ export default function usePredictionAnalysisGenerate() {
   const showReportContent =
     Boolean(subject?.id) &&
     !isSubjectLoading &&
-    hasPredictionPreviewData(displayAnalysis, { requireAiReport: previewLocked }) &&
+    hasPredictionPreviewData(displayAnalysis, { requireAiReport: true }) &&
     !isAnalysisBusy;
   const showIdleState = Boolean(subject?.id) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
   const showInlineGenerateIdle = showIdleState && !previewLocked && !error;

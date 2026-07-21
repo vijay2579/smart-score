@@ -150,6 +150,10 @@ function getStudyPoolByRepeatRank(analysis, limit) {
   return getRankedPriorQuestions(analysis).slice(0, limit);
 }
 
+export function getMustPrepareShortlistPool(analysis, limit = 40) {
+  return getStudyPoolByRepeatRank(analysis, limit);
+}
+
 function isShortlistPreparedHit(hit, latestRow, poolIds) {
   if (poolIds.has(String(hit.id))) return true;
 

@@ -12,6 +12,7 @@ export default function QuestionListPageShell({
   loadingDetail = null,
   noSubjectMessage,
   emptyMessage,
+  emptyClassName = EMPTY_STATE,
   filteredEmptyMessage,
   hasSourceItems = true,
   hasVisibleItems = true,
@@ -30,7 +31,7 @@ export default function QuestionListPageShell({
       )}
 
       {subject && !isLoading && !hasSourceItems && emptyMessage && (
-        <div className={EMPTY_STATE}>{emptyMessage}</div>
+        <div className={emptyClassName}>{emptyMessage}</div>
       )}
 
       {subject && !isLoading && hasSourceItems && !hasVisibleItems && filteredEmptyMessage && (

@@ -83,6 +83,183 @@
   }
 }
 
+.pred-report-prompt-wrap {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  min-height: auto;
+
+  &--paywall {
+    width: 100%;
+  }
+}
+
+.pred-report-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(v.$slate-200, 0.95);
+  background: linear-gradient(
+    135deg,
+    rgba(#fff, 0.98) 0%,
+    rgba(v.$slate-50, 0.92) 100%
+  );
+  box-shadow:
+    0 10px 28px -22px rgba(15, 23, 42, 0.35),
+    inset 0 1px 0 rgba(#fff, 0.95);
+
+  @media (min-width: 640px) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__copy {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 9999px;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__badge-icon {
+    height: 0.625rem;
+    width: 0.625rem;
+  }
+
+  &__title {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: #0f172a;
+  }
+
+  &__message {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: #475569;
+  }
+
+  &__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.375rem;
+    flex-shrink: 0;
+
+    @media (min-width: 640px) {
+      align-items: flex-end;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: #dc2626;
+  }
+
+  &__hint {
+    margin: 0;
+    max-width: 14rem;
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    text-align: right;
+    color: #64748b;
+  }
+
+  &--violet {
+    border-color: rgba(167, 139, 250, 0.45);
+    background: linear-gradient(
+      135deg,
+      rgba(139, 92, 246, 0.08) 0%,
+      rgba(37, 99, 235, 0.06) 48%,
+      rgba(#fff, 0.98) 100%
+    );
+
+    .pred-report-prompt__badge {
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      background: rgba(139, 92, 246, 0.1);
+      color: #5b21b6;
+    }
+
+    .pred-report-prompt__badge-icon {
+      color: #7c3aed;
+    }
+  }
+
+  &--blue {
+    border-color: rgba(v.$blue-300, 0.45);
+    background: linear-gradient(
+      135deg,
+      rgba(v.$blue-50, 0.95) 0%,
+      rgba(#f5f3ff, 0.55) 48%,
+      rgba(#fff, 0.98) 100%
+    );
+
+    .pred-report-prompt__badge {
+      border: 1px solid rgba(v.$blue-200, 0.8);
+      background: rgba(v.$blue-50, 0.95);
+      color: v.$blue-700;
+    }
+
+    .pred-report-prompt__badge-icon {
+      color: v.$blue-600;
+    }
+  }
+
+  &--rose {
+    border-color: rgba(254, 202, 202, 0.95);
+    background: linear-gradient(
+      135deg,
+      rgba(254, 242, 242, 0.95) 0%,
+      rgba(#fff, 0.98) 100%
+    );
+
+    .pred-report-prompt__badge {
+      border: 1px solid rgba(254, 202, 202, 0.95);
+      background: rgba(254, 226, 226, 0.65);
+      color: #b91c1c;
+    }
+
+    .pred-report-prompt__message {
+      color: #7f1d1d;
+    }
+  }
+
+  &--slate {
+    border-color: rgba(v.$slate-200, 0.95);
+    background: linear-gradient(
+      135deg,
+      rgba(v.$slate-50, 0.95) 0%,
+      rgba(#fff, 0.98) 100%
+    );
+
+    .pred-report-prompt__badge {
+      border: 1px solid rgba(v.$slate-200, 0.95);
+      background: rgba(v.$slate-100, 0.9);
+      color: v.$slate-600;
+    }
+  }
+}
+
 .pred-eligibility-tile {
   width: 100%;
   max-width: 32rem;
@@ -1654,9 +1831,46 @@
   pointer-events: none;
 }
 
-.prediction-analysis__overlay-loader {
+.prediction-analysis__overlay-timer {
+  position: relative;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin: 0 auto 0.75rem;
+}
+
+.prediction-analysis__overlay-timer-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.prediction-analysis__overlay-timer-track,
+.prediction-analysis__overlay-timer-progress {
+  fill: none;
+  stroke-width: 4;
+}
+
+.prediction-analysis__overlay-timer-track {
+  stroke: rgba(v.$blue-200, 0.95);
+}
+
+.prediction-analysis__overlay-timer-progress {
+  stroke: v.$blue-600;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.95s linear;
+}
+
+.prediction-analysis__overlay-timer-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: v.$blue-700;
+  font-variant-numeric: tabular-nums;
 }
 
 .prediction-analysis__overlay-eyebrow {
