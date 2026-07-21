@@ -551,12 +551,15 @@ export function resolveLatestPaperTotalMarks(analysis, latestPaperMeta = null) {
   const trackedCount = latestQuestions.length;
   const trackedMarks = latestQuestions.reduce((sum, row) => sum + Number(row.marks ?? 0), 0);
 
-  if (expectedTotal <= trackedCount) return trackedMarks;
+  if (expectedTotal <= trackedCount) {
+    // Optional/alternate sub-parts can push the raw sum slightly above 100/200.
+    return resolveExamMaxMarks(trackedMarks);
+  }
 
   const declaredTotalMarks = resolveExamMaxMarks(
     analysis?.study_depth_report?.total_marks ?? analysis?.latest_exam?.total_marks ?? 0,
   );
-  return Math.max(declaredTotalMarks, trackedMarks);
+  return resolveExamMaxMarks(Math.max(declaredTotalMarks, trackedMarks));
 }
 
 /** Disjoint buckets that sum to the expected paper question count. */
