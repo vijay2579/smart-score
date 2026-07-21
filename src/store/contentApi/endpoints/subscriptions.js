@@ -1,4 +1,4 @@
-import { supabase } from "../../../utils/supabase";
+import { invokeEdgeFunction, supabase } from "../../../utils/supabase";
 
 export function buildSubscriptionEndpoints(builder) {
   return {
@@ -155,10 +155,13 @@ export function buildSubscriptionEndpoints(builder) {
           return { error: { message: "subjectIds is required" } };
         }
 
-        const { data, error } = await supabase.functions.invoke("create-payment-order", {
-          body: { subjectIds },
-        });
+        const { data, error } = await invokeEdgeFunction(
+          "create-payment-order",
+          { body: { subjectIds } },
+          { retries: 2, delayMs: 1000 },
+        );
         if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
         return { data };
       },
     }),
@@ -171,8 +174,15 @@ export function buildSubscriptionEndpoints(builder) {
     // sending the extra field is harmless.
     verifyPayment: builder.mutation({
       async queryFn(payload) {
-        const { data, error } = await supabase.functions.invoke("verify-payment", { body: payload });
+        // Retries matter here: Razorpay already charged the student; a
+        // cold-start / free-plan blip must not look like a failed payment.
+        const { data, error } = await invokeEdgeFunction(
+          "verify-payment",
+          { body: payload },
+          { retries: 3, delayMs: 1200 },
+        );
         if (error) return { error };
+        if (data?.error) return { error: { message: data.error } };
         return { data };
       },
       invalidatesTags: (result, error, { subjectIds }) => [

@@ -57,6 +57,7 @@ export const {
   useGetSubjectPricingQuery,
   useGetSubjectAccessQuery,
   useGetMyUnlockedSubjectsQuery,
+  useLazyGetMyUnlockedSubjectsQuery,
   useGetMySubscriptionsQuery,
   useGetMyPaymentsQuery,
   useGetMyCreditPaymentsQuery,

@@ -181,11 +181,23 @@ export default function SubjectUpgradeModal({ initialSubject = null, onClose }) 
   const anyLoading = selectedSubjects.some((s) => priceMap[s.id]?.isLoading);
   const currency = priceMap[payableSubjects[0]?.id]?.currency ?? "INR";
   const subtotal = payableSubjects.reduce((sum, s) => sum + (priceMap[s.id]?.amount ?? 0), 0);
-  const allPaid = payableSubjects.length > 0 && paymentStatus === "paid";
+  // After a webhook unlock, cart lines flip to "Already unlocked" and
+  // payableSubjects becomes empty — treat that as success, not a dead cart.
+  const cartFullyUnlocked =
+    selectedSubjects.length > 0
+    && !anyLoading
+    && payableSubjects.length === 0
+    && selectedSubjects.every((s) => priceMap[s.id] && !priceMap[s.id].needsPayment);
+  const allPaid = (payableSubjects.length > 0 && paymentStatus === "paid") || cartFullyUnlocked;
   const discountPercent = tierPercentFor(payableSubjects.length, tiers);
   const discountAmount = Math.round(((subtotal * discountPercent) / 100) * 100) / 100;
   const totalAmount = Math.max(subtotal - discountAmount, 0);
   const upsellTier = nextTierFor(payableSubjects.length, tiers);
+
+  useEffect(() => {
+    if (!cartFullyUnlocked || !error) return;
+    clearError();
+  }, [cartFullyUnlocked, error, clearError]);
 
   async function handleCheckoutAll() {
     setPaymentStatus("processing");
