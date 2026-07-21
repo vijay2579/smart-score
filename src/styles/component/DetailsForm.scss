@@ -2,14 +2,24 @@
 @use "../mixins" as m;
 
 .details-form-page {
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  min-height: 100%;
   padding: 0.75rem 1rem 1rem;
+
+  @media (max-width: 767px) {
+    min-height: calc(100dvh - 3.5rem);
+    padding: 0.75rem 1rem 0;
+  }
 }
 
 .details-form {
   @include m.fade-in-up;
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   border-radius: 1rem;
   border: 1px solid rgba(147, 197, 253, 0.45);
@@ -18,10 +28,24 @@
     linear-gradient(180deg, #ffffff 0%, v.$gradient-base 100%);
   box-shadow: 0 4px 20px -8px rgba(37, 99, 235, 0.15);
 
+  &__form {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   &__scroll {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     padding: 1rem 1rem 0.75rem;
+
+    @media (max-width: 767px) {
+      padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+    }
   }
 
   &__header {
@@ -82,10 +106,26 @@
 
   &__footer {
     flex-shrink: 0;
+    z-index: 20;
     border-top: 1px solid rgba(226, 232, 240, 0.95);
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.92);
     padding: 0.75rem 1rem;
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(8px);
+
+    @media (max-width: 767px) {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -10px 28px -16px rgba(15, 23, 42, 0.28);
+    }
+
+    @media (min-width: 768px) {
+      position: sticky;
+      bottom: 0;
+    }
   }
 
   &__college-wrap {

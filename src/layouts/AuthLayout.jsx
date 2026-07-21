@@ -221,7 +221,7 @@ export default function AuthLayout() {
   const { visible: showAiSpotlight } = useAuthAiSpotlightCycle();
 
   return (
-    <div className="auth-backdrop app-student-surface relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-8 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:px-16">
+    <div className="auth-backdrop app-student-surface relative">
       <div className="hidden w-full max-w-md lg:block">
         <Link
           to={ROUTES.signIn}
