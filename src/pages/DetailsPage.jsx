@@ -171,7 +171,7 @@ export default function DetailsPage() {
 
   return (
     <div className="details-form-page">
-      <div className="details-form mx-auto w-full max-w-5xl">
+      <div className="details-form mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
         <form className="details-form__form" onSubmit={handleSubmit}>
           <div className="details-form__scroll">
             <div className="details-form__header">

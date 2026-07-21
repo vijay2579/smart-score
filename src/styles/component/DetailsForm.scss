@@ -3,23 +3,27 @@
 
 .details-form-page {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   width: 100%;
-  min-height: 100%;
-  padding: 0.75rem 1rem 1rem;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 0.75rem 1rem;
 
   @media (max-width: 767px) {
-    min-height: calc(100dvh - 3.5rem);
-    padding: 0.75rem 1rem 0;
+    padding: 0.5rem 0.75rem 0;
   }
 }
 
 .details-form {
   @include m.fade-in-up;
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
+  width: 100%;
   min-height: 0;
+  max-height: 100%;
   overflow: hidden;
   border-radius: 1rem;
   border: 1px solid rgba(147, 197, 253, 0.45);
@@ -28,24 +32,28 @@
     linear-gradient(180deg, #ffffff 0%, v.$gradient-base 100%);
   box-shadow: 0 4px 20px -8px rgba(37, 99, 235, 0.15);
 
+  @media (max-width: 767px) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
   &__form {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
+    max-height: 100%;
     overflow: hidden;
   }
 
   &__scroll {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: 1rem 1rem 0.75rem;
-
-    @media (max-width: 767px) {
-      padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-    }
   }
 
   &__header {
@@ -106,26 +114,12 @@
 
   &__footer {
     flex-shrink: 0;
-    z-index: 20;
+    z-index: 2;
     border-top: 1px solid rgba(226, 232, 240, 0.95);
-    background: rgba(255, 255, 255, 0.92);
-    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.98);
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 20px -16px rgba(15, 23, 42, 0.2);
     backdrop-filter: blur(8px);
-
-    @media (max-width: 767px) {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 30;
-      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-      box-shadow: 0 -10px 28px -16px rgba(15, 23, 42, 0.28);
-    }
-
-    @media (min-width: 768px) {
-      position: sticky;
-      bottom: 0;
-    }
   }
 
   &__college-wrap {

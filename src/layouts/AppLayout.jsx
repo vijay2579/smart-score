@@ -25,6 +25,7 @@ export default function AppLayout() {
   const { user, profile, loading } = useAuth();
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
   const showFilterBar = showsGlobalFilterBar(pathname);
+  const isDetailsRoute = pathname === ROUTES.details;
   const isAdminRoute = pathname.startsWith("/admin");
   const profileComplete = isDetailsComplete(profile);
   const { visible: ratingPromptVisible, dismiss: dismissRatingPrompt, closeAfterSubmit: closeRatingAfterSubmit } =
@@ -64,7 +65,7 @@ export default function AppLayout() {
   ]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
+    <div className="app-layout flex flex-col overflow-hidden bg-slate-50">
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
       <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-x-clip overflow-hidden">
         <Sidebar
@@ -79,7 +80,11 @@ export default function AppLayout() {
           }`}
         >
           {showFilterBar && <GlobalFilterBar />}
-          <div className="app-layout__scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div
+            className={`app-layout__scroll min-h-0 flex-1 overflow-x-hidden${
+              isDetailsRoute ? " app-layout__scroll--details" : " overflow-y-auto"
+            }`}
+          >
             <Outlet />
           </div>
         </main>
