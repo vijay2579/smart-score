@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Loader from "../core/Loader";
 import { MUST_PREPARE_QUESTIONS_LABEL } from "../../utils/predictionAnalysis";
 import { PREDICTED_SHORTLIST_SIZE } from "../../utils/predictedExamPaper";
 import {
@@ -11,13 +12,15 @@ const TIMER_RADIUS = 28;
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * TIMER_RADIUS;
 
 export const PREDICTION_GENERATING_STEPS = [
-  "Matching repeat questions across past papers (0.93 similarity)",
-  `Ranking your top ${PREDICTED_SHORTLIST_SIZE} ${MUST_PREPARE_QUESTIONS_LABEL.toLowerCase()}`,
-  "Marking which hits appeared on the latest paper",
+  "Scanning completed past papers for this subject",
+  "Finding strong repeat patterns across earlier exams",
+  `Building your top ${PREDICTED_SHORTLIST_SIZE} ${MUST_PREPARE_QUESTIONS_LABEL.toLowerCase()}`,
+  "Checking which shortlist items appeared on the latest paper",
+  "Preparing marks coverage and proof summary",
 ];
 
 export const PREDICTION_GENERATING_COPY =
-  "This usually takes 1–2 minutes. We're matching repeat questions across past papers, ranking your must-prepare shortlist, and marking hits on the latest exam paper. Keep this tab open.";
+  "This usually takes 1–2 minutes. Keep this tab open while we prepare your report.";
 
 export const PREDICTION_GENERATING_ALMOST_DONE_COPY =
   "Almost done — finishing the final ranking and proof checks now. This can take a little longer than the timer suggests.";
@@ -46,7 +49,10 @@ function GeneratingCountdown({
   if (isAlmostDone) {
     return (
       <div className="prediction-analysis-generating__almost-done" role="status" aria-live="polite">
-        <p className="prediction-analysis-generating__almost-done-title">Almost done</p>
+        <div className="prediction-analysis-generating__almost-done-head">
+          <Loader size="sm" className="prediction-analysis-generating__almost-done-loader" />
+          <p className="prediction-analysis-generating__almost-done-title">Almost done</p>
+        </div>
         <p className="prediction-analysis-generating__almost-done-copy">{PREDICTION_GENERATING_ALMOST_DONE_COPY}</p>
       </div>
     );

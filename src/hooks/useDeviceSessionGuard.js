@@ -5,7 +5,8 @@ import { getDeviceFingerprint, getDeviceLabel } from "../utils/deviceFingerprint
 // How often (and on tab focus) to confirm this device still holds the
 // account's one active session. No realtime/websocket connection —
 // worst case a bumped device notices up to this long after the fact.
-const CHECK_INTERVAL_MS = 45 * 1000;
+// Keep sparse for Supabase free-plan RPC budgets (~12/hour vs ~80/hour).
+const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 // Enforces the registered-device cap per account (admin-configurable via
 // security_settings, default 5) and only one active session at a time

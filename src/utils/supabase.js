@@ -23,6 +23,20 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isJwtExpiringSoon(accessToken, skewSeconds = 60) {
+  if (!accessToken) return true;
+  try {
+    const payloadPart = accessToken.split(".")[1];
+    if (!payloadPart) return true;
+    const payload = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")));
+    const expMs = Number(payload?.exp) * 1000;
+    if (!Number.isFinite(expMs)) return true;
+    return expMs <= Date.now() + skewSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
 async function getAccessToken({ forceRefresh = false } = {}) {
   if (forceRefresh) {
     const { data, error } = await supabase.auth.refreshSession();
@@ -31,8 +45,23 @@ async function getAccessToken({ forceRefresh = false } = {}) {
     }
   }
 
-  // getSession() alone can return an expired JWT from storage — validate
-  // (and refresh when possible) before calling authenticated Edge Functions.
+  // Prefer local session (no network). Only hit /auth/v1/user when the JWT
+  // is missing or near expiry — polling must not call getUser every few seconds.
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const token = session?.access_token ?? null;
+  if (!token) return null;
+
+  if (!isJwtExpiringSoon(token)) {
+    return token;
+  }
+
+  const { data, error } = await supabase.auth.refreshSession();
+  if (!error && data.session?.access_token) {
+    return data.session.access_token;
+  }
+
   const {
     data: { user },
     error: userError,
@@ -40,9 +69,9 @@ async function getAccessToken({ forceRefresh = false } = {}) {
   if (userError || !user) return null;
 
   const {
-    data: { session },
+    data: { session: nextSession },
   } = await supabase.auth.getSession();
-  return session?.access_token ?? null;
+  return nextSession?.access_token ?? null;
 }
 
 function isSignInRequiredFailure(result) {

@@ -36,7 +36,8 @@ import {
   toastPredictionReportOutcome,
 } from "../utils/predictionAnalysisToasts";
 
-const AI_POLL_INTERVAL_MS = 4000;
+// Status-only polls while AI runs — keep sparse for Supabase free-plan Edge quotas.
+const AI_POLL_INTERVAL_MS = 20_000;
 
 function buildAnalysisQueryKey(subjectId, schemeIds = []) {
   return `${subjectId ?? ""}:${[...schemeIds].sort().join(",")}`;
@@ -92,21 +93,27 @@ export default function usePredictionAnalysisGenerate() {
   const [generatePredictionAnalysis, { isLoading: isInvokingGenerate }] =
     useGeneratePredictionAnalysisMutation();
 
+  const reportReady = isPredictionAiReady(analysis);
   const aiGenerating = !isQuerySwitchPending && isPredictionAiGenerating(analysis);
   const persistedGenerating = Boolean(
     subject?.id
     && isPersistedPredictionGenerating(subject.id)
-    && !isPredictionAiReady(analysis)
+    && !reportReady
     && analysis?.ai_status !== "failed",
   );
   const hasActiveGenerationSession =
     awaitingReport || hasPredictionGenerationSession(subject?.id);
+  // Never keep the generating UI once the report is ready — awaitingReport
+  // must not outlive a successful poll/refetch.
   const isReportGenerating =
-    aiGenerating
-    || isInvokingGenerate
-    || generatePending
-    || persistedGenerating
-    || awaitingReport;
+    !reportReady
+    && (
+      aiGenerating
+      || isInvokingGenerate
+      || generatePending
+      || persistedGenerating
+      || awaitingReport
+    );
   const isAnalysisBusy = isQuerySwitchPending || isReportGenerating;
 
   useEffect(() => {
@@ -143,9 +150,15 @@ export default function usePredictionAnalysisGenerate() {
     setIsQuerySwitchPending(false);
   }, [isQuerySwitchPending, isFetching, isLoading]);
 
+  // Background poll fetches must not blank the page / restart loading UI.
   const isSubjectLoading = Boolean(
-    subject?.id &&
-      (accessLoading || isQuerySwitchPending || isFetching || isLoading),
+    subject?.id
+    && (
+      accessLoading
+      || isQuerySwitchPending
+      || isLoading
+      || (isFetching && !analysis && !isReportGenerating)
+    ),
   );
   const displayAnalysis = isSubjectLoading ? null : analysis;
 
@@ -156,13 +169,14 @@ export default function usePredictionAnalysisGenerate() {
     !isAnalysisBusy;
   const showIdleState = Boolean(subject?.id) && !isSubjectLoading && !showReportContent && !isAnalysisBusy;
 
+  const aiStatus = analysis?.ai_status ?? null;
   useEffect(() => {
     const shouldPoll =
       Boolean(subject?.id)
-      && !isPredictionAiReady(analysis)
-      && (isReportGenerating || hasActiveGenerationSession);
+      && aiStatus !== "ready"
+      && (isReportGenerating || hasActiveGenerationSession || aiStatus === "generating");
     setPollMs(shouldPoll ? AI_POLL_INTERVAL_MS : 0);
-  }, [subject?.id, isReportGenerating, hasActiveGenerationSession, analysis]);
+  }, [subject?.id, isReportGenerating, hasActiveGenerationSession, aiStatus]);
 
   useEffect(() => {
     if (aiGenerating || isInvokingGenerate || generatePending || hasActiveGenerationSession) {
@@ -197,28 +211,38 @@ export default function usePredictionAnalysisGenerate() {
   }, [subject?.id, isReportGenerating, hasActiveGenerationSession, analysis?.ai_status]);
 
   useEffect(() => {
-    if (!subject?.id || !hasActiveGenerationSession) return;
-    if (isReportGenerating || isPredictionAiGenerating(analysis)) return;
+    if (!subject?.id) return;
 
-    if (isPredictionAiReady(analysis)) {
+    if (reportReady) {
+      const shouldToastReady =
+        seenGeneratingRef.current
+        || awaitingReport
+        || hasPredictionGenerationSession(subject.id);
       endPredictionGenerationSession(subject.id);
       clearPredictionGeneratingStarted(subject.id);
+      if (awaitingReport) setAwaitingReport(false);
+      if (generatePending) setGeneratePending(false);
       setGenerateError(null);
-      setAwaitingReport(false);
-      toastPredictionReportOutcome(
-        subject.id,
-        "ready",
-        showToast,
-        buildPredictionReportReadyToast(analysis),
-      );
+      if (shouldToastReady) {
+        toastPredictionReportOutcome(
+          subject.id,
+          "ready",
+          showToast,
+          buildPredictionReportReadyToast(analysis),
+        );
+      }
       seenGeneratingRef.current = false;
       return;
     }
+
+    if (!hasActiveGenerationSession) return;
+    if (isPredictionAiGenerating(analysis)) return;
 
     if (analysis?.ai_status === "failed") {
       endPredictionGenerationSession(subject.id);
       clearPredictionGeneratingStarted(subject.id);
       setAwaitingReport(false);
+      setGeneratePending(false);
       const failureMessage = analysis?.ai_error || "Report generation failed.";
       setGenerateError(failureMessage);
       toastPredictionReportOutcome(
@@ -230,7 +254,15 @@ export default function usePredictionAnalysisGenerate() {
       );
       seenGeneratingRef.current = false;
     }
-  }, [subject?.id, isReportGenerating, hasActiveGenerationSession, analysis, showToast]);
+  }, [
+    subject?.id,
+    reportReady,
+    awaitingReport,
+    generatePending,
+    hasActiveGenerationSession,
+    analysis,
+    showToast,
+  ]);
 
   function handleGenerate() {
     if (!subject?.id || isReportGenerating || !canGeneratePredictionReport(analysis)) {
@@ -266,15 +298,22 @@ export default function usePredictionAnalysisGenerate() {
 
         if (status === "ready" || isPredictionAiReady(fresh)) {
           setGeneratePending(false);
+          setAwaitingReport(false);
+          endPredictionGenerationSession(subject.id);
+          clearPredictionGeneratingStarted(subject.id);
         } else if (status === "failed" || fresh?.ai_status === "failed") {
           setGeneratePending(false);
+          setAwaitingReport(false);
+          endPredictionGenerationSession(subject.id);
+          clearPredictionGeneratingStarted(subject.id);
         }
-
-        void refetch();
+        // Tag invalidation from the mutation already schedules one refetch —
+        // avoid an extra immediate poll burst.
       })
       .catch((err) => {
         const message = extractPredictionReportErrorMessage(err);
         setGeneratePending(false);
+        // Keep polling for server-side completion after client timeouts.
         void refetch();
 
         if (isDefinitivePredictionGenerateRejection(message)) {

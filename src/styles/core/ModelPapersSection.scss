@@ -14,7 +14,9 @@
   }
 
   &__generating {
-    padding: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0 1rem;
     min-height: 12rem;
   }
 
@@ -94,6 +96,8 @@
 
     &__generating {
       min-height: 10.5rem;
+      margin-inline: 0.625rem;
+      padding-block: 0.25rem 0.75rem;
     }
 
     &__loading {
@@ -106,22 +110,6 @@
 
     &__empty-message {
       font-size: 0.75rem;
-    }
-  }
-
-  .prediction-analysis-generating {
-    &__card {
-      padding: 0.875rem 0.875rem 0.75rem;
-    }
-
-    &__copy,
-    &__step,
-    &__footer {
-      font-size: 0.75rem;
-    }
-
-    &__title {
-      font-size: 0.875rem;
     }
   }
 }

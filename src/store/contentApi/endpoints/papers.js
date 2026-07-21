@@ -120,9 +120,12 @@ export function buildPaperEndpoints(builder) {
       async queryFn({ subjectId, schemeIds = [] }) {
         if (!subjectId) return { data: null };
 
-        const { data, error } = await invokeAuthenticatedEdgeFunction("prediction-retrospective-report", {
-          body: { subjectId, schemeIds, mode: "stats" },
-        });
+        // Status polls: no retries — a miss is fine; the next interval retries.
+        const { data, error } = await invokeAuthenticatedEdgeFunction(
+          "prediction-retrospective-report",
+          { body: { subjectId, schemeIds, mode: "stats" } },
+          { retries: 0 },
+        );
         if (error) return { error };
         if (data?.error) return { error: { message: data.error } };
 

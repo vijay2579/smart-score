@@ -13,7 +13,7 @@ export function buildSearchEndpoints(builder) {
         const { data, error } = await invokeEdgeFunction(
           "syllabus-search",
           { body: { subjectId, text } },
-          { retries: 2, delayMs: 1000 },
+          { retries: 1, delayMs: 1000 },
         );
         if (error) {
           const message = String(error.message ?? "");
@@ -144,16 +144,18 @@ export function buildSearchEndpoints(builder) {
 
         // Source of truth fallback: balance is on user_search_credit.
         // Covers RPC shape mismatches / older RETURNS TABLE shadowing bugs.
+        // Use local session (no /auth/v1/user network call).
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
+          data: { session },
+        } = await supabase.auth.getSession();
+        const userId = session?.user?.id;
         let tableBalance = null;
         let tableIncluded = null;
-        if (user?.id) {
+        if (userId) {
           const { data: creditRow } = await supabase
             .from("user_search_credit")
             .select("balance, included_granted")
-            .eq("user_id", user.id)
+            .eq("user_id", userId)
             .maybeSingle();
           if (creditRow) {
             tableBalance = Number(creditRow.balance);

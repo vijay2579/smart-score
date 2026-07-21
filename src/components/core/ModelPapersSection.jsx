@@ -108,7 +108,8 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
     generateError
     || (analysisError ? buildPredictionAnalysisErrorMessage(analysisError) : null);
   const showGenerating =
-    isReportGenerating
+    !reportReady
+    && isReportGenerating
     && !currentError
     && !showInsufficientData
     && !analysisBlocked;
@@ -158,7 +159,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
         </div>
       )}
 
-      {(showGenerating || willAutoGenerate) && (
+      {!reportReady && (showGenerating || willAutoGenerate) && (
         <PredictionAnalysisGeneratingStatus
           examLabel={examLabel}
           isRegenerate={isRegenerateAction}

@@ -85,6 +85,11 @@ export default function GlobalFilterBar() {
   const isModelPapersPage = pathname === ROUTES.predicted;
   const isSyllabusSearchPage = pathname === ROUTES.syllabusSearch;
   const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
+  const isTopicsPage = pathname === ROUTES.mostTopics;
+  const isKeywordsPage = pathname === ROUTES.mostKeywords;
+  // Topics/Keywords only need scheme filter — not the full Top Questions bank.
+  const needsMostAppearedForFacets =
+    pathname === ROUTES.mostAppeared;
   const isSubjectOnlyBar = isModelPapersPage || isPaperArchivePage;
   const isPredictionCompactBar = isPredictionAnalysisPage;
   const isLocked = isPaidSubject && !hasAccess;
@@ -97,8 +102,8 @@ export default function GlobalFilterBar() {
   const supportsSchemeFilter =
     pathname === ROUTES.mostAppeared ||
     pathname === ROUTES.predictionAnalysis ||
-    pathname === ROUTES.mostTopics ||
-    pathname === ROUTES.mostKeywords;
+    isTopicsPage ||
+    isKeywordsPage;
 
   useEffect(() => {
     if (prevSubjectId.current !== subject?.id) {
@@ -130,12 +135,9 @@ export default function GlobalFilterBar() {
   const { data: questions = [] } = useGetMostAppearedQuestionsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     {
-      skip:
-        !subject?.id ||
-        isBookmarksPage ||
-        isSubjectOnlyBar ||
-        isSyllabusSearchPage ||
-        isPredictionAnalysisPage,
+      // Only Top Questions needs this bank for Marks/Topic/Type facets.
+      // Topics/Keywords/etc. must not pull thousands of rows just for the bar.
+      skip: !subject?.id || !needsMostAppearedForFacets,
     },
   );
 
@@ -189,7 +191,10 @@ export default function GlobalFilterBar() {
   const filtersLocked = isLocked && !isSubjectOnlyBar;
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
-  const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
+  // Marks/Topic/Type facets only apply where the page filters a question list.
+  // Topics/Keywords pages ignore those selections — avoid the heavy bank fetch.
+  const showQuestionFacetFilters =
+    showFilters && !isPredictionAnalysisPage && !isTopicsPage && !isKeywordsPage;
 
   return (
     <section
