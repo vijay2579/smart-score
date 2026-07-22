@@ -29,22 +29,22 @@ export function buildPredictedExamInsufficientDataMessage(completedPaperCount) {
   return null;
 }
 
-/** e.g. totalContext: "out of 200 marks including optional marks" */
+/** e.g. totalContext: "out of 200 Marks including optional Marks" */
 function buildPredictedProofMarksContext(hitMarks, totalMarks) {
   const marks = Number(hitMarks);
   const total = Number(totalMarks);
   if (!Number.isFinite(marks) || marks < 0) {
-    return { marksLabel: "0 marks", totalContext: null };
+    return { marksLabel: "0 Marks", totalContext: null };
   }
 
-  const marksLabel = `${marks} mark${marks === 1 ? "" : "s"}`;
+  const marksLabel = `${marks} Marks`;
   if (!Number.isFinite(total) || total <= 0) {
     return { marksLabel, totalContext: null };
   }
 
   return {
     marksLabel,
-    totalContext: `out of ${total} marks including optional marks`,
+    totalContext: `out of ${total} Marks including optional Marks`,
   };
 }
 

@@ -50,16 +50,16 @@ export function getPredictionCurrentExamLabel(analysis) {
 
 export function buildPredictionReportReadyToast(analysis) {
   const examLabel = getPredictionCurrentExamLabel(analysis);
-  return `Prediction analysis is ready for ${examLabel}. Your must-prepare shortlist is updated too.`;
+  return `Previous paper prediction is ready for ${examLabel}. Your predicted-questions shortlist is updated too.`;
 }
 
 export function buildPredictionReportFailedToast(analysis, errorMessage) {
   const examLabel = getPredictionCurrentExamLabel(analysis);
   const detail = sanitizePredictionReportErrorDetail(errorMessage);
   if (detail) {
-    return `Couldn't generate prediction analysis for ${examLabel}. ${detail}`;
+    return `Couldn't generate previous-paper predictions for ${examLabel}. ${detail}`;
   }
-  return `Prediction analysis could not finish for ${examLabel}. Try generating again.`;
+  return `Previous paper prediction could not finish for ${examLabel}. Try generating again.`;
 }
 
 function sanitizePredictionReportErrorDetail(errorMessage) {
@@ -127,6 +127,13 @@ export function buildLatestPaperQuestionsLabel(examLabel) {
   const label = String(examLabel ?? "").trim();
   if (!label || label === "the latest exam") return "Questions on latest paper";
   return `Questions on ${label}`;
+}
+
+/** Student CTA: open predicted questions that appeared on a previous paper. */
+export function buildPredictionComparedResultsLabel(examLabel) {
+  const label = String(examLabel ?? "").trim();
+  if (!label || label === "the latest exam") return "Predicted questions that appeared";
+  return `Predicted questions appeared on ${label}`;
 }
 
 /** Client-side paywall: paid subject without unlock sees a preview slice only. */
@@ -284,7 +291,7 @@ export function buildEligibilityMessage(analysis) {
     return "No completed exam papers are available for this subject yet.";
   }
 
-  return `Prediction analysis needs at least ${required} past papers before the latest exam. This subject currently has ${prior}. Upload or process more papers to unlock this view.`;
+  return `Prediction analysis needs at least ${required} past papers before the selected exam. This subject currently has ${prior}. Upload or process more papers to unlock this view.`;
 }
 
 export function buildPredictionGenerateDisabledMessage(analysis) {
@@ -328,7 +335,7 @@ export function buildPredictionGeneratePromptMessage(
   if (!analysis.eligible) return null;
 
   const examLabel = getPredictionCurrentExamLabel(analysis);
-  const actionHint = "Tap Generate report below";
+  const actionHint = "Tap Generate predictions below";
 
   if (generateError) {
     return `Report generation failed. ${actionHint} to try again for ${examLabel}.`;
@@ -463,15 +470,16 @@ export const PAPER_STUDY_BANDS = {
 
 /**
  * Single relatable name for the top-40 study shortlist, reused everywhere it
- * appears to a student: the "View full paper" modal filter/band, the Latest
- * Paper Panel tile (Prediction Analysis page), and the Must-prepare page —
+ * appears to a student: the paper modal filter/band, the Latest Paper Panel
+ * tile (Previous Paper Prediction), and Upcoming Paper Prediction —
  * so the same list is never called three different things.
  */
-export const MUST_PREPARE_QUESTIONS_LABEL = "Must-prepare questions";
+export const MUST_PREPARE_QUESTIONS_LABEL = "Predicted questions";
+export const NOT_PREDICTED_QUESTIONS_LABEL = "Not predicted";
 
 export const PAPER_STUDY_FILTER_OPTIONS = [
   { value: PAPER_STUDY_BANDS.TOP_40, label: MUST_PREPARE_QUESTIONS_LABEL },
-  { value: PAPER_STUDY_BANDS.REMAINING, label: "Remaining" },
+  { value: PAPER_STUDY_BANDS.REMAINING, label: NOT_PREDICTED_QUESTIONS_LABEL },
   { value: PAPER_STUDY_BANDS.NOT_IN_DB, label: "Not in our database" },
 ];
 
@@ -482,8 +490,8 @@ export function paperQuestionMatchesFilter(band, filter) {
 }
 
 export function getPaperStudyBandLabel(band) {
-  if (band === PAPER_STUDY_BANDS.TOP_40) return MUST_PREPARE_QUESTIONS_LABEL;
-  if (band === PAPER_STUDY_BANDS.REMAINING) return "Remaining";
+  if (band === PAPER_STUDY_BANDS.TOP_40) return "Predicted";
+  if (band === PAPER_STUDY_BANDS.REMAINING) return NOT_PREDICTED_QUESTIONS_LABEL;
   if (band === PAPER_STUDY_BANDS.NOT_IN_DB) return "Not in our database";
   return "";
 }
@@ -740,7 +748,7 @@ function validateLatestPaperTileStats(stats) {
     {
       id: "tracked_marks_sum",
       ok: top40Study.marks + remaining.marks === trackedMarks,
-      message: `Top 40 (${top40Study.marks}) + Remaining (${remaining.marks}) = ${trackedMarks} tracked marks`,
+      message: `Predicted (${top40Study.marks}) + Not predicted (${remaining.marks}) = ${trackedMarks} tracked marks`,
     },
     {
       id: "paper_marks_sum",
@@ -752,7 +760,7 @@ function validateLatestPaperTileStats(stats) {
       ok:
         !partition
         || top40Study.count + remaining.count === partition.trackedCount,
-      message: `Top 40 (${top40Study.count}) + Remaining (${remaining.count}) = ${partition?.trackedCount ?? "—"} tracked questions`,
+      message: `Predicted (${top40Study.count}) + Not predicted (${remaining.count}) = ${partition?.trackedCount ?? "—"} tracked questions`,
     },
     {
       id: "repeats_within_paper",

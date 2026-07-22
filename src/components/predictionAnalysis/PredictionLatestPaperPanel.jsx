@@ -8,6 +8,7 @@ import {
   buildLatestPaperTileStats,
   isPredictionAiReady,
   MUST_PREPARE_QUESTIONS_LABEL,
+  NOT_PREDICTED_QUESTIONS_LABEL,
 } from "../../utils/predictionAnalysis";
 import PredictionPaperModal from "./PredictionPaperModal";
 import PredictionReportPrompt from "./PredictionReportPrompt";
@@ -73,7 +74,7 @@ function TilePreviewItem({ item }) {
         <div className="pred-repeat-tile__preview-body">
           <p className="pred-repeat-tile__preview-text">{item.label}</p>
           <div className="pred-repeat-tile__preview-meta">
-            {item.marks != null ? <span>{item.marks}m</span> : null}
+            {item.marks != null ? <span>{item.marks} Marks</span> : null}
             {item.topic_name ? <span>{item.topic_name}</span> : null}
             {item.meta ? <span>{item.meta}</span> : null}
           </div>
@@ -105,7 +106,7 @@ function RepeatHitTile({
   headline,
   detail,
   marks,
-  marksLabel = "marks",
+  marksLabel = "Marks",
   badgeValue = null,
   badgeLabel = null,
   showMarksBadge = true,
@@ -367,20 +368,20 @@ export default function PredictionLatestPaperPanel({
         detail: `Same ${top40Study.count} questions matched above · hover to inspect`,
         marks: top40Study.marks,
         badgeValue: top40Study.marks,
-        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
-        tone: "blue",
+        badgeLabel: marksContext ? `Marks ${marksContext}` : "Marks",
+        tone: "teal",
         previewQuestions: questionLists.top40,
       },
       {
         key: "remaining",
         value: remaining.count,
-        label: "Remaining",
-        headline: "Rest of this paper in Smart Score",
+        label: NOT_PREDICTED_QUESTIONS_LABEL,
+        headline: "On this paper but outside the predicted shortlist",
         detail: `${remaining.count} questions outside the ${MUST_PREPARE_QUESTIONS_LABEL} list · hover to inspect`,
         marks: remaining.marks,
         badgeValue: remaining.marks,
-        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
-        tone: "slate",
+        badgeLabel: marksContext ? `Marks ${marksContext}` : "Marks",
+        tone: "rose",
         previewQuestions: questionLists.remaining,
       },
       {
@@ -394,7 +395,7 @@ export default function PredictionLatestPaperPanel({
             : "Nothing missing from our database",
         marks: notInDatabase.marks,
         badgeValue: notInDatabase.marks,
-        badgeLabel: marksContext ? `marks ${marksContext}` : "marks",
+        badgeLabel: marksContext ? `Marks ${marksContext}` : "Marks",
         tone: "rose",
         previewQuestions: questionLists.not_in_db,
       },
@@ -430,7 +431,7 @@ export default function PredictionLatestPaperPanel({
             message={
               reportReady
                 ? "This paper has no repeat matches from past exams in our data."
-                : "Generate the report to see Must-prepare, remaining, and repeat-hit breakdown."
+                : "Generate the report to see Predicted questions, Not predicted, and repeat-hit breakdown."
             }
           />
         )}

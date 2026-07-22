@@ -20,6 +20,7 @@ import {
   PaperIcon,
   PaymentsIcon,
   PredictIcon,
+  FeaturedIcon,
   RepeatIcon,
   SearchIcon,
   SettingsIcon,
@@ -47,12 +48,14 @@ export const AI_INSIGHT_NAV_ITEMS = [
     to: ROUTES.predictionAnalysis,
     label: PREDICTION_ANALYSIS_LABEL,
     icon: TargetIcon,
+    trailingIcon: FeaturedIcon,
     dataTour: "sidebar-prediction-analysis",
   },
   {
     to: ROUTES.predicted,
     label: AI_PREDICTED_QUESTIONS_LABEL,
     icon: PredictIcon,
+    trailingIcon: FeaturedIcon,
     dataTour: "sidebar-predicted-exam-paper",
   },
 ];

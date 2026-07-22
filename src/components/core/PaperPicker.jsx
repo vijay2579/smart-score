@@ -27,15 +27,20 @@ export default function PaperPicker({
   bar = false,
   focusRequest = 0,
   menuClassName = "",
+  /** Optional override list (e.g. only the last previous-sem paper). */
+  papers: papersOverride = null,
+  emptyMessage = "No processed papers found for this subject yet.",
+  placeholderWhenReady = "Pick a session or search by year",
 }) {
   const { subject } = useSelectedSubject();
   const { data: allPapers = [], isLoading: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
-    skip: !subjectId || locked,
+    skip: !subjectId || locked || papersOverride != null,
   });
 
-  const papers = locked ? [] : allPapers;
+  const sourcePapers = papersOverride ?? allPapers;
+  const papers = locked ? [] : sourcePapers;
   const displayValue = locked ? "" : paper ? paperLabel(paper) : "";
-  const sessionDisabled = !subjectId || loadingPapers || locked;
+  const sessionDisabled = !subjectId || (papersOverride == null && loadingPapers) || locked;
   const openSignal = focusRequest > 0 && !sessionDisabled ? focusRequest : 0;
 
   const fetchPaperOptions = useCallback(
@@ -71,11 +76,11 @@ export default function PaperPicker({
       ? "Pick a subject first"
       : locked
         ? "Unlock to browse sessions"
-        : loadingPapers
+        : papersOverride == null && loadingPapers
           ? "Loading sessions…"
           : papers.length === 0
             ? "No sessions available"
-            : "Pick a session or search by year",
+            : placeholderWhenReady,
     selectionAsPlaceholder: true,
     disabled: sessionDisabled,
     openSignal,
@@ -109,9 +114,9 @@ export default function PaperPicker({
         ) : null}
       </div>
 
-      {subjectId && !locked && !loadingPapers && allPapers.length === 0 && (
+      {subjectId && !locked && papersOverride == null && !loadingPapers && allPapers.length === 0 && (
         <p className={`mt-2 text-sm text-slate-500 ${compact ? "text-xs" : ""}`}>
-          No processed papers found for this subject yet.
+          {emptyMessage}
         </p>
       )}
     </div>

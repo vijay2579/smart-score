@@ -31,7 +31,7 @@ export default function PredictedExamNextSection({
   return (
     <section
       className={`predicted-exam-next ${className}`.trim()}
-      aria-label="Fresh must-prepare questions"
+      aria-label="Fresh predicted questions"
     >
       <div className="predicted-exam-next__card">
         <header className="predicted-exam-next__head">
@@ -47,7 +47,7 @@ export default function PredictedExamNextSection({
                 <strong>{PREDICTION_ANALYSIS_LABEL}</strong>. On <strong>{summary.examLabel}</strong>,{" "}
                 <strong>{summary.hitCount} questions</strong> from this list already matched (
                 <strong>
-                  {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
+                  {summary.hitMarks}/{summary.totalMarks} Marks, {summary.hitRate}%
                 </strong>
                 ) — start here for your next exam.
               </>
@@ -60,7 +60,7 @@ export default function PredictedExamNextSection({
           </p>
         </header>
 
-        <div className="predicted-exam-next__highlights" aria-label="Must-prepare shortlist summary">
+        <div className="predicted-exam-next__highlights" aria-label="Predicted questions shortlist summary">
           <span className="predicted-exam-next__pill predicted-exam-next__pill--blue">
             {listCount} questions
           </span>

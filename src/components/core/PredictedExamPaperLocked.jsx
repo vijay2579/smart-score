@@ -62,7 +62,7 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
     hasEnoughData && !showInsufficientData && !analysisLoading && !reportReady;
 
   return (
-    <section className="dashboard-hub predicted-exam-lock" aria-label="Must-prepare questions preview">
+    <section className="dashboard-hub predicted-exam-lock" aria-label="Predicted questions preview">
       {hasEnoughData && reportReady ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
 
       {showInsufficientData && (
@@ -76,7 +76,7 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
       {showReportPrompt && (
         <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
           <p className="dashboard-spotlight__empty-text model-papers-section__empty-message">
-            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — must-prepare questions unlock here
+            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — predicted questions unlock here
             once that report is ready.
           </p>
           <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">
@@ -115,7 +115,7 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
             pricing={pricing}
             fullLock
             className="predicted-exam-lock__paywall"
-            title={`Unlock must-prepare questions for ${subjectLabel}`}
+            title={`Unlock predicted questions for ${subjectLabel}`}
             description={`See all 40 ranked questions for ${subjectLabel}, plus the full paper archive and premium reports.`}
           />
         </PredictedExamNextSection>

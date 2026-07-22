@@ -9,7 +9,6 @@ import {
 import { formatPaperLabel } from "../../utils/examVariant";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import {
-  buildLatestPaperQuestionsLabel,
   buildModalItemFromLatestExamQuestion,
   computeLatestPaperQuestionPartition,
   getLatestExamRepeatHits,
@@ -69,12 +68,12 @@ function PaperAnalyticsToolbar({
       : filterAnalytics.repeatMarks;
 
   const marksValue =
-    totalMarks > 0 ? `${displayMarks} / ${totalMarks} marks` : `${displayMarks} marks`;
+    totalMarks > 0 ? `${displayMarks} / ${totalMarks} Marks` : `${displayMarks} Marks`;
   const questionsValue =
     expectedTotal > 0 ? `${filterAnalytics.count} / ${expectedTotal}` : String(filterAnalytics.count);
   const repeatsValue =
     displayRepeatMarks > 0
-      ? `${filterAnalytics.repeats} · ${displayRepeatMarks}m`
+      ? `${filterAnalytics.repeats} · ${displayRepeatMarks} Marks`
       : String(filterAnalytics.repeats);
 
   return (
@@ -108,7 +107,7 @@ function PaperAnalyticsToolbar({
               <button
                 key={option.value}
                 type="button"
-                className={`pred-paper-toolbar__filter${active ? " pred-paper-toolbar__filter--active" : ""}`}
+                className={`pred-paper-toolbar__filter pred-paper-toolbar__filter--${option.value}${active ? " pred-paper-toolbar__filter--active" : ""}`}
                 aria-pressed={active}
                 onClick={() => onStudyFilterChange(option.value)}
               >
@@ -124,7 +123,7 @@ function PaperAnalyticsToolbar({
 }
 
 function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
-  const { appearance, band, hit, isRepeat } = item;
+  const { appearance, band, hit } = item;
   const toneClass = getBandToneClass(band);
   const bandLabel = getPaperStudyBandLabel(band) || "Unclassified";
   const questionNumber = getItemQuestionNumberLabel(item, itemIndex);
@@ -135,10 +134,8 @@ function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
 
   return (
     <article
-      className={`pred-paper-analytics-row${toneClass ? ` pred-paper-analytics-row--${toneClass}` : ""}${isRepeat ? " pred-paper-analytics-row--repeat" : ""}`}
+      className="pred-paper-analytics-row"
     >
-      {toneClass ? <span className="pred-paper-analytics-row__accent" aria-hidden="true" /> : null}
-
       <header className="pred-paper-analytics-row__meta">
         <span className="pred-paper-analytics-row__qnum">{questionNumber}</span>
 
@@ -146,14 +143,8 @@ function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
           {bandLabel}
         </span>
 
-        {isRepeat && hit ? (
-          <span className={`pred-paper-analytics-row__repeat pred-paper-analytics-row__repeat--${toneClass}`}>
-            Repeat · {hit.prior_appearance_count}× before
-          </span>
-        ) : null}
-
         {marks != null && Number(marks) > 0 ? (
-          <span className="pred-paper-analytics-row__marks">{marks}m</span>
+          <span className="pred-paper-analytics-row__marks">{marks} Marks</span>
         ) : null}
 
         {topicName ? (
@@ -302,7 +293,6 @@ export default function PredictionPaperModal({
   const pdfUrl = resolveQuestionPaperPdfUrl(resolvedLatestPaper);
 
   const paperTitle = examLabel || formatPaperLabel(resolvedLatestPaper);
-  const paperQuestionsLabel = buildLatestPaperQuestionsLabel(paperTitle);
   const subjectName = subject?.full_name || subject?.canonical_name || "Subject";
   const totalMarks =
     partition.totalMarks
@@ -368,9 +358,6 @@ export default function PredictionPaperModal({
                 </>
               ) : null}
             </h2>
-            <p className="pred-paper-modal__subtitle">
-              {paperQuestionsLabel} — see which repeat and must-prepare questions appeared on this exam paper.
-            </p>
           </div>
           <button type="button" className="pred-paper-modal__close" onClick={onClose} aria-label="Close">
             <CloseIcon className="h-4.5 w-4.5" />

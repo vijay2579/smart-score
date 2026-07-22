@@ -96,7 +96,7 @@ export default function QuestionCard({
               <span className="question-card__chip">{question.topic_name}</span>
             )}
             {question.marks != null && (
-              <span className="question-card__chip">{question.marks} marks</span>
+              <span className="question-card__chip">{question.marks} Marks</span>
             )}
             {question.difficulty && (
               <span className="question-card__chip">{question.difficulty}</span>

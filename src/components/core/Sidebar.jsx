@@ -23,7 +23,17 @@ import {
   SidebarSectionChevron,
 } from "../icons/sidebar";
 
-function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, onClose, collapsed, dataTour }) {
+function SidebarNavLink({
+  to,
+  icon: Icon,
+  label,
+  trailingIcon: TrailingIcon = null,
+  nested = false,
+  admin = false,
+  onClose,
+  collapsed,
+  dataTour,
+}) {
   return (
     <NavLink
       to={to}
@@ -44,6 +54,9 @@ function SidebarNavLink({ to, icon: Icon, label, nested = false, admin = false, 
     >
       <Icon className="h-4 w-4 shrink-0" />
       <span className="sidebar__text">{label}</span>
+      {!collapsed && TrailingIcon ? (
+        <TrailingIcon className="sidebar-link__trailing-featured" aria-hidden="true" />
+      ) : null}
     </NavLink>
   );
 }
@@ -141,12 +154,13 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
           {items.length === 0 ? (
             <p className="sidebar-section__empty">Coming soon</p>
           ) : (
-            items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
+            items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour }) => (
               <SidebarNavLink
                 key={to}
                 to={to}
                 icon={ItemIcon}
                 label={itemLabel}
+                trailingIcon={trailingIcon}
                 nested
                 onClose={onClose}
                 collapsed={collapsed}
@@ -171,12 +185,13 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
             onMouseLeave={hideFlyout}
           >
             <p className="sidebar-section__flyout-title">{label}</p>
-            {items.map(({ to, label: itemLabel, icon: ItemIcon, dataTour: itemDataTour }) => (
+            {items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour }) => (
               <SidebarNavLink
                 key={to}
                 to={to}
                 icon={ItemIcon}
                 label={itemLabel}
+                trailingIcon={trailingIcon}
                 onClose={handleFlyoutLinkClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}

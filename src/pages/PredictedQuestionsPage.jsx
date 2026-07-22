@@ -4,6 +4,7 @@ import PredictedExamPaperLocked from "../components/core/PredictedExamPaperLocke
 import ModelPapersSection from "../components/core/ModelPapersSection";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
+import { AI_PREDICTED_QUESTIONS_LABEL } from "../routes/paths";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/PredictedQuestionsPage.scss";
 
@@ -14,7 +15,9 @@ export default function PredictedQuestionsPage() {
   return (
     <PageShell className="predicted-questions-page">
       {!subject && (
-        <div className={EMPTY_STATE}>Select a subject to view must-prepare questions for your next exam.</div>
+        <div className={EMPTY_STATE}>
+          Select a subject to view {AI_PREDICTED_QUESTIONS_LABEL.toLowerCase()}.
+        </div>
       )}
       {subject && accessLoading && (
         <div className={`${EMPTY_STATE} flex items-center justify-center`}>

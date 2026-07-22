@@ -1,23 +1,35 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AppButton from "../components/core/AppButton";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
+import PaperPicker from "../components/core/PaperPicker";
 import SubjectPaywall from "../components/core/SubjectPaywall";
+import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import PredictionAnalysisGeneratingStatus from "../components/predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
 import PredictionGenerateAction from "../components/predictionAnalysis/PredictionGenerateAction";
 import PredictionReportPrompt from "../components/predictionAnalysis/PredictionReportPrompt";
 import PredictionStaleReportBanner from "../components/predictionAnalysis/PredictionStaleReportBanner";
 import PredictionStudyDepthReport from "../components/predictionAnalysis/PredictionStudyDepthReport";
+import { LockIcon } from "../components/icons";
+import { useAuth } from "../context/AuthContext";
+import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useUpgradeModal } from "../context/UpgradeModalContext";
 import usePredictionAnalysisGenerate from "../hooks/usePredictionAnalysisGenerate";
+import {
+  useGetPapersForSubjectQuery,
+  useGetSubjectSemesterOptionsQuery,
+} from "../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL } from "../routes/paths";
 import {
-  buildEligibilityMessage,
+  buildPredictionComparedResultsLabel,
   buildPredictionAnalysisErrorMessage,
-  buildPredictionGenerateDisabledMessage,
   canGeneratePredictionReport,
   getPredictionCurrentExamLabel,
   getPredictionReportExamLabel,
   shouldShowPredictionGenerateButton,
 } from "../utils/predictionAnalysis";
+import { formatPaperLabel } from "../utils/examVariant";
+import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
@@ -29,23 +41,23 @@ function getSubjectDisplayName(subject) {
 }
 
 const PAYWALL_TITLE = (subject) =>
-  `Unlock prediction reports for ${subjectDisplayName(subject)}`;
+  `Unlock ${PREDICTION_ANALYSIS_LABEL.toLowerCase()} for ${subjectDisplayName(subject)}`;
 
 const PAYWALL_DESCRIPTION =
-  "See the full tier breakdown, every repeat hit on the latest paper, and the complete analytics view.";
+  "See the full tier breakdown, every repeat hit on the selected previous paper, and the complete analytics view.";
 
-function buildCompactReportPromptMessage(analysis, { generateError } = {}) {
-  const examLabel = getPredictionCurrentExamLabel(analysis);
+function buildCompactReportPromptMessage(analysis, { generateError, paperLabel } = {}) {
+  const examLabel = paperLabel || getPredictionCurrentExamLabel(analysis);
 
   if (generateError) {
-    return `Generation failed for ${examLabel}. Tap Generate report to try again.`;
+    return `Generation failed for ${examLabel}. Tap Generate predictions to try again.`;
   }
 
   if (analysis?.ai_status === "failed") {
     return `Last run did not finish for ${examLabel}. Generate again to retry.`;
   }
 
-  return `No report yet for ${examLabel}. Generate to see repeat hits and paper breakdown.`;
+  return `No report yet for ${examLabel}. Generate predictions to see repeat hits and paper breakdown.`;
 }
 
 function renderPredictionIdleState({
@@ -55,13 +67,26 @@ function renderPredictionIdleState({
   paywall,
   isAdmin,
   generateError,
+  paperLabel,
+  gateMessage,
 }) {
+  if (gateMessage) {
+    return (
+      <PredictionReportPrompt
+        tone="blue"
+        badge="Previous semester"
+        title={gateMessage.title}
+        message={gateMessage.message}
+      />
+    );
+  }
+
   if (error) {
     return (
       <PredictionReportPrompt
         tone="rose"
         badge="Unavailable"
-        title="Could not load prediction analysis"
+        title={`Could not load ${PREDICTION_ANALYSIS_LABEL.toLowerCase()}`}
         message={buildPredictionAnalysisErrorMessage(error)}
       />
     );
@@ -71,20 +96,8 @@ function renderPredictionIdleState({
     return <div className="pred-report-prompt-wrap pred-report-prompt-wrap--paywall">{paywall}</div>;
   }
 
-  const eligibilityMessage = buildEligibilityMessage(analysis);
-  if (eligibilityMessage) {
-    return (
-      <PredictionReportPrompt
-        tone="blue"
-        badge="Not ready"
-        title="More past papers needed"
-        message={eligibilityMessage}
-      />
-    );
-  }
-
   const showGenerateButton = shouldShowPredictionGenerateButton(analysis, { isAdmin });
-  const compactMessage = buildCompactReportPromptMessage(analysis, { generateError });
+  const compactMessage = buildCompactReportPromptMessage(analysis, { generateError, paperLabel });
 
   if (!showGenerateButton) {
     return (
@@ -92,7 +105,7 @@ function renderPredictionIdleState({
         tone="slate"
         badge="AI report"
         title="Report not available"
-        message={compactMessage || "Prediction analysis is not ready for this subject yet."}
+        message={compactMessage || `${PREDICTION_ANALYSIS_LABEL} is not ready for this subject yet.`}
       />
     );
   }
@@ -101,15 +114,17 @@ function renderPredictionIdleState({
     <PredictionReportPrompt
       tone="violet"
       badge="AI report"
-      title="Generate your prediction report"
+      title="Generate previous-paper predictions"
       message={compactMessage}
     />
   );
 }
 
 export default function PredictionAnalysisPage() {
+  const { profile } = useAuth();
+  const { openUpgradeModal } = useUpgradeModal();
+  const { subject, semester, setSemester } = useSelectedSubject();
   const {
-    subject,
     analysis,
     error,
     isAdmin,
@@ -126,10 +141,107 @@ export default function PredictionAnalysisPage() {
     generatingStartedAt,
   } = usePredictionAnalysisGenerate();
 
+  const previousSem =
+    Number.isFinite(Number(profile?.current_sem)) && Number(profile.current_sem) > 1
+      ? Number(profile.current_sem) - 1
+      : null;
+
+  const { data: semesterOptions = [] } = useGetSubjectSemesterOptionsQuery(
+    { branchId: profile?.branch_id, programId: profile?.program_id },
+    { skip: !profile?.branch_id },
+  );
+  const previousSemAvailable =
+    previousSem != null && semesterOptions.some((sem) => Number(sem) === previousSem);
+
+  useEffect(() => {
+    if (!previousSemAvailable) return;
+    if (semester === previousSem) return;
+    setSemester(previousSem);
+  }, [previousSemAvailable, previousSem, semester, setSemester]);
+
+  const subjectSemester = Number(subject?.semester ?? semester);
+  const isPreviousSemSubject =
+    previousSemAvailable && Number.isFinite(subjectSemester) && subjectSemester === previousSem;
+
+  const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(
+    subject?.id,
+    { skip: !subject?.id || !isPreviousSemSubject },
+  );
+
+  const lastPreviousPaper = useMemo(
+    () => (completedPapers.length > 0 ? [completedPapers[0]] : []),
+    [completedPapers],
+  );
+
+  const [selectedPaper, setSelectedPaper] = useState(null);
+
+  useEffect(() => {
+    setSelectedPaper(null);
+  }, [subject?.id]);
+
+  useEffect(() => {
+    if (!isPreviousSemSubject) {
+      setSelectedPaper(null);
+      return;
+    }
+    if (lastPreviousPaper.length === 0) {
+      setSelectedPaper(null);
+      return;
+    }
+    setSelectedPaper(lastPreviousPaper[0]);
+  }, [isPreviousSemSubject, lastPreviousPaper]);
+
+  const hasPreviousPaper = Boolean(selectedPaper?.id);
+  const paperLabel = selectedPaper ? formatPaperLabel(selectedPaper) : "";
+
+  const gateMessage = useMemo(() => {
+    if (!subject) return null;
+
+    if (!previousSem) {
+      return {
+        title: "Previous semester not available yet",
+        message:
+          "Previous Paper Prediction compares predictions against a completed exam from your previous semester. It unlocks once your profile semester is 2 or higher.",
+      };
+    }
+
+    if (!previousSemAvailable) {
+      return {
+        title: `No Semester ${previousSem} subjects yet`,
+        message: `We don’t have subjects for Semester ${previousSem} in your branch yet. Once those papers are added, you can generate predictions here.`,
+      };
+    }
+
+    if (!isPreviousSemSubject) {
+      return {
+        title: `Select a Semester ${previousSem} subject`,
+        message: `This page only runs for your previous semester (Semester ${previousSem}). Pick that semester and a subject that has a completed exam paper.`,
+      };
+    }
+
+    if (!papersLoading && completedPapers.length === 0) {
+      return {
+        title: "No previous paper available",
+        message: `No completed exam paper was found for this Semester ${previousSem} subject yet. Predictions appear here once a past paper is processed.`,
+      };
+    }
+
+    return null;
+  }, [
+    subject,
+    previousSem,
+    previousSemAvailable,
+    isPreviousSemSubject,
+    papersLoading,
+    completedPapers.length,
+  ]);
+
   const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";
   const subjectName = getSubjectDisplayName(subject);
-  const examLabel = currentExamLabel || subjectName;
+  const examLabel = paperLabel || currentExamLabel || subjectName;
   const [paperOpen, setPaperOpen] = useState(false);
+  const selectedPaperPdfUrl = selectedPaper ? resolveQuestionPaperPdfUrl(selectedPaper) : null;
+  const comparedResultsLabel = buildPredictionComparedResultsLabel(paperLabel || reportExamLabel);
 
   const paywall = previewLocked ? (
     <SubjectPaywall
@@ -142,11 +254,12 @@ export default function PredictionAnalysisPage() {
     />
   ) : null;
 
+  const canShowGenerateUi = Boolean(subject) && !gateMessage && hasPreviousPaper;
   const showGenerateButton =
-    Boolean(subject) &&
+    canShowGenerateUi &&
     !isSubjectLoading &&
     shouldShowPredictionGenerateButton(analysis, { isAdmin });
-  const generateDisabledReason = buildPredictionGenerateDisabledMessage(analysis);
+  const showQuestionsCta = Boolean(showReportContent && canShowGenerateUi && comparedResultsLabel);
 
   const idleState = renderPredictionIdleState({
     analysis,
@@ -155,6 +268,8 @@ export default function PredictionAnalysisPage() {
     paywall,
     isAdmin,
     generateError,
+    paperLabel,
+    gateMessage,
   });
   const generatingState = (
     <div className="pred-report-prompt-wrap">
@@ -162,46 +277,94 @@ export default function PredictionAnalysisPage() {
         examLabel={examLabel}
         isRegenerate={isRegenerateAction}
         startedAtMs={generatingStartedAt}
-        footerNote={`Your ${PREDICTION_ANALYSIS_LABEL} and must-prepare shortlist share the same ranked list.`}
+        footerNote={`Your ${PREDICTION_ANALYSIS_LABEL} and predicted-questions shortlist share the same ranked list.`}
       />
     </div>
   );
-  const pagePlaceholder = isReportGenerating ? generatingState : showIdleState ? idleState : null;
+  const pagePlaceholder = isReportGenerating ? generatingState : showIdleState || gateMessage ? idleState : null;
 
   return (
     <>
       <div className="page-with-action-footer pred-analysis-page">
         <div className="page-with-action-footer__scroll">
+          {subject && previousSemAvailable && isPreviousSemSubject ? (
+            <section className="pred-analysis-page__paper-bar" aria-label="Previous paper">
+              <div className="pred-analysis-page__paper-card">
+                <span className="pred-analysis-page__paper-label">Previous paper</span>
+                <div className="pred-analysis-page__paper-row">
+                  <PaperPicker
+                    compact
+                    subjectId={subject.id}
+                    paper={selectedPaper}
+                    onChange={setSelectedPaper}
+                    locked={previewLocked}
+                    papers={lastPreviousPaper}
+                    placeholderWhenReady="Select last previous paper"
+                    className="pred-analysis-page__paper-picker"
+                    menuClassName="searchable-select__menu--sessions"
+                  />
+
+                  {selectedPaperPdfUrl && !previewLocked ? (
+                    <ViewOriginalPaperLink
+                      pdfUrl={selectedPaperPdfUrl}
+                      title={paperLabel || "Previous paper"}
+                      label={`${paperLabel || "Paper"} PDF`}
+                      className="pred-analysis-page__pdf-link"
+                    />
+                  ) : null}
+
+                  {showQuestionsCta ? (
+                    <div className="pred-analysis-page__questions-wrap">
+                      {previewLocked ? (
+                        <button
+                          type="button"
+                          className="pred-analysis-page__unlock-btn"
+                          onClick={() => openUpgradeModal(subject)}
+                          aria-label={`Unlock subject to see ${comparedResultsLabel}`}
+                        >
+                          <LockIcon className="pred-analysis-page__unlock-icon" />
+                        </button>
+                      ) : null}
+                      <AppButton
+                        variant="primary"
+                        size="sm"
+                        className={`pred-analysis-page__questions-btn${previewLocked ? " pred-analysis-page__questions-btn--locked" : ""}`}
+                        disabled={previewLocked}
+                        onClick={previewLocked ? undefined : () => setPaperOpen(true)}
+                      >
+                        {comparedResultsLabel}
+                      </AppButton>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
           <QuestionListPageShell
             subject={subject}
-            isLoading={isSubjectLoading && !isReportGenerating}
-            loadingLabel="Loading prediction analysis…"
+            isLoading={(isSubjectLoading || papersLoading) && !isReportGenerating && !gateMessage}
+            loadingLabel={`Loading ${PREDICTION_ANALYSIS_LABEL.toLowerCase()}…`}
             loadingDetail={
               subjectName
                 ? `Fetching report data for ${subjectName}. Your previous subject’s report is hidden until the new one is ready.`
                 : null
             }
-            noSubjectMessage="Select a subject to see latest-exam readiness."
+            noSubjectMessage={`Select a Semester ${previousSem ?? "previous"} subject to generate previous-paper predictions.`}
             emptyMessage={pagePlaceholder}
             emptyClassName="pred-report-prompt-wrap"
-            hasSourceItems={showReportContent}
-            hasVisibleItems={showReportContent}
+            hasSourceItems={Boolean(showReportContent && canShowGenerateUi)}
+            hasVisibleItems={Boolean(showReportContent && canShowGenerateUi)}
           >
-            {showReportContent && (
+            {showReportContent && canShowGenerateUi && (
               <div className="dashboard-overview">
                 <section
                   className={`dashboard-hub${previewLocked ? " dashboard-hub--preview" : ""}`}
-                  aria-label="Prediction analysis"
+                  aria-label={PREDICTION_ANALYSIS_LABEL}
                 >
                   <PredictionStaleReportBanner analysis={analysis} />
                   <header className="dashboard-hub__intro">
-                    <PredictionConfidenceNote
-                      analysis={analysis}
-                      examLabel={reportExamLabel}
-                      previewLocked={previewLocked}
-                      subject={subject}
-                      onViewPaper={() => setPaperOpen(true)}
-                    />
+                    <PredictionConfidenceNote analysis={analysis} examLabel={reportExamLabel} />
                   </header>
 
                   <div className="dashboard-hub__spotlight">
@@ -228,8 +391,10 @@ export default function PredictionAnalysisPage() {
               isRegenerate={isRegenerateAction}
               isReportGenerating={isReportGenerating}
               generateError={generateError}
-              disabled={!canGeneratePredictionReport(analysis)}
-              disabledReason={generateDisabledReason}
+              disabled={!canGeneratePredictionReport(analysis) || !hasPreviousPaper}
+              disabledReason={
+                !hasPreviousPaper ? "Select a previous paper to generate predictions." : null
+              }
               onGenerate={handleGenerate}
               errorClassName="pred-analysis-page__footer-error"
               disabledReasonClassName="pred-analysis-page__footer-hint"

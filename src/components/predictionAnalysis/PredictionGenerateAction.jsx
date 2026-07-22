@@ -37,9 +37,9 @@ export default function PredictionGenerateAction({
             {isRegenerate ? "Regenerating…" : "Generating…"}
           </span>
         ) : isRegenerate ? (
-          "Regenerate report"
+          "Regenerate predictions"
         ) : (
-          "Generate report"
+          "Generate predictions"
         )}
       </AppButton>
       {isDisabled && !isReportGenerating && disabledReason ? (

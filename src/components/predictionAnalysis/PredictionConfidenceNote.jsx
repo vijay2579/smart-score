@@ -1,7 +1,5 @@
 import { useMemo } from "react";
-import AppButton from "../core/AppButton";
-import { LockIcon, SparkleIcon } from "../icons";
-import { useUpgradeModal } from "../../context/UpgradeModalContext";
+import { SparkleIcon } from "../icons";
 import { AI_PREDICTED_QUESTIONS_LABEL } from "../../routes/paths";
 import { buildTop40ShortlistSummary, PREDICTED_SHORTLIST_SIZE } from "../../utils/predictedExamPaper";
 import { MUST_PREPARE_QUESTIONS_LABEL, buildLatestPaperQuestionsLabel } from "../../utils/predictionAnalysis";
@@ -49,14 +47,7 @@ function ProofStats({ hitCount, hitMarks, totalMarks, hitRate }) {
   );
 }
 
-export default function PredictionConfidenceNote({
-  analysis,
-  examLabel,
-  onViewPaper,
-  previewLocked = false,
-  subject = null,
-}) {
-  const { openUpgradeModal } = useUpgradeModal();
+export default function PredictionConfidenceNote({ analysis, examLabel }) {
   const summary = useMemo(() => buildTop40ShortlistSummary(analysis), [analysis]);
   const totalMarks = summary?.totalMarks ?? 0;
   const paperQuestionsLabel = buildLatestPaperQuestionsLabel(examLabel);
@@ -70,31 +61,6 @@ export default function PredictionConfidenceNote({
           <SparkleIcon className="dashboard-hub__badge-icon" aria-hidden="true" />
           Shortlist proven on latest paper
         </span>
-        {onViewPaper ? (
-          <div className="pred-confidence-note__cta-wrap">
-            <div className="pred-confidence-note__cta-row">
-              {previewLocked && subject ? (
-                <button
-                  type="button"
-                  className="pred-confidence-note__unlock-btn"
-                  onClick={() => openUpgradeModal(subject)}
-                  aria-label={`Unlock subject to see questions on ${examLabel}`}
-                >
-                  <LockIcon className="pred-confidence-note__unlock-icon" />
-                </button>
-              ) : null}
-              <AppButton
-                variant="primary"
-                size="sm"
-                className={`pred-confidence-note__cta${previewLocked ? " pred-confidence-note__cta--locked" : ""}`}
-                disabled={previewLocked}
-                onClick={previewLocked ? undefined : onViewPaper}
-              >
-                {paperQuestionsLabel}
-              </AppButton>
-            </div>
-          </div>
-        ) : null}
       </div>
 
       <ol className="pred-confidence-note__grid">
@@ -108,7 +74,7 @@ export default function PredictionConfidenceNote({
               On <strong>{examLabel}</strong>, <strong>{summary.hitCount} questions</strong> from this shortlist
               matched the paper (
               <strong>
-                {summary.hitMarks}/{summary.totalMarks} marks, {summary.hitRate}%
+                {summary.hitMarks}/{summary.totalMarks} Marks, {summary.hitRate}%
               </strong>
               ). Use <strong>{MUST_PREPARE_QUESTIONS_LABEL}</strong> in{" "}
               <strong>{paperQuestionsLabel}</strong> to inspect each match.

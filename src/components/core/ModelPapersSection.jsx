@@ -133,7 +133,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
   const showPapersLoading = papersLoading && !hasEnoughData && !showInsufficientData;
 
   return (
-    <section className={`dashboard-hub model-papers-section ${className}`.trim()} aria-label="Must-prepare questions">
+    <section className={`dashboard-hub model-papers-section ${className}`.trim()} aria-label="Predicted questions">
       {hasEnoughData && reportReady ? <PredictedExamPaperProofSection subjectId={subjectId} /> : null}
 
       {showPapersLoading && (
@@ -164,7 +164,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
           examLabel={examLabel}
           isRegenerate={isRegenerateAction}
           startedAtMs={generatingStartedAt}
-          footerNote={`Your ${PREDICTED_SHORTLIST_SIZE} must-prepare questions use the same ranked list — they will appear here as soon as the report finishes.`}
+          footerNote={`Your ${PREDICTED_SHORTLIST_SIZE} predicted questions use the same ranked list — they will appear here as soon as the report finishes.`}
           className="model-papers-section__generating"
         />
       )}
@@ -181,7 +181,7 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
       {showReportPrompt && (
         <div className="model-papers-section__empty dashboard-spotlight dashboard-spotlight--empty" role="status">
           <p className="dashboard-spotlight__empty-text model-papers-section__empty-message">
-            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — your must-prepare shortlist appears
+            Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — your predicted-questions shortlist appears
             here once that report is ready.
           </p>
           <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">

@@ -30,7 +30,7 @@ export default function PredictionAnalysisGeneratingOverlay({
       <div
         className="prediction-analysis__fullscreen-backdrop"
         style={{
-          "--pred-sidebar-offset": collapsed ? "3.25rem" : "19rem",
+          "--pred-sidebar-offset": collapsed ? "3.25rem" : "17.5rem",
           "--pred-header-offset": "3.5rem",
         }}
         aria-hidden="true"
@@ -38,7 +38,7 @@ export default function PredictionAnalysisGeneratingOverlay({
       <div
         className="prediction-analysis__fullscreen-card"
         style={{
-          "--pred-sidebar-offset": collapsed ? "3.25rem" : "19rem",
+          "--pred-sidebar-offset": collapsed ? "3.25rem" : "17.5rem",
           "--pred-header-offset": "3.5rem",
         }}
         role="status"

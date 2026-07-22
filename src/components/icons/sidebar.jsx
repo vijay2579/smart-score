@@ -65,6 +65,17 @@ export const KeywordIcon = strokeIcon(
 
 export const PredictIcon = strokeIcon(<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />, "PredictIcon");
 
+/** Filled sparkle — marks high-priority prediction features in the sidebar. */
+export function FeaturedIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" {...props}>
+      <path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" />
+      <path d="M19.2 14.2l.85 2.45 2.45.85-2.45.85-.85 2.45-.85-2.45-2.45-.85 2.45-.85z" />
+      <path d="M5.5 4.2l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55z" />
+    </svg>
+  );
+}
+
 export const PaperIcon = strokeIcon(
   <>
     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
