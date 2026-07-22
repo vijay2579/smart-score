@@ -47,14 +47,7 @@ export default function SignInPage() {
   const displayError = localError || error;
 
   return (
-    <div className="login-form space-y-4">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Welcome back</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Sign in with Google to unlock your personalized exam prep.
-        </p>
-      </div>
-
+    <div className="login-form">
       <Banner>{displayError}</Banner>
 
       <button

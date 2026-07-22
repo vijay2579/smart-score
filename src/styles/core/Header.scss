@@ -11,7 +11,9 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  overflow: hidden;
+  // Keep overflow visible so the profile menu can paint below the bar.
+  // Horizontal clipping is handled by .app-layout.
+  overflow: visible;
   border-bottom: 1px solid rgba(148, 163, 184, 0.35);
   background:
     radial-gradient(ellipse 70% 140% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 55%),
@@ -107,7 +109,7 @@
 
   &__profile {
     position: relative;
-    z-index: 2;
+    z-index: 70;
   }
 
   &__avatar {
@@ -144,7 +146,7 @@
     position: absolute;
     right: 0;
     top: calc(100% + 0.5rem);
-    z-index: 60;
+    z-index: 80;
     min-width: 11.5rem;
     overflow: hidden;
     border-radius: 0.75rem;

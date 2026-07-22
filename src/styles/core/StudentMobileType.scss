@@ -400,22 +400,27 @@ $student-mobile-max: 639px;
       }
     }
 
-    // ── Auth, details, legal, 404 ──
-    .auth-headline {
-      font-size: 1.5rem;
+    // ── Auth ──
+    .auth-tile__badge {
+      font-size: 0.5625rem;
     }
 
-    .auth-lead,
-    .auth-mobile-tagline {
+    .auth-tile__title {
+      margin-top: 0.375rem;
       font-size: 0.875rem;
     }
 
-    .auth-highlights__title {
-      font-size: 0.8125rem;
+    .auth-tile__lead {
+      font-size: 0.75rem;
     }
 
-    .auth-highlights__item {
+    .auth-tile__foot {
+      font-size: 0.5625rem;
+    }
+
+    .login-form__cta {
       font-size: 0.75rem;
+      padding: 0.5rem 0.7rem;
     }
 
     .details-form {

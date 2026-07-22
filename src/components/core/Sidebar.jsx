@@ -65,7 +65,7 @@ function SidebarNavLink({
 // Rough size of the collapsed flyout so it can be nudged up before it
 // would otherwise overflow the bottom of the viewport (see below).
 const FLYOUT_TITLE_HEIGHT = 28;
-const FLYOUT_ITEM_HEIGHT = 34;
+const FLYOUT_ITEM_HEIGHT = 38;
 const FLYOUT_PADDING = 10;
 
 function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed }) {
