@@ -2,18 +2,24 @@ import { jsPDF } from "jspdf";
 import { formatPdfCurrency } from "./currency";
 import { formatDate } from "./date";
 
+/** Matches compact invoice view: light blues / soft surfaces, dark ink. */
 const C = {
   blue: [37, 99, 235],
-  indigo: [79, 70, 229],
-  violet: [124, 58, 237],
+  blueSoft: [239, 246, 255],
+  blueMid: [219, 234, 254],
+  blueBorder: [191, 219, 254],
+  violetSoft: [237, 233, 254],
+  violet: [91, 33, 182],
   ink: [15, 23, 42],
   muted: [100, 116, 139],
   line: [226, 232, 240],
   soft: [248, 250, 252],
   white: [255, 255, 255],
-  paid: [5, 150, 105],
+  paid: [4, 120, 87],
   paidBg: [236, 253, 245],
+  paidBorder: [167, 243, 208],
   discount: [5, 150, 105],
+  rowAlt: [239, 246, 255],
 };
 
 let rupeeGlyphCache = null;
@@ -95,30 +101,37 @@ function setStroke(doc, rgb) {
 }
 
 function drawCard(doc, x, y, w, h, r = 2) {
-  setStroke(doc, C.line);
+  setStroke(doc, C.blueBorder);
   setFill(doc, C.white);
-  doc.setLineWidth(0.25);
+  doc.setLineWidth(0.3);
   doc.roundedRect(x, y, w, h, r, r, "FD");
 }
 
-function drawGradientHeader(doc, x, y, w, h) {
-  const steps = 24;
+function drawLightHeader(doc, x, y, w, h) {
+  const steps = 28;
   const stepW = w / steps;
   for (let i = 0; i < steps; i += 1) {
     const t = i / (steps - 1);
-    const r = Math.round(C.blue[0] + (C.indigo[0] - C.blue[0]) * t);
-    const g = Math.round(C.blue[1] + (C.indigo[1] - C.blue[1]) * t);
-    const b = Math.round(C.blue[2] + (C.indigo[2] - C.blue[2]) * t);
+    const r = Math.round(C.blueSoft[0] + (C.violetSoft[0] - C.blueSoft[0]) * t * 0.55 + (C.white[0] - C.blueSoft[0]) * t * 0.35);
+    const g = Math.round(C.blueSoft[1] + (C.violetSoft[1] - C.blueSoft[1]) * t * 0.55 + (C.white[1] - C.blueSoft[1]) * t * 0.35);
+    const b = Math.round(C.blueSoft[2] + (C.violetSoft[2] - C.blueSoft[2]) * t * 0.55 + (C.white[2] - C.blueSoft[2]) * t * 0.35);
     setFill(doc, [r, g, b]);
-    doc.rect(x + i * stepW, y, stepW + 0.2, h, "F");
+    doc.rect(x + i * stepW, y, stepW + 0.25, h, "F");
   }
-  setFill(doc, C.violet);
-  doc.rect(x + w - 18, y, 18, h, "F");
+  setStroke(doc, C.blueBorder);
+  doc.setLineWidth(0.25);
+  doc.line(x, y + h, x + w, y + h);
 }
 
 function drawMetaChip(doc, label, value, x, y, w) {
-  setFill(doc, C.soft);
+  setFill(doc, C.white);
+  setStroke(doc, C.blueBorder);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(x, y, w, 11, 1.5, 1.5, "FD");
+  setFill(doc, C.blueSoft);
   doc.roundedRect(x, y, w, 11, 1.5, 1.5, "F");
+  setStroke(doc, C.blueBorder);
+  doc.roundedRect(x, y, w, 11, 1.5, 1.5, "S");
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.5);
   setColor(doc, C.muted);
@@ -131,22 +144,26 @@ function drawMetaChip(doc, label, value, x, y, w) {
 }
 
 function drawInfoBlock(doc, title, lines, x, y, w, h) {
+  setFill(doc, C.white);
+  setStroke(doc, C.line);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(x, y, w, h, 1.5, 1.5, "FD");
   setFill(doc, C.soft);
   doc.roundedRect(x, y, w, h, 1.5, 1.5, "F");
+  setStroke(doc, C.line);
+  doc.roundedRect(x, y, w, h, 1.5, 1.5, "S");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   setColor(doc, C.blue);
   doc.text(title.toUpperCase(), x + 3, y + 4.5);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  setColor(doc, C.ink);
   let lineY = y + 8.5;
   lines.forEach((line, index) => {
     if (!line) return;
     doc.setFont("helvetica", index === 0 ? "bold" : "normal");
     doc.setFontSize(index === 0 ? 8.5 : 7);
     setColor(doc, index === 0 ? C.ink : C.muted);
-    doc.text(line, x + 3, lineY);
+    const wrapped = doc.splitTextToSize(String(line), w - 6);
+    doc.text(wrapped[0], x + 3, lineY);
     lineY += 3.8;
   });
 }
@@ -158,9 +175,9 @@ export function downloadInvoicePdf(invoice) {
   const cardW = pageW - cardX * 2;
   const pad = 5;
 
-  const headerH = 20;
+  const headerH = 11;
   const metaH = 13;
-  const infoH = 26;
+  const infoH = 22;
   const tableHeaderH = 7;
   const rowH = 9;
   const tableRowsH = invoice.lineItems.length * rowH;
@@ -170,35 +187,42 @@ export function downloadInvoicePdf(invoice) {
 
   const cardY = 14;
   drawCard(doc, cardX, cardY, cardW, cardH, 2.5);
-  drawGradientHeader(doc, cardX, cardY, cardW, headerH);
+  drawLightHeader(doc, cardX, cardY, cardW, headerH);
 
+  const headerY = cardY + 7;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
-  setColor(doc, C.white);
-  doc.text(invoice.seller.name, cardX + pad, cardY + 8.5);
+  doc.setFontSize(12);
+  setColor(doc, C.ink);
+  doc.text(invoice.seller.name, cardX + pad, headerY);
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.5);
-  doc.text(invoice.seller.tagline, cardX + pad, cardY + 13.5);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.text("TAX INVOICE", cardX + cardW - pad, cardY + 7.5, { align: "right" });
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.5);
-  doc.text(formatDate(invoice.invoiceDate), cardX + cardW - pad, cardY + 12.5, { align: "right" });
+  const rightX = cardX + cardW - pad;
+  let rightCursor = rightX;
 
   if (invoice.status === "Paid") {
+    const badgeW = 13;
+    const badgeX = rightCursor - badgeW;
     setFill(doc, C.paidBg);
-    const badgeW = 16;
-    const badgeX = cardX + cardW - pad - badgeW;
-    doc.roundedRect(badgeX, cardY + 14.5, badgeW, 4.5, 1, 1, "F");
+    setStroke(doc, C.paidBorder);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(badgeX, cardY + 3.6, badgeW, 3.8, 0.9, 0.9, "FD");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(6);
+    doc.setFontSize(5.5);
     setColor(doc, C.paid);
-    doc.text("PAID", badgeX + badgeW / 2, cardY + 17.5, { align: "center" });
+    doc.text("PAID", badgeX + badgeW / 2, cardY + 6.1, { align: "center" });
+    rightCursor = badgeX - 2.8;
   }
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  setColor(doc, C.muted);
+  const dateText = formatDate(invoice.invoiceDate);
+  doc.text(dateText, rightCursor, headerY, { align: "right" });
+  rightCursor -= doc.getTextWidth(dateText) + 2.8;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  setColor(doc, C.violet);
+  doc.text("TAX INVOICE", rightCursor, headerY, { align: "right" });
 
   let y = cardY + headerH + 4;
   const chipW = (cardW - pad * 2 - 6) / 4;
@@ -214,7 +238,6 @@ export function downloadInvoicePdf(invoice) {
     invoice.paymentMethod,
     invoice.gatewayOrderId ? `Order: ${invoice.gatewayOrderId}` : null,
     invoice.gatewayPaymentId ? `Payment: ${invoice.gatewayPaymentId}` : null,
-    `Ref: ${invoice.orderId}`,
   ].filter(Boolean);
 
   drawInfoBlock(doc, "Bill to", billLines, cardX + pad, y, colW, infoH);
@@ -231,11 +254,14 @@ export function downloadInvoicePdf(invoice) {
   const amountX = tableX + colDesc + colQty + colRateW + 2;
   const amountGlyphMm = 3.15;
 
-  setFill(doc, C.blue);
+  setFill(doc, C.blueMid);
   doc.roundedRect(tableX, y, tableW, tableHeaderH, 1, 1, "F");
+  setStroke(doc, C.blueBorder);
+  doc.setLineWidth(0.2);
+  doc.line(tableX, y + tableHeaderH, tableX + tableW, y + tableHeaderH);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
-  setColor(doc, C.white);
+  setColor(doc, C.blue);
   doc.text("DESCRIPTION", tableX + 2.5, y + 4.8);
   doc.text("QTY", qtyX, y + 4.8);
   doc.text("RATE", rateX, y + 4.8);
@@ -244,7 +270,7 @@ export function downloadInvoicePdf(invoice) {
   y += tableHeaderH;
   invoice.lineItems.forEach((item, index) => {
     if (index % 2 === 0) {
-      setFill(doc, C.soft);
+      setFill(doc, C.rowAlt);
       doc.rect(tableX, y, tableW, rowH, "F");
     }
     setStroke(doc, C.line);

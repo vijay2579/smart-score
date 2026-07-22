@@ -3,7 +3,7 @@
 .filter-dropdown {
   width: max-content;
   min-width: var(--filter-dropdown-min-width, 8rem);
-  max-width: calc(100vw - 1rem);
+  max-width: calc(100% - 1rem);
   overflow: hidden;
   border-radius: 0.875rem;
   border: 1px solid rgba(191, 219, 254, 0.95);

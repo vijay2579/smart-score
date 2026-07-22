@@ -33,7 +33,7 @@
   &__card {
     position: fixed;
     z-index: 1;
-    width: min(26rem, calc(100vw - 2rem));
+    width: min(26rem, calc(100dvw - 2rem));
     pointer-events: auto;
     border-radius: 1.25rem;
     border: 1px solid rgba(v.$blue-200, 0.85);
@@ -56,7 +56,7 @@
     }
 
     &--center {
-      width: min(28rem, calc(100vw - 2rem));
+      width: min(28rem, calc(100dvw - 2rem));
     }
   }
 
@@ -261,7 +261,7 @@
 @media (max-width: 767px) {
   .onboarding-tour {
     &__card {
-      width: min(24rem, calc(100vw - 1.5rem));
+      width: min(24rem, calc(100dvw - 1.5rem));
     }
 
     &__actions {

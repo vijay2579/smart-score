@@ -22,6 +22,7 @@ import {
   LogoutIcon,
   SidebarSectionChevron,
 } from "../icons/sidebar";
+import { SIDEBAR_COLLAPSED_WIDTH, syncExpandedSidebarWidthCssVar } from "../../utils/sidebarWidth";
 
 function SidebarNavLink({
   to,
@@ -52,7 +53,7 @@ function SidebarNavLink({
         return `${base}${active}`;
       }}
     >
-      <Icon className="h-4 w-4 shrink-0" />
+      <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="sidebar__text">{label}</span>
       {!collapsed && TrailingIcon ? (
         <TrailingIcon className="sidebar-link__trailing-featured" aria-hidden="true" />
@@ -63,9 +64,9 @@ function SidebarNavLink({
 
 // Rough size of the collapsed flyout so it can be nudged up before it
 // would otherwise overflow the bottom of the viewport (see below).
-const FLYOUT_TITLE_HEIGHT = 30;
+const FLYOUT_TITLE_HEIGHT = 28;
 const FLYOUT_ITEM_HEIGHT = 34;
-const FLYOUT_PADDING = 12;
+const FLYOUT_PADDING = 10;
 
 function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed }) {
   const [flyoutOpen, setFlyoutOpen] = useState(false);
@@ -144,7 +145,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
         aria-controls={`sidebar-section-${id}`}
         title={collapsed ? label : undefined}
       >
-        <Icon className="h-4 w-4 shrink-0" />
+        <Icon className="h-3.5 w-3.5 shrink-0" />
         <span className="sidebar__text sidebar-section__label">{label}</span>
         {!collapsed && <SidebarSectionChevron open={open} />}
       </button>
@@ -192,6 +193,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 icon={ItemIcon}
                 label={itemLabel}
                 trailingIcon={trailingIcon}
+                nested
                 onClose={handleFlyoutLinkClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}
@@ -226,6 +228,13 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
     }));
   }, [pathname]);
 
+  useLayoutEffect(() => {
+    syncExpandedSidebarWidthCssVar({
+      includeAdmin: Boolean(profile?.is_admin),
+      includeSubscriptions: !profile?.is_admin && Boolean(paymentsEnabled),
+    });
+  }, [profile?.is_admin, paymentsEnabled]);
+
   function toggleSection(id) {
     setOpenSections((current) => ({ ...current, [id]: !current[id] }));
   }
@@ -249,7 +258,11 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
         </button>
       )}
 
-      <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+      <nav
+        className={`sidebar__nav flex-1 space-y-0.5 overflow-y-auto overflow-x-clip px-2.5 py-3${
+          showCollapseToggle ? " pt-10" : ""
+        }`}
+      >
         <SidebarNavLink
           to={OVERVIEW_NAV_ITEM.to}
           icon={OVERVIEW_NAV_ITEM.icon}
@@ -320,7 +333,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           className="sidebar-signout"
           title={collapsed ? "Sign out" : undefined}
         >
-          <LogoutIcon className="h-4 w-4 shrink-0" />
+          <LogoutIcon className="h-3.5 w-3.5 shrink-0" />
           <span className="sidebar__text">Sign out</span>
         </button>
         {!collapsed && (

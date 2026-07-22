@@ -17,7 +17,7 @@ export default function InvoiceViewModal({ invoice, onClose }) {
   if (!invoice) return null;
 
   return createPortal(
-    <div className="invoice-view-modal" role="dialog" aria-modal="true" aria-label="Invoice preview">
+    <div className="invoice-view-modal invoice-view-modal--compact" role="dialog" aria-modal="true" aria-label="Invoice preview">
       <button type="button" className="invoice-view-modal__backdrop" aria-label="Close" onClick={onClose} />
       <div className="invoice-view-modal__panel">
         <header className="invoice-view-modal__head">
@@ -28,14 +28,14 @@ export default function InvoiceViewModal({ invoice, onClose }) {
         </header>
 
         <div className="invoice-view-modal__body">
-          <InvoicePreview invoice={invoice} />
+          <InvoicePreview invoice={invoice} compact />
         </div>
 
         <footer className="invoice-view-modal__foot">
-          <AppButton type="button" variant="outline" onClick={onClose}>
+          <AppButton type="button" variant="outline" size="sm" onClick={onClose}>
             Close
           </AppButton>
-          <AppButton type="button" variant="secondary" onClick={() => handleDownload(invoice)}>
+          <AppButton type="button" variant="secondary" size="sm" onClick={() => handleDownload(invoice)}>
             <DownloadIcon className="invoice-view-modal__download-icon" />
             Download PDF
           </AppButton>

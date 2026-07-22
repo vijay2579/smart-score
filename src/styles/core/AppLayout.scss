@@ -6,6 +6,11 @@ $filter-bar-breakpoint: 768px;
   height: 100vh;
   height: 100dvh;
   max-height: 100dvh;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overscroll-behavior-x: none;
 
   @supports (height: 100svh) {
     height: 100svh;
@@ -13,9 +18,40 @@ $filter-bar-breakpoint: 768px;
   }
 }
 
+.app-layout__body {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.app-layout__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  // Do not set width: 100% — beside the sidebar that overflows the row in Firefox.
+}
+
 .app-layout__scroll {
   flex: 1 1 0%;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  // Firefox: keep axes explicit. Mixing clip + auto utilities was still
+  // allowing a horizontal scrollport in Gecko.
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
+  -webkit-overflow-scrolling: touch;
+
+  > * {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+  }
 
   @media (max-width: ($filter-bar-breakpoint - 1px)) {
     min-height: 42dvh;
@@ -30,5 +66,20 @@ $filter-bar-breakpoint: 768px;
     @media (max-width: ($filter-bar-breakpoint - 1px)) {
       min-height: 0;
     }
+  }
+}
+
+// Gecko still paints a horizontal scrollbar for some flex+overflow combos
+// unless the document root also clamps hard.
+@supports (-moz-appearance: none) {
+  .app-layout,
+  .app-layout__body,
+  .app-layout__main {
+    overflow-x: hidden;
+  }
+
+  .app-layout__scroll:not(.app-layout__scroll--page-footer):not(.app-layout__scroll--details) {
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 }

@@ -170,7 +170,7 @@ export default function AdminUsersPage() {
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
       <Banner>{isError ? "Couldn't load students. Please refresh the page." : null}</Banner>
 
-      <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2">
+      <div className="flex flex-wrap items-center gap-3 overflow-x-hidden pb-2">
         <AdminSearchInput
           value={search}
           onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
@@ -222,7 +222,7 @@ export default function AdminUsersPage() {
         <div className={`${EMPTY_STATE} mt-6`}>No students match your filters.</div>
       ) : (
         <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-hidden">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>

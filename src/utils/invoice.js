@@ -4,8 +4,7 @@ import { subjectInvoiceLines, subjectPaymentLabel } from "./subjectDisplay";
 
 const SELLER = {
   name: "Smart Score",
-  tagline: "Exam preparation platform for engineering students",
-  supportEmail: "support@smartscore.app",
+  supportEmail: "support@smart-score.in",
 };
 
 function shortInvoiceNumber(id) {

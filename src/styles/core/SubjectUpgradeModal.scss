@@ -108,13 +108,16 @@
   &__body {
     display: flex;
     min-height: 0;
+    min-width: 0;
     flex: 1;
     flex-direction: column;
+    overflow-x: hidden;
     overflow-y: auto;
 
     @media (min-width: 768px) {
       flex-direction: row;
       overflow: hidden;
+      overflow-x: hidden;
     }
   }
 
@@ -122,6 +125,7 @@
     min-width: 0;
     flex: 1;
     padding: 1.125rem 1.375rem 1.375rem;
+    overflow-x: hidden;
     overflow-y: auto;
 
     @media (min-width: 768px) {
@@ -241,6 +245,7 @@
   &__summary-inner {
     position: relative;
     padding: 1rem 1.125rem 1.25rem;
+    overflow-x: hidden;
     overflow-y: auto;
     max-height: 100%;
   }
@@ -635,6 +640,7 @@ $checkout-mobile-max: 639px;
       min-height: 0;
       max-height: none;
       padding: 0.75rem 0.875rem 0.625rem;
+      overflow-x: hidden;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
     }
@@ -674,6 +680,7 @@ $checkout-mobile-max: 639px;
 
     &__summary-inner {
       padding: 0.625rem 0.875rem 0.875rem;
+      overflow-x: hidden;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
     }

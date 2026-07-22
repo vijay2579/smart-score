@@ -15,17 +15,14 @@ function AmountCell({ amount, currency, bold = false, accent = false, negative =
   );
 }
 
-export default function InvoicePreview({ invoice }) {
+export default function InvoicePreview({ invoice, compact = false }) {
   return (
-    <article className="invoice-preview">
+    <article className={`invoice-preview${compact ? " invoice-preview--compact" : ""}`}>
       <header className="invoice-preview__head">
-        <div>
-          <h2 className="invoice-preview__brand">{invoice.seller.name}</h2>
-          <p className="invoice-preview__tagline">{invoice.seller.tagline}</p>
-        </div>
+        <h2 className="invoice-preview__brand">{invoice.seller.name}</h2>
         <div className="invoice-preview__head-right">
-          <p className="invoice-preview__doc-title">Tax invoice</p>
-          <p className="invoice-preview__doc-date">{formatDate(invoice.invoiceDate)}</p>
+          <span className="invoice-preview__doc-title">Tax invoice</span>
+          <span className="invoice-preview__doc-date">{formatDate(invoice.invoiceDate)}</span>
           {invoice.status === "Paid" && <span className="invoice-preview__paid">Paid</span>}
         </div>
       </header>
@@ -61,7 +58,6 @@ export default function InvoicePreview({ invoice }) {
           <p className="invoice-preview__block-primary">{invoice.paymentMethod}</p>
           {invoice.gatewayOrderId && <p>Order: {invoice.gatewayOrderId}</p>}
           {invoice.gatewayPaymentId && <p>Payment: {invoice.gatewayPaymentId}</p>}
-          <p>Ref: {invoice.orderId}</p>
         </section>
       </div>
 

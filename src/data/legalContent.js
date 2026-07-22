@@ -12,7 +12,7 @@ const LEGAL_ENTITY = {
   name: "Smart Score",
   registeredAddress: "[Add your registered business address here]",
   gstin: "[Add your GSTIN here, if registered]",
-  supportEmail: "support@smartscore.app",
+  supportEmail: "support@smart-score.in",
   jurisdiction: "[Add your governing-law jurisdiction, e.g. courts of <city>, India]",
 };
 

@@ -2,7 +2,7 @@
 @use "../variables" as v;
 
 .sidebar {
-  --sidebar-width-expanded: 17.5rem;
+  --sidebar-width-expanded: var(--app-sidebar-expanded-width, 16rem);
   --sidebar-width-collapsed: 3.25rem;
   --sidebar-width: var(--sidebar-width-expanded);
 
@@ -18,11 +18,12 @@
     display: none;
     height: 100%;
     width: var(--sidebar-width);
+    max-width: 100%;
     flex-shrink: 0;
     flex-direction: column;
     box-shadow: 4px 0 28px -14px rgba(v.$blue-600, 0.16);
     transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-    overflow: visible;
+    overflow: hidden;
 
     @media (min-width: 768px) {
       display: flex;
@@ -149,7 +150,7 @@
 .sidebar-collapse-toggle {
   position: absolute;
   top: 0.875rem;
-  right: -0.6875rem;
+  right: 0.35rem;
   z-index: 2;
   display: none;
   height: 1.375rem;
@@ -233,20 +234,21 @@
 }
 
 .sidebar-section {
-  margin-top: 0.25rem;
+  margin-top: 0.15rem;
 
   &__toggle {
     display: flex;
     width: 100%;
     cursor: pointer;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
     border: 1px solid transparent;
-    border-radius: 0.625rem;
+    border-radius: 0.5rem;
     background: transparent;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
+    padding: 0.45rem 0.625rem;
+    font-size: 0.8125rem;
     font-weight: 700;
+    line-height: 1.3;
     color: #334155;
     text-align: left;
     transition:
@@ -264,12 +266,12 @@
   &__label {
     min-width: 0;
     flex: 1;
-    line-height: 1.25;
+    line-height: 1.3;
   }
 
   &__chevron {
-    height: 0.875rem;
-    width: 0.875rem;
+    height: 0.8125rem;
+    width: 0.8125rem;
     flex-shrink: 0;
     color: #94a3b8;
     transition: transform v.$anim-fast ease;
@@ -285,7 +287,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
-    padding-left: 0.375rem;
+    padding-left: 0.25rem;
   }
 
   &__empty {
@@ -320,6 +322,10 @@
     background: #fff;
     padding: 0.375rem;
     box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.22);
+
+    .sidebar-link--nested {
+      padding-left: 0.55rem;
+    }
   }
 
   &__flyout--portal {
@@ -342,12 +348,13 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: 0.625rem;
+  gap: 0.4rem;
+  border-radius: 0.5rem;
   border: 1px solid transparent;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.875rem;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.3;
   color: #475569;
   transition:
     background-color v.$anim-fast ease,
@@ -356,14 +363,14 @@
     box-shadow v.$anim-fast ease;
 
   &--nested {
-    padding-left: 1.5rem;
-    font-size: 0.8125rem;
+    padding-left: 1.35rem;
+    font-size: 0.75rem;
   }
 
   &__trailing-featured {
     flex-shrink: 0;
-    width: 1rem;
-    height: 1rem;
+    width: 0.875rem;
+    height: 0.875rem;
     color: #eab308;
     fill: currentColor;
   }
@@ -392,8 +399,8 @@
       content: "";
       position: absolute;
       left: 0;
-      top: 0.35rem;
-      bottom: 0.35rem;
+      top: 0.32rem;
+      bottom: 0.32rem;
       width: 3px;
       border-radius: 999px;
       background: linear-gradient(180deg, v.$color-accent-bar-start 0%, v.$color-accent-bar-end 100%);
@@ -411,8 +418,8 @@
       content: "";
       position: absolute;
       left: 0;
-      top: 0.35rem;
-      bottom: 0.35rem;
+      top: 0.32rem;
+      bottom: 0.32rem;
       width: 3px;
       border-radius: 999px;
       background: linear-gradient(180deg, #8b5cf6 0%, v.$violet-700 100%);
@@ -429,10 +436,10 @@
   @include btn.btn-primary;
   width: 100%;
   justify-content: flex-start;
-  gap: 0.75rem;
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.625rem;
+  font-size: 0.8125rem;
 }
 
 .sidebar-signout {
@@ -440,13 +447,13 @@
   width: 100%;
   cursor: pointer;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   border: none;
-  border-radius: 0.625rem;
+  border-radius: 0.5rem;
   background: transparent;
-  padding: 0.5rem 0.75rem;
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
+  padding: 0.45rem 0.625rem;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: #64748b;
   transition:

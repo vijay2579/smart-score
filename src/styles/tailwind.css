@@ -7,14 +7,50 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+
   html,
   body,
   #root {
     height: 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  body,
+  #root {
     overflow: hidden;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    position: relative;
   }
 
   body {
     @apply bg-slate-100 text-slate-900 antialiased;
+  }
+
+  /* Dialogs / sheets: never allow sideways scroll on the shell or body */
+  [role="dialog"],
+  [aria-modal="true"] {
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+}
+
+/* Firefox (Gecko): document + shell must use hidden (not clip) to kill
+   the horizontal scrollport when a classic scrollbar is present. */
+@supports (-moz-appearance: none) {
+  html,
+  body,
+  #root {
+    overflow-x: hidden !important;
+    max-width: 100% !important;
   }
 }

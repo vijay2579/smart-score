@@ -551,22 +551,12 @@
 
   &__tab-bar {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 0.15rem;
     padding: 0.4rem 0.4rem 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
+    overflow-x: hidden;
     background: #f1f5f9;
     border-bottom: 1px solid #cbd5e1;
-
-    &::-webkit-scrollbar {
-      height: 4px;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 999px;
-    }
   }
 
   &__tab {

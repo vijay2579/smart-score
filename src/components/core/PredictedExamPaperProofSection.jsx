@@ -4,7 +4,10 @@ import { SparkleIcon } from "../icons";
 import { useAuth } from "../../context/AuthContext";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
-import { isMustPrepareReportReady } from "../../utils/predictionAnalysis";
+import {
+  buildPredictionComparedResultsLabel,
+  isMustPrepareReportReady,
+} from "../../utils/predictionAnalysis";
 import {
   buildTop40ShortlistSummary,
   PREDICTED_SHORTLIST_SIZE,
@@ -30,6 +33,7 @@ export default function PredictedExamPaperProofSection({ subjectId }) {
 
   const reportReady = isMustPrepareReportReady(analysis);
   const summary = reportReady ? buildTop40ShortlistSummary(analysis) : null;
+  const comparedResultsLabel = buildPredictionComparedResultsLabel(summary?.examLabel);
 
   if (!subjectId) return null;
   if (analysisLoading && !reportReady) {
@@ -107,7 +111,7 @@ export default function PredictedExamPaperProofSection({ subjectId }) {
               to={ROUTES.predictionAnalysis}
               className="app-btn app-btn--primary app-btn--sm predicted-exam-proof__cta"
             >
-              See full breakdown in {PREDICTION_ANALYSIS_LABEL}
+              {comparedResultsLabel}
             </Link>
           </div>
         </div>

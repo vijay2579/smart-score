@@ -69,9 +69,9 @@ export default function AppLayout() {
   ]);
 
   return (
-    <div className="app-layout flex flex-col overflow-hidden bg-slate-50">
+    <div className="app-layout flex flex-col bg-slate-50">
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
-      <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-x-clip overflow-hidden">
+      <div className="app-layout__body relative flex min-h-0 min-w-0 flex-1">
         <Sidebar
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
@@ -79,14 +79,14 @@ export default function AppLayout() {
           onToggleCollapse={toggleSidebarCollapsed}
         />
         <main
-          className={`flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden${
+          className={`app-layout__main flex min-h-0 min-w-0 flex-1 flex-col${
             isAdminRoute ? "" : " app-student-surface"
           }`}
         >
           {showFilterBar && <GlobalFilterBar />}
           <div
-            className={`app-layout__scroll min-h-0 flex-1 overflow-x-hidden${
-              isPageFooterRoute ? " app-layout__scroll--page-footer" : " overflow-y-auto"
+            className={`app-layout__scroll min-h-0 min-w-0 flex-1${
+              isPageFooterRoute ? " app-layout__scroll--page-footer" : ""
             }`}
           >
             <Outlet />

@@ -428,17 +428,17 @@ $subs-bp-mobile: 639px;
   }
 
   &__table-wrap {
-    overflow-x: auto;
+    overflow-x: hidden;
     margin-top: 0.25rem;
     border-radius: 0.75rem;
     border: 1px solid rgba(v.$slate-200, 0.95);
     background: #fff;
-    -webkit-overflow-scrolling: touch;
   }
 
   &__table {
     width: 100%;
-    min-width: 40rem;
+    min-width: 0;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 0.8125rem;
 
@@ -459,6 +459,8 @@ $subs-bp-mobile: 639px;
       vertical-align: middle;
       color: #334155;
       border-bottom: 1px solid #f1f5f9;
+      overflow: hidden;
+      word-break: break-word;
     }
 
     tbody tr:last-child td {
@@ -500,6 +502,14 @@ $subs-bp-mobile: 639px;
     gap: 0.5rem;
   }
 
+  &__desc-mobile {
+    display: none;
+  }
+
+  &__desc-desktop {
+    display: block;
+  }
+
   &__desc-item {
     display: flex;
     flex-direction: column;
@@ -507,17 +517,13 @@ $subs-bp-mobile: 639px;
   }
 
   &__credit-note {
-    margin: 0;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1.4;
-    color: #047857;
+    display: none;
   }
 
   &__desc-name {
-    font-size: 0.6875rem;
-    font-weight: 500;
-    color: #64748b;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #0f172a;
   }
 
   &__amount {
@@ -599,6 +605,10 @@ $subs-bp-mobile: 639px;
   }
 
   &__dispute-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
     border: 0;
     background: transparent;
     padding: 0;
@@ -613,6 +623,28 @@ $subs-bp-mobile: 639px;
     &:hover {
       color: #991b1b;
     }
+  }
+
+  &__dispute-icon {
+    display: none;
+  }
+
+  &__dispute-text {
+    display: inline;
+  }
+
+  &__action-tip {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+
+  &__action-tip-label {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #0f172a;
+    text-align: center;
   }
 
   &__invoice-btn {
@@ -670,8 +702,24 @@ $subs-bp-mobile: 639px;
       padding: 0.75rem 0.875rem 0.875rem;
 
       &--billing {
-        padding-bottom: 1rem;
+        padding: 0.75rem;
+        background:
+          radial-gradient(ellipse 90% 80% at 0% 0%, rgba(v.$blue-100, 0.55) 0%, transparent 55%),
+          radial-gradient(ellipse 70% 60% at 100% 100%, rgba(#ede9fe, 0.4) 0%, transparent 50%),
+          linear-gradient(165deg, rgba(#fff, 0.98) 0%, rgba(v.$slate-50, 0.92) 100%);
       }
+    }
+  }
+
+  .subs-hub__panel--billing .subs-section-head {
+    margin-bottom: 0.5rem;
+
+    &__detail {
+      display: none;
+    }
+
+    &__title {
+      font-size: 0.9375rem;
     }
   }
 
@@ -683,10 +731,29 @@ $subs-bp-mobile: 639px;
     }
 
     &__table-wrap {
-      overflow: visible;
-      margin-top: 0.25rem;
-      border: 0;
-      background: transparent;
+      max-height: min(22rem, 52vh);
+      overflow-x: hidden;
+      overflow-y: auto;
+      margin-top: 0.125rem;
+      padding: 0.35rem;
+      border: 1px solid rgba(v.$blue-200, 0.55);
+      border-radius: 0.875rem;
+      background:
+        linear-gradient(180deg, rgba(v.$blue-50, 0.45) 0%, rgba(#fff, 0.92) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(#fff, 0.9),
+        0 8px 20px -16px rgba(37, 99, 235, 0.28);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(v.$blue-300, 0.85) transparent;
+
+      &::-webkit-scrollbar {
+        width: 5px;
+      }
+
+      &::-webkit-scrollbar-thumb {
+        background: rgba(v.$blue-300, 0.85);
+        border-radius: 999px;
+      }
     }
 
     &__table {
@@ -701,27 +768,30 @@ $subs-bp-mobile: 639px;
       tbody {
         display: flex;
         flex-direction: column;
-        gap: 0.5rem;
+        gap: 0.45rem;
       }
 
       tbody tr {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
-          "date amount"
-          "type type"
+          "type amount"
           "desc desc"
-          "dispute dispute"
-          "invoice invoice";
-        gap: 0.375rem 0.75rem;
-        padding: 0.625rem 0.75rem;
-        border: 1px solid rgba(v.$slate-200, 0.95);
+          "date actions";
+        align-items: center;
+        gap: 0.3rem 0.5rem;
+        padding: 0.55rem 0.65rem;
+        border: 1px solid rgba(v.$blue-200, 0.5);
         border-radius: 0.75rem;
-        background: #fff;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        background:
+          linear-gradient(145deg, rgba(#fff, 0.98) 0%, rgba(v.$blue-50, 0.55) 100%);
+        box-shadow:
+          0 1px 2px rgba(15, 23, 42, 0.04),
+          inset 0 1px 0 rgba(#fff, 0.95);
 
         &:hover {
-          background: #fff;
+          background:
+            linear-gradient(145deg, rgba(#fff, 0.98) 0%, rgba(v.$blue-50, 0.7) 100%);
         }
       }
 
@@ -732,131 +802,120 @@ $subs-bp-mobile: 639px;
       }
 
       td::before {
-        display: block;
-        margin-bottom: 0.15rem;
-        font-size: 0.5625rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: #94a3b8;
-        content: attr(data-label);
-      }
-
-      td[data-label="Invoice"]::before {
-        content: "Invoice actions";
-      }
-
-      td[data-label="Date"] {
-        grid-area: date;
-        align-self: end;
-        padding-bottom: 0.375rem;
-        border-bottom: 1px solid rgba(v.$slate-100, 0.95);
-        font-size: 0.6875rem;
-        font-weight: 600;
-        color: #475569;
-      }
-
-      td[data-label="Amount"] {
-        grid-area: amount;
-        align-self: end;
-        padding-bottom: 0.375rem;
-        border-bottom: 1px solid rgba(v.$slate-100, 0.95);
-        text-align: right;
-        font-size: 0.875rem;
-
-        &::before {
-          display: none;
-        }
+        display: none;
       }
 
       td[data-label="Type"] {
         grid-area: type;
       }
 
+      td[data-label="Amount"] {
+        grid-area: amount;
+        text-align: right;
+        font-size: 0.8125rem;
+        font-weight: 800;
+        color: v.$blue-700;
+        letter-spacing: -0.02em;
+      }
+
       td[data-label="Description"] {
         grid-area: desc;
         max-width: none;
         font-size: 0.75rem;
-        line-height: 1.35;
+        font-weight: 700;
+        line-height: 1.3;
+        color: #0f172a;
+      }
 
-        &::before {
-          margin-bottom: 0.25rem;
-        }
+      td[data-label="Date"] {
+        grid-area: date;
+        font-size: 0.625rem;
+        font-weight: 600;
+        color: #64748b;
       }
 
       td[data-label="Dispute status"] {
-        grid-area: dispute;
-        min-width: 0;
-        max-width: none;
-        padding: 0.375rem 0.5rem;
-        border-radius: 0.5rem;
-        background: rgba(v.$slate-50, 0.85);
-
-        &::before {
-          margin-bottom: 0.25rem;
-        }
-      }
-
-      td[data-label="Dispute status"]:has(.subs-billing__dispute-empty) {
         display: none;
       }
 
       td[data-label="Invoice"] {
-        grid-area: invoice;
-        margin-top: 0.125rem;
-        padding-top: 0.5rem;
-        border-top: 1px solid rgba(v.$slate-100, 0.95);
-
-        &::before {
-          margin-bottom: 0.375rem;
-        }
+        grid-area: actions;
+        margin: 0;
+        padding: 0;
+        border: 0;
       }
 
       td[data-label="Type"] .subs-billing__type {
-        font-size: 0.625rem;
+        font-size: 0.5625rem;
+        padding: 0.12rem 0.4rem;
       }
     }
 
-    &__dispute-message {
-      font-size: 0.625rem;
+    &__desc-mobile {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__desc-desktop {
+      display: none;
     }
 
     &__row-actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.375rem;
-      width: 100%;
+      display: inline-flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.3rem;
+      width: auto;
     }
 
     &__dispute-link {
-      grid-column: 1 / -1;
-      width: 100%;
-      padding: 0.35rem 0.5rem;
-      border-radius: 0.5rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      min-width: 2rem;
+      height: 2rem;
+      padding: 0;
+      border-radius: 9999px;
       border: 1px solid rgba(#fecaca, 0.95);
-      background: rgba(#fef2f2, 0.85);
-      text-align: center;
+      background: rgba(#fef2f2, 0.95);
+      color: #e11d48;
       text-decoration: none;
-      font-size: 0.6875rem;
+      box-shadow: 0 1px 2px rgba(225, 29, 72, 0.12);
+
+      &:hover {
+        color: #be123c;
+        background: #fff1f2;
+      }
+    }
+
+    &__dispute-icon {
+      display: block;
+    }
+
+    &__dispute-text {
+      display: none;
     }
 
     &__icon-btn {
-      width: 100%;
-      min-width: 0;
+      width: 2rem;
+      min-width: 2rem;
       height: 2rem;
-      gap: 0.3rem;
-      padding: 0 0.5rem !important;
+      gap: 0;
+      padding: 0 !important;
+      border-radius: 9999px !important;
     }
 
     &__action-text {
-      display: inline;
-      font-size: 0.6875rem;
-      font-weight: 600;
+      display: none;
     }
 
     &__invoice-icon {
-      width: 0.8125rem;
-      height: 0.8125rem;
+      width: 0.875rem;
+      height: 0.875rem;
     }
 
     &__desc-stack {

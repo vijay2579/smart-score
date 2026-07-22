@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import useSidebarCollapsed from "../../hooks/useSidebarCollapsed";
+import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import PredictionAnalysisGeneratingStatus from "./PredictionAnalysisGeneratingStatus";
 
 export default function PredictionAnalysisGeneratingOverlay({
@@ -8,6 +9,9 @@ export default function PredictionAnalysisGeneratingOverlay({
   fullPage = false,
 }) {
   const { collapsed } = useSidebarCollapsed();
+  const sidebarOffset = collapsed
+    ? SIDEBAR_COLLAPSED_WIDTH
+    : "var(--app-sidebar-expanded-width, 16rem)";
 
   const card = (
     <PredictionAnalysisGeneratingStatus
@@ -30,7 +34,7 @@ export default function PredictionAnalysisGeneratingOverlay({
       <div
         className="prediction-analysis__fullscreen-backdrop"
         style={{
-          "--pred-sidebar-offset": collapsed ? "3.25rem" : "17.5rem",
+          "--pred-sidebar-offset": sidebarOffset,
           "--pred-header-offset": "3.5rem",
         }}
         aria-hidden="true"
@@ -38,7 +42,7 @@ export default function PredictionAnalysisGeneratingOverlay({
       <div
         className="prediction-analysis__fullscreen-card"
         style={{
-          "--pred-sidebar-offset": collapsed ? "3.25rem" : "17.5rem",
+          "--pred-sidebar-offset": sidebarOffset,
           "--pred-header-offset": "3.5rem",
         }}
         role="status"

@@ -5,6 +5,8 @@ $filter-bar-breakpoint: 768px;
 .global-filter-bar {
   position: relative;
   overflow: visible;
+  max-width: 100%;
+  min-width: 0;
   border-bottom: 1px solid rgba(148, 163, 184, 0.35);
   background:
     radial-gradient(ellipse 80% 120% at 0% 0%, rgba(219, 234, 254, 0.9) 0%, transparent 55%),

@@ -6,13 +6,13 @@
   .question-math-line {
     display: block;
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: hidden;
     overflow-y: hidden;
-    white-space: nowrap;
-    -webkit-overflow-scrolling: touch;
+    white-space: normal;
 
     .katex {
-      white-space: nowrap;
+      white-space: normal;
+      max-width: 100%;
     }
   }
 

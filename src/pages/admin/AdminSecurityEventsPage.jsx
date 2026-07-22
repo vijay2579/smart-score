@@ -181,8 +181,8 @@ export default function AdminSecurityEventsPage() {
         <div className={`${EMPTY_STATE} mt-6`}>No unusual activity matches your filters.</div>
       ) : (
         <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-left text-sm">
+          <div className="overflow-x-hidden">
+            <table className="w-full table-fixed text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-2.5">Date</th>

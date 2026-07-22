@@ -264,7 +264,6 @@ export default function SubscriptionsPage() {
             profile={profile}
             user={user}
             paymentQueryLookup={paymentQueryLookup}
-            creditsPerSubject={credits?.creditsPerSubject ?? 0}
           />
         </section>
 

@@ -29,6 +29,10 @@ import {
   shouldShowPredictionGenerateButton,
 } from "../utils/predictionAnalysis";
 import { formatPaperLabel } from "../utils/examVariant";
+import {
+  buildPredictedExamInsufficientDataMessage,
+  hasEnoughDataForPredictedExam,
+} from "../utils/predictedExamPaper";
 import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
@@ -69,6 +73,7 @@ function renderPredictionIdleState({
   generateError,
   paperLabel,
   gateMessage,
+  insufficientDataMessage,
 }) {
   if (gateMessage) {
     return (
@@ -94,6 +99,14 @@ function renderPredictionIdleState({
 
   if (previewLocked) {
     return <div className="pred-report-prompt-wrap pred-report-prompt-wrap--paywall">{paywall}</div>;
+  }
+
+  if (insufficientDataMessage) {
+    return (
+      <div className="dashboard-spotlight dashboard-spotlight--empty pred-analysis-page__insufficient" role="status">
+        <p className="dashboard-spotlight__empty-text">{insufficientDataMessage}</p>
+      </div>
+    );
   }
 
   const showGenerateButton = shouldShowPredictionGenerateButton(analysis, { isAdmin });
@@ -219,22 +232,19 @@ export default function PredictionAnalysisPage() {
       };
     }
 
-    if (!papersLoading && completedPapers.length === 0) {
-      return {
-        title: "No previous paper available",
-        message: `No completed exam paper was found for this Semester ${previousSem} subject yet. Predictions appear here once a past paper is processed.`,
-      };
-    }
-
     return null;
   }, [
     subject,
     previousSem,
     previousSemAvailable,
     isPreviousSemSubject,
-    papersLoading,
-    completedPapers.length,
   ]);
+
+  const hasEnoughPapers = hasEnoughDataForPredictedExam(completedPapers.length);
+  const insufficientDataMessage =
+    isPreviousSemSubject && !papersLoading && !hasEnoughPapers && !showReportContent
+      ? buildPredictedExamInsufficientDataMessage(completedPapers.length)
+      : null;
 
   const reportExamLabel = analysis ? getPredictionReportExamLabel(analysis) : "";
   const subjectName = getSubjectDisplayName(subject);
@@ -254,12 +264,13 @@ export default function PredictionAnalysisPage() {
     />
   ) : null;
 
-  const canShowGenerateUi = Boolean(subject) && !gateMessage && hasPreviousPaper;
+  const canShowGenerateUi =
+    Boolean(subject) && !gateMessage && hasPreviousPaper && hasEnoughPapers;
   const showGenerateButton =
     canShowGenerateUi &&
     !isSubjectLoading &&
     shouldShowPredictionGenerateButton(analysis, { isAdmin });
-  const showQuestionsCta = Boolean(showReportContent && canShowGenerateUi && comparedResultsLabel);
+  const showQuestionsCta = Boolean(showReportContent && hasPreviousPaper && !gateMessage && comparedResultsLabel);
 
   const idleState = renderPredictionIdleState({
     analysis,
@@ -270,6 +281,7 @@ export default function PredictionAnalysisPage() {
     generateError,
     paperLabel,
     gateMessage,
+    insufficientDataMessage,
   });
   const generatingState = (
     <div className="pred-report-prompt-wrap">
@@ -281,7 +293,12 @@ export default function PredictionAnalysisPage() {
       />
     </div>
   );
-  const pagePlaceholder = isReportGenerating ? generatingState : showIdleState || gateMessage ? idleState : null;
+  const pagePlaceholder =
+    isReportGenerating
+      ? generatingState
+      : showIdleState || gateMessage || insufficientDataMessage
+        ? idleState
+        : null;
 
   return (
     <>
@@ -297,7 +314,7 @@ export default function PredictionAnalysisPage() {
                     subjectId={subject.id}
                     paper={selectedPaper}
                     onChange={setSelectedPaper}
-                    locked={previewLocked}
+                    locked={false}
                     papers={lastPreviousPaper}
                     placeholderWhenReady="Select last previous paper"
                     className="pred-analysis-page__paper-picker"
@@ -314,27 +331,24 @@ export default function PredictionAnalysisPage() {
                   ) : null}
 
                   {showQuestionsCta ? (
-                    <div className="pred-analysis-page__questions-wrap">
+                    <AppButton
+                      variant="primary"
+                      size="sm"
+                      className={`pred-analysis-page__questions-btn${previewLocked ? " pred-analysis-page__questions-btn--locked" : ""}`}
+                      onClick={() =>
+                        previewLocked ? openUpgradeModal(subject) : setPaperOpen(true)
+                      }
+                      aria-label={
+                        previewLocked
+                          ? `Unlock subject to see ${comparedResultsLabel}`
+                          : comparedResultsLabel
+                      }
+                    >
                       {previewLocked ? (
-                        <button
-                          type="button"
-                          className="pred-analysis-page__unlock-btn"
-                          onClick={() => openUpgradeModal(subject)}
-                          aria-label={`Unlock subject to see ${comparedResultsLabel}`}
-                        >
-                          <LockIcon className="pred-analysis-page__unlock-icon" />
-                        </button>
+                        <LockIcon className="pred-analysis-page__questions-lock" aria-hidden="true" />
                       ) : null}
-                      <AppButton
-                        variant="primary"
-                        size="sm"
-                        className={`pred-analysis-page__questions-btn${previewLocked ? " pred-analysis-page__questions-btn--locked" : ""}`}
-                        disabled={previewLocked}
-                        onClick={previewLocked ? undefined : () => setPaperOpen(true)}
-                      >
-                        {comparedResultsLabel}
-                      </AppButton>
-                    </div>
+                      <span className="pred-analysis-page__questions-label">{comparedResultsLabel}</span>
+                    </AppButton>
                   ) : null}
                 </div>
               </div>

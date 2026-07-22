@@ -23,20 +23,10 @@
 
   &__chips {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 0.35rem;
-    overflow-x: auto;
+    overflow-x: hidden;
     padding-bottom: 0.15rem;
-    scrollbar-width: thin;
-
-    &::-webkit-scrollbar {
-      height: 4px;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 999px;
-    }
   }
 
   &__chip {
