@@ -228,7 +228,9 @@ export default function AdminUsersPage() {
                 <tr>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Phone</th>
-                  <th className="px-4 py-3">University / Program / Branch</th>
+                  <th className="px-4 py-3">University</th>
+                  <th className="px-4 py-3">Program</th>
+                  <th className="px-4 py-3">Branch</th>
                   <th className="px-4 py-3">College</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Devices</th>
@@ -240,12 +242,9 @@ export default function AdminUsersPage() {
                   <tr key={user.id} className="align-top">
                     <td className="px-4 py-3 font-medium text-slate-900">{fullName(user)}</td>
                     <td className="px-4 py-3 text-slate-600">{user.phone || "—"}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      <p>{user.university?.name ?? "—"}</p>
-                      <p className="text-xs text-slate-400">
-                        {[user.program?.name, user.branch?.name].filter(Boolean).join(" • ") || "—"}
-                      </p>
-                    </td>
+                    <td className="px-4 py-3 text-slate-600">{user.university?.name ?? "—"}</td>
+                    <td className="px-4 py-3 text-slate-600">{user.program?.name ?? "—"}</td>
+                    <td className="px-4 py-3 text-slate-600">{user.branch?.name ?? "—"}</td>
                     <td className="px-4 py-3 text-slate-600">
                       {user.college?.canonical_name ?? user.college_other_name ?? "—"}
                     </td>

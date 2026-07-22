@@ -136,7 +136,7 @@ function renderPredictionIdleState({
 export default function PredictionAnalysisPage() {
   const { profile } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
-  const { subject, semester, setSemester } = useSelectedSubject();
+  const { subject, setSubject, semester, setSemester } = useSelectedSubject();
   const {
     analysis,
     error,
@@ -154,6 +154,9 @@ export default function PredictionAnalysisPage() {
     generatingStartedAt,
   } = usePredictionAnalysisGenerate();
 
+  // Prefer previous-semester subjects when the profile is in semester 2+,
+  // but never hard-block semester 1 (or missing previous-sem catalog) —
+  // "previous paper" still means the latest completed exam for the subject.
   const previousSem =
     Number.isFinite(Number(profile?.current_sem)) && Number(profile.current_sem) > 1
       ? Number(profile.current_sem) - 1
@@ -168,17 +171,24 @@ export default function PredictionAnalysisPage() {
 
   useEffect(() => {
     if (!previousSemAvailable) return;
-    if (semester === previousSem) return;
-    setSemester(previousSem);
-  }, [previousSemAvailable, previousSem, semester, setSemester]);
+
+    if (semester !== previousSem) {
+      setSemester(previousSem);
+    }
+    if (subject && Number(subject.semester) !== previousSem) {
+      setSubject(null);
+    }
+  }, [previousSemAvailable, previousSem, semester, subject, setSemester, setSubject]);
 
   const subjectSemester = Number(subject?.semester ?? semester);
-  const isPreviousSemSubject =
-    previousSemAvailable && Number.isFinite(subjectSemester) && subjectSemester === previousSem;
+  const isEligibleSubject =
+    Boolean(subject) &&
+    (!previousSemAvailable ||
+      (Number.isFinite(subjectSemester) && subjectSemester === previousSem));
 
   const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(
     subject?.id,
-    { skip: !subject?.id || !isPreviousSemSubject },
+    { skip: !subject?.id || !isEligibleSubject },
   );
 
   const lastPreviousPaper = useMemo(
@@ -193,7 +203,7 @@ export default function PredictionAnalysisPage() {
   }, [subject?.id]);
 
   useEffect(() => {
-    if (!isPreviousSemSubject) {
+    if (!isEligibleSubject) {
       setSelectedPaper(null);
       return;
     }
@@ -202,33 +212,18 @@ export default function PredictionAnalysisPage() {
       return;
     }
     setSelectedPaper(lastPreviousPaper[0]);
-  }, [isPreviousSemSubject, lastPreviousPaper]);
+  }, [isEligibleSubject, lastPreviousPaper]);
 
   const hasPreviousPaper = Boolean(selectedPaper?.id);
   const paperLabel = selectedPaper ? formatPaperLabel(selectedPaper) : "";
 
   const gateMessage = useMemo(() => {
-    if (!subject) return null;
+    if (!subject || !previousSemAvailable) return null;
 
-    if (!previousSem) {
-      return {
-        title: "Previous semester not available yet",
-        message:
-          "Previous Paper Prediction compares predictions against a completed exam from your previous semester. It unlocks once your profile semester is 2 or higher.",
-      };
-    }
-
-    if (!previousSemAvailable) {
-      return {
-        title: `No Semester ${previousSem} subjects yet`,
-        message: `We don’t have subjects for Semester ${previousSem} in your branch yet. Once those papers are added, you can generate predictions here.`,
-      };
-    }
-
-    if (!isPreviousSemSubject) {
+    if (!isEligibleSubject) {
       return {
         title: `Select a Semester ${previousSem} subject`,
-        message: `This page only runs for your previous semester (Semester ${previousSem}). Pick that semester and a subject that has a completed exam paper.`,
+        message: `When your profile is in Semester ${Number(profile?.current_sem)}, this page prefers Semester ${previousSem} subjects so you can score predictions against that completed exam paper.`,
       };
     }
 
@@ -237,12 +232,13 @@ export default function PredictionAnalysisPage() {
     subject,
     previousSem,
     previousSemAvailable,
-    isPreviousSemSubject,
+    isEligibleSubject,
+    profile?.current_sem,
   ]);
 
   const hasEnoughPapers = hasEnoughDataForPredictedExam(completedPapers.length);
   const insufficientDataMessage =
-    isPreviousSemSubject && !papersLoading && !hasEnoughPapers && !showReportContent
+    isEligibleSubject && !papersLoading && !hasEnoughPapers && !showReportContent
       ? buildPredictedExamInsufficientDataMessage(completedPapers.length)
       : null;
 
@@ -265,12 +261,14 @@ export default function PredictionAnalysisPage() {
   ) : null;
 
   const canShowGenerateUi =
-    Boolean(subject) && !gateMessage && hasPreviousPaper && hasEnoughPapers;
+    Boolean(isEligibleSubject) && !gateMessage && hasPreviousPaper && hasEnoughPapers;
+  // Keep a ready report visible even while paper list is still resolving.
+  const canShowReportUi = Boolean(showReportContent && isEligibleSubject && !gateMessage);
   const showGenerateButton =
     canShowGenerateUi &&
     !isSubjectLoading &&
     shouldShowPredictionGenerateButton(analysis, { isAdmin });
-  const showQuestionsCta = Boolean(showReportContent && hasPreviousPaper && !gateMessage && comparedResultsLabel);
+  const showQuestionsCta = Boolean(canShowReportUi && hasPreviousPaper && comparedResultsLabel);
 
   const idleState = renderPredictionIdleState({
     analysis,
@@ -304,7 +302,7 @@ export default function PredictionAnalysisPage() {
     <>
       <div className="page-with-action-footer pred-analysis-page">
         <div className="page-with-action-footer__scroll">
-          {subject && previousSemAvailable && isPreviousSemSubject ? (
+          {isEligibleSubject ? (
             <section className="pred-analysis-page__paper-bar" aria-label="Previous paper">
               <div className="pred-analysis-page__paper-card">
                 <span className="pred-analysis-page__paper-label">Previous paper</span>
@@ -364,13 +362,17 @@ export default function PredictionAnalysisPage() {
                 ? `Fetching report data for ${subjectName}. Your previous subject’s report is hidden until the new one is ready.`
                 : null
             }
-            noSubjectMessage={`Select a Semester ${previousSem ?? "previous"} subject to generate previous-paper predictions.`}
+            noSubjectMessage={
+              previousSemAvailable
+                ? `Select a Semester ${previousSem} subject to generate previous-paper predictions.`
+                : "Select a subject with a completed exam paper to generate previous-paper predictions."
+            }
             emptyMessage={pagePlaceholder}
             emptyClassName="pred-report-prompt-wrap"
-            hasSourceItems={Boolean(showReportContent && canShowGenerateUi)}
-            hasVisibleItems={Boolean(showReportContent && canShowGenerateUi)}
+            hasSourceItems={Boolean(canShowReportUi)}
+            hasVisibleItems={Boolean(canShowReportUi)}
           >
-            {showReportContent && canShowGenerateUi && (
+            {canShowReportUi && (
               <div className="dashboard-overview">
                 <section
                   className={`dashboard-hub${previewLocked ? " dashboard-hub--preview" : ""}`}
