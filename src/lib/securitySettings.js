@@ -7,12 +7,3 @@ export function normalizeSecuritySettings(row) {
     ),
   };
 }
-
-export function validateSecuritySettings(settings) {
-  const value = Number(settings.maxRegisteredDevices);
-  if (Number.isNaN(value) || value < 1 || value > 20) {
-    return { ok: false, message: "Max registered devices must be between 1 and 20." };
-  }
-
-  return { ok: true };
-}

@@ -1,5 +1,5 @@
 import {
-  ADMIN_NAV_ITEMS,
+  ADMIN_NAV_SECTIONS,
   AI_INSIGHT_NAV_ITEMS,
   OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
@@ -81,8 +81,11 @@ export function measureExpandedSidebarWidthPx({
     nested(item.label, { withTrailing: Boolean(item.trailingIcon) });
   }
   if (includeAdmin) {
-    for (const item of ADMIN_NAV_ITEMS) {
-      topLevel(item.label);
+    for (const section of ADMIN_NAV_SECTIONS) {
+      topLevel(section.label, { weight: "700", withChevron: true });
+      for (const item of section.items) {
+        nested(item.label, { withTrailing: Boolean(item.trailingIcon) });
+      }
     }
   }
 

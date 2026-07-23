@@ -199,4 +199,37 @@
       color: #334155;
     }
   }
+
+  &--compact {
+    border-radius: 0.5rem;
+    padding: 0.25rem;
+
+    .filter-dropdown__search {
+      margin-bottom: 0.25rem;
+      font-size: 0.625rem !important;
+    }
+
+    .filter-dropdown__empty {
+      padding: 0.35rem 0.5rem;
+      font-size: 0.625rem;
+    }
+
+    .filter-dropdown__option {
+      gap: 0.4rem;
+      padding: 0.3rem 0.45rem;
+      border-radius: 0.375rem;
+    }
+
+    .filter-dropdown__label {
+      font-size: 0.625rem;
+      line-height: 1.25;
+    }
+
+    .filter-dropdown__clear {
+      margin-top: 0.25rem;
+      padding: 0.3rem 0.45rem;
+      font-size: 0.625rem;
+      border-radius: 0.375rem;
+    }
+  }
 }

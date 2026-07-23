@@ -13,14 +13,11 @@ export const ROUTES = {
   bookmarks: "/bookmarks",
   syllabusSearch: "/search/syllabus",
   insights: "/insights",
-  adminPricing: "/admin/pricing",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",
-  adminSettings: "/admin/settings",
-  adminFeedback: "/admin/feedback",
-  adminPaperIssues: "/admin/paper-issues",
-  adminSecurityEvents: "/admin/security-events",
+  adminAiTools: "/admin/ai-tools",
+  adminPaperPredictions: "/admin/paper-predictions",
   feedback: "/feedback",
   privacyPolicy: "/privacy-policy",
   terms: "/terms",
@@ -56,3 +53,8 @@ export const KEYWORD_TRENDS_LABEL = "AI Keyword Trends";
 /** Sidebar section group labels. */
 export const PAST_PAPERS_NAV_LABEL = "Past year papers";
 export const AI_INSIGHTS_NAV_LABEL = "Useful AI insights";
+
+/** Admin sidebar section group labels. */
+export const ADMIN_COMMERCE_NAV_LABEL = "Commerce";
+export const ADMIN_CONTENT_NAV_LABEL = "Content";
+export const ADMIN_PEOPLE_NAV_LABEL = "People";

@@ -7,6 +7,9 @@ import {
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
   PREDICTION_ANALYSIS_LABEL,
+  ADMIN_COMMERCE_NAV_LABEL,
+  ADMIN_CONTENT_NAV_LABEL,
+  ADMIN_PEOPLE_NAV_LABEL,
 } from "../routes/paths";
 import {
   BookOpenIcon,
@@ -14,7 +17,6 @@ import {
   ChartIcon,
   CoinIcon,
   DashboardIcon,
-  FeedbackIcon,
   GlobeIcon,
   KeywordIcon,
   PaperIcon,
@@ -23,8 +25,6 @@ import {
   FeaturedIcon,
   RepeatIcon,
   SearchIcon,
-  SettingsIcon,
-  ShieldIcon,
   TargetIcon,
   TopicIcon,
   UsersIcon,
@@ -63,15 +63,43 @@ export const AI_INSIGHT_NAV_ITEMS = [
 export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);
 export const AI_INSIGHT_PATHS = AI_INSIGHT_NAV_ITEMS.map((item) => item.to);
 
-export const ADMIN_NAV_ITEMS = [
-  { to: ROUTES.adminPricing, label: "Pricing", icon: CoinIcon },
-  { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
-  { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
-  { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
-  { to: ROUTES.adminSecurityEvents, label: "Security activity", icon: ShieldIcon },
-  { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon },
+export const ADMIN_COMMERCE_NAV_ITEMS = [
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },
 ];
+
+export const ADMIN_CONTENT_NAV_ITEMS = [
+  { to: ROUTES.adminPaperPredictions, label: "Paper predictions", icon: PredictIcon },
+  { to: ROUTES.adminAiTools, label: "AI reports", icon: TargetIcon },
+];
+
+export const ADMIN_PEOPLE_NAV_ITEMS = [
+  { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+];
+
+export const ADMIN_NAV_SECTIONS = [
+  {
+    id: "admin-commerce",
+    label: ADMIN_COMMERCE_NAV_LABEL,
+    icon: CoinIcon,
+    items: ADMIN_COMMERCE_NAV_ITEMS,
+  },
+  {
+    id: "admin-content",
+    label: ADMIN_CONTENT_NAV_LABEL,
+    icon: PaperIcon,
+    items: ADMIN_CONTENT_NAV_ITEMS,
+  },
+  {
+    id: "admin-people",
+    label: ADMIN_PEOPLE_NAV_LABEL,
+    icon: UsersIcon,
+    items: ADMIN_PEOPLE_NAV_ITEMS,
+  },
+];
+
+/** Flat list of every admin nav leaf (width measurement, redirects). */
+export const ADMIN_NAV_ITEMS = ADMIN_NAV_SECTIONS.flatMap((section) => section.items);
+export const ADMIN_NAV_PATHS = ADMIN_NAV_ITEMS.map((item) => item.to);
 
 export { BookOpenIcon, GlobeIcon };

@@ -182,7 +182,7 @@ export function buildPaymentQueryEndpoints(builder) {
         if (error) return { error };
         return { data: data ? normalizePaymentQueryRows([data])[0] : data };
       },
-      invalidatesTags: ["UserPaymentQuery", "AdminPaymentQueries"],
+      invalidatesTags: ["UserPaymentQuery"],
     }),
   };
 }

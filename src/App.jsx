@@ -42,14 +42,11 @@ const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
 const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
-const AdminPricingPage = lazy(() => import("./pages/admin/AdminPricingPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
-const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
-const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
-const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
-const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
+const AdminAiToolsPage = lazy(() => import("./pages/admin/AdminAiToolsPage"));
+const AdminPaperPredictionsPage = lazy(() => import("./pages/admin/AdminPaperPredictionsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -200,15 +197,7 @@ function AppRoutes() {
             {/* /admin alone is easy to type/guess — alias it to the
                 actual admin page instead of falling through to the
                 catch-all route below (which would bounce to /dashboard). */}
-            <Route path="/admin" element={<Navigate to={ROUTES.adminPricing} replace />} />
-            <Route
-              path={ROUTES.adminPricing}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPricingPage />
-                </Suspense>
-              }
-            />
+            <Route path="/admin" element={<Navigate to={ROUTES.adminPayments} replace />} />
             <Route
               path={ROUTES.adminUsers}
               element={
@@ -234,34 +223,18 @@ function AppRoutes() {
               }
             />
             <Route
-              path={ROUTES.adminSettings}
+              path={ROUTES.adminAiTools}
               element={
                 <Suspense fallback={<LoadingScreen />}>
-                  <AdminSettingsPage />
+                  <AdminAiToolsPage />
                 </Suspense>
               }
             />
             <Route
-              path={ROUTES.adminFeedback}
+              path={ROUTES.adminPaperPredictions}
               element={
                 <Suspense fallback={<LoadingScreen />}>
-                  <AdminFeedbackPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPaperIssues}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaperIssuesPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminSecurityEvents}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminSecurityEventsPage />
+                  <AdminPaperPredictionsPage />
                 </Suspense>
               }
             />

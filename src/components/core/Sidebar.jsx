@@ -7,7 +7,7 @@ import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../rout
 import LegalLinkButton from "../legal/LegalLinkButton";
 import "../../styles/core/Sidebar.scss";
 import {
-  ADMIN_NAV_ITEMS,
+  ADMIN_NAV_SECTIONS,
   AI_INSIGHT_NAV_ITEMS,
   AI_INSIGHT_PATHS,
   BookOpenIcon,
@@ -68,7 +68,7 @@ const FLYOUT_TITLE_HEIGHT = 28;
 const FLYOUT_ITEM_HEIGHT = 38;
 const FLYOUT_PADDING = 10;
 
-function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed }) {
+function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, collapsed, admin = false }) {
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const [flyoutPosition, setFlyoutPosition] = useState(null);
   const anchorRef = useRef(null);
@@ -133,7 +133,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
     >
       <button
         type="button"
-        className={`sidebar-section__toggle${open && !collapsed ? " sidebar-section__toggle--open" : ""}`}
+        className={`sidebar-section__toggle${open && !collapsed ? " sidebar-section__toggle--open" : ""}${admin ? " sidebar-section__toggle--admin" : ""}`}
         onClick={() => {
           if (collapsed) {
             setFlyoutOpen((current) => !current);
@@ -163,6 +163,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 label={itemLabel}
                 trailingIcon={trailingIcon}
                 nested
+                admin={admin}
                 onClose={onClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}
@@ -178,7 +179,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
         flyoutPosition &&
         createPortal(
           <div
-            className="sidebar-section__flyout sidebar-section__flyout--portal"
+            className={`sidebar-section__flyout sidebar-section__flyout--portal${admin ? " sidebar-section__flyout--admin" : ""}`}
             role="menu"
             aria-label={label}
             style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
@@ -194,6 +195,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 label={itemLabel}
                 trailingIcon={trailingIcon}
                 nested
+                admin={admin}
                 onClose={handleFlyoutLinkClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}
@@ -217,15 +219,25 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const { user, profile, signOut } = useAuth();
   const { paymentsEnabled } = usePaywallSettings();
   const [openSections, setOpenSections] = useState({
-    aiInsights: true,
-    pastPapers: true,
+    "ai-insights": true,
+    "past-papers": true,
+    "admin-commerce": true,
+    "admin-content": true,
+    "admin-people": true,
   });
 
   useEffect(() => {
-    setOpenSections((current) => ({
-      aiInsights: current.aiInsights || AI_INSIGHT_PATHS.includes(pathname),
-      pastPapers: current.pastPapers || PAST_PAPER_PATHS.includes(pathname),
-    }));
+    setOpenSections((current) => {
+      const next = { ...current };
+      if (AI_INSIGHT_PATHS.includes(pathname)) next["ai-insights"] = true;
+      if (PAST_PAPER_PATHS.includes(pathname)) next["past-papers"] = true;
+      for (const section of ADMIN_NAV_SECTIONS) {
+        if (section.items.some((item) => item.to === pathname)) {
+          next[section.id] = true;
+        }
+      }
+      return next;
+    });
   }, [pathname]);
 
   useLayoutEffect(() => {
@@ -288,7 +300,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           label={AI_INSIGHTS_NAV_LABEL}
           icon={BookOpenIcon}
           items={AI_INSIGHT_NAV_ITEMS}
-          open={openSections.aiInsights}
+          open={Boolean(openSections["ai-insights"])}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}
@@ -299,7 +311,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           label={PAST_PAPERS_NAV_LABEL}
           icon={GlobeIcon}
           items={PAST_PAPER_NAV_ITEMS}
-          open={openSections.pastPapers}
+          open={Boolean(openSections["past-papers"])}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}
@@ -309,15 +321,18 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           <div className="sidebar__admin-divider">
             {!collapsed && <p className="sidebar__section-label">Admin</p>}
             <div className="mt-1.5 space-y-0.5">
-              {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-                <SidebarNavLink
-                  key={to}
-                  to={to}
-                  icon={Icon}
-                  label={label}
-                  admin
+              {ADMIN_NAV_SECTIONS.map((section) => (
+                <NavSection
+                  key={section.id}
+                  id={section.id}
+                  label={section.label}
+                  icon={section.icon}
+                  items={section.items}
+                  open={Boolean(openSections[section.id])}
+                  onToggle={toggleSection}
                   onClose={onClose}
                   collapsed={collapsed}
+                  admin
                 />
               ))}
             </div>

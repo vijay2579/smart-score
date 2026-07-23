@@ -12,22 +12,3 @@ export function normalizePaywallSettings(row) {
     freePapersCount: Number(row?.free_papers_count ?? PAYWALL_DEFAULTS.freePapersCount),
   };
 }
-
-export function validatePaywallSettings(settings) {
-  const fields = [
-    ["freeQuestionLimit", "Free question limit"],
-    ["freeTopicsCount", "Free topics count"],
-    ["freeKeywordsCount", "Free keywords count"],
-    ["freeQuestionsPerSection", "Free questions per section"],
-    ["freePapersCount", "Free papers count"],
-  ];
-
-  for (const [key, label] of fields) {
-    const value = Number(settings[key]);
-    if (Number.isNaN(value) || value < 0) {
-      return { ok: false, message: `${label} must be 0 or more.` };
-    }
-  }
-
-  return { ok: true };
-}

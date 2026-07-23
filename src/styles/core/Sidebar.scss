@@ -280,6 +280,16 @@
       background: v.$color-accent-surface-open;
       color: v.$color-link-hover;
     }
+
+    &--admin {
+      color: v.$violet-700;
+
+      &:hover,
+      &.sidebar-section__toggle--open {
+        background: rgba(245, 243, 255, 0.95);
+        color: v.$violet-700;
+      }
+    }
   }
 
   &__label {
@@ -350,6 +360,14 @@
   &__flyout--portal {
     position: fixed;
     z-index: 60;
+  }
+
+  &__flyout--admin {
+    border-color: rgba(196, 181, 253, 0.7);
+
+    .sidebar-section__flyout-title {
+      color: v.$violet-700;
+    }
   }
 
   &__flyout-title {

@@ -1,18 +1,37 @@
 import { useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
+import {
+  ADMIN_LIST_PAGE_SIZE,
+  AdminDateFilter,
+  AdminFilterChip,
+  AdminStickyTableHeader,
+} from "../../components/admin/adminListUi";
 import AdminSearchInput, {
   ADMIN_ORDER_STATUS_BADGE,
-  ADMIN_PAGE_SIZE,
   ADMIN_STATUS_FILTER_OPTIONS,
   useAdminPageReset,
 } from "../../components/admin/adminTableUtils";
+import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminCreditPaymentsQuery, useGetSearchCreditPacksQuery } from "../../store/contentApi";
-import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatPaymentAmount } from "../../utils/currency";
 import { formatDateOrDash } from "../../utils/date";
+
+const PAGE_SIZE = ADMIN_LIST_PAGE_SIZE;
+const HEADER_COLUMNS = ["Buyer", "Credits", "Amount", "Status", "Created"];
+
+const TABLE_COLUMNS = (
+  <colgroup>
+    <col className="w-[28%]" />
+    <col className="w-[16%]" />
+    <col className="w-[18%]" />
+    <col className="w-[18%]" />
+    <col className="w-[20%]" />
+  </colgroup>
+);
 
 // Admin console for syllabus-search credit pack purchases
 // (search_credit_order), matching the subject payments page layout.
@@ -36,9 +55,19 @@ export default function AdminCreditPaymentsPage() {
     return [...new Map(options.map((option) => [option.value, option])).values()];
   }, [packs]);
 
+  const creditLabelById = useMemo(
+    () => new Map(creditFilterOptions.map((option) => [option.value, option.label])),
+    [creditFilterOptions],
+  );
+
+  const statusLabelById = useMemo(
+    () => new Map(ADMIN_STATUS_FILTER_OPTIONS.map((option) => [option.value, option.label])),
+    [],
+  );
+
   const { data, isLoading, isFetching, isError } = useGetAdminCreditPaymentsQuery({
     page,
-    pageSize: ADMIN_PAGE_SIZE,
+    pageSize: PAGE_SIZE,
     search,
     statuses: selectedStatuses.length > 0 ? selectedStatuses : undefined,
     credits: selectedCredits.length > 0 ? selectedCredits : undefined,
@@ -48,107 +77,197 @@ export default function AdminCreditPaymentsPage() {
 
   const rows = data?.rows ?? [];
   const totalCount = data?.totalCount ?? 0;
+  const showTableHeader = !isLoading && rows.length > 0;
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    const trimmedSearch = search.trim();
+    if (trimmedSearch) {
+      chips.push({
+        key: "search",
+        label: `Buyer: ${trimmedSearch}`,
+        onRemove: () => {
+          setSearch("");
+          setPage(1);
+        },
+      });
+    }
+    for (const status of selectedStatuses) {
+      chips.push({
+        key: `status-${status}`,
+        label: `Status: ${statusLabelById.get(status) ?? status}`,
+        onRemove: () => {
+          setSelectedStatuses((current) => current.filter((value) => value !== status));
+          setPage(1);
+        },
+      });
+    }
+    for (const credits of selectedCredits) {
+      chips.push({
+        key: `credits-${credits}`,
+        label: creditLabelById.get(credits) ?? `${credits} credits`,
+        onRemove: () => {
+          setSelectedCredits((current) => current.filter((value) => value !== credits));
+          setPage(1);
+        },
+      });
+    }
+    if (dateFrom) {
+      chips.push({
+        key: "date-from",
+        label: `From: ${dateFrom}`,
+        onRemove: () => {
+          setDateFrom("");
+          setPage(1);
+        },
+      });
+    }
+    if (dateTo) {
+      chips.push({
+        key: "date-to",
+        label: `To: ${dateTo}`,
+        onRemove: () => {
+          setDateTo("");
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [search, selectedStatuses, selectedCredits, dateFrom, dateTo, statusLabelById, creditLabelById]);
+
+  function clearAllFilters() {
+    setSearch("");
+    setSelectedStatuses([]);
+    setSelectedCredits([]);
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  }
 
   return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <Banner>{isError ? "Couldn't load credit payments. Please refresh the page." : null}</Banner>
+    <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
+        <div className="px-3 pt-2 pb-1.5 lg:px-5">
+          <Banner>{isError ? "Couldn't load credit payments. Please refresh the page." : null}</Banner>
 
-      <div className="flex flex-wrap items-center gap-3 overflow-x-hidden pb-2">
-        <AdminSearchInput
-          value={search}
-          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-          placeholder="Search by buyer name or phone…"
-        />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+              placeholder="Buyer name or phone…"
+              className="w-44"
+              compact
+            />
 
-        <MultiSelectFilter
-          label="Status"
-          options={ADMIN_STATUS_FILTER_OPTIONS}
-          selected={selectedStatuses}
-          onChange={resetToFirstPage(setSelectedStatuses)}
-        />
+            {ADMIN_STATUS_FILTER_OPTIONS.length > 0 ? (
+              <MultiSelectFilter
+                label="Status"
+                options={ADMIN_STATUS_FILTER_OPTIONS}
+                selected={selectedStatuses}
+                onChange={resetToFirstPage(setSelectedStatuses)}
+                compact
+              />
+            ) : null}
 
-        <MultiSelectFilter
-          label="Credits"
-          options={creditFilterOptions}
-          selected={selectedCredits}
-          onChange={resetToFirstPage(setSelectedCredits)}
-          disabled={creditFilterOptions.length === 0}
-        />
+            {creditFilterOptions.length > 0 ? (
+              <MultiSelectFilter
+                label="Credits"
+                options={creditFilterOptions}
+                selected={selectedCredits}
+                onChange={resetToFirstPage(setSelectedCredits)}
+                compact
+              />
+            ) : null}
 
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          From
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          To
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
+            <AdminDateFilter label="From" value={dateFrom} onChange={resetToFirstPage(setDateFrom)} />
+            <AdminDateFilter label="To" value={dateTo} onChange={resetToFirstPage(setDateTo)} />
+          </div>
+
+          {activeChips.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {activeChips.map((chip) => (
+                <AdminFilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+              ))}
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-5 w-auto px-1.5 text-[9px]"
+                onClick={clearAllFilters}
+              >
+                Clear all
+              </AppButton>
+            </div>
+          ) : null}
+        </div>
+
+        {showTableHeader ? (
+          <AdminStickyTableHeader columns={HEADER_COLUMNS} colgroup={TABLE_COLUMNS} />
+        ) : null}
       </div>
 
-      {isLoading ? (
-        <div className="mt-10 flex justify-center">
-          <Loader label="Loading credit payments…" />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className={`${EMPTY_STATE} mt-6`}>No credit payments match your filters.</div>
-      ) : (
-        <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-hidden">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Buyer</th>
-                  <th className="px-4 py-3">Credits</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Created</th>
-                </tr>
-              </thead>
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3 lg:px-5 ${showTableHeader ? "pb-2" : "py-2"}`}>
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading credit payments…" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className={`${EMPTY_STATE} text-xs`}>No credit payments match your filters.</div>
+        ) : (
+          <div
+            className={`overflow-hidden border border-t-0 border-slate-200 bg-white shadow-sm ${
+              isFetching ? "opacity-60" : ""
+            }`}
+          >
+            <table className="w-full table-fixed text-left text-[12px]">
+              {TABLE_COLUMNS}
               <tbody className="divide-y divide-slate-100">
                 {rows.map((order) => (
                   <tr key={order.id} className="align-top">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{order.user?.full_name || "—"}</p>
-                      <p className="text-xs text-slate-400">{order.user?.phone || "—"}</p>
+                    <td className="px-3 py-2">
+                      <p className="text-[12px] font-medium text-slate-900">{order.user?.full_name || "—"}</p>
+                      <p className="text-[10px] text-slate-400">{order.user?.phone || "—"}</p>
                     </td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                    <td className="px-3 py-2 text-[12px] font-semibold text-slate-900">
                       {order.credits} credit{Number(order.credits) === 1 ? "" : "s"}
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{formatPaymentAmount(order.amount_paid, order.currency)}</p>
-                      {Number(order.amount_paid) !== Number(order.amount_total) && (
-                        <p className="text-xs text-slate-400 line-through">
+                    <td className="px-3 py-2">
+                      <p className="text-[12px] font-semibold text-slate-900">
+                        {formatPaymentAmount(order.amount_paid, order.currency)}
+                      </p>
+                      {Number(order.amount_paid) !== Number(order.amount_total) ? (
+                        <p className="text-[10px] text-slate-400 line-through">
                           {formatPaymentAmount(order.amount_total, order.currency)}
                         </p>
-                      )}
+                      ) : null}
                     </td>
-                    <td className="px-4 py-3">
-                      <span className={`${BADGE} ${ADMIN_ORDER_STATUS_BADGE[order.status] ?? BADGE_VARIANTS.neutral}`}>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+                          ADMIN_ORDER_STATUS_BADGE[order.status] ?? BADGE_VARIANTS.neutral
+                        }`}
+                      >
                         {order.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{formatDateOrDash(order.created_at)}</td>
+                    <td className="px-3 py-2 text-[11px] text-slate-500">{formatDateOrDash(order.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+      </div>
 
-          <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
-          </div>
-        </div>
-      )}
+      <div className="sticky bottom-0 z-20 shrink-0 border-t border-slate-200/90 bg-white/95 px-3 py-1.5 backdrop-blur-sm lg:px-5">
+        <AdminPagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          totalCount={totalCount}
+          onPageChange={setPage}
+          className="mt-0 text-[11px]"
+        />
+      </div>
     </div>
   );
 }

@@ -1726,6 +1726,11 @@ BEGIN
           'subject_id', sub.id,
           'subject_name', COALESCE(sub.full_name, sub.canonical_name),
           'canonical_name', sub.canonical_name,
+          'university_id', uni.id,
+          'university_name', uni.name,
+          'program_id', prog.id,
+          'program_name', prog.name,
+          'branch_id', br.id,
           'branch_name', br.name,
           'completed_paper_count', pc.completed_paper_count,
           'latest_paper_id', lbs.latest_paper_id,
@@ -1739,10 +1744,44 @@ BEGIN
             )
           ),
           'report_status', pr.status,
-          'report_generated_at', pr.generated_at
+          'report_generated_at', pr.generated_at,
+          'prior_paper_count', CASE
+            WHEN pr.stats_analysis ? 'prior_paper_count'
+              THEN (pr.stats_analysis->>'prior_paper_count')::INT
+            ELSE NULL
+          END,
+          -- Compact cache slice so the admin list can compute the same
+          -- top-40 shortlist marks % as PredictionConfidenceNote
+          -- (buildTop40ShortlistSummary) on the client.
+          'proof', CASE
+            WHEN pr.status = 'ready' AND pr.stats_analysis IS NOT NULL THEN jsonb_build_object(
+              'ranked_prior_questions', COALESCE(pr.stats_analysis->'ranked_prior_questions', '[]'::jsonb),
+              'predicted_questions', COALESCE(pr.stats_analysis->'predicted_questions', '[]'::jsonb),
+              'prior_repeat_pool', COALESCE(pr.stats_analysis->'prior_repeat_pool', '[]'::jsonb),
+              'latest_exam_questions', COALESCE(pr.stats_analysis->'latest_exam_questions', '[]'::jsonb),
+              'latest_exam', pr.stats_analysis->'latest_exam',
+              'latest_paper', pr.stats_analysis->'latest_paper',
+              'study_depth_report', jsonb_build_object(
+                'total_marks', COALESCE(
+                  (pr.stats_analysis #>> '{study_depth_report,total_marks}')::INT,
+                  (pr.stats_analysis #>> '{latest_exam,total_marks}')::INT,
+                  0
+                )
+              ),
+              'ai_latest_questions', COALESCE(pr.ai_report->'latestQuestions', '[]'::jsonb)
+            )
+            ELSE NULL
+          END,
+          'predicted_question_count', CASE
+            WHEN jsonb_typeof(pr.stats_analysis->'predicted_questions') = 'array'
+              THEN jsonb_array_length(pr.stats_analysis->'predicted_questions')
+            ELSE NULL
+          END
         ) AS row_payload
         FROM paper_counts pc
         JOIN public.subject sub ON sub.id = pc.subject_id
+        JOIN public.university uni ON uni.id = sub.university_id
+        JOIN public.program prog ON prog.id = sub.program_id
         JOIN public.branch br ON br.id = sub.branch_id
         JOIN latest_by_subject lbs ON lbs.subject_id = pc.subject_id
         LEFT JOIN public.prediction_retrospective_report pr

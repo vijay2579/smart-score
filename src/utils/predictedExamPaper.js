@@ -94,3 +94,55 @@ export function buildTop40ShortlistSummary(analysis, shortlistSize = PREDICTED_S
     hasProof: hitCount > 0 || hitMarks > 0,
   };
 }
+
+/**
+ * Rebuild the analysis shape the shortlist proof helpers need from a cached
+ * report (stats_analysis + ai_report.latestQuestions). Same merge rule as the
+ * prediction-retrospective-report edge function for was_predicted / matched prior.
+ */
+export function hydratePredictionProofAnalysis(proof) {
+  if (!proof || typeof proof !== "object") return null;
+
+  const aiById = new Map(
+    (Array.isArray(proof.ai_latest_questions) ? proof.ai_latest_questions : []).map((row) => [
+      String(row.questionId),
+      row,
+    ]),
+  );
+
+  const latestExamQuestions = (Array.isArray(proof.latest_exam_questions) ? proof.latest_exam_questions : []).map(
+    (question) => {
+      const ai = aiById.get(String(question.id));
+      const aiPrepared = Boolean(ai?.prepared);
+      const matchedPriorId =
+        (typeof ai?.matchedPriorQuestionId === "string" && ai.matchedPriorQuestionId)
+        || question.matched_prior_question_id
+        || null;
+
+      return {
+        ...question,
+        was_predicted: Boolean(question.was_predicted) || aiPrepared,
+        ai_prepared: aiPrepared,
+        ai_matched_prior_question_id: matchedPriorId,
+        matched_prior_question_id: matchedPriorId,
+      };
+    },
+  );
+
+  return {
+    ranked_prior_questions: proof.ranked_prior_questions ?? [],
+    predicted_questions: proof.predicted_questions ?? [],
+    prior_repeat_pool: proof.prior_repeat_pool ?? [],
+    latest_exam_questions: latestExamQuestions,
+    latest_exam: proof.latest_exam ?? null,
+    study_depth_report: proof.study_depth_report ?? null,
+    latest_paper: proof.latest_paper ?? null,
+  };
+}
+
+/** Marks-covered % from a cached report — same number as Prediction Confidence Note. */
+export function buildShortlistMarksHitFromCachedProof(proof, shortlistSize = PREDICTED_SHORTLIST_SIZE) {
+  const analysis = hydratePredictionProofAnalysis(proof);
+  if (!analysis) return null;
+  return buildTop40ShortlistSummary(analysis, shortlistSize);
+}

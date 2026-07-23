@@ -1,41 +1,70 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
-import AdminSearchInput, { ADMIN_PAGE_SIZE } from "../../components/admin/adminTableUtils";
+import {
+  ADMIN_LIST_PAGE_SIZE,
+  AdminFilterChip,
+  AdminStickyTableHeader,
+  TruncatedText,
+} from "../../components/admin/adminListUi";
+import AdminSearchInput, { useAdminPageReset } from "../../components/admin/adminTableUtils";
 import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
-import SearchableSelect from "../../components/core/SearchableSelect";
+import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminUsersQuery, useGetSecuritySettingsQuery, useResetUserDevicesMutation } from "../../store/contentApi";
 import { SECURITY_DEFAULTS } from "../../config/securityDefaults";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatDateOrDash } from "../../utils/date";
 import { supabase } from "../../utils/supabase";
 
-const ALL_UNIVERSITIES_OPTION = { id: "", name: "All universities" };
+const PAGE_SIZE = ADMIN_LIST_PAGE_SIZE;
 
 const VERIFIED_OPTIONS = [
-  { value: "all", label: "All students" },
-  { value: "verified", label: "Verified only" },
-  { value: "unverified", label: "Unverified only" },
+  { value: "verified", label: "Verified" },
+  { value: "unverified", label: "Unverified" },
 ];
 
-const ADMIN_OPTIONS = [
-  { value: "all", label: "Admins & students" },
-  { value: "admin", label: "Admins only" },
-  { value: "student", label: "Students only" },
+const ROLE_OPTIONS = [
+  { value: "admin", label: "Admins" },
+  { value: "student", label: "Students" },
 ];
 
-// Small, fixed option lists (verified/admin filters) show every option
-// when the query is empty, matching PaperPicker's fetchPaperOptions
-// convention, and otherwise narrow down by label.
-function filterOptionsByLabel(options, query) {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return options;
-  return options.filter((option) => option.label.toLowerCase().includes(trimmed));
-}
+const HEADER_COLUMNS = [
+  "Name",
+  "Phone",
+  "University",
+  "Program",
+  "Branch",
+  "College",
+  "Status",
+  "Devices",
+  "Joined",
+];
+
+const TABLE_COLUMNS = (
+  <colgroup>
+    <col className="w-[14%]" />
+    <col className="w-[10%]" />
+    <col className="w-[12%]" />
+    <col className="w-[11%]" />
+    <col className="w-[10%]" />
+    <col className="w-[12%]" />
+    <col className="w-[11%]" />
+    <col className="w-[12%]" />
+    <col className="w-[8%]" />
+  </colgroup>
+);
 
 function fullName(user) {
   return user.full_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || "—";
+}
+
+/** Map multi-select status/role picks to a single boolean filter (or none). */
+function singleBooleanFromSelection(selected, trueValue, falseValue) {
+  const hasTrue = selected.includes(trueValue);
+  const hasFalse = selected.includes(falseValue);
+  if (hasTrue === hasFalse) return undefined;
+  return hasTrue;
 }
 
 // "Reset devices" clears every registered device slot for this account
@@ -50,7 +79,7 @@ function DevicesCell({ user, maxDevices }) {
   const [justReset, setJustReset] = useState(false);
 
   if (user.is_admin) {
-    return <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Unlimited (admin)</span>;
+    return <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.violet}`}>Unlimited (admin)</span>;
   }
 
   async function handleReset() {
@@ -59,45 +88,53 @@ function DevicesCell({ user, maxDevices }) {
     );
     if (!confirmed) return;
 
-    const result = await resetDevices({ userId: user.id });
-    if (!result.error) setJustReset(true);
+    try {
+      await resetDevices({ userId: user.id }).unwrap();
+      setJustReset(true);
+    } catch {
+      // error surface via mutation state below
+    }
   }
 
+  const deviceCount = justReset ? 0 : user.deviceCount;
+
   return (
-    <div>
-      <span className={`${BADGE} ${user.deviceCount >= maxDevices ? BADGE_VARIANTS.amber : BADGE_VARIANTS.neutral}`}>
-        {user.deviceCount}/{maxDevices} devices
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      <span
+        className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+          deviceCount >= maxDevices ? BADGE_VARIANTS.amber : BADGE_VARIANTS.neutral
+        }`}
+      >
+        {deviceCount}/{maxDevices} devices
       </span>
-      {user.deviceCount > 0 && !justReset && (
-        <div className="mt-1.5">
-          <AppButton variant="outline" size="xs" onClick={handleReset} disabled={isLoading}>
-            {isLoading ? "Resetting…" : "Reset devices"}
-          </AppButton>
-        </div>
-      )}
-      {justReset && <p className="mt-1 text-xs text-green-700">Devices reset.</p>}
-      {error && <p className="mt-1 text-xs text-red-600">{error.message ?? "Could not reset devices."}</p>}
+      {deviceCount > 0 && !justReset ? (
+        <AppButton
+          type="button"
+          variant="secondary"
+          size="xs"
+          className="w-auto max-w-full whitespace-nowrap px-2 py-1 text-[10px] font-semibold leading-none"
+          onClick={handleReset}
+          disabled={isLoading}
+          aria-label={`Reset devices for ${fullName(user)}`}
+        >
+          {isLoading ? "Resetting…" : "Reset"}
+        </AppButton>
+      ) : null}
+      {justReset ? <p className="text-[10px] font-medium text-green-700">Devices reset.</p> : null}
+      {error ? <p className="text-[10px] text-red-600">{error.message ?? "Could not reset devices."}</p> : null}
     </div>
   );
 }
 
-// University filter is a single flat dropdown (no program/branch
-// cascade) — loaded once, the same "small bounded catalog list" call
-// DetailsForm makes directly against supabase. Program/branch filters
-// were deliberately skipped here: they'd need a university selection
-// first to stay useful, which is more filter-bar complexity than this
-// console needs given search + verified/admin already narrow things
-// down well.
 export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [universityId, setUniversityId] = useState("");
-  const [universityDisplay, setUniversityDisplay] = useState(ALL_UNIVERSITIES_OPTION.name);
-  const [verifiedFilter, setVerifiedFilter] = useState("all");
-  const [verifiedDisplay, setVerifiedDisplay] = useState(VERIFIED_OPTIONS[0].label);
-  const [adminFilter, setAdminFilter] = useState("all");
-  const [adminDisplay, setAdminDisplay] = useState(ADMIN_OPTIONS[0].label);
+  const [selectedUniversityIds, setSelectedUniversityIds] = useState([]);
+  const [selectedVerified, setSelectedVerified] = useState([]);
+  const [selectedRoles, setSelectedRoles] = useState([]);
   const [universities, setUniversities] = useState([]);
+
+  const resetToFirstPage = useAdminPageReset(setPage);
 
   useEffect(() => {
     let mounted = true;
@@ -114,163 +151,245 @@ export default function AdminUsersPage() {
     };
   }, []);
 
-  function resetToFirstPage(setter) {
-    return (value) => {
-      setter(value);
-      setPage(1);
-    };
-  }
-
-  // The "All universities" pseudo-option is always prepended, unfiltered,
-  // so it stays reachable even when the typed query doesn't match its label.
-  const fetchUniversityOptions = useCallback(
-    async (query) => {
-      const trimmed = query.trim().toLowerCase();
-      const matches = trimmed
-        ? universities.filter((u) => u.name.toLowerCase().includes(trimmed))
-        : universities;
-      return [ALL_UNIVERSITIES_OPTION, ...matches];
-    },
+  const universityFilterOptions = useMemo(
+    () => universities.map((university) => ({ value: university.id, label: university.name })),
     [universities],
   );
 
-  const fetchVerifiedOptions = useCallback(async (query) => filterOptionsByLabel(VERIFIED_OPTIONS, query), []);
-  const fetchAdminOptions = useCallback(async (query) => filterOptionsByLabel(ADMIN_OPTIONS, query), []);
+  const universityLabelById = useMemo(
+    () => new Map(universityFilterOptions.map((option) => [option.value, option.label])),
+    [universityFilterOptions],
+  );
 
-  function handleUniversityChange(university) {
-    resetToFirstPage(setUniversityId)(university?.id ?? "");
-    setUniversityDisplay(university ? university.name : ALL_UNIVERSITIES_OPTION.name);
-  }
+  const verifiedLabelById = useMemo(
+    () => new Map(VERIFIED_OPTIONS.map((option) => [option.value, option.label])),
+    [],
+  );
 
-  function handleVerifiedChange(option) {
-    resetToFirstPage(setVerifiedFilter)(option?.value ?? "all");
-    setVerifiedDisplay(option ? option.label : VERIFIED_OPTIONS[0].label);
-  }
+  const roleLabelById = useMemo(() => new Map(ROLE_OPTIONS.map((option) => [option.value, option.label])), []);
 
-  function handleAdminChange(option) {
-    resetToFirstPage(setAdminFilter)(option?.value ?? "all");
-    setAdminDisplay(option ? option.label : ADMIN_OPTIONS[0].label);
-  }
+  const isVerified = singleBooleanFromSelection(selectedVerified, "verified", "unverified");
+  const isAdmin = singleBooleanFromSelection(selectedRoles, "admin", "student");
 
   const { data, isLoading, isFetching, isError } = useGetAdminUsersQuery({
     page,
-    pageSize: ADMIN_PAGE_SIZE,
+    pageSize: PAGE_SIZE,
     search,
-    universityId: universityId || undefined,
-    isVerified: verifiedFilter === "all" ? undefined : verifiedFilter === "verified",
-    isAdmin: adminFilter === "all" ? undefined : adminFilter === "admin",
+    universityIds: selectedUniversityIds.length > 0 ? selectedUniversityIds : undefined,
+    isVerified,
+    isAdmin,
   });
   const { data: securitySettings } = useGetSecuritySettingsQuery();
   const maxDevices = securitySettings?.maxRegisteredDevices ?? SECURITY_DEFAULTS.maxRegisteredDevices;
 
   const rows = data?.rows ?? [];
   const totalCount = data?.totalCount ?? 0;
+  const showTableHeader = !isLoading && rows.length > 0;
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    const trimmedSearch = search.trim();
+    if (trimmedSearch) {
+      chips.push({
+        key: "search",
+        label: `Search: ${trimmedSearch}`,
+        onRemove: () => {
+          setSearch("");
+          setPage(1);
+        },
+      });
+    }
+    for (const universityId of selectedUniversityIds) {
+      chips.push({
+        key: `university-${universityId}`,
+        label: `University: ${universityLabelById.get(universityId) ?? "Selected"}`,
+        onRemove: () => {
+          setSelectedUniversityIds((current) => current.filter((value) => value !== universityId));
+          setPage(1);
+        },
+      });
+    }
+    for (const value of selectedVerified) {
+      chips.push({
+        key: `verified-${value}`,
+        label: verifiedLabelById.get(value) ?? value,
+        onRemove: () => {
+          setSelectedVerified((current) => current.filter((item) => item !== value));
+          setPage(1);
+        },
+      });
+    }
+    for (const value of selectedRoles) {
+      chips.push({
+        key: `role-${value}`,
+        label: roleLabelById.get(value) ?? value,
+        onRemove: () => {
+          setSelectedRoles((current) => current.filter((item) => item !== value));
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    search,
+    selectedUniversityIds,
+    selectedVerified,
+    selectedRoles,
+    universityLabelById,
+    verifiedLabelById,
+    roleLabelById,
+  ]);
+
+  function clearAllFilters() {
+    setSearch("");
+    setSelectedUniversityIds([]);
+    setSelectedVerified([]);
+    setSelectedRoles([]);
+    setPage(1);
+  }
 
   return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <Banner>{isError ? "Couldn't load students. Please refresh the page." : null}</Banner>
+    <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
+        <div className="px-3 pt-2 pb-1.5 lg:px-5">
+          <Banner>{isError ? "Couldn't load students. Please refresh the page." : null}</Banner>
 
-      <div className="flex flex-wrap items-center gap-3 overflow-x-hidden pb-2">
-        <AdminSearchInput
-          value={search}
-          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-          placeholder="Search by name or phone…"
-        />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+              placeholder="Name or phone…"
+              className="w-44"
+              compact
+            />
 
-        <div className="w-56 shrink-0">
-          <SearchableSelect
-            displayValue={universityDisplay}
-            onChange={handleUniversityChange}
-            fetchOptions={fetchUniversityOptions}
-            getOptionKey={(u) => u.id}
-            getOptionLabel={(u) => u.name}
-            placeholder="Search universities"
-            className="py-2 text-sm"
-          />
+            {universityFilterOptions.length > 0 ? (
+              <MultiSelectFilter
+                label="University"
+                options={universityFilterOptions}
+                selected={selectedUniversityIds}
+                onChange={resetToFirstPage(setSelectedUniversityIds)}
+                compact
+                alwaysSearchable
+              />
+            ) : null}
+
+            <MultiSelectFilter
+              label="Status"
+              options={VERIFIED_OPTIONS}
+              selected={selectedVerified}
+              onChange={resetToFirstPage(setSelectedVerified)}
+              compact
+            />
+
+            <MultiSelectFilter
+              label="Role"
+              options={ROLE_OPTIONS}
+              selected={selectedRoles}
+              onChange={resetToFirstPage(setSelectedRoles)}
+              compact
+            />
+          </div>
+
+          {activeChips.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {activeChips.map((chip) => (
+                <AdminFilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+              ))}
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-5 w-auto px-1.5 text-[9px]"
+                onClick={clearAllFilters}
+              >
+                Clear all
+              </AppButton>
+            </div>
+          ) : null}
         </div>
 
-        <div className="w-44 shrink-0">
-          <SearchableSelect
-            displayValue={verifiedDisplay}
-            onChange={handleVerifiedChange}
-            fetchOptions={fetchVerifiedOptions}
-            getOptionKey={(o) => o.value}
-            getOptionLabel={(o) => o.label}
-            placeholder="Filter by verification"
-            className="py-2 text-sm"
-          />
-        </div>
-
-        <div className="w-44 shrink-0">
-          <SearchableSelect
-            displayValue={adminDisplay}
-            onChange={handleAdminChange}
-            fetchOptions={fetchAdminOptions}
-            getOptionKey={(o) => o.value}
-            getOptionLabel={(o) => o.label}
-            placeholder="Filter by role"
-            className="py-2 text-sm"
-          />
-        </div>
+        {showTableHeader ? (
+          <AdminStickyTableHeader columns={HEADER_COLUMNS} colgroup={TABLE_COLUMNS} />
+        ) : null}
       </div>
 
-      {isLoading ? (
-        <div className="mt-10 flex justify-center">
-          <Loader label="Loading students…" />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className={`${EMPTY_STATE} mt-6`}>No students match your filters.</div>
-      ) : (
-        <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-hidden">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Phone</th>
-                  <th className="px-4 py-3">University</th>
-                  <th className="px-4 py-3">Program</th>
-                  <th className="px-4 py-3">Branch</th>
-                  <th className="px-4 py-3">College</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Devices</th>
-                  <th className="px-4 py-3">Joined</th>
-                </tr>
-              </thead>
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3 lg:px-5 ${showTableHeader ? "pb-2" : "py-2"}`}>
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading students…" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className={`${EMPTY_STATE} text-xs`}>No students match your filters.</div>
+        ) : (
+          <div
+            className={`overflow-hidden border border-t-0 border-slate-200 bg-white shadow-sm ${
+              isFetching ? "opacity-60" : ""
+            }`}
+          >
+            <table className="w-full table-fixed text-left text-[12px]">
+              {TABLE_COLUMNS}
               <tbody className="divide-y divide-slate-100">
                 {rows.map((user) => (
                   <tr key={user.id} className="align-top">
-                    <td className="px-4 py-3 font-medium text-slate-900">{fullName(user)}</td>
-                    <td className="px-4 py-3 text-slate-600">{user.phone || "—"}</td>
-                    <td className="px-4 py-3 text-slate-600">{user.university?.name ?? "—"}</td>
-                    <td className="px-4 py-3 text-slate-600">{user.program?.name ?? "—"}</td>
-                    <td className="px-4 py-3 text-slate-600">{user.branch?.name ?? "—"}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {user.college?.canonical_name ?? user.college_other_name ?? "—"}
+                    <td className="min-w-0 px-3 py-2">
+                      <TruncatedText
+                        text={fullName(user)}
+                        popoverTitle="Name"
+                        className="text-[12px] font-medium leading-snug text-slate-900"
+                      />
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className={`${BADGE} ${user.is_verified ? BADGE_VARIANTS.green : BADGE_VARIANTS.neutral}`}>
+                    <td className="px-3 py-2 text-[11px] text-slate-600">{user.phone || "—"}</td>
+                    <td className="min-w-0 px-3 py-2">
+                      <TruncatedText text={user.university?.name ?? "—"} popoverTitle="University" />
+                    </td>
+                    <td className="min-w-0 px-3 py-2">
+                      <TruncatedText text={user.program?.name ?? "—"} popoverTitle="Program" />
+                    </td>
+                    <td className="min-w-0 px-3 py-2">
+                      <TruncatedText text={user.branch?.name ?? "—"} popoverTitle="Branch" />
+                    </td>
+                    <td className="min-w-0 px-3 py-2">
+                      <TruncatedText
+                        text={user.college?.canonical_name ?? user.college_other_name ?? "—"}
+                        popoverTitle="College"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        <span
+                          className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+                            user.is_verified ? BADGE_VARIANTS.green : BADGE_VARIANTS.neutral
+                          }`}
+                        >
                           {user.is_verified ? "Verified" : "Unverified"}
                         </span>
-                        {user.is_admin && <span className={`${BADGE} ${BADGE_VARIANTS.violet}`}>Admin</span>}
+                        {user.is_admin ? (
+                          <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.violet}`}>Admin</span>
+                        ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <DevicesCell user={user} maxDevices={maxDevices} />
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{formatDateOrDash(user.created_at)}</td>
+                    <td className="px-3 py-2 text-[11px] text-slate-500">{formatDateOrDash(user.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+      </div>
 
-          <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
-          </div>
-        </div>
-      )}
+      <div className="sticky bottom-0 z-20 shrink-0 border-t border-slate-200/90 bg-white/95 px-3 py-1.5 backdrop-blur-sm lg:px-5">
+        <AdminPagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          totalCount={totalCount}
+          onPageChange={setPage}
+          className="mt-0 text-[11px]"
+        />
+      </div>
     </div>
   );
 }

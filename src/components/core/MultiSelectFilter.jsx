@@ -20,6 +20,7 @@ export default function MultiSelectFilter({
   accent = "marks",
   alwaysSearchable = false,
   showSelectedSummary = false,
+  compact = false,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -109,8 +110,12 @@ export default function MultiSelectFilter({
         disabled={disabled || options.length === 0}
         className={
           fill
-            ? `global-filter-bar__filter-btn${isActive ? " global-filter-bar__filter-btn--active" : ""}`
-            : `app-btn app-btn--filter${isActive ? " app-btn--filter-active" : ""} min-w-0`
+            ? `global-filter-bar__filter-btn${isActive ? " global-filter-bar__filter-btn--active" : ""}${
+                compact ? " global-filter-bar__filter-btn--compact" : ""
+              }`
+            : `app-btn app-btn--filter${isActive ? " app-btn--filter-active" : ""}${
+                compact ? " app-btn--filter-compact" : ""
+              } min-w-0`
         }
       >
         <span className={fill ? "global-filter-bar__filter-btn__label truncate" : "truncate flex-1 text-left"}>{buttonLabel}</span>
@@ -126,7 +131,7 @@ export default function MultiSelectFilter({
               {selected.length}
             </span>
           )}
-          <ChevronIcon className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronIcon className={`${compact ? "h-2.5 w-2.5" : "h-3.5 w-3.5"} shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
 
@@ -141,7 +146,7 @@ export default function MultiSelectFilter({
               visibility: popupPosition ? "visible" : "hidden",
               "--filter-dropdown-min-width": popupPosition ? `${popupPosition.minWidth}px` : undefined,
             }}
-            className="filter-dropdown z-[60]"
+            className={`filter-dropdown z-[60]${compact ? " filter-dropdown--compact" : ""}`}
           >
             {(alwaysSearchable || options.length > 6) && (
               <input
