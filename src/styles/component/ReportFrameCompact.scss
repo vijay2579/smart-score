@@ -99,16 +99,34 @@
 .dashboard-hub.report-frame--compact {
   @include box.model-papers-box;
   padding: 0;
-  overflow: hidden;
+  // Sticky report-section-nav needs a non-clipping ancestor.
+  overflow: visible;
 
   .report-section-nav {
-    padding: 0.625rem 1.125rem 0;
+    top: 0;
+    margin-bottom: 0;
+    border-radius: 0.875rem 0.875rem 0 0;
+    border: none;
     border-bottom: 1px solid rgba(v.$slate-200, 0.75);
-    background: rgba(v.$slate-50, 0.45);
+    padding: 0.625rem 1.125rem 0.55rem;
+    background: rgba(248, 250, 252, 0.97);
+  }
+
+  .report-frame--compact__frame {
+    overflow: hidden;
+    border-radius: 0 0 0.875rem 0.875rem;
   }
 
   .dashboard-hub__spotlight {
     padding-top: 0.875rem;
+  }
+}
+
+// Units & Modules results frame (not wrapped in dashboard-hub).
+.syllabus-search__report-frame.report-frame--compact {
+  .report-section-nav {
+    top: 0;
+    margin-bottom: 0.55rem;
   }
 }
 
@@ -198,8 +216,7 @@
 
   .qs-report__section-lead,
   .qs-report__priority-hint,
-  .qs-report__matched-lead,
-  .qs-report__plan-summary {
+  .qs-report__matched-lead {
     font-size: 0.75rem;
     line-height: 1.45;
   }
@@ -212,8 +229,7 @@
     font-size: 0.625rem;
   }
 
-  .qs-report__hour-budget,
-  .qs-report__time-block {
+  .qs-report__hour-budget {
     padding: 0.4rem 0.5rem;
     font-size: 0.6875rem;
 
@@ -243,7 +259,6 @@
     padding: 0.625rem 0.75rem 0.75rem;
   }
 
-  .qs-report__guide-list li,
   .qs-report__priority-q-preview,
   .qs-report__priority-q-topic {
     font-size: 0.75rem;

@@ -167,76 +167,6 @@
     color: #1e293b;
   }
 
-  &__time-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  &__time-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    border-radius: 0.625rem;
-    border: 1px solid #eef2f6;
-    padding: 0.5rem 0.625rem;
-    background: transparent;
-    font-size: v.$report-font-small;
-    color: #1e293b;
-
-    span:first-child {
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: #475569;
-    }
-
-    strong {
-      font-size: v.$report-font-emphasis;
-      color: #0f172a;
-    }
-
-    em {
-      font-style: normal;
-      font-size: v.$report-font-small;
-    }
-
-    &--high {
-      border-color: #fecaca;
-    }
-
-    &--medium {
-      border-color: #fde68a;
-    }
-
-    &--low {
-      border-color: #e2e8f0;
-    }
-  }
-
-  &__horizon-feasibility {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    margin-bottom: 0.625rem;
-  }
-
-  &__horizon-chip {
-    border-radius: 999px;
-    border: 1px solid #e2e8f0;
-    background: transparent;
-    padding: 0.2rem 0.55rem;
-    font-size: v.$report-font-small;
-    font-weight: 600;
-    color: #334155;
-
-    &--fits {
-      background: #f0fdf4;
-      border-color: #bbf7d0;
-      color: #15803d;
-    }
-  }
-
   &__priority-columns {
     display: grid;
     gap: 0.625rem;
@@ -593,38 +523,6 @@
       box-shadow: 0 -1px 0 rgba(15, 23, 42, 0.04);
     }
 
-    &--active#{&}--topics {
-      border-top: 2px solid #3b82f6;
-    }
-
-    &--active#{&}--wins {
-      border-top: 2px solid #16a34a;
-    }
-
-    &--active#{&}--plan {
-      border-top: 2px solid #6366f1;
-    }
-
-    &--active#{&}--strategy {
-      border-top: 2px solid #0f172a;
-    }
-
-    &--active#{&}--tips {
-      border-top: 2px solid #0891b2;
-    }
-
-    &--active#{&}--warn {
-      border-top: 2px solid #d97706;
-    }
-
-    &--active#{&}--repeat {
-      border-top: 2px solid #9333ea;
-    }
-
-    &--active#{&}--meta {
-      border-top: 2px solid #64748b;
-    }
-
     &--priority-high {
       background: #fee2e2;
       border-color: #fecaca;
@@ -698,109 +596,6 @@
   &__tab-panel {
     padding: 0.75rem 0.875rem 0.875rem;
     background: #fff;
-
-    &--warn .qs-report__guide-list li {
-      color: #78350f;
-    }
-  }
-
-  &__plan-summary {
-    margin: 0 0 0.625rem;
-    font-size: v.$report-font-body;
-    line-height: 1.55;
-    color: #1e293b;
-  }
-
-  &__day-grid {
-    display: grid;
-    gap: 0.5rem;
-
-    @media (min-width: 768px) {
-      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    }
-  }
-
-  &__day-card {
-    border-radius: 0.625rem;
-    border: 1px solid #eef2f6;
-    background: transparent;
-    padding: 0.55rem 0.65rem;
-  }
-
-  &__day-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.35rem;
-    margin-bottom: 0.35rem;
-  }
-
-  &__day-label {
-    font-size: v.$report-font-caption;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: #475569;
-  }
-
-  &__day-title {
-    font-size: v.$report-font-body;
-    color: #0f172a;
-  }
-
-  &__day-hours {
-    margin-left: auto;
-    font-size: v.$report-font-small;
-    font-weight: 600;
-    color: #475569;
-  }
-
-  &__day-blocks {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  &__day-block {
-    display: grid;
-    grid-template-columns: 4rem 1fr;
-    gap: 0.4rem;
-    padding: 0.3rem 0;
-    border-top: 1px solid #f1f5f9;
-    font-size: v.$report-font-secondary;
-    line-height: 1.4;
-
-    &:first-child {
-      border-top: none;
-    }
-  }
-
-  &__day-time {
-    font-weight: 700;
-    color: #334155;
-  }
-
-  &__day-focus {
-    color: #1e293b;
-  }
-
-  &__guide-list {
-    margin: 0;
-    padding-left: 1.25rem;
-    list-style-type: disc;
-    list-style-position: outside;
-
-    li {
-      margin: 0.35rem 0;
-      padding-left: 0.15rem;
-      font-size: v.$report-font-secondary;
-      line-height: 1.55;
-      color: #1e293b;
-
-      &::marker {
-        color: #64748b;
-      }
-    }
   }
 
   &__matched {
@@ -1119,7 +914,6 @@
 @media (max-width: 639px) {
   .qs-report {
     &__stats,
-    &__time-grid,
     &__hour-budgets {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

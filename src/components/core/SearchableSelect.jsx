@@ -27,6 +27,7 @@ export default function SearchableSelect({
    *  focus clears the input so the user can type immediately. Blur
    *  without a new pick restores the previous selection. */
   selectionAsPlaceholder = false,
+  clearable = true,
   /** Optional custom option row — receives the option object. */
   renderOption,
   /** Optional ref to the underlying text input (for programmatic focus). */
@@ -166,7 +167,8 @@ export default function SearchableSelect({
     inputRef.current?.blur();
   }
 
-  const showClear = selectionAsPlaceholder && Boolean(displayValue) && !disabled;
+  const showClear =
+    clearable && selectionAsPlaceholder && Boolean(displayValue) && !disabled;
 
   function renderDefaultOption(option) {
     const desc = getOptionDescription?.(option);

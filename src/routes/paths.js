@@ -31,9 +31,9 @@ export const ROUTES = {
 export const UNIT_SEARCH_LABEL = "Units & Modules";
 export const UNIT_SEARCH_TITLE = "Units & modules";
 
-/** Saved syllabus-search analytics (sidebar + list page). */
-export const INSIGHTS_LABEL = "Reports";
-export const INSIGHTS_TITLE = "Search reports";
+/** Saved Units & Modules search analytics (sidebar + list page). */
+export const INSIGHTS_LABEL = "Unit reports";
+export const INSIGHTS_TITLE = "Unit reports";
 
 /** Starred questions students save to revise later (sidebar + list page). */
 export const STARRED_QUESTIONS_LABEL = "Starred questions";

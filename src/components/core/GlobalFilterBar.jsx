@@ -87,9 +87,9 @@ export default function GlobalFilterBar() {
   const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
   const isTopicsPage = pathname === ROUTES.mostTopics;
   const isKeywordsPage = pathname === ROUTES.mostKeywords;
-  // Topics/Keywords only need scheme filter — not the full Top Questions bank.
+  // Facet dropdowns (Marks/Topic/Type/Appearance) need the Top Questions bank.
   const needsMostAppearedForFacets =
-    pathname === ROUTES.mostAppeared;
+    pathname === ROUTES.mostAppeared || isTopicsPage || isKeywordsPage;
   const isSubjectOnlyBar = isModelPapersPage || isPaperArchivePage;
   const isPredictionCompactBar = isPredictionAnalysisPage;
   const isLocked = isPaidSubject && !hasAccess;
@@ -191,10 +191,8 @@ export default function GlobalFilterBar() {
   const filtersLocked = isLocked && !isSubjectOnlyBar;
   const showFilters =
     Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
-  // Marks/Topic/Type facets only apply where the page filters a question list.
-  // Topics/Keywords pages ignore those selections — avoid the heavy bank fetch.
-  const showQuestionFacetFilters =
-    showFilters && !isPredictionAnalysisPage && !isTopicsPage && !isKeywordsPage;
+  // Prediction Analysis is subject-only; Topics/Keywords use the same facets as Top Questions.
+  const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
 
   return (
     <section

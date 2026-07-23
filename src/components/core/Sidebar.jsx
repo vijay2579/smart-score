@@ -326,20 +326,30 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
       </nav>
 
       <div className="sidebar__footer">
-        {!collapsed && <p className="sidebar__email">{user?.email}</p>}
+        {!collapsed && user?.email ? (
+          <p className="sidebar__email" title={user.email}>
+            {user.email}
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={handleSignOut}
           className="sidebar-signout"
           title={collapsed ? "Sign out" : undefined}
         >
-          <LogoutIcon className="h-3.5 w-3.5 shrink-0" />
+          <LogoutIcon className="sidebar-signout__icon" aria-hidden="true" />
           <span className="sidebar__text">Sign out</span>
         </button>
         {!collapsed && (
           <nav className="sidebar__legal-links" aria-label="Legal pages">
             <LegalLinkButton doc="privacy">Privacy</LegalLinkButton>
+            <span className="sidebar__legal-sep" aria-hidden="true">
+              ·
+            </span>
             <LegalLinkButton doc="terms">Terms</LegalLinkButton>
+            <span className="sidebar__legal-sep" aria-hidden="true">
+              ·
+            </span>
             <LegalLinkButton doc="refund">Refunds</LegalLinkButton>
           </nav>
         )}

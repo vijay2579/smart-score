@@ -248,6 +248,15 @@ export default function PredictionAnalysisPage() {
   const [paperOpen, setPaperOpen] = useState(false);
   const selectedPaperPdfUrl = selectedPaper ? resolveQuestionPaperPdfUrl(selectedPaper) : null;
   const comparedResultsLabel = buildPredictionComparedResultsLabel(paperLabel || reportExamLabel);
+  const universityShort =
+    profile?.university?.short_name?.trim() || profile?.university?.name?.trim() || "";
+  const previousPaperPdfLabel = paperLabel
+    ? universityShort
+      ? `${universityShort} question paper · ${paperLabel}`
+      : `Question paper · ${paperLabel}`
+    : universityShort
+      ? `${universityShort} question paper`
+      : "Question paper";
 
   const paywall = previewLocked ? (
     <SubjectPaywall
@@ -306,48 +315,52 @@ export default function PredictionAnalysisPage() {
             <section className="pred-analysis-page__paper-bar" aria-label="Previous paper">
               <div className="pred-analysis-page__paper-card">
                 <span className="pred-analysis-page__paper-label">Previous paper</span>
-                <div className="pred-analysis-page__paper-row">
+
+                <div className="pred-analysis-page__paper-controls">
                   <PaperPicker
                     compact
                     subjectId={subject.id}
                     paper={selectedPaper}
                     onChange={setSelectedPaper}
                     locked={false}
+                    clearable={false}
                     papers={lastPreviousPaper}
                     placeholderWhenReady="Select last previous paper"
                     className="pred-analysis-page__paper-picker"
                     menuClassName="searchable-select__menu--sessions"
                   />
 
-                  {selectedPaperPdfUrl && !previewLocked ? (
-                    <ViewOriginalPaperLink
-                      pdfUrl={selectedPaperPdfUrl}
-                      title={paperLabel || "Previous paper"}
-                      label={`${paperLabel || "Paper"} PDF`}
-                      className="pred-analysis-page__pdf-link"
-                    />
-                  ) : null}
+                  <div className="pred-analysis-page__paper-actions">
+                    {showQuestionsCta ? (
+                      <AppButton
+                        variant="primary"
+                        size="sm"
+                        className={`pred-analysis-page__questions-btn${previewLocked ? " pred-analysis-page__questions-btn--locked" : ""}`}
+                        onClick={() =>
+                          previewLocked ? openUpgradeModal(subject) : setPaperOpen(true)
+                        }
+                        aria-label={
+                          previewLocked
+                            ? `Unlock subject to see ${comparedResultsLabel}`
+                            : comparedResultsLabel
+                        }
+                      >
+                        {previewLocked ? (
+                          <LockIcon className="pred-analysis-page__questions-lock" aria-hidden="true" />
+                        ) : null}
+                        <span className="pred-analysis-page__questions-label">{comparedResultsLabel}</span>
+                      </AppButton>
+                    ) : null}
 
-                  {showQuestionsCta ? (
-                    <AppButton
-                      variant="primary"
-                      size="sm"
-                      className={`pred-analysis-page__questions-btn${previewLocked ? " pred-analysis-page__questions-btn--locked" : ""}`}
-                      onClick={() =>
-                        previewLocked ? openUpgradeModal(subject) : setPaperOpen(true)
-                      }
-                      aria-label={
-                        previewLocked
-                          ? `Unlock subject to see ${comparedResultsLabel}`
-                          : comparedResultsLabel
-                      }
-                    >
-                      {previewLocked ? (
-                        <LockIcon className="pred-analysis-page__questions-lock" aria-hidden="true" />
-                      ) : null}
-                      <span className="pred-analysis-page__questions-label">{comparedResultsLabel}</span>
-                    </AppButton>
-                  ) : null}
+                    {selectedPaperPdfUrl && !previewLocked ? (
+                      <ViewOriginalPaperLink
+                        pdfUrl={selectedPaperPdfUrl}
+                        title={previousPaperPdfLabel}
+                        label={previousPaperPdfLabel}
+                        className="pred-analysis-page__pdf-link"
+                      />
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </section>

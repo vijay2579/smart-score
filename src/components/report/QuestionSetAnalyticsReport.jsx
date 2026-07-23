@@ -1,11 +1,8 @@
 import CoveragePanel from "./CoveragePanel";
-import GuideTabsPanel from "./GuideTabsPanel";
 import MatchedQuestionsSection from "./MatchedQuestionsSection";
 import PriorityQuestionsPanel from "./PriorityQuestionsPanel";
 import ReportBreakdownCharts from "./ReportBreakdownCharts";
 import ReportHeroHeader from "./ReportHeroHeader";
-import ReportTimeCrunchSection from "./ReportTimeCrunchSection";
-import StudyPlansPanel from "./StudyPlansPanel";
 import useQuestionSetReportData from "./useQuestionSetReportData";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
 
@@ -28,12 +25,8 @@ export default function QuestionSetAnalyticsReport({
     outlook,
     timeBudget,
     coverageSimulator,
-    studyPlans,
-    questionLabels,
     aiPrioritiesById,
-    guidePanels,
     headline,
-    timeCrunchLine,
   } = useQuestionSetReportData({ questions, aiReport, subjectLabel });
 
   if (analytics.totalQuestions === 0) return null;
@@ -62,11 +55,11 @@ export default function QuestionSetAnalyticsReport({
 
       {showFullReport && (
         <>
-          <ReportTimeCrunchSection
-            timeCrunchLine={timeCrunchLine}
-            timeBudget={timeBudget}
-            questionLabels={questionLabels}
-            sectionId={enableSectionAnchors ? "report-time" : undefined}
+          <ReportBreakdownCharts
+            marksBreakdown={analytics.marksBreakdown}
+            typeBreakdown={analytics.typeBreakdown}
+            topicBreakdown={analytics.topicBreakdown}
+            sectionId={enableSectionAnchors ? "report-breakdown" : undefined}
           />
 
           {isDashboard ? (
@@ -84,25 +77,6 @@ export default function QuestionSetAnalyticsReport({
               aiPrioritiesById={aiPrioritiesById}
               sectionId={enableSectionAnchors ? "report-priority" : undefined}
             />
-          )}
-
-          <ReportBreakdownCharts
-            marksBreakdown={analytics.marksBreakdown}
-            typeBreakdown={analytics.typeBreakdown}
-            topicBreakdown={analytics.topicBreakdown}
-            sectionId={enableSectionAnchors ? "report-breakdown" : undefined}
-          />
-
-          {!isPreview && (
-            <StudyPlansPanel
-              studyPlans={studyPlans}
-              questionLabels={questionLabels}
-              sectionId={enableSectionAnchors ? "report-plans" : undefined}
-            />
-          )}
-
-          {guidePanels.length > 0 && (
-            <GuideTabsPanel panels={guidePanels} sectionId={enableSectionAnchors ? "report-guide" : undefined} />
           )}
         </>
       )}

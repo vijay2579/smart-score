@@ -2,11 +2,8 @@ export const REPORT_SECTION_IDS = {
   query: "report-query",
   overview: "report-overview",
   coverage: "report-coverage",
-  time: "report-time",
-  priority: "report-priority",
   breakdown: "report-breakdown",
-  plans: "report-plans",
-  guide: "report-guide",
+  priority: "report-priority",
   questions: "report-questions",
   paywall: "report-paywall",
 };
@@ -17,7 +14,6 @@ const SECTION_ACTIVATION_BUFFER = 40;
 
 export function buildReportSectionNav({
   isPreview = false,
-  hasGuide = true,
   paywallPreview = false,
 } = {}) {
   const sections = [
@@ -30,18 +26,9 @@ export function buildReportSectionNav({
   }
 
   const lockedSections = [
-    { id: REPORT_SECTION_IDS.time, label: "Time crunch" },
-    { id: REPORT_SECTION_IDS.priority, label: "Priorities" },
     { id: REPORT_SECTION_IDS.breakdown, label: "Breakdown" },
+    { id: REPORT_SECTION_IDS.priority, label: "Priorities" },
   ];
-
-  if (!isPreview) {
-    lockedSections.push({ id: REPORT_SECTION_IDS.plans, label: "Study plans" });
-  }
-
-  if (hasGuide) {
-    lockedSections.push({ id: REPORT_SECTION_IDS.guide, label: "Guidance" });
-  }
 
   if (paywallPreview) {
     sections.push(...lockedSections.map((section) => ({ ...section, locked: true })));

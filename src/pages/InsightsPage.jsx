@@ -18,9 +18,8 @@ import "../styles/component/InsightsPage.scss";
 
 const REPORT_FEATURES = [
   { label: "Must-do list", detail: "High / medium / low priority questions" },
-  { label: "1–3 day plans", detail: "Hour-by-hour cram schedules" },
   { label: "Coverage map", detail: "How much exam you cover with less study" },
-  { label: "Exam strategy", detail: "Quick wins, gaps, and attempt order" },
+  { label: "Breakdown", detail: "Marks, types, and topics in your set" },
 ];
 
 function HeroStat({ value, label, tone = "blue" }) {
@@ -113,7 +112,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
         </p>
         <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
         <p className="insights-page__lead">
-          Re-open any search to see priority questions, study plans, and exam strategy.
+          Re-open any search to see priority questions, coverage, and breakdown.
           {overview.highPriorityTotal > 0 && !paymentsEnabled && (
             <>
               {" "}
@@ -125,7 +124,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
       </div>
 
       <div className="insights-page__stats">
-        <HeroStat value={overview.reportCount} label="Reports" tone="blue" />
+        <HeroStat value={overview.reportCount} label="Saved" tone="blue" />
         <HeroStat value={overview.totalQuestions} label="Questions mapped" tone="indigo" />
         <HeroStat value={overview.subjectCount} label="Subjects" tone="violet" />
         <HeroStat
@@ -234,7 +233,7 @@ function InsightCard({ report }) {
 
       {previewLocked ? (
         <p className="insights-card__summary insights-card__summary--locked">
-          Full priority list, study plans, and exam strategy are locked for this subject. Open the
+          Full priority list and breakdown are locked for this subject. Open the
           report to preview coverage, or unlock for everything.
         </p>
       ) : (
@@ -247,9 +246,6 @@ function InsightCard({ report }) {
             <span className="insights-card__chip insights-card__chip--high">
               {report.highPriorityCount} must-do
             </span>
-          )}
-          {report.hasStudyPlans && (
-            <span className="insights-card__chip">1 / 2 / 3-day plans</span>
           )}
           {report.extractedTopics?.length > 0 && (
             <span className="insights-card__chip">
@@ -338,7 +334,7 @@ export default function InsightsPage() {
               <Link to={ROUTES.syllabusSearch} className="insights-page__link">
                 {UNIT_SEARCH_LABEL}
               </Link>{" "}
-              — your priority list, study plans, and coverage analysis will appear here for 7 days.
+              — your priority list, coverage, and breakdown will appear here for 7 days.
             </p>
           </div>
         )}

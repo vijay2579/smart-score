@@ -123,7 +123,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       body: `Useful AI insights covers syllabus search, saved reports, previous-paper prediction proof, and your ranked revision shortlist.`,
       bullets: [
         `${UNIT_SEARCH_LABEL} — paste unit or module notes, get matched questions + AI report`,
-        `${INSIGHTS_LABEL} — reopen saved priorities, study plans, and guidance`,
+        `${INSIGHTS_LABEL} — reopen saved priorities, coverage, and breakdown`,
         `${PREDICTION_ANALYSIS_LABEL} — see how repeat predictions matched a previous paper`,
         `${AI_PREDICTED_QUESTIONS_LABEL} — top 40 ranked questions to revise first`,
       ],
@@ -199,8 +199,8 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       body: `For syllabus-based prep: open ${UNIT_SEARCH_LABEL}, paste your unit, read the report, then revisit it anytime under ${INSIGHTS_LABEL}. For whole-subject revision, start on Overview, pick a subject, then jump into ${PAST_PAPERS_NAV_LABEL} from the sidebar.`,
       bullets: [
         "Overview → branch stats, subject spotlight, and semester charts",
-        `${UNIT_SEARCH_LABEL} → paste → priorities + study plan`,
-        `${INSIGHTS_LABEL} → saved reports for 7 days`,
+        `${UNIT_SEARCH_LABEL} → paste → priorities + coverage`,
+        `${INSIGHTS_LABEL} → reopen for 7 days`,
         !isAdmin && paymentsEnabled
           ? "Subscriptions → see unlocks and payments"
           : "Profile → keep university and branch correct",

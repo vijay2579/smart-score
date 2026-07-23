@@ -23,7 +23,7 @@ import "../styles/component/ReportQuestionList.scss";
 const PAYWALL_TITLE = (subject) => `Unlock full AI reports for ${subjectDisplayName(subject)}`;
 
 const PAYWALL_DESCRIPTION =
-  "See priority questions, study plans, breakdown charts, and exam strategy for this subject.";
+  "See priority questions, coverage, and breakdown charts for this subject.";
 
 function buildInsightSubject(report) {
   if (!report?.subjectId) return null;
@@ -77,10 +77,9 @@ export default function InsightReportPage() {
   const reportSections = useMemo(
     () =>
       buildReportSectionNav({
-        hasGuide: Boolean(report?.aiReport),
         paywallPreview: previewLocked,
       }),
-    [report?.aiReport, previewLocked],
+    [previewLocked],
   );
 
   const revealPaywall = useCallback(() => {
@@ -107,7 +106,7 @@ export default function InsightReportPage() {
           <div className={EMPTY_STATE}>
             <p>{errorMessage}</p>
             <p className="insights-page__empty-hint">
-              Reports expire after 7 days. Run a new search to generate a fresh one.
+              Unit reports expire after 7 days. Run a new search to generate a fresh one.
             </p>
           </div>
         )}

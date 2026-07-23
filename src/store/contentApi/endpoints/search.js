@@ -94,7 +94,6 @@ export function buildSearchEndpoints(builder) {
               extractedKeywords: row.extracted_keywords ?? [],
               priorityTopicLabels: priorityTopics.slice(0, 3).map((item) => item.topic).filter(Boolean),
               highPriorityCount: questionPriorities.filter((item) => item.tier === "high").length,
-              hasStudyPlans: Boolean(aiReport.studyPlans || aiReport.oneDayPlan || aiReport.twoDayPlan),
               expiresAt: row.expires_at,
               createdAt: row.created_at,
             };

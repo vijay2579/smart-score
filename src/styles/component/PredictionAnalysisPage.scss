@@ -8,27 +8,35 @@
   height: 100%;
 
   &__paper-bar {
-    margin: 0 0 0.75rem;
+    margin: 0 0 0.85rem;
   }
 
   &__paper-card {
     @include box.model-papers-box;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.625rem 0.75rem;
+    gap: 0.5rem;
+    padding: 0.75rem 0.85rem;
   }
 
-  &__paper-row {
+  &__paper-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 0.75rem;
+    gap: 0.55rem 0.65rem;
+    min-width: 0;
+  }
+
+  &__paper-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
     min-width: 0;
   }
 
   &__paper-label {
-    font-size: 0.625rem;
+    font-size: 0.6875rem;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -36,22 +44,53 @@
   }
 
   &__paper-picker {
-    flex: 0 1 14rem;
+    flex: 1 1 11rem;
     width: auto;
-    min-width: 10rem;
-    max-width: 16rem;
+    min-width: 9rem;
+    max-width: 15rem;
   }
 
   &__pdf-link {
+    box-sizing: border-box;
     flex-shrink: 0;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.15rem;
+    padding: 0 0.85rem;
+    border-radius: 9999px;
+    border: 1.5px dotted rgba(37, 99, 235, 0.55) !important;
+    background: rgba(255, 255, 255, 0.88);
     white-space: nowrap;
+    font-size: 0.8125rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2;
+    color: v.$blue-700 !important;
+    text-decoration: none !important;
+
+    svg {
+      height: 0.95rem;
+      width: 0.95rem;
+    }
+
+    &:hover {
+      background: #fff;
+      border-color: rgba(37, 99, 235, 0.85) !important;
+      color: v.$blue-800 !important;
+      text-decoration: none !important;
+    }
   }
 
   &__questions-btn {
-    flex-shrink: 0;
+    flex: 0 1 auto;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
+    min-height: 2.15rem;
+    padding-inline: 0.9rem;
+    font-size: 0.8125rem;
     font-weight: 700;
     white-space: nowrap;
     opacity: 1;
@@ -59,11 +98,6 @@
     &--locked {
       cursor: pointer;
       opacity: 1;
-    }
-
-    @media (max-width: 639px) {
-      white-space: normal;
-      text-align: left;
     }
   }
 
@@ -108,13 +142,31 @@
   }
 
   @media (max-width: 639px) {
+    &__paper-card {
+      gap: 0.55rem;
+      padding: 0.8rem 0.85rem;
+    }
+
+    &__paper-controls {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.55rem;
+    }
+
     &__paper-picker {
-      flex: 1 1 100%;
+      flex: 1 1 auto;
+      width: 100%;
       max-width: none;
       min-width: 0;
     }
 
-    &__questions-btn {
+    &__paper-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    &__questions-btn,
+    &__pdf-link {
       width: 100%;
       justify-content: center;
     }
@@ -1534,59 +1586,71 @@
     align-items: center;
     gap: 0.3rem;
     border-radius: 9999px;
-    border: 1px solid rgba(v.$slate-200, 0.95);
+    border: 1px solid rgba(v.$slate-300, 0.95);
     background: #fff;
-    padding: 0.25rem 0.55rem;
+    padding: 0.28rem 0.6rem;
     font-size: 0.6875rem;
     font-weight: 700;
-    color: #475569;
+    color: #64748b;
     cursor: pointer;
+    box-shadow: none;
     transition:
       border-color 0.15s ease,
       background 0.15s ease,
-      color 0.15s ease;
+      color 0.15s ease,
+      box-shadow 0.15s ease;
 
-    &:hover {
-      border-color: rgba(v.$blue-300, 0.8);
-      color: #1e293b;
+    &:hover:not(.pred-paper-toolbar__filter--active) {
+      border-color: rgba(v.$slate-400, 0.9);
+      color: #334155;
+      background: #fff;
     }
 
-    &--top40 {
-      border-color: rgba(#34d399, 0.45);
-      background: rgba(#ecfdf5, 0.95);
-      color: #047857;
-
-      .pred-paper-toolbar__filter-count {
-        background: rgba(#d1fae5, 0.95);
-      }
-
-      &.pred-paper-toolbar__filter--active {
-        border-color: rgba(#34d399, 0.7);
-        background: rgba(#d1fae5, 0.98);
-        color: #047857;
-      }
+    // Inactive tone hints only — keep fill white so selected state is obvious.
+    &--top40:not(.pred-paper-toolbar__filter--active) {
+      border-color: rgba(#34d399, 0.35);
+      color: #059669;
     }
 
-    &--remaining {
+    &--remaining:not(.pred-paper-toolbar__filter--active) {
       border-color: rgba(#f43f5e, 0.28);
-      background: rgba(#fff1f2, 0.95);
-      color: #be123c;
+      color: #e11d48;
+    }
+
+    &--top40.pred-paper-toolbar__filter--active {
+      border-color: #059669;
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      color: #fff;
+      box-shadow: 0 2px 8px -2px rgba(4, 120, 87, 0.45);
 
       .pred-paper-toolbar__filter-count {
-        background: rgba(#ffe4e6, 0.95);
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
       }
+    }
 
-      &.pred-paper-toolbar__filter--active {
-        border-color: rgba(#f43f5e, 0.45);
-        background: rgba(#ffe4e6, 0.98);
-        color: #be123c;
+    &--remaining.pred-paper-toolbar__filter--active {
+      border-color: #e11d48;
+      background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+      color: #fff;
+      box-shadow: 0 2px 8px -2px rgba(225, 29, 72, 0.4);
+
+      .pred-paper-toolbar__filter-count {
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
       }
     }
 
     &--active:not(.pred-paper-toolbar__filter--top40):not(.pred-paper-toolbar__filter--remaining) {
-      border-color: rgba(v.$blue-400, 0.85);
-      background: rgba(v.$blue-50, 0.95);
-      color: v.$blue-700;
+      border-color: v.$blue-600;
+      background: linear-gradient(135deg, v.$blue-500 0%, v.$blue-700 100%);
+      color: #fff;
+      box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.4);
+
+      .pred-paper-toolbar__filter-count {
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
+      }
     }
   }
 
@@ -1601,10 +1665,6 @@
     line-height: 1.2;
     color: inherit;
     background: rgba(v.$slate-100, 0.95);
-  }
-
-  &__filter--active &__filter-count {
-    background: rgba(#fff, 0.85);
   }
 }
 

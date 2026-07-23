@@ -134,10 +134,9 @@ export default function SyllabusSearchPage() {
   const reportSections = useMemo(
     () =>
       buildReportSectionNav({
-        hasGuide: Boolean(result?.aiReport),
         paywallPreview: previewLocked,
       }),
-    [result?.aiReport, previewLocked],
+    [previewLocked],
   );
 
   const revealPaywall = useCallback(() => {
@@ -467,7 +466,7 @@ export default function SyllabusSearchPage() {
                           pricing={pricing}
                           variant="preview"
                           title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
-                          description="See priority questions, study plans, breakdown charts, and exam strategy for this subject."
+                          description="See priority questions, coverage, and breakdown charts for this subject."
                         />
                       </div>
                     )}

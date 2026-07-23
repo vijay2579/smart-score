@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import AccordionRow from "../components/core/AccordionRow";
 import Loader from "../components/core/Loader";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
@@ -9,9 +9,21 @@ import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
-import { useGetMostAskedKeywordsQuery, useGetQuestionsByKeywordQuery } from "../store/contentApi";
+import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
+import {
+  useGetMostAppearedQuestionsQuery,
+  useGetMostAskedKeywordsQuery,
+  useGetQuestionsByKeywordQuery,
+} from "../store/contentApi";
+import { questionMatches } from "../utils/questionFilters";
 import { isSubjectPreviewLocked, shouldShowLockedSubjectPaywall } from "../utils/subjectAccessDisplay";
 import { EMPTY_STATE } from "../styles/ui";
+
+function normalizeKeyword(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
 
 function KeywordRow({
   subjectId,
@@ -24,6 +36,7 @@ function KeywordRow({
   isPaidSubject,
   pricing,
   schemeIds,
+  facetFilters,
 }) {
   const { freeQuestionsPerSection } = usePaywallSettings();
   const { data: questions = [], isFetching } = useGetQuestionsByKeywordQuery(
@@ -31,8 +44,17 @@ function KeywordRow({
     { skip: !isOpen },
   );
 
-  const visibleQuestions = hasAccess ? questions : questions.slice(0, freeQuestionsPerSection);
-  const showPaywall = shouldShowLockedSubjectPaywall(isPaidSubject && !hasAccess, questions.length > 0);
+  const matchedQuestions = useMemo(
+    () => questions.filter((question) => questionMatches(question, facetFilters)),
+    [questions, facetFilters],
+  );
+  const visibleQuestions = hasAccess
+    ? matchedQuestions
+    : matchedQuestions.slice(0, freeQuestionsPerSection);
+  const showPaywall = shouldShowLockedSubjectPaywall(
+    isPaidSubject && !hasAccess,
+    matchedQuestions.length > 0,
+  );
 
   return (
     <AccordionRow
@@ -48,9 +70,13 @@ function KeywordRow({
           <Loader label="Loading questions…" />
         </div>
       )}
-      {!isFetching && questions.length === 0 && (
+      {!isFetching && matchedQuestions.length === 0 && (
         <div className="accordion-row__state">
-          <div className={EMPTY_STATE}>No questions found for this keyword.</div>
+          <div className={EMPTY_STATE}>
+            {questions.length === 0
+              ? "No questions found for this keyword."
+              : "No questions match the selected filters."}
+          </div>
         </div>
       )}
       {!isFetching && visibleQuestions.length > 0 && (
@@ -67,17 +93,61 @@ function KeywordRow({
 
 export default function MostAskedKeywordsPage() {
   const { subject } = useSelectedSubject();
-  const { freeKeywordsCount } = usePaywallSettings();
+  const { freeKeywordsCount, freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
-  const { selectedSchemeIds } = useQuestionFilterSelections();
+  const {
+    selectedSchemeIds,
+    selectedMarks,
+    selectedTopics,
+    selectedTypes,
+    selectedAppearances,
+  } = useQuestionFilterSelections();
   const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
   const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id },
   );
+  const { data: bankQuestions = [] } = useGetMostAppearedQuestionsQuery(
+    { subjectId: subject?.id, schemeIds: selectedSchemeIds },
+    { skip: !subject?.id },
+  );
+  const facetPool = isLocked ? bankQuestions.slice(0, freeQuestionLimit) : bankQuestions;
+  const { filteredQuestions } = useFacetedQuestionFilters(facetPool);
+  const facetFilters = useMemo(
+    () => ({
+      marks: selectedMarks,
+      topics: selectedTopics,
+      types: selectedTypes,
+      appearances: selectedAppearances,
+    }),
+    [selectedMarks, selectedTopics, selectedTypes, selectedAppearances],
+  );
+  const hasFacetFilters =
+    selectedMarks.length > 0 ||
+    selectedTopics.length > 0 ||
+    selectedTypes.length > 0 ||
+    selectedAppearances.length > 0;
 
-  const visibleKeywords = isLocked ? keywords.slice(0, freeKeywordsCount) : keywords;
+  const matchingKeywords = useMemo(() => {
+    if (!hasFacetFilters) return null;
+    const set = new Set();
+    for (const question of filteredQuestions) {
+      const list = Array.isArray(question.keywords) ? question.keywords : [];
+      for (const keyword of list) {
+        const normalized = normalizeKeyword(keyword);
+        if (normalized) set.add(normalized);
+      }
+    }
+    return set;
+  }, [hasFacetFilters, filteredQuestions]);
+
+  const filteredKeywords = useMemo(() => {
+    if (!matchingKeywords) return keywords;
+    return keywords.filter((item) => matchingKeywords.has(normalizeKeyword(item.keyword)));
+  }, [keywords, matchingKeywords]);
+
+  const visibleKeywords = isLocked ? filteredKeywords.slice(0, freeKeywordsCount) : filteredKeywords;
 
   return (
     <QuestionListPageShell
@@ -85,7 +155,11 @@ export default function MostAskedKeywordsPage() {
       isLoading={isFetching}
       loadingLabel="Loading keywords…"
       noSubjectMessage="Select a subject to see its most recurring keywords."
-      emptyMessage="No keywords recorded for this subject yet."
+      emptyMessage={
+        hasFacetFilters && keywords.length > 0
+          ? "No keywords match the selected filters."
+          : "No keywords recorded for this subject yet."
+      }
       hasSourceItems={keywords.length > 0}
       hasVisibleItems={visibleKeywords.length > 0}
       footer={
@@ -117,6 +191,7 @@ export default function MostAskedKeywordsPage() {
             isPaidSubject={isPaidSubject}
             pricing={pricing}
             schemeIds={selectedSchemeIds}
+            facetFilters={facetFilters}
           />
         ))}
       </div>

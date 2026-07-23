@@ -29,6 +29,7 @@ export default function PaperPicker({
   menuClassName = "",
   /** Optional override list (e.g. only the last previous-sem paper). */
   papers: papersOverride = null,
+  clearable = true,
   emptyMessage = "No processed papers found for this subject yet.",
   placeholderWhenReady = "Pick a session or search by year",
 }) {
@@ -82,6 +83,7 @@ export default function PaperPicker({
             ? "No sessions available"
             : placeholderWhenReady,
     selectionAsPlaceholder: true,
+    clearable,
     disabled: sessionDisabled,
     openSignal,
     emptyListMessage: locked

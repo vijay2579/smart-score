@@ -1,16 +1,19 @@
 @use "../variables" as v;
 
 .report-section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   flex-shrink: 0;
   margin-bottom: 0.45rem;
   padding: 0.5rem 0.55rem 0.55rem;
   border-radius: 0.75rem;
   border: 1px solid #cbd5e1;
-  background: #f1f5f9;
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  background: rgba(248, 250, 252, 0.97);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    0 8px 18px -14px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(10px);
 
   &__label {
     margin: 0 0 0.4rem;
