@@ -2515,6 +2515,1047 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.admin_reset_user_devices(UUID) TO authenticated;
 
+-- ============================================================
+-- Admin insights — revenue, unlocks, content & prediction health
+-- ============================================================
+DROP FUNCTION IF EXISTS public.admin_get_insights_overview(UUID[], UUID[], UUID[], UUID[], INT[], TIMESTAMPTZ, TIMESTAMPTZ, INT);
+
+CREATE OR REPLACE FUNCTION public.admin_get_insights_overview(
+  p_university_ids UUID[] DEFAULT NULL,
+  p_program_ids UUID[] DEFAULT NULL,
+  p_branch_ids UUID[] DEFAULT NULL,
+  p_subject_ids UUID[] DEFAULT NULL,
+  p_semesters INT[] DEFAULT NULL,
+  p_date_from TIMESTAMPTZ DEFAULT NULL,
+  p_date_to TIMESTAMPTZ DEFAULT NULL,
+  p_hot_limit INT DEFAULT 10
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_hot_limit INT := GREATEST(COALESCE(p_hot_limit, 10), 1);
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can view insights.';
+  END IF;
+
+  RETURN (
+    WITH
+    matched_subjects AS (
+      SELECT sub.id, sub.university_id, sub.program_id, sub.branch_id
+      FROM public.subject sub
+      WHERE sub.is_active = true
+        AND (p_university_ids IS NULL OR sub.university_id = ANY(p_university_ids))
+        AND (p_program_ids IS NULL OR sub.program_id = ANY(p_program_ids))
+        AND (p_branch_ids IS NULL OR sub.branch_id = ANY(p_branch_ids))
+        AND (p_subject_ids IS NULL OR sub.id = ANY(p_subject_ids))
+        AND (
+          p_semesters IS NULL
+          OR EXISTS (
+            SELECT 1
+            FROM public.subject_alias sa
+            WHERE sa.subject_id = sub.id
+              AND sa.semester = ANY(p_semesters)
+          )
+        )
+    ),
+    matched_users AS (
+      SELECT u.id, u.current_sem, u.is_verified, u.created_at
+      FROM public.app_user u
+      WHERE COALESCE(u.is_admin, false) = false
+        AND (p_university_ids IS NULL OR u.university_id = ANY(p_university_ids))
+        AND (p_program_ids IS NULL OR u.program_id = ANY(p_program_ids))
+        AND (p_branch_ids IS NULL OR u.branch_id = ANY(p_branch_ids))
+        AND (p_semesters IS NULL OR u.current_sem = ANY(p_semesters))
+    ),
+    unlock_orders_in_range AS (
+      SELECT
+        po.id,
+        po.user_id,
+        po.amount_paid,
+        po.discount_percent,
+        po.status,
+        po.created_at,
+        date_trunc('day', po.created_at::TIMESTAMPTZ)::DATE AS day_start
+      FROM public.payment_order po
+      WHERE (p_date_from IS NULL OR po.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR po.created_at <= p_date_to)
+        AND EXISTS (
+          SELECT 1
+          FROM public.payment_order_item poi
+          JOIN matched_subjects ms ON ms.id = poi.subject_id
+          WHERE poi.payment_order_id = po.id
+        )
+    ),
+    completed_unlock_orders AS (
+      SELECT *
+      FROM unlock_orders_in_range
+      WHERE status = 'completed'
+    ),
+    unlock_items AS (
+      SELECT
+        poi.id AS item_id,
+        poi.subject_id,
+        poi.base_amount,
+        cuo.id AS order_id,
+        cuo.amount_paid,
+        cuo.discount_percent,
+        cuo.day_start,
+        ROUND(
+          (
+            poi.base_amount
+            * (100 - COALESCE(cuo.discount_percent, 0))
+            / 100.0
+          )::NUMERIC,
+          2
+        ) AS item_revenue
+      FROM public.payment_order_item poi
+      JOIN completed_unlock_orders cuo ON cuo.id = poi.payment_order_id
+      JOIN matched_subjects ms ON ms.id = poi.subject_id
+    ),
+    completed_credit_orders AS (
+      SELECT
+        sco.id,
+        sco.user_id,
+        sco.amount_paid,
+        sco.credits,
+        sco.created_at,
+        date_trunc('day', sco.created_at)::DATE AS day_start
+      FROM public.search_credit_order sco
+      WHERE sco.status = 'completed'
+        AND (p_date_from IS NULL OR sco.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR sco.created_at <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR sco.user_id IN (SELECT id FROM matched_users)
+        )
+        AND p_subject_ids IS NULL
+    ),
+    signup_rows AS (
+      SELECT
+        u.id,
+        u.created_at,
+        date_trunc('day', u.created_at::TIMESTAMPTZ)::DATE AS day_start
+      FROM matched_users u
+      WHERE (p_date_from IS NULL OR u.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR u.created_at <= p_date_to)
+        AND p_subject_ids IS NULL
+    ),
+    subject_paper_counts AS (
+      SELECT
+        ms.id AS subject_id,
+        COUNT(qp.id)::INT AS completed_paper_count
+      FROM matched_subjects ms
+      LEFT JOIN public.subject_alias sa ON sa.subject_id = ms.id
+      LEFT JOIN public.question_paper qp
+        ON qp.subject_alias_id = sa.id
+       AND qp.processing_status = 'completed'
+      GROUP BY ms.id
+    ),
+    prediction_subjects AS (
+      SELECT
+        spc.subject_id,
+        spc.completed_paper_count,
+        (
+          SELECT qp.id
+          FROM public.question_paper qp
+          JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+          WHERE sa.subject_id = spc.subject_id
+            AND qp.processing_status = 'completed'
+          ORDER BY
+            public.paper_session_sort_key(qp.year, qp.session) DESC,
+            CASE WHEN qp.exam_variant = 'REGULAR' THEN 0 ELSE 1 END,
+            qp.year DESC,
+            qp.id DESC
+          LIMIT 1
+        ) AS latest_paper_id
+      FROM subject_paper_counts spc
+      WHERE spc.completed_paper_count >= 5
+    ),
+    prediction_status_rows AS (
+      SELECT
+        ps.subject_id,
+        COALESCE(pr.status, 'none') AS report_status
+      FROM prediction_subjects ps
+      LEFT JOIN public.prediction_retrospective_report pr
+        ON pr.subject_id = ps.subject_id
+       AND pr.scheme_key = ''
+       AND pr.latest_paper_id = ps.latest_paper_id
+    ),
+    -- AI extraction spend: catalog filters only (uni/program/branch/subject/sem).
+    -- Commerce date range is ignored — paper extraction usually happens outside
+    -- the same windows as unlocks/signups, so a 90-day revenue filter often
+    -- made this series look empty even when historical costs exist.
+    ai_cost_rows AS (
+      SELECT
+        aer.id,
+        COALESCE(aer.estimated_cost, 0)::NUMERIC AS estimated_cost,
+        COALESCE(aer.input_tokens, 0) AS input_tokens,
+        COALESCE(aer.output_tokens, 0) AS output_tokens,
+        COALESCE(NULLIF(TRIM(aer.model_name), ''), 'Unknown') AS model_name,
+        COALESCE(NULLIF(TRIM(aer.provider), ''), 'Unknown') AS provider,
+        aer.created_at,
+        date_trunc('day', COALESCE(aer.created_at, NOW())::TIMESTAMPTZ)::DATE AS day_start
+      FROM public.ai_extraction_result aer
+      LEFT JOIN public.question_paper qp ON qp.id = aer.question_paper_id
+      LEFT JOIN public.subject_alias sa ON sa.id = qp.subject_alias_id
+      LEFT JOIN public.subject sub ON sub.id = sa.subject_id
+      WHERE (
+          p_university_ids IS NULL
+          AND p_program_ids IS NULL
+          AND p_branch_ids IS NULL
+          AND p_subject_ids IS NULL
+          AND p_semesters IS NULL
+        )
+        OR (
+          sub.id IS NOT NULL
+          AND (p_university_ids IS NULL OR sub.university_id = ANY(p_university_ids))
+          AND (p_program_ids IS NULL OR sub.program_id = ANY(p_program_ids))
+          AND (p_branch_ids IS NULL OR sub.branch_id = ANY(p_branch_ids))
+          AND (p_subject_ids IS NULL OR sub.id = ANY(p_subject_ids))
+          AND (p_semesters IS NULL OR sa.semester = ANY(p_semesters))
+        )
+    ),
+    feedback_rows AS (
+      SELECT
+        f.id,
+        f.category,
+        f.created_at,
+        date_trunc('day', f.created_at)::DATE AS day_start
+      FROM public.user_feedback f
+      WHERE (p_date_from IS NULL OR f.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR f.created_at <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR f.user_id IN (SELECT id FROM matched_users)
+        )
+        AND p_subject_ids IS NULL
+    ),
+    payment_query_rows AS (
+      SELECT
+        pq.id,
+        pq.category,
+        pq.status,
+        pq.created_at,
+        date_trunc('day', pq.created_at)::DATE AS day_start
+      FROM public.user_payment_query pq
+      WHERE (p_date_from IS NULL OR pq.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR pq.created_at <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR pq.user_id IN (SELECT id FROM matched_users)
+        )
+        AND p_subject_ids IS NULL
+    ),
+    bookmark_rows AS (
+      SELECT
+        ub.id,
+        ub.created_at,
+        date_trunc('day', ub.created_at::TIMESTAMPTZ)::DATE AS day_start,
+        br.id AS branch_id,
+        br.name AS branch_name
+      FROM public.user_bookmark ub
+      JOIN public.question q ON q.id = ub.question_id
+      JOIN public.topic t ON t.id = q.topic_id
+      JOIN matched_subjects ms ON ms.id = t.subject_id
+      JOIN public.subject sub ON sub.id = ms.id
+      JOIN public.branch br ON br.id = sub.branch_id
+      WHERE (p_date_from IS NULL OR ub.created_at::TIMESTAMPTZ >= p_date_from)
+        AND (p_date_to IS NULL OR ub.created_at::TIMESTAMPTZ <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR ub.user_id IN (SELECT id FROM matched_users)
+        )
+    ),
+    search_rows AS (
+      SELECT
+        ssr.id,
+        ssr.subject_id,
+        ssr.created_at,
+        date_trunc('day', ssr.created_at)::DATE AS day_start
+      FROM public.syllabus_search_report ssr
+      JOIN matched_subjects ms ON ms.id = ssr.subject_id
+      WHERE (p_date_from IS NULL OR ssr.created_at >= p_date_from)
+        AND (p_date_to IS NULL OR ssr.created_at <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR ssr.user_id IN (SELECT id FROM matched_users)
+        )
+    ),
+    progress_rows AS (
+      SELECT
+        up.id,
+        up.status,
+        up.last_accessed_at,
+        date_trunc('day', up.last_accessed_at::TIMESTAMPTZ)::DATE AS day_start
+      FROM public.user_progress up
+      JOIN public.question q ON q.id = up.question_id
+      JOIN public.topic t ON t.id = q.topic_id
+      JOIN matched_subjects ms ON ms.id = t.subject_id
+      WHERE (p_date_from IS NULL OR up.last_accessed_at::TIMESTAMPTZ >= p_date_from)
+        AND (p_date_to IS NULL OR up.last_accessed_at::TIMESTAMPTZ <= p_date_to)
+        AND (
+          (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+          OR up.user_id IN (SELECT id FROM matched_users)
+        )
+    ),
+    model_slots AS (
+      SELECT
+        mq.subject_id,
+        COUNT(*) FILTER (WHERE mq.status = 'ready')::INT AS ready_count,
+        COUNT(*) FILTER (WHERE mq.status = 'failed')::INT AS failed_count,
+        COUNT(*) FILTER (WHERE mq.status = 'generating')::INT AS generating_count
+      FROM public.model_question_paper mq
+      JOIN matched_subjects ms ON ms.id = mq.subject_id
+      GROUP BY mq.subject_id
+    ),
+    model_status_rows AS (
+      SELECT
+        ps.subject_id,
+        CASE
+          WHEN COALESCE(m.ready_count, 0) >= 1 THEN 'ready'
+          WHEN COALESCE(m.failed_count, 0) > 0 THEN 'failed'
+          WHEN COALESCE(m.generating_count, 0) > 0 THEN 'generating'
+          ELSE 'none'
+        END AS report_status
+      FROM prediction_subjects ps
+      LEFT JOIN model_slots m ON m.subject_id = ps.subject_id
+    ),
+    marks_ready_rates AS (
+      SELECT
+        ps.subject_id,
+        (
+          SELECT (tier->>'marks_rate')::INT
+          FROM jsonb_array_elements(
+            COALESCE(pr.stats_analysis->'study_depth_report'->'tiers', '[]'::jsonb)
+          ) AS tier
+          WHERE COALESCE((tier->>'study_question_count')::INT, 0) = 40
+          LIMIT 1
+        ) AS hit_rate
+      FROM prediction_subjects ps
+      JOIN public.prediction_retrospective_report pr
+        ON pr.subject_id = ps.subject_id
+       AND pr.scheme_key = ''
+       AND pr.latest_paper_id = ps.latest_paper_id
+       AND pr.status = 'ready'
+    ),
+    kpi AS (
+      SELECT jsonb_build_object(
+        'unlock_revenue', COALESCE((SELECT SUM(item_revenue) FROM unlock_items), 0),
+        'credit_revenue', COALESCE((SELECT SUM(amount_paid) FROM completed_credit_orders), 0),
+        'revenue', COALESCE((SELECT SUM(item_revenue) FROM unlock_items), 0)
+          + COALESCE((SELECT SUM(amount_paid) FROM completed_credit_orders), 0),
+        'unlocks_sold', COALESCE((SELECT COUNT(*)::INT FROM unlock_items), 0),
+        'completed_orders', COALESCE((SELECT COUNT(*)::INT FROM completed_unlock_orders), 0)
+          + COALESCE((SELECT COUNT(*)::INT FROM completed_credit_orders), 0),
+        'paying_users', COALESCE(
+          (
+            SELECT COUNT(DISTINCT user_id)::INT
+            FROM (
+              SELECT user_id FROM completed_unlock_orders
+              UNION
+              SELECT user_id FROM completed_credit_orders
+            ) payers
+          ),
+          0
+        ),
+        'signups', COALESCE((SELECT COUNT(*)::INT FROM signup_rows), 0),
+        'students', COALESCE((SELECT COUNT(*)::INT FROM matched_users), 0),
+        'verified_students', COALESCE(
+          (SELECT COUNT(*)::INT FROM matched_users WHERE is_verified = true),
+          0
+        ),
+        'subjects', COALESCE((SELECT COUNT(*)::INT FROM matched_subjects), 0),
+        'prediction_eligible', COALESCE((SELECT COUNT(*)::INT FROM prediction_subjects), 0),
+        'prediction_ready', COALESCE(
+          (SELECT COUNT(*)::INT FROM prediction_status_rows WHERE report_status = 'ready'),
+          0
+        ),
+        'model_ready', COALESCE(
+          (SELECT COUNT(*)::INT FROM model_status_rows WHERE report_status = 'ready'),
+          0
+        ),
+        'completed_papers', COALESCE(
+          (SELECT SUM(completed_paper_count)::INT FROM subject_paper_counts),
+          0
+        ),
+        'ai_cost_total', COALESCE((SELECT SUM(estimated_cost) FROM ai_cost_rows), 0),
+        'ai_extractions', COALESCE((SELECT COUNT(*)::INT FROM ai_cost_rows), 0),
+        'ai_input_tokens', COALESCE((SELECT SUM(input_tokens)::BIGINT FROM ai_cost_rows), 0),
+        'ai_output_tokens', COALESCE((SELECT SUM(output_tokens)::BIGINT FROM ai_cost_rows), 0),
+        'feedback_count', COALESCE((SELECT COUNT(*)::INT FROM feedback_rows), 0),
+        'payment_queries_open', COALESCE(
+          (
+            SELECT COUNT(*)::INT
+            FROM payment_query_rows
+            WHERE status IN ('pending', 'in_progress')
+          ),
+          0
+        ),
+        'bookmarks', COALESCE((SELECT COUNT(*)::INT FROM bookmark_rows), 0),
+        'searches', COALESCE((SELECT COUNT(*)::INT FROM search_rows), 0),
+        'progress_entries', COALESCE((SELECT COUNT(*)::INT FROM progress_rows), 0),
+        'credits_sold', COALESCE(
+          (SELECT SUM(credits)::INT FROM completed_credit_orders),
+          0
+        )
+      ) AS payload
+    ),
+    ai_cost_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'cost', cost,
+            'extractions', extractions,
+            'input_tokens', input_tokens,
+            'output_tokens', output_tokens
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          day_start,
+          COALESCE(SUM(estimated_cost), 0)::NUMERIC AS cost,
+          COUNT(*)::INT AS extractions,
+          COALESCE(SUM(input_tokens), 0)::BIGINT AS input_tokens,
+          COALESCE(SUM(output_tokens), 0)::BIGINT AS output_tokens
+        FROM ai_cost_rows
+        GROUP BY day_start
+      ) days
+    ),
+    revenue_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'unlock_revenue', unlock_revenue,
+            'credit_revenue', credit_revenue,
+            'total', unlock_revenue + credit_revenue
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          day_start,
+          SUM(unlock_revenue)::NUMERIC AS unlock_revenue,
+          SUM(credit_revenue)::NUMERIC AS credit_revenue
+        FROM (
+          SELECT day_start, item_revenue AS unlock_revenue, 0::NUMERIC AS credit_revenue
+          FROM unlock_items
+          UNION ALL
+          SELECT day_start, 0::NUMERIC, amount_paid
+          FROM completed_credit_orders
+        ) blended
+        GROUP BY day_start
+      ) days
+    ),
+    hot_subjects AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'subject_id', subject_id,
+            'subject_name', subject_name,
+            'canonical_name', canonical_name,
+            'branch_name', branch_name,
+            'unlock_count', unlock_count,
+            'revenue', revenue
+          )
+          ORDER BY unlock_count DESC, revenue DESC, subject_name
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          ui.subject_id,
+          COALESCE(sub.full_name, sub.canonical_name) AS subject_name,
+          sub.canonical_name,
+          br.name AS branch_name,
+          COUNT(*)::INT AS unlock_count,
+          COALESCE(SUM(ui.item_revenue), 0)::NUMERIC AS revenue
+        FROM unlock_items ui
+        JOIN public.subject sub ON sub.id = ui.subject_id
+        JOIN public.branch br ON br.id = sub.branch_id
+        GROUP BY ui.subject_id, sub.full_name, sub.canonical_name, br.name
+        ORDER BY unlock_count DESC, revenue DESC, subject_name
+        LIMIT v_hot_limit
+      ) ranked
+    ),
+    unlocks_by_branch AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'branch_id', branch_id,
+            'branch_name', branch_name,
+            'unlock_count', unlock_count,
+            'revenue', revenue
+          )
+          ORDER BY revenue DESC, unlock_count DESC, branch_name
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          br.id AS branch_id,
+          br.name AS branch_name,
+          COUNT(*)::INT AS unlock_count,
+          COALESCE(SUM(ui.item_revenue), 0)::NUMERIC AS revenue
+        FROM unlock_items ui
+        JOIN public.subject sub ON sub.id = ui.subject_id
+        JOIN public.branch br ON br.id = sub.branch_id
+        GROUP BY br.id, br.name
+      ) grouped
+    ),
+    signups_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'signups', signups
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT day_start, COUNT(*)::INT AS signups
+        FROM signup_rows
+        GROUP BY day_start
+      ) days
+    ),
+    order_status_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'status', status,
+            'label', INITCAP(status),
+            'count', order_count
+          )
+          ORDER BY order_count DESC, status
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT status, COUNT(*)::INT AS order_count
+        FROM unlock_orders_in_range
+        GROUP BY status
+      ) grouped
+    ),
+    discount_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'discount_percent', discount_percent,
+            'label', CASE
+              WHEN discount_percent = 0 THEN 'No discount'
+              ELSE discount_percent::TEXT || '%'
+            END,
+            'order_count', order_count,
+            'revenue', revenue
+          )
+          ORDER BY discount_percent
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          COALESCE(discount_percent, 0)::NUMERIC AS discount_percent,
+          COUNT(*)::INT AS order_count,
+          COALESCE(SUM(amount_paid), 0)::NUMERIC AS revenue
+        FROM completed_unlock_orders
+        GROUP BY COALESCE(discount_percent, 0)
+      ) grouped
+    ),
+    users_by_semester AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'semester', semester,
+            'label', 'Sem ' || semester::TEXT,
+            'students', student_count
+          )
+          ORDER BY semester
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          COALESCE(current_sem, 0)::INT AS semester,
+          COUNT(*)::INT AS student_count
+        FROM matched_users
+        WHERE p_subject_ids IS NULL
+        GROUP BY COALESCE(current_sem, 0)
+      ) grouped
+    ),
+    verification_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'key', key,
+            'label', label,
+            'count', student_count
+          )
+          ORDER BY key
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          CASE WHEN is_verified THEN 'verified' ELSE 'unverified' END AS key,
+          CASE WHEN is_verified THEN 'Verified' ELSE 'Unverified' END AS label,
+          COUNT(*)::INT AS student_count
+        FROM matched_users
+        WHERE p_subject_ids IS NULL
+        GROUP BY is_verified
+      ) grouped
+    ),
+    papers_by_semester AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'semester', semester,
+            'label', 'Sem ' || semester::TEXT,
+            'papers', paper_count,
+            'subjects', subject_count
+          )
+          ORDER BY semester
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          sa.semester,
+          COUNT(DISTINCT qp.id)::INT AS paper_count,
+          COUNT(DISTINCT sa.subject_id)::INT AS subject_count
+        FROM matched_subjects ms
+        JOIN public.subject_alias sa ON sa.subject_id = ms.id
+        JOIN public.question_paper qp ON qp.subject_alias_id = sa.id
+        WHERE qp.processing_status = 'completed'
+          AND (p_semesters IS NULL OR sa.semester = ANY(p_semesters))
+        GROUP BY sa.semester
+      ) grouped
+    ),
+    paper_depth_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'key', band_key,
+            'label', band_label,
+            'count', subject_count
+          )
+          ORDER BY sort_order
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          band_key,
+          band_label,
+          sort_order,
+          COUNT(*)::INT AS subject_count
+        FROM (
+          SELECT
+            CASE
+              WHEN completed_paper_count = 0 THEN 'none'
+              WHEN completed_paper_count <= 4 THEN 'thin'
+              ELSE 'ready'
+            END AS band_key,
+            CASE
+              WHEN completed_paper_count = 0 THEN 'No papers'
+              WHEN completed_paper_count <= 4 THEN '1–4 papers'
+              ELSE '5+ papers'
+            END AS band_label,
+            CASE
+              WHEN completed_paper_count = 0 THEN 1
+              WHEN completed_paper_count <= 4 THEN 2
+              ELSE 3
+            END AS sort_order
+          FROM subject_paper_counts
+        ) banded
+        GROUP BY band_key, band_label, sort_order
+      ) grouped
+    ),
+    prediction_coverage AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'status', status_key,
+            'label', status_label,
+            'count', subject_count
+          )
+          ORDER BY sort_order
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          status_key,
+          status_label,
+          sort_order,
+          COUNT(*)::INT AS subject_count
+        FROM (
+          SELECT
+            CASE
+              WHEN report_status = 'ready' THEN 'ready'
+              WHEN report_status = 'failed' THEN 'failed'
+              WHEN report_status = 'generating' THEN 'generating'
+              ELSE 'none'
+            END AS status_key,
+            CASE
+              WHEN report_status = 'ready' THEN 'Ready'
+              WHEN report_status = 'failed' THEN 'Failed'
+              WHEN report_status = 'generating' THEN 'Generating'
+              ELSE 'Not generated'
+            END AS status_label,
+            CASE
+              WHEN report_status = 'ready' THEN 1
+              WHEN report_status = 'generating' THEN 2
+              WHEN report_status = 'failed' THEN 3
+              ELSE 4
+            END AS sort_order
+          FROM prediction_status_rows
+        ) normalized
+        GROUP BY status_key, status_label, sort_order
+      ) grouped
+    ),
+    ratings_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'rating', rating,
+            'label', rating::TEXT || '★',
+            'count', rating_count
+          )
+          ORDER BY rating
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          r.rating::INT AS rating,
+          COUNT(*)::INT AS rating_count
+        FROM public.user_app_rating r
+        WHERE (p_date_from IS NULL OR r.created_at >= p_date_from)
+          AND (p_date_to IS NULL OR r.created_at <= p_date_to)
+          AND (
+            (p_university_ids IS NULL AND p_program_ids IS NULL AND p_branch_ids IS NULL AND p_semesters IS NULL)
+            OR r.user_id IN (SELECT id FROM matched_users)
+          )
+          AND p_subject_ids IS NULL
+        GROUP BY r.rating
+      ) grouped
+    ),
+    marks_covered_histogram AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'key', band_key,
+            'label', band_label,
+            'count', subject_count
+          )
+          ORDER BY sort_order
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          band_key,
+          band_label,
+          sort_order,
+          COUNT(*)::INT AS subject_count
+        FROM (
+          SELECT
+            CASE
+              WHEN hit_rate IS NULL THEN 'unknown'
+              WHEN hit_rate <= 20 THEN '0-20'
+              WHEN hit_rate <= 40 THEN '21-40'
+              WHEN hit_rate <= 60 THEN '41-60'
+              WHEN hit_rate <= 80 THEN '61-80'
+              ELSE '81-100'
+            END AS band_key,
+            CASE
+              WHEN hit_rate IS NULL THEN 'Unknown'
+              WHEN hit_rate <= 20 THEN '0–20%'
+              WHEN hit_rate <= 40 THEN '21–40%'
+              WHEN hit_rate <= 60 THEN '41–60%'
+              WHEN hit_rate <= 80 THEN '61–80%'
+              ELSE '81–100%'
+            END AS band_label,
+            CASE
+              WHEN hit_rate IS NULL THEN 6
+              WHEN hit_rate <= 20 THEN 1
+              WHEN hit_rate <= 40 THEN 2
+              WHEN hit_rate <= 60 THEN 3
+              WHEN hit_rate <= 80 THEN 4
+              ELSE 5
+            END AS sort_order
+          FROM marks_ready_rates
+        ) banded
+        GROUP BY band_key, band_label, sort_order
+      ) grouped
+    ),
+    model_paper_coverage AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'status', status_key,
+            'label', status_label,
+            'count', subject_count
+          )
+          ORDER BY sort_order
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          status_key,
+          status_label,
+          sort_order,
+          COUNT(*)::INT AS subject_count
+        FROM (
+          SELECT
+            CASE
+              WHEN report_status = 'ready' THEN 'ready'
+              WHEN report_status = 'failed' THEN 'failed'
+              WHEN report_status = 'generating' THEN 'generating'
+              ELSE 'none'
+            END AS status_key,
+            CASE
+              WHEN report_status = 'ready' THEN 'Ready'
+              WHEN report_status = 'failed' THEN 'Failed'
+              WHEN report_status = 'generating' THEN 'Generating'
+              ELSE 'Not generated'
+            END AS status_label,
+            CASE
+              WHEN report_status = 'ready' THEN 1
+              WHEN report_status = 'generating' THEN 2
+              WHEN report_status = 'failed' THEN 3
+              ELSE 4
+            END AS sort_order
+          FROM model_status_rows
+        ) normalized
+        GROUP BY status_key, status_label, sort_order
+      ) grouped
+    ),
+    feedback_by_category AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'key', category,
+            'label', INITCAP(REPLACE(category, '_', ' ')),
+            'count', feedback_count
+          )
+          ORDER BY feedback_count DESC, category
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT category, COUNT(*)::INT AS feedback_count
+        FROM feedback_rows
+        GROUP BY category
+      ) grouped
+    ),
+    feedback_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'count', feedback_count
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT day_start, COUNT(*)::INT AS feedback_count
+        FROM feedback_rows
+        GROUP BY day_start
+      ) days
+    ),
+    payment_query_status_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'status', status,
+            'label', INITCAP(REPLACE(status, '_', ' ')),
+            'count', query_count
+          )
+          ORDER BY query_count DESC, status
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT status, COUNT(*)::INT AS query_count
+        FROM payment_query_rows
+        GROUP BY status
+      ) grouped
+    ),
+    payment_query_category_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'key', category,
+            'label', INITCAP(REPLACE(category, '_', ' ')),
+            'count', query_count
+          )
+          ORDER BY query_count DESC, category
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT category, COUNT(*)::INT AS query_count
+        FROM payment_query_rows
+        GROUP BY category
+      ) grouped
+    ),
+    bookmarks_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'count', bookmark_count
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT day_start, COUNT(*)::INT AS bookmark_count
+        FROM bookmark_rows
+        GROUP BY day_start
+      ) days
+    ),
+    bookmarks_by_branch AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'branch_id', branch_id,
+            'branch_name', branch_name,
+            'label', branch_name,
+            'count', bookmark_count
+          )
+          ORDER BY bookmark_count DESC, branch_name
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT branch_id, branch_name, COUNT(*)::INT AS bookmark_count
+        FROM bookmark_rows
+        GROUP BY branch_id, branch_name
+      ) grouped
+    ),
+    search_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'searches', search_count
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT day_start, COUNT(*)::INT AS search_count
+        FROM search_rows
+        GROUP BY day_start
+      ) days
+    ),
+    credit_pack_trend AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'period', to_char(day_start, 'YYYY-MM-DD'),
+            'label', to_char(day_start, 'DD Mon'),
+            'packs', pack_count,
+            'credits_sold', credits_sold,
+            'revenue', revenue
+          )
+          ORDER BY day_start
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT
+          day_start,
+          COUNT(*)::INT AS pack_count,
+          COALESCE(SUM(credits), 0)::INT AS credits_sold,
+          COALESCE(SUM(amount_paid), 0)::NUMERIC AS revenue
+        FROM completed_credit_orders
+        GROUP BY day_start
+      ) days
+    ),
+    progress_status_mix AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'status', status,
+            'label', INITCAP(status),
+            'count', progress_count
+          )
+          ORDER BY
+            CASE status
+              WHEN 'viewed' THEN 1
+              WHEN 'practiced' THEN 2
+              WHEN 'mastered' THEN 3
+              ELSE 4
+            END
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM (
+        SELECT status, COUNT(*)::INT AS progress_count
+        FROM progress_rows
+        GROUP BY status
+      ) grouped
+    )
+    SELECT jsonb_build_object(
+      'kpis', (SELECT payload FROM kpi),
+      'revenue_trend', (SELECT payload FROM revenue_trend),
+      'hot_subjects', (SELECT payload FROM hot_subjects),
+      'unlocks_by_branch', (SELECT payload FROM unlocks_by_branch),
+      'signups_trend', (SELECT payload FROM signups_trend),
+      'order_status_mix', (SELECT payload FROM order_status_mix),
+      'discount_mix', (SELECT payload FROM discount_mix),
+      'users_by_semester', (SELECT payload FROM users_by_semester),
+      'verification_mix', (SELECT payload FROM verification_mix),
+      'papers_by_semester', (SELECT payload FROM papers_by_semester),
+      'paper_depth_mix', (SELECT payload FROM paper_depth_mix),
+      'prediction_coverage', (SELECT payload FROM prediction_coverage),
+      'ratings_mix', (SELECT payload FROM ratings_mix),
+      'ai_cost_trend', (SELECT payload FROM ai_cost_trend),
+      'marks_covered_histogram', (SELECT payload FROM marks_covered_histogram),
+      'model_paper_coverage', (SELECT payload FROM model_paper_coverage),
+      'feedback_by_category', (SELECT payload FROM feedback_by_category),
+      'feedback_trend', (SELECT payload FROM feedback_trend),
+      'payment_query_status_mix', (SELECT payload FROM payment_query_status_mix),
+      'payment_query_category_mix', (SELECT payload FROM payment_query_category_mix),
+      'bookmarks_trend', (SELECT payload FROM bookmarks_trend),
+      'bookmarks_by_branch', (SELECT payload FROM bookmarks_by_branch),
+      'search_trend', (SELECT payload FROM search_trend),
+      'credit_pack_trend', (SELECT payload FROM credit_pack_trend),
+      'progress_status_mix', (SELECT payload FROM progress_status_mix)
+    )
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_get_insights_overview(UUID[], UUID[], UUID[], UUID[], INT[], TIMESTAMPTZ, TIMESTAMPTZ, INT) TO authenticated;
+
 
 -- ============================================================
 -- (f) Seed the first admin

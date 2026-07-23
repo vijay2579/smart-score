@@ -8,6 +8,7 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminUsers",
   "AdminPayments",
   "AdminCreditPayments",
+  "AdminInsights",
   "SearchCredits",
   "MyPayments",
   "MyCreditPayments",

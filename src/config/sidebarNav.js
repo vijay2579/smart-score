@@ -64,6 +64,7 @@ export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);
 export const AI_INSIGHT_PATHS = AI_INSIGHT_NAV_ITEMS.map((item) => item.to);
 
 export const ADMIN_COMMERCE_NAV_ITEMS = [
+  { to: ROUTES.adminInsights, label: "Insights", icon: ChartIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },
 ];

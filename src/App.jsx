@@ -47,6 +47,7 @@ const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
 const AdminAiToolsPage = lazy(() => import("./pages/admin/AdminAiToolsPage"));
 const AdminPaperPredictionsPage = lazy(() => import("./pages/admin/AdminPaperPredictionsPage"));
+const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -197,7 +198,7 @@ function AppRoutes() {
             {/* /admin alone is easy to type/guess — alias it to the
                 actual admin page instead of falling through to the
                 catch-all route below (which would bounce to /dashboard). */}
-            <Route path="/admin" element={<Navigate to={ROUTES.adminPayments} replace />} />
+            <Route path="/admin" element={<Navigate to={ROUTES.adminInsights} replace />} />
             <Route
               path={ROUTES.adminUsers}
               element={
@@ -235,6 +236,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminPaperPredictionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminInsights}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminInsightsPage />
                 </Suspense>
               }
             />

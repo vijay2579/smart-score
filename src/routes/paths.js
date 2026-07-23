@@ -18,6 +18,7 @@ export const ROUTES = {
   adminCreditPayments: "/admin/credit-payments",
   adminAiTools: "/admin/ai-tools",
   adminPaperPredictions: "/admin/paper-predictions",
+  adminInsights: "/admin/insights",
   feedback: "/feedback",
   privacyPolicy: "/privacy-policy",
   terms: "/terms",

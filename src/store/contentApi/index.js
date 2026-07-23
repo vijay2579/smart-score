@@ -87,4 +87,5 @@ export const {
   useClearAdminPredictionReportMutation,
   useClearAllAdminPredictionReportsMutation,
   useGetAdminModelPaperCandidatesQuery,
+  useGetAdminInsightsOverviewQuery,
 } = contentApi;

@@ -316,5 +316,40 @@ export function buildAdminEndpoints(builder) {
       },
       providesTags: [{ type: "ModelPapers", id: "ADMIN_CANDIDATES" }],
     }),
+
+    getAdminInsightsOverview: builder.query({
+      async queryFn({
+        universityIds,
+        programIds,
+        branchIds,
+        subjectIds,
+        semesters,
+        dateFrom,
+        dateTo,
+        hotLimit = 10,
+      } = {}) {
+        const { data, error } = await supabase.rpc("admin_get_insights_overview", {
+          p_university_ids: universityIds?.length ? universityIds : null,
+          p_program_ids: programIds?.length ? programIds : null,
+          p_branch_ids: branchIds?.length ? branchIds : null,
+          p_subject_ids: subjectIds?.length ? subjectIds : null,
+          p_semesters: semesters?.length ? semesters.map(Number) : null,
+          p_date_from: dateFrom || null,
+          p_date_to: dateTo || null,
+          p_hot_limit: hotLimit,
+        });
+        if (error) return { error };
+        return {
+          data: data ?? {
+            kpis: {},
+            revenue_trend: [],
+            hot_subjects: [],
+            unlocks_by_branch: [],
+            signups_trend: [],
+          },
+        };
+      },
+      providesTags: [{ type: "AdminInsights", id: "OVERVIEW" }],
+    }),
   };
 }
