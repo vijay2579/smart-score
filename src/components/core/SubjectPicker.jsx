@@ -106,10 +106,10 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   );
 
   function handleSemesterChange(option) {
-    const nextSemester = option?.value ?? null;
+    const nextSemester = option?.value != null ? Number(option.value) : null;
     setSemester(nextSemester);
     // A subject picked under a different semester step no longer applies.
-    if (subject && subject.semester !== nextSemester) {
+    if (subject && Number(subject.semester) !== nextSemester) {
       setSubject(null);
       onChange?.(null);
     }
@@ -120,8 +120,8 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
 
   function handleChange(nextSubject) {
     setSubject(nextSubject ?? null);
-    if (nextSubject && typeof nextSubject.semester === "number") {
-      setSemester(nextSubject.semester);
+    if (nextSubject && nextSubject.semester != null) {
+      setSemester(Number(nextSubject.semester));
     }
     onChange?.(nextSubject ?? null);
   }

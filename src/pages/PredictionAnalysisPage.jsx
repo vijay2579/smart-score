@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AppButton from "../components/core/AppButton";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import PaperPicker from "../components/core/PaperPicker";
@@ -154,9 +154,10 @@ export default function PredictionAnalysisPage() {
     generatingStartedAt,
   } = usePredictionAnalysisGenerate();
 
-  // Prefer previous-semester subjects when the profile is in semester 2+,
-  // but never hard-block semester 1 (or missing previous-sem catalog) —
-  // "previous paper" still means the latest completed exam for the subject.
+  // Default the picker to the previous semester when the profile is in
+  // semester 2+ (once per visit). Students can still switch to any other
+  // semester — including the current one — to run previous-paper prediction
+  // against that subject's latest completed exam.
   const previousSem =
     Number.isFinite(Number(profile?.current_sem)) && Number(profile.current_sem) > 1
       ? Number(profile.current_sem) - 1
@@ -168,23 +169,20 @@ export default function PredictionAnalysisPage() {
   );
   const previousSemAvailable =
     previousSem != null && semesterOptions.some((sem) => Number(sem) === previousSem);
+  const didPreferPreviousSem = useRef(false);
 
   useEffect(() => {
-    if (!previousSemAvailable) return;
+    if (!previousSemAvailable || didPreferPreviousSem.current) return;
+    didPreferPreviousSem.current = true;
 
-    if (semester !== previousSem) {
+    // Only suggest previous semester when the picker is empty — never override
+    // a semester/subject the student already chose (e.g. Semester 5).
+    if (semester == null) {
       setSemester(previousSem);
     }
-    if (subject && Number(subject.semester) !== previousSem) {
-      setSubject(null);
-    }
-  }, [previousSemAvailable, previousSem, semester, subject, setSemester, setSubject]);
+  }, [previousSemAvailable, previousSem, semester, setSemester]);
 
-  const subjectSemester = Number(subject?.semester ?? semester);
-  const isEligibleSubject =
-    Boolean(subject) &&
-    (!previousSemAvailable ||
-      (Number.isFinite(subjectSemester) && subjectSemester === previousSem));
+  const isEligibleSubject = Boolean(subject);
 
   const { data: completedPapers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(
     subject?.id,
@@ -217,24 +215,7 @@ export default function PredictionAnalysisPage() {
   const hasPreviousPaper = Boolean(selectedPaper?.id);
   const paperLabel = selectedPaper ? formatPaperLabel(selectedPaper) : "";
 
-  const gateMessage = useMemo(() => {
-    if (!subject || !previousSemAvailable) return null;
-
-    if (!isEligibleSubject) {
-      return {
-        title: `Select a Semester ${previousSem} subject`,
-        message: `When your profile is in Semester ${Number(profile?.current_sem)}, this page prefers Semester ${previousSem} subjects so you can score predictions against that completed exam paper.`,
-      };
-    }
-
-    return null;
-  }, [
-    subject,
-    previousSem,
-    previousSemAvailable,
-    isEligibleSubject,
-    profile?.current_sem,
-  ]);
+  const gateMessage = null;
 
   const hasEnoughPapers = hasEnoughDataForPredictedExam(completedPapers.length);
   const insufficientDataMessage =
@@ -377,7 +358,7 @@ export default function PredictionAnalysisPage() {
             }
             noSubjectMessage={
               previousSemAvailable
-                ? `Select a Semester ${previousSem} subject to generate previous-paper predictions.`
+                ? `Select a subject to generate previous-paper predictions. Semester ${previousSem} is suggested from your profile.`
                 : "Select a subject with a completed exam paper to generate previous-paper predictions."
             }
             emptyMessage={pagePlaceholder}

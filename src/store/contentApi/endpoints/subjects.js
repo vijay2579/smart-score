@@ -103,13 +103,31 @@ export function buildSubjectEndpoints(builder) {
         const { data, error } = await request;
         if (error) return { error };
 
-        const rows = (data ?? []).map((subject) => ({
-          id: subject.id,
-          canonical_name: subject.canonical_name,
-          full_name: subject.full_name,
-          branch_id: subject.branch_id,
-          semester: subject.subject_alias?.[0]?.semester ?? null,
-        }));
+        const rows = (data ?? []).map((subject) => {
+          const aliases = Array.isArray(subject.subject_alias)
+            ? subject.subject_alias
+            : subject.subject_alias
+              ? [subject.subject_alias]
+              : [];
+          const matchedAlias =
+            semester != null
+              ? aliases.find((alias) => Number(alias.semester) === Number(semester))
+              : aliases[0];
+          return {
+            id: subject.id,
+            canonical_name: subject.canonical_name,
+            full_name: subject.full_name,
+            branch_id: subject.branch_id,
+            // Prefer the semester the picker filtered by so selection isn't
+            // cleared when subject_alias[0] is a different semester/scheme.
+            semester:
+              semester != null
+                ? Number(semester)
+                : matchedAlias?.semester != null
+                  ? Number(matchedAlias.semester)
+                  : null,
+          };
+        });
         return { data: rows };
       },
     }),
