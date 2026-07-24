@@ -39,6 +39,20 @@ export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
     );
   }
 
+  if (variant === "nav") {
+    return (
+      <button
+        type="button"
+        className="app-header__nav-link"
+        aria-controls="feedback-widget-panel"
+        data-tour="header-feedback"
+        onClick={handleClick}
+      >
+        Feedback
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"

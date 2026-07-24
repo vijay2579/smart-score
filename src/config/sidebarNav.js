@@ -27,6 +27,7 @@ import {
   RepeatIcon,
   ResultIcon,
   SearchIcon,
+  SettingsIcon,
   TargetIcon,
   TopicIcon,
   UsersIcon,
@@ -74,6 +75,7 @@ export const ADMIN_COMMERCE_NAV_ITEMS = [
   { to: ROUTES.adminInsights, label: "Insights", icon: ChartIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },
+  { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
 ];
 
 export const ADMIN_CONTENT_NAV_ITEMS = [

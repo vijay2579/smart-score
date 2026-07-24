@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
-import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import LegalLinkButton from "../legal/LegalLinkButton";
 import "../../styles/core/Sidebar.scss";
@@ -12,10 +11,8 @@ import {
   AI_INSIGHT_PATHS,
   BookOpenIcon,
   GlobeIcon,
-  OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
-  SUBSCRIPTIONS_NAV_ITEM,
   VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
 import {
@@ -218,7 +215,6 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
-  const { paymentsEnabled } = usePaywallSettings();
   const [openSections, setOpenSections] = useState({
     "ai-insights": true,
     "past-papers": true,
@@ -244,9 +240,8 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
   useLayoutEffect(() => {
     syncExpandedSidebarWidthCssVar({
       includeAdmin: Boolean(profile?.is_admin),
-      includeSubscriptions: !profile?.is_admin && Boolean(paymentsEnabled),
     });
-  }, [profile?.is_admin, paymentsEnabled]);
+  }, [profile?.is_admin]);
 
   function toggleSection(id) {
     setOpenSections((current) => ({ ...current, [id]: !current[id] }));
@@ -276,26 +271,6 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
           showCollapseToggle ? " pt-10" : ""
         }`}
       >
-        <SidebarNavLink
-          to={OVERVIEW_NAV_ITEM.to}
-          icon={OVERVIEW_NAV_ITEM.icon}
-          label={OVERVIEW_NAV_ITEM.label}
-          onClose={onClose}
-          collapsed={collapsed}
-          dataTour="sidebar-overview"
-        />
-
-        {!profile?.is_admin && paymentsEnabled && (
-          <SidebarNavLink
-            to={SUBSCRIPTIONS_NAV_ITEM.to}
-            icon={SUBSCRIPTIONS_NAV_ITEM.icon}
-            label={SUBSCRIPTIONS_NAV_ITEM.label}
-            onClose={onClose}
-            collapsed={collapsed}
-            dataTour="sidebar-subscriptions"
-          />
-        )}
-
         <SidebarNavLink
           to={VTU_RESULTS_NAV_ITEM.to}
           icon={VTU_RESULTS_NAV_ITEM.icon}

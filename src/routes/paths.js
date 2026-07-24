@@ -20,6 +20,7 @@ export const ROUTES = {
   adminAiTools: "/admin/ai-tools",
   adminPaperPredictions: "/admin/paper-predictions",
   adminInsights: "/admin/insights",
+  adminSettings: "/admin/settings",
   feedback: "/feedback",
   privacyPolicy: "/privacy-policy",
   terms: "/terms",

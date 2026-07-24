@@ -209,6 +209,136 @@ export function buildSearchEndpoints(builder) {
       providesTags: [{ type: "SearchCredits", id: "PACKS" }],
     }),
 
+    getAdminSearchCreditPacks: builder.query({
+      async queryFn() {
+        const [packsRes, settingsRes] = await Promise.all([
+          supabase
+            .from("search_credit_pack")
+            .select("id, credits, amount, currency, is_active, sort_order")
+            .eq("is_active", true)
+            .order("sort_order", { ascending: true }),
+          supabase
+            .from("search_credit_settings")
+            .select("credits_per_subject, free_included_credits")
+            .eq("id", 1)
+            .maybeSingle(),
+        ]);
+        if (packsRes.error) return { error: packsRes.error };
+        if (settingsRes.error) return { error: settingsRes.error };
+        return {
+          data: {
+            creditsPerSubject: Number(settingsRes.data?.credits_per_subject ?? 5),
+            freeIncludedCredits: Number(settingsRes.data?.free_included_credits ?? 1),
+            packs: (packsRes.data ?? []).map((pack) => ({
+              id: pack.id,
+              credits: Number(pack.credits),
+              amount: Number(pack.amount),
+              currency: pack.currency ?? "INR",
+              isActive: Boolean(pack.is_active),
+              sortOrder: Number(pack.sort_order ?? 0),
+            })),
+          },
+        };
+      },
+      providesTags: [
+        { type: "SearchCredits", id: "PACKS" },
+        { type: "SearchCredits", id: "SETTINGS" },
+      ],
+    }),
+
+    saveSearchCreditPacks: builder.mutation({
+      async queryFn({ packs, creditsPerSubject, freeIncludedCredits }) {
+        const perSubject = Number(creditsPerSubject);
+        const freeIncluded = Number(freeIncludedCredits);
+        if (Number.isNaN(perSubject) || perSubject < 0) {
+          return { error: { message: "Credits per subject must be 0 or more." } };
+        }
+        if (Number.isNaN(freeIncluded) || freeIncluded < 0) {
+          return { error: { message: "Free included credits must be 0 or more." } };
+        }
+
+        const { error: settingsError } = await supabase.from("search_credit_settings").upsert(
+          {
+            id: 1,
+            credits_per_subject: perSubject,
+            free_included_credits: freeIncluded,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+        if (settingsError) return { error: settingsError };
+
+        const { data: existingPacks, error: fetchError } = await supabase
+          .from("search_credit_pack")
+          .select("id");
+        if (fetchError) return { error: fetchError };
+
+        const savedIds = new Set();
+        const now = new Date().toISOString();
+
+        for (let index = 0; index < (packs ?? []).length; index++) {
+          const pack = packs[index];
+          const row = {
+            credits: Number(pack.credits),
+            amount: Number(pack.amount),
+            currency: pack.currency ?? "INR",
+            is_active: pack.isActive !== false,
+            sort_order: index + 1,
+            updated_at: now,
+          };
+
+          if (pack.id) {
+            const { error: updateError } = await supabase
+              .from("search_credit_pack")
+              .update(row)
+              .eq("id", pack.id);
+            if (updateError) return { error: updateError };
+            savedIds.add(pack.id);
+          } else {
+            const { data: inserted, error: insertError } = await supabase
+              .from("search_credit_pack")
+              .insert(row)
+              .select("id")
+              .single();
+            if (insertError) return { error: insertError };
+            savedIds.add(inserted.id);
+          }
+        }
+
+        const removedIds = (existingPacks ?? []).map((p) => p.id).filter((id) => !savedIds.has(id));
+
+        for (const packId of removedIds) {
+          const { count, error: countError } = await supabase
+            .from("search_credit_order")
+            .select("id", { count: "exact", head: true })
+            .eq("pack_id", packId);
+          if (countError) return { error: countError };
+
+          if (count && count > 0) {
+            // Keep the row for payment history — orders FK to pack_id.
+            const { error: retireError } = await supabase
+              .from("search_credit_pack")
+              .update({ is_active: false, updated_at: now })
+              .eq("id", packId);
+            if (retireError) return { error: retireError };
+          } else {
+            const { error: deleteError } = await supabase
+              .from("search_credit_pack")
+              .delete()
+              .eq("id", packId);
+            if (deleteError) return { error: deleteError };
+          }
+        }
+
+        return { data: true };
+      },
+      invalidatesTags: [
+        { type: "SearchCredits", id: "PACKS" },
+        { type: "SearchCredits", id: "SETTINGS" },
+        { type: "SearchCredits", id: "ME" },
+      ],
+    }),
+
     createCreditOrder: builder.mutation({
       async queryFn({ packId }) {
         const { data, error } = await supabase.functions.invoke("create-credit-order", {

@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import useOutsideClick from "../../hooks/useOutsideClick";
 import useSidebarCollapsed from "../../hooks/useSidebarCollapsed";
+import {
+  OVERVIEW_NAV_ITEM,
+  SUBSCRIPTIONS_NAV_ITEM,
+  VTU_RESULTS_NAV_ITEM,
+} from "../../config/sidebarNav";
 import { ROUTES, VTU_RESULTS_LABEL } from "../../routes/paths";
+import { ResultIcon } from "../icons/sidebar";
 import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
@@ -64,12 +71,18 @@ function LogoutIcon(props) {
   );
 }
 
+function headerNavClassName({ isActive }) {
+  return `app-header__nav-link${isActive ? " app-header__nav-link--active" : ""}`;
+}
+
 export default function Header({ onToggleSidebar }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
+  const { paymentsEnabled } = usePaywallSettings();
   const { collapsed: sidebarCollapsed } = useSidebarCollapsed();
   const [menuOpen, setMenuOpen] = useState(false);
   const profileRef = useRef(null);
+  const showSubscriptions = !profile?.is_admin && Boolean(paymentsEnabled);
 
   const initial = (user?.email?.[0] || "?").toUpperCase();
   const sidebarOffset = sidebarCollapsed
@@ -120,15 +133,33 @@ export default function Header({ onToggleSidebar }) {
       </div>
 
       <div className="app-header__content">
-        <NavLink
-          to={ROUTES.vtuResults}
-          className={({ isActive }) =>
-            `app-header__nav-link${isActive ? " app-header__nav-link--active" : ""}`
-          }
-          data-tour="header-vtu-results"
-        >
-          {VTU_RESULTS_LABEL}
-        </NavLink>
+        <nav className="app-header__nav" aria-label="Primary">
+          <NavLink
+            to={OVERVIEW_NAV_ITEM.to}
+            end
+            className={headerNavClassName}
+            data-tour="header-overview"
+          >
+            {OVERVIEW_NAV_ITEM.label}
+          </NavLink>
+          {showSubscriptions ? (
+            <NavLink
+              to={SUBSCRIPTIONS_NAV_ITEM.to}
+              className={headerNavClassName}
+              data-tour="header-subscriptions"
+            >
+              {SUBSCRIPTIONS_NAV_ITEM.label}
+            </NavLink>
+          ) : null}
+          <NavLink
+            to={VTU_RESULTS_NAV_ITEM.to}
+            className={headerNavClassName}
+            data-tour="header-vtu-results"
+          >
+            {VTU_RESULTS_NAV_ITEM.label}
+          </NavLink>
+          {!profile?.is_admin ? <FeedbackWidget variant="nav" /> : null}
+        </nav>
 
         <div className="app-header__right">
           <LockedSubjectHint
@@ -167,6 +198,7 @@ export default function Header({ onToggleSidebar }) {
                   }}
                   className="app-header__menu-item"
                 >
+                  <ResultIcon className="app-header__menu-icon" />
                   {VTU_RESULTS_LABEL}
                 </button>
 

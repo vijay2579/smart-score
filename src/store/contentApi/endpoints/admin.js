@@ -3,6 +3,110 @@ import { supabase } from "../../../utils/supabase";
 
 export function buildAdminEndpoints(builder) {
   return {
+    // Every branch-scoped subject, its live paper count (shown for
+    // context only — a subject's price never scales with it), and its
+    // currently-saved `subject_pricing` row (if any).
+    getAdminSubjectsPricing: builder.query({
+      async queryFn() {
+        const [subjectsRes, aliasesRes, papersRes, pricingRes] = await Promise.all([
+          supabase
+            .from("subject")
+            .select("id, canonical_name, full_name, branch_id, branch:branch_id ( id, name )")
+            .order("canonical_name", { ascending: true }),
+          supabase.from("subject_alias").select("id, subject_id"),
+          supabase.from("question_paper").select("id, subject_alias_id").eq("processing_status", "completed"),
+          supabase.from("subject_pricing").select("subject_id, base_amount, currency, validity_days, is_active"),
+        ]);
+
+        if (subjectsRes.error) return { error: subjectsRes.error };
+        if (aliasesRes.error) return { error: aliasesRes.error };
+        if (papersRes.error) return { error: papersRes.error };
+        if (pricingRes.error) return { error: pricingRes.error };
+
+        const subjectIdByAliasId = new Map((aliasesRes.data ?? []).map((a) => [a.id, a.subject_id]));
+        const paperCountBySubjectId = new Map();
+        for (const paper of papersRes.data ?? []) {
+          const subjectId = subjectIdByAliasId.get(paper.subject_alias_id);
+          if (!subjectId) continue;
+          paperCountBySubjectId.set(subjectId, (paperCountBySubjectId.get(subjectId) ?? 0) + 1);
+        }
+
+        const pricingBySubjectId = new Map((pricingRes.data ?? []).map((p) => [p.subject_id, p]));
+
+        const data = (subjectsRes.data ?? []).map((subject) => ({
+          id: subject.id,
+          canonicalName: subject.canonical_name,
+          fullName: subject.full_name,
+          branchId: subject.branch_id,
+          branchName: subject.branch?.name ?? "—",
+          paperCount: paperCountBySubjectId.get(subject.id) ?? 0,
+          pricing: pricingBySubjectId.get(subject.id) ?? null,
+        }));
+
+        return { data };
+      },
+      providesTags: (result) => [
+        ...(result ?? []).map((s) => ({ type: "SubjectPricing", id: s.id })),
+        { type: "SubjectPricing", id: "ADMIN_LIST" },
+      ],
+    }),
+
+    // Loads the defaults used for newly inserted subjects (DB trigger).
+    getSubjectPricingDefaults: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("subject_pricing_defaults")
+          .select("base_amount, validity_days, currency")
+          .eq("id", 1)
+          .maybeSingle();
+        if (error) return { error };
+        return {
+          data: {
+            baseAmount: Number(data?.base_amount ?? 99),
+            validityDays: Number(data?.validity_days ?? 90),
+            currency: data?.currency ?? "INR",
+          },
+        };
+      },
+      providesTags: [{ type: "SubjectPricing", id: "DEFAULTS" }],
+    }),
+
+    // Saves defaults (for future subjects) and stamps every existing
+    // subject with the same amount + validity window.
+    applyDefaultSubjectPricing: builder.mutation({
+      async queryFn({ subjectIds, baseAmount, validityDays, currency = "INR" }) {
+        const { error: defaultsError } = await supabase.from("subject_pricing_defaults").upsert(
+          {
+            id: 1,
+            base_amount: baseAmount,
+            validity_days: validityDays,
+            currency,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+        if (defaultsError) return { error: defaultsError };
+
+        const rows = (subjectIds ?? []).map((subjectId) => ({
+          subject_id: subjectId,
+          base_amount: baseAmount,
+          validity_days: validityDays,
+          currency,
+          is_active: true,
+        }));
+        if (rows.length > 0) {
+          const { error } = await supabase.from("subject_pricing").upsert(rows, { onConflict: "subject_id" });
+          if (error) return { error };
+        }
+        return { data: true };
+      },
+      invalidatesTags: (_result, _error, { subjectIds }) => [
+        ...(subjectIds ?? []).map((id) => ({ type: "SubjectPricing", id })),
+        { type: "SubjectPricing", id: "ADMIN_LIST" },
+        { type: "SubjectPricing", id: "DEFAULTS" },
+      ],
+    }),
+
     // ── Admin: Users console ─────────────────────────────────────
     // Paginated + filterable read of every student, reachable only
     // because of the "admin_read_all_users" RLS policy added

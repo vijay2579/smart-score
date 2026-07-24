@@ -1,9 +1,7 @@
 import {
   ADMIN_NAV_SECTIONS,
   AI_INSIGHT_NAV_ITEMS,
-  OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
-  SUBSCRIPTIONS_NAV_ITEM,
   VTU_RESULTS_NAV_ITEM,
 } from "../config/sidebarNav";
 import { AI_INSIGHTS_NAV_LABEL, PAST_PAPERS_NAV_LABEL } from "../routes/paths";
@@ -17,7 +15,6 @@ export const SIDEBAR_COLLAPSED_WIDTH = "3.25rem";
  */
 export function measureExpandedSidebarWidthPx({
   includeAdmin = false,
-  includeSubscriptions = false,
 } = {}) {
   if (typeof document === "undefined") return null;
 
@@ -69,8 +66,6 @@ export function measureExpandedSidebarWidthPx({
     );
   };
 
-  topLevel(OVERVIEW_NAV_ITEM.label);
-  if (includeSubscriptions) topLevel(SUBSCRIPTIONS_NAV_ITEM.label);
   topLevel(VTU_RESULTS_NAV_ITEM.label);
   topLevel(AI_INSIGHTS_NAV_LABEL, { weight: "700", withChevron: true });
   topLevel(PAST_PAPERS_NAV_LABEL, { weight: "700", withChevron: true });

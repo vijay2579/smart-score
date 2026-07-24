@@ -199,6 +199,8 @@ export function buildSubscriptionEndpoints(builder) {
     // "Buy N different subjects together, save X%" — readable by
     // every signed-in student (the checkout modal previews the
     // discount live as subjects are added to the cart).
+    // Discount ladder readable by every signed-in student (checkout
+    // previews the discount live); writable only by admins (RLS).
     getDiscountTiers: builder.query({
       async queryFn() {
         const { data, error } = await supabase
@@ -216,6 +218,31 @@ export function buildSubscriptionEndpoints(builder) {
         };
       },
       providesTags: ["PricingConfig"],
+    }),
+
+    // Replaces the whole tier ladder rather than diffing it — this is
+    // an infrequent admin action edited as one form, so a delete-all +
+    // insert-all is simpler than reconciling adds/edits/removes.
+    saveDiscountTiers: builder.mutation({
+      async queryFn(tiers) {
+        const { error: deleteError } = await supabase
+          .from("pricing_discount_tier")
+          .delete()
+          .gte("min_subjects", 0);
+        if (deleteError) return { error: deleteError };
+
+        const rows = (tiers ?? []).map((t) => ({
+          min_subjects: t.minSubjects,
+          discount_percent: t.discountPercent,
+        }));
+        if (rows.length > 0) {
+          const { error: insertError } = await supabase.from("pricing_discount_tier").insert(rows);
+          if (insertError) return { error: insertError };
+        }
+
+        return { data: true };
+      },
+      invalidatesTags: ["PricingConfig"],
     }),
   };
 }

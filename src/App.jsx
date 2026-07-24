@@ -49,6 +49,7 @@ const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaym
 const AdminAiToolsPage = lazy(() => import("./pages/admin/AdminAiToolsPage"));
 const AdminPaperPredictionsPage = lazy(() => import("./pages/admin/AdminPaperPredictionsPage"));
 const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
+const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -253,6 +254,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminInsightsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminSettings}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminSettingsPage />
                 </Suspense>
               }
             />

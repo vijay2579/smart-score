@@ -44,17 +44,16 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       icon: "home",
     },
     {
-      id: "sidebar-overview",
-      target: '[data-tour="sidebar-overview"]',
-      placement: "right",
+      id: "header-overview",
+      target: '[data-tour="header-overview"]',
+      placement: "bottom",
       mobilePlacement: "center",
-      openSidebarOnMobile: true,
       eyebrow: "Navigation",
       title: "Overview brings you home",
-      body: "The sidebar is your map. Overview returns you to this dashboard from any page — useful when you switch between past-paper tools and AI insights.",
+      body: "Overview in the top bar returns you to this dashboard from any page — useful when you switch between past-paper tools and AI insights.",
       bullets: [
-        "Tap the menu icon on mobile to open the sidebar",
-        "Collapse it on desktop for more reading space",
+        "Use the top links for Overview, Subscriptions, and VTU Results",
+        "Open the sidebar for past-paper tools and AI insights",
       ],
       icon: "compass",
     },
@@ -62,11 +61,10 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
 
   if (!isAdmin && paymentsEnabled) {
     steps.push({
-      id: "sidebar-subscriptions",
-      target: '[data-tour="sidebar-subscriptions"]',
-      placement: "right",
+      id: "header-subscriptions",
+      target: '[data-tour="header-subscriptions"]',
+      placement: "bottom",
       mobilePlacement: "center",
-      openSidebarOnMobile: true,
       eyebrow: "Subscriptions",
       title: "See what you've unlocked",
       body: "Subscriptions shows active subject access, payment history, and how long each unlock lasts. Unlocking a subject also adds search credits for Units & Modules.",
