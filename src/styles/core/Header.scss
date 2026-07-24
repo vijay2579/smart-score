@@ -164,6 +164,15 @@
         color: v.$color-link-active;
       }
     }
+
+    &--overview,
+    &--subscriptions,
+    &--vtu-results,
+    &--feedback {
+      @media (max-width: 767px) {
+        display: none;
+      }
+    }
   }
 
   &__right {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
+import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import LegalLinkButton from "../legal/LegalLinkButton";
 import "../../styles/core/Sidebar.scss";
@@ -11,8 +12,11 @@ import {
   AI_INSIGHT_PATHS,
   BookOpenIcon,
   GlobeIcon,
+  OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
+  SUBSCRIPTIONS_NAV_ITEM,
+  VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
 import {
   CollapseToggleIcon,
@@ -31,10 +35,12 @@ function SidebarNavLink({
   onClose,
   collapsed,
   dataTour,
+  end = false,
 }) {
   return (
     <NavLink
       to={to}
+      end={end}
       onClick={onClose}
       title={collapsed ? label : undefined}
       data-tour={dataTour}
@@ -210,10 +216,20 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
 // left-accented active state, plus an account/sign-out footer. Slides
 // in as an overlay on small screens (controlled by `isOpen`), and sits
 // statically next to the content on md+ screens.
-function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse, showCollapseToggle = false, ...rest }) {
+function SidebarPanel({
+  className,
+  onClose,
+  collapsed = false,
+  onToggleCollapse,
+  showCollapseToggle = false,
+  isMobile = false,
+  ...rest
+}) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
+  const { paymentsEnabled } = usePaywallSettings();
+  const showSubscriptions = !profile?.is_admin && Boolean(paymentsEnabled);
   const [openSections, setOpenSections] = useState({
     "ai-insights": true,
     "past-papers": true,
@@ -266,6 +282,38 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
       )}
 
       <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto overflow-x-clip px-2.5 pb-3">
+        {isMobile ? (
+          <>
+            <SidebarNavLink
+              to={OVERVIEW_NAV_ITEM.to}
+              icon={OVERVIEW_NAV_ITEM.icon}
+              label={OVERVIEW_NAV_ITEM.label}
+              onClose={onClose}
+              collapsed={collapsed}
+              end
+              dataTour="sidebar-overview"
+            />
+            {showSubscriptions ? (
+              <SidebarNavLink
+                to={SUBSCRIPTIONS_NAV_ITEM.to}
+                icon={SUBSCRIPTIONS_NAV_ITEM.icon}
+                label={SUBSCRIPTIONS_NAV_ITEM.label}
+                onClose={onClose}
+                collapsed={collapsed}
+                dataTour="sidebar-subscriptions"
+              />
+            ) : null}
+            <SidebarNavLink
+              to={VTU_RESULTS_NAV_ITEM.to}
+              icon={VTU_RESULTS_NAV_ITEM.icon}
+              label={VTU_RESULTS_NAV_ITEM.label}
+              onClose={onClose}
+              collapsed={collapsed}
+              dataTour="sidebar-vtu-results"
+            />
+          </>
+        ) : null}
+
         <NavSection
           id="ai-insights"
           label={AI_INSIGHTS_NAV_LABEL}
@@ -357,6 +405,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
 
           <SidebarPanel
             onClose={onClose}
+            isMobile
             className={`sidebar sidebar--mobile${isOpen ? " sidebar--open" : ""}`}
             aria-hidden={!isOpen}
           />

@@ -48,7 +48,7 @@ export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
     return (
       <button
         type="button"
-        className="app-header__nav-link"
+        className="app-header__nav-link app-header__nav-link--feedback"
         aria-controls="feedback-widget-panel"
         data-tour="header-feedback"
         onClick={handleFeedbackClick}

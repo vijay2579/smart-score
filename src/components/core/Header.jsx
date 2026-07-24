@@ -137,7 +137,9 @@ export default function Header({ onToggleSidebar }) {
           <NavLink
             to={OVERVIEW_NAV_ITEM.to}
             end
-            className={headerNavClassName}
+            className={(state) =>
+              `${headerNavClassName(state)} app-header__nav-link--overview`
+            }
             data-tour="header-overview"
           >
             {OVERVIEW_NAV_ITEM.label}
@@ -145,7 +147,9 @@ export default function Header({ onToggleSidebar }) {
           {showSubscriptions ? (
             <NavLink
               to={SUBSCRIPTIONS_NAV_ITEM.to}
-              className={headerNavClassName}
+              className={(state) =>
+                `${headerNavClassName(state)} app-header__nav-link--subscriptions`
+              }
               data-tour="header-subscriptions"
             >
               {SUBSCRIPTIONS_NAV_ITEM.label}
@@ -153,7 +157,9 @@ export default function Header({ onToggleSidebar }) {
           ) : null}
           <NavLink
             to={VTU_RESULTS_NAV_ITEM.to}
-            className={headerNavClassName}
+            className={(state) =>
+              `${headerNavClassName(state)} app-header__nav-link--vtu-results`
+            }
             data-tour="header-vtu-results"
           >
             {VTU_RESULTS_NAV_ITEM.label}
