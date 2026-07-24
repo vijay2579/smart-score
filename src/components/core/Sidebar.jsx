@@ -13,7 +13,6 @@ import {
   GlobeIcon,
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
-  VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
 import {
   CollapseToggleIcon,
@@ -266,20 +265,7 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
         </button>
       )}
 
-      <nav
-        className={`sidebar__nav flex-1 space-y-0.5 overflow-y-auto overflow-x-clip px-2.5 py-3${
-          showCollapseToggle ? " pt-10" : ""
-        }`}
-      >
-        <SidebarNavLink
-          to={VTU_RESULTS_NAV_ITEM.to}
-          icon={VTU_RESULTS_NAV_ITEM.icon}
-          label={VTU_RESULTS_NAV_ITEM.label}
-          onClose={onClose}
-          collapsed={collapsed}
-          dataTour="sidebar-vtu-results"
-        />
-
+      <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto overflow-x-clip px-2.5 pb-3">
         <NavSection
           id="ai-insights"
           label={AI_INSIGHTS_NAV_LABEL}
