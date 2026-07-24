@@ -3,6 +3,7 @@ import DiscountTiersCard from "../../components/admin/DiscountTiersCard";
 import PaywallSettingsCard from "../../components/admin/PaywallSettingsCard";
 import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
 import SecuritySettingsCard from "../../components/admin/SecuritySettingsCard";
+import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
 import {
@@ -18,7 +19,6 @@ import {
   useSaveSearchCreditPacksMutation,
   useSaveSecuritySettingsMutation,
 } from "../../store/contentApi";
-import { BANNER_ERROR } from "../../styles/ui";
 
 const CURRENCY = "INR";
 
@@ -120,31 +120,21 @@ export default function AdminSettingsPage() {
     isError || securityError || isTiersError || isSubjectsError || isPacksError || isDefaultsError;
 
   return (
-    <div className="mx-auto max-w-5xl p-6 lg:p-8">
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-slate-900">Settings</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          Turn payments on or off, set subject pricing and credit packs, configure free-preview
-          limits, and control how many devices each student can register.
-        </p>
-      </div>
+    <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 lg:px-5">
+        <Banner>{hasError ? "Couldn't load settings. Please refresh the page." : null}</Banner>
 
-      {hasError ? <p className={BANNER_ERROR}>Couldn't load settings. Please refresh the page.</p> : null}
-
-      {loading ? (
-        <div className="mt-10 flex justify-center">
-          <Loader label="Loading settings…" />
-        </div>
-      ) : (
-        <>
-          <PaywallSettingsCard
-            settings={settings}
-            onSave={handleSavePaywall}
-            isSaving={isSavingPaywall}
-            className="mb-5"
-          />
-
-          <div className="mb-5">
+        {loading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading settings…" />
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-5xl flex-col gap-2">
+            <PaywallSettingsCard
+              settings={settings}
+              onSave={handleSavePaywall}
+              isSaving={isSavingPaywall}
+            />
             <DefaultPricingCard
               currency={CURRENCY}
               initialAmount={pricingDefaults?.baseAmount}
@@ -152,26 +142,24 @@ export default function AdminSettingsPage() {
               onApply={handleApplyDefault}
               isApplying={isApplyingDefault}
             />
-          </div>
-
-          <div className="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-            <DiscountTiersCard tiers={tiers} onSave={handleSaveTiers} isSaving={isSavingTiers} />
-            <SearchCreditPacksCard
-              packs={creditPacks}
-              creditsPerSubject={creditsPerSubject}
-              freeIncludedCredits={freeIncludedCredits}
-              onSave={handleSaveCreditPacks}
-              isSaving={isSavingPacks}
+            <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:items-start">
+              <DiscountTiersCard tiers={tiers} onSave={handleSaveTiers} isSaving={isSavingTiers} />
+              <SearchCreditPacksCard
+                packs={creditPacks}
+                creditsPerSubject={creditsPerSubject}
+                freeIncludedCredits={freeIncludedCredits}
+                onSave={handleSaveCreditPacks}
+                isSaving={isSavingPacks}
+              />
+            </div>
+            <SecuritySettingsCard
+              settings={securitySettings}
+              onSave={handleSaveSecurity}
+              isSaving={isSavingSecurity}
             />
           </div>
-
-          <SecuritySettingsCard
-            settings={securitySettings}
-            onSave={handleSaveSecurity}
-            isSaving={isSavingSecurity}
-          />
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }

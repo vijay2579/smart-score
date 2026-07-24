@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
+import { AdminDateFilter, AdminFilterChip } from "../../components/admin/adminListUi";
 import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
+import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import HoverPopover from "../../components/core/HoverPopover";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminSecurityEventsQuery } from "../../store/contentApi";
-import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
+import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
 
 // Populated by register_device() (02_permissions.sql) — see comments
@@ -26,19 +28,6 @@ const EVENT_TYPE_FILTER_OPTIONS = Object.entries(EVENT_TYPE_LABELS).map(([value,
 
 function userLabel(row) {
   return row.user?.full_name || row.user?.phone || (row.user_id ? "Unknown user" : "Deleted user");
-}
-
-function FilterChip({ label, onRemove }) {
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-    >
-      <span>{label}</span>
-      <span aria-hidden="true" className="text-slate-400">×</span>
-    </button>
-  );
 }
 
 export default function AdminSecurityEventsPage() {
@@ -108,109 +97,100 @@ export default function AdminSecurityEventsPage() {
     setDateTo("");
   }
 
+  const showTable = !isLoading && rows.length > 0;
+
   return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-slate-900">Security activity</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          Unusual login activity for the registered-device limit — blocked sign-ins once the cap is reached,
-          and devices signed out because the account was signed in elsewhere.
-        </p>
+    <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
+        <div className="px-3 pt-2 pb-1.5 lg:px-5">
+          <Banner>{isError ? "Couldn't load security activity. Please refresh the page." : null}</Banner>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+              placeholder="User, device…"
+              className="w-44"
+              compact
+            />
+
+            <MultiSelectFilter
+              label="Event"
+              options={EVENT_TYPE_FILTER_OPTIONS}
+              selected={selectedEventTypes}
+              onChange={resetToFirstPage(setSelectedEventTypes)}
+              compact
+            />
+
+            <AdminDateFilter label="From" value={dateFrom} onChange={resetToFirstPage(setDateFrom)} />
+            <AdminDateFilter label="To" value={dateTo} onChange={resetToFirstPage(setDateTo)} />
+          </div>
+
+          {activeFilterChips.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {activeFilterChips.map((chip) => (
+                <AdminFilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+              ))}
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-5 w-auto px-1.5 text-[9px]"
+                onClick={clearAllFilters}
+              >
+                Clear all
+              </AppButton>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <Banner>{isError ? "Couldn't load security activity. Please refresh the page." : null}</Banner>
-
-      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
-        <AdminSearchInput
-          value={search}
-          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-          placeholder="Search user, device…"
-          className="w-full sm:w-64"
-        />
-
-        <MultiSelectFilter
-          label="Event"
-          options={EVENT_TYPE_FILTER_OPTIONS}
-          selected={selectedEventTypes}
-          onChange={resetToFirstPage(setSelectedEventTypes)}
-          alwaysSearchable
-          showSelectedSummary
-        />
-
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          From
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
-
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          To
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
-      </div>
-
-      {activeFilterChips.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {activeFilterChips.map((chip) => (
-            <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
-          ))}
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="text-xs font-medium text-slate-500 hover:text-slate-700"
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3 lg:px-5 ${showTable ? "pb-2" : "py-2"}`}>
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading security activity…" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className={`${EMPTY_STATE} text-xs`}>No unusual activity matches your filters.</div>
+        ) : (
+          <div
+            className={`overflow-hidden border border-slate-200 bg-white shadow-sm ${
+              isFetching ? "opacity-60" : ""
+            }`}
           >
-            Clear all
-          </button>
-        </div>
-      )}
-
-      {isLoading ? (
-        <div className="mt-10 flex justify-center">
-          <Loader label="Loading security activity…" />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className={`${EMPTY_STATE} mt-6`}>No unusual activity matches your filters.</div>
-      ) : (
-        <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-hidden">
-            <table className="w-full table-fixed text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <table className="w-full table-fixed text-left text-[12px]">
+              <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5">Date</th>
-                  <th className="px-4 py-2.5">User</th>
-                  <th className="px-4 py-2.5">Event</th>
-                  <th className="px-4 py-2.5">Detail</th>
+                  <th className="px-3 py-1.5">Date</th>
+                  <th className="px-3 py-1.5">User</th>
+                  <th className="px-3 py-1.5">Event</th>
+                  <th className="px-3 py-1.5">Detail</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => (
-                  <tr key={row.id} className="align-top hover:bg-slate-50/70">
-                    <td className="max-w-[8rem] truncate px-4 py-2.5 text-xs text-slate-500">
+                  <tr key={row.id} className="align-top">
+                    <td className="max-w-[8rem] truncate px-3 py-2 text-[11px] text-slate-500">
                       {formatDateTimeOrDash(row.created_at)}
                     </td>
-                    <td className="max-w-[10rem] truncate px-4 py-2.5 font-medium text-slate-900">
+                    <td className="max-w-[10rem] truncate px-3 py-2 text-[12px] font-medium text-slate-900">
                       {userLabel(row)}
                     </td>
-                    <td className="px-4 py-2.5">
-                      <span className={`${BADGE} ${EVENT_TYPE_BADGE_VARIANTS[row.event_type] ?? BADGE_VARIANTS.neutral}`}>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+                          EVENT_TYPE_BADGE_VARIANTS[row.event_type] ?? BADGE_VARIANTS.neutral
+                        }`}
+                      >
                         {EVENT_TYPE_LABELS[row.event_type] ?? row.event_type}
                       </span>
                     </td>
-                    <td className="max-w-[26rem] px-4 py-2.5">
+                    <td className="max-w-[26rem] px-3 py-2">
                       <div className="flex items-start gap-1.5">
-                        <p className="min-w-0 flex-1 truncate text-slate-600">{row.detail}</p>
+                        <p className="min-w-0 flex-1 truncate text-[11px] text-slate-600">{row.detail}</p>
                         <HoverPopover
                           content={
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 text-[12px]">
                               <p>{row.detail}</p>
                               {row.device_label && (
                                 <p className="break-all text-slate-500">Device: {row.device_label}</p>
@@ -221,7 +201,9 @@ export default function AdminSecurityEventsPage() {
                             </div>
                           }
                         >
-                          <span aria-hidden="true" className="shrink-0 cursor-default text-slate-400">ⓘ</span>
+                          <span aria-hidden="true" className="shrink-0 cursor-default text-slate-400">
+                            ⓘ
+                          </span>
                         </HoverPopover>
                       </div>
                     </td>
@@ -229,13 +211,13 @@ export default function AdminSecurityEventsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
 
-          <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            <div className="border-t border-slate-100 px-3 py-2">
+              <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

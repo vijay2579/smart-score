@@ -52,25 +52,28 @@ export default function SecuritySettingsCard({ settings, onSave, isSaving, class
     <AdminSettingsCard
       tone="indigo"
       icon={LockDevicesIcon}
+      compact
       title="Login & devices"
-      description="Control how many browsers or devices each student account may register before new sign-ins are blocked."
+      description="Max devices per student account (1–20)"
+      minimizedDescription={`Max devices: ${initial.maxRegisteredDevices}`}
       className={className}
     >
-      <div className="space-y-4 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[12px]">
         <AdminNumberField
           id="security-max-devices"
-          label="Max registered devices"
-          hint="Each account can register up to this many devices. Admins are exempt. Range: 1–20."
+          compact
+          label="Max devices"
+          min={1}
+          max={20}
           value={maxRegisteredDevices}
           onChange={(event) => setMaxRegisteredDevices(event.target.value)}
         />
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <div className="flex-1" />
+        <span className="text-[10px] text-slate-400">Admins exempt · range 1–20</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <AppButton
             type="button"
-            size="sm"
-            className="w-auto px-5"
+            size="xs"
+            className="h-6 w-auto px-2.5 text-[10px]"
             onClick={() => onSave(nextSettings)}
             disabled={!isDirty || !isValid || isSaving}
           >
@@ -80,8 +83,8 @@ export default function SecuritySettingsCard({ settings, onSave, isSaving, class
             <AppButton
               type="button"
               variant="secondary"
-              size="sm"
-              className="w-auto px-4"
+              size="xs"
+              className="h-6 w-auto px-2 text-[10px]"
               onClick={handleReset}
               disabled={isSaving}
             >

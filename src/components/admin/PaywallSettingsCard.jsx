@@ -85,88 +85,88 @@ export default function PaywallSettingsCard({ settings, onSave, isSaving, classN
     <AdminSettingsCard
       tone="amber"
       icon={ShieldIcon}
-      title="Free preview & payments"
-      description="Control Razorpay paywalls and how much content unpaid students can preview before unlocking a subject."
-      className={className}
+      compact
       defaultMinimized={false}
+      title="Free preview & payments"
+      description="Paywall master switch and free-preview limits"
+      minimizedDescription={paymentsEnabled ? "Payments on" : "Payments off · everything unlocked"}
+      className={className}
     >
-      <div className="space-y-4 px-5 py-4">
-        <label className="flex items-start gap-3 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-3">
+      <div className="space-y-2 px-3 py-2.5 text-[12px] leading-snug">
+        <label className="flex items-center gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5">
           <input
             type="checkbox"
             checked={paymentsEnabled}
             onChange={(event) => setPaymentsEnabled(event.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500/20"
+            className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500/20"
           />
           <span className="min-w-0">
-            <span className="block text-sm font-semibold text-slate-900">Payments enabled</span>
-            <span className="mt-0.5 block text-xs text-slate-500">
-              Turn off to unlock everything for all students — useful before Razorpay goes live.
+            <span className="block text-[12px] font-semibold text-slate-900">Payments enabled</span>
+            <span className="block text-[10px] text-slate-500">
+              Off unlocks everything for all students
             </span>
           </span>
         </label>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <AdminNumberField
             id="paywall-free-questions"
-            label="Top questions preview"
-            hint="Flat question lists (Top Questions, Units & Modules)"
+            compact
+            label="Top Qs"
             value={freeQuestionLimit}
             onChange={(event) => setFreeQuestionLimit(event.target.value)}
           />
           <AdminNumberField
             id="paywall-free-topics"
-            label="Key topics shown"
-            hint="Topic rows visible before unlock"
+            compact
+            label="Topics"
             value={freeTopicsCount}
             onChange={(event) => setFreeTopicsCount(event.target.value)}
           />
           <AdminNumberField
             id="paywall-free-keywords"
-            label="Keywords shown"
-            hint="Keyword rows visible before unlock"
+            compact
+            label="Keywords"
             value={freeKeywordsCount}
             onChange={(event) => setFreeKeywordsCount(event.target.value)}
           />
           <AdminNumberField
             id="paywall-free-per-section"
-            label="Questions per topic/keyword"
-            hint="Inside each unlocked topic or keyword row"
+            compact
+            label="Qs / section"
             value={freeQuestionsPerSection}
             onChange={(event) => setFreeQuestionsPerSection(event.target.value)}
           />
           <AdminNumberField
             id="paywall-free-papers"
-            label="Paper archive papers"
-            hint="Most recent papers in the picker before unlock"
+            compact
+            label="Papers"
             value={freePapersCount}
             onChange={(event) => setFreePapersCount(event.target.value)}
           />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <div className="flex-1" />
-          <AppButton
-            type="button"
-            size="sm"
-            className="w-auto px-5"
-            onClick={() => onSave(nextSettings)}
-            disabled={!isDirty || !isValid || isSaving}
-          >
-            {isSaving ? "Saving…" : "Save"}
-          </AppButton>
-          {isDirty ? (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <AppButton
               type="button"
-              variant="secondary"
-              size="sm"
-              className="w-auto px-4"
-              onClick={handleReset}
-              disabled={isSaving}
+              size="xs"
+              className="h-6 w-auto px-2.5 text-[10px]"
+              onClick={() => onSave(nextSettings)}
+              disabled={!isDirty || !isValid || isSaving}
             >
-              Reset
+              {isSaving ? "Saving…" : "Save"}
             </AppButton>
-          ) : null}
+            {isDirty ? (
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-6 w-auto px-2 text-[10px]"
+                onClick={handleReset}
+                disabled={isSaving}
+              >
+                Reset
+              </AppButton>
+            ) : null}
+          </div>
         </div>
       </div>
     </AdminSettingsCard>

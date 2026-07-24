@@ -1,8 +1,10 @@
-import { useCallback, useState } from "react";
+import { useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
-import { ADMIN_PAGE_SIZE } from "../../components/admin/adminTableUtils";
+import { AdminFilterChip } from "../../components/admin/adminListUi";
+import { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
+import AppButton from "../../components/core/AppButton";
 import Loader from "../../components/core/Loader";
-import SearchableSelect from "../../components/core/SearchableSelect";
+import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import InvoiceViewModal from "../../components/subscriptions/InvoiceViewModal";
 import PaymentQueryAttachmentViewModal from "../../components/subscriptions/PaymentQueryAttachmentViewModal";
 import {
@@ -17,19 +19,19 @@ import {
 } from "../../store/contentApi/endpoints/paymentQueries";
 import { createPaymentQueryAttachmentUrl } from "../../utils/paymentQueryAttachment";
 import { invoiceForPayment } from "../../utils/invoice";
-import { BADGE, BADGE_VARIANTS, FORM_INPUT, PAGE_SHELL } from "../../styles/ui";
+import { BADGE, BADGE_VARIANTS, FORM_INPUT } from "../../styles/ui";
 import { formatDate } from "../../utils/date";
 import "../../styles/component/AdminFeedbackPage.scss";
 
-const STATUS_FILTER_OPTIONS = [
-  { id: "all", label: "All statuses" },
-  ...PAYMENT_QUERY_STATUSES_UI.map((item) => ({ id: item.id, label: item.label })),
-];
+const STATUS_FILTER_OPTIONS = PAYMENT_QUERY_STATUSES_UI.map((item) => ({
+  value: item.id,
+  label: item.label,
+}));
 
-const ISSUE_TYPE_FILTER_OPTIONS = [
-  { id: "all", label: "All issue types" },
-  ...PAYMENT_QUERY_CATEGORIES_UI.map((item) => ({ id: item.id, label: item.label })),
-];
+const ISSUE_TYPE_FILTER_OPTIONS = PAYMENT_QUERY_CATEGORIES_UI.map((item) => ({
+  value: item.id,
+  label: item.label,
+}));
 
 const PAYMENT_CATEGORY_LABELS = Object.fromEntries(
   PAYMENT_QUERY_CATEGORIES_UI.map((item) => [item.id, item.label]),
@@ -43,12 +45,6 @@ const STATUS_BADGE_VARIANTS = {
   resolved: BADGE_VARIANTS.green,
   dismissed: BADGE_VARIANTS.neutral,
 };
-
-function filterOptionsByLabel(options, query) {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return options;
-  return options.filter((option) => option.label.toLowerCase().includes(trimmed));
-}
 
 function userName(user) {
   if (!user) return "—";
@@ -167,187 +163,202 @@ function PaymentQueryStatusControl({ queryId, status }) {
   }
 
   return (
-    <label className="admin-feedback-page__status-control">
-      <span className="admin-feedback-page__status-label">Status</span>
-      <select
-        className={`admin-feedback-page__status-select ${FORM_INPUT}`}
-        value={currentStatus}
-        onChange={handleChange}
-        disabled={isLoading}
-        aria-label="Update dispute status"
-      >
-        {PAYMENT_QUERY_STATUSES_UI.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function ScrollPanel({ loading, loadingLabel, empty, children }) {
-  return (
-    <div className="admin-feedback-page__scroll">
-      {loading ? (
-        <div className="admin-feedback-page__scroll-state">
-          <Loader label={loadingLabel} />
-        </div>
-      ) : empty ? (
-        <div className="admin-feedback-page__scroll-state">{empty}</div>
-      ) : (
-        <div className="admin-feedback-page__scroll-inner">{children}</div>
-      )}
-    </div>
+    <select
+      className={`admin-feedback-page__status-select ${FORM_INPUT}`}
+      value={currentStatus}
+      onChange={handleChange}
+      disabled={isLoading}
+      aria-label="Update dispute status"
+    >
+      {PAYMENT_QUERY_STATUSES_UI.map((option) => (
+        <option key={option.id} value={option.id}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
 export default function AdminFeedbackPage() {
   const [paymentPage, setPaymentPage] = useState(1);
-  const [issueTypeFilter, setIssueTypeFilter] = useState("all");
-  const [issueTypeDisplay, setIssueTypeDisplay] = useState(ISSUE_TYPE_FILTER_OPTIONS[0].label);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [statusDisplay, setStatusDisplay] = useState(STATUS_FILTER_OPTIONS[0].label);
-
-  const fetchStatusOptions = useCallback(
-    async (query) => filterOptionsByLabel(STATUS_FILTER_OPTIONS, query),
-    [],
-  );
-
-  const fetchIssueTypeOptions = useCallback(
-    async (query) => filterOptionsByLabel(ISSUE_TYPE_FILTER_OPTIONS, query),
-    [],
-  );
+  const [selectedStatuses, setSelectedStatuses] = useState([]);
+  const [selectedIssueTypes, setSelectedIssueTypes] = useState([]);
+  const resetToFirstPage = useAdminPageReset(setPaymentPage);
 
   const { data: paymentData, isFetching: paymentLoading } = useGetAdminPaymentQueriesQuery({
     page: paymentPage,
     pageSize: ADMIN_PAGE_SIZE,
-    category: issueTypeFilter,
-    status: statusFilter,
+    categories: selectedIssueTypes,
+    statuses: selectedStatuses,
   });
 
   const paymentRows = paymentData?.rows ?? [];
   const paymentTotal = paymentData?.totalCount ?? 0;
 
+  const activeFilterChips = useMemo(() => {
+    const chips = [];
+    for (const value of selectedStatuses) {
+      chips.push({
+        key: `status-${value}`,
+        label: `Status: ${STATUS_LABELS[value] ?? value}`,
+        onRemove: () =>
+          resetToFirstPage(setSelectedStatuses)(selectedStatuses.filter((item) => item !== value)),
+      });
+    }
+    for (const value of selectedIssueTypes) {
+      chips.push({
+        key: `type-${value}`,
+        label: `Issue: ${PAYMENT_CATEGORY_LABELS[value] ?? value}`,
+        onRemove: () =>
+          resetToFirstPage(setSelectedIssueTypes)(selectedIssueTypes.filter((item) => item !== value)),
+      });
+    }
+    return chips;
+  }, [resetToFirstPage, selectedIssueTypes, selectedStatuses]);
+
+  function clearAllFilters() {
+    setPaymentPage(1);
+    setSelectedStatuses([]);
+    setSelectedIssueTypes([]);
+  }
+
   return (
-    <div className={`admin-feedback-page ${PAGE_SHELL}`}>
-      <header className="admin-feedback-page__hero">
-        <h1 className="admin-feedback-page__title">Payment disputes</h1>
-        <p className="admin-feedback-page__lead">
-          Review billing disputes, activation issues, and refund requests. Mark each item as in progress or resolved
-          when you finish handling it.
-        </p>
-      </header>
-
-      <section className="admin-feedback-page__panel">
-        <div className="admin-feedback-page__filters">
-          <div className="admin-feedback-page__filter-field">
-            <label className="admin-feedback-page__filter-label" htmlFor="dispute-status-filter">
-              Status
-            </label>
-            <SearchableSelect
-              id="dispute-status-filter"
-              displayValue={statusDisplay}
-              onChange={(option) => {
-                if (!option) return;
-                setStatusFilter(option.id);
-                setStatusDisplay(option.label);
-                setPaymentPage(1);
-              }}
-              fetchOptions={fetchStatusOptions}
-              getOptionKey={(option) => option.id}
-              getOptionLabel={(option) => option.label}
-              placeholder="Search status…"
-              selectionAsPlaceholder
+    <div className="admin-feedback-page flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
+        <div className="px-3 pt-2 pb-1.5 lg:px-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <MultiSelectFilter
+              label="Status"
+              options={STATUS_FILTER_OPTIONS}
+              selected={selectedStatuses}
+              onChange={resetToFirstPage(setSelectedStatuses)}
+              compact
+            />
+            <MultiSelectFilter
+              label="Issue type"
+              options={ISSUE_TYPE_FILTER_OPTIONS}
+              selected={selectedIssueTypes}
+              onChange={resetToFirstPage(setSelectedIssueTypes)}
+              compact
             />
           </div>
 
-          <div className="admin-feedback-page__filter-field">
-            <label className="admin-feedback-page__filter-label" htmlFor="dispute-issue-type-filter">
-              Issue type
-            </label>
-            <SearchableSelect
-              id="dispute-issue-type-filter"
-              displayValue={issueTypeDisplay}
-              onChange={(option) => {
-                if (!option) return;
-                setIssueTypeFilter(option.id);
-                setIssueTypeDisplay(option.label);
-                setPaymentPage(1);
-              }}
-              fetchOptions={fetchIssueTypeOptions}
-              getOptionKey={(option) => option.id}
-              getOptionLabel={(option) => option.label}
-              placeholder="Search issue type…"
-              selectionAsPlaceholder
-            />
-          </div>
-        </div>
-
-        <ScrollPanel
-          loading={paymentLoading}
-          loadingLabel="Loading payment disputes…"
-          empty={paymentRows.length === 0 ? "No payment disputes match these filters." : null}
-        >
-          {paymentRows.map((row) => {
-            const rowStatus = paymentQueryStatusOrDefault(row.status);
-            const isClosed = rowStatus === "resolved" || rowStatus === "dismissed";
-
-            return (
-              <article
-                key={row.id}
-                className={`admin-feedback-page__item admin-feedback-page__item--payment${
-                  isClosed ? " admin-feedback-page__item--closed" : ""
-                }`}
+          {activeFilterChips.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {activeFilterChips.map((chip) => (
+                <AdminFilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+              ))}
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-5 w-auto px-1.5 text-[9px]"
+                onClick={clearAllFilters}
               >
-                <div className="admin-feedback-page__item-top">
-                  <div className="admin-feedback-page__item-meta">
-                    <span className={`${BADGE} ${STATUS_BADGE_VARIANTS[rowStatus] ?? BADGE_VARIANTS.neutral}`}>
-                      {STATUS_LABELS[rowStatus] ?? rowStatus}
-                    </span>
-                    <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>
-                      {PAYMENT_CATEGORY_LABELS[row.category] ?? row.category}
-                    </span>
-                    <span className="admin-feedback-page__item-date">{formatDate(row.created_at)}</span>
-                    {row.order_reference && (
-                      <span className="admin-feedback-page__order-ref">Ref: {row.order_reference}</span>
-                    )}
-                  </div>
-                  <div className="admin-feedback-page__item-meta">
-                    <span className="admin-feedback-page__item-student">{userName(row.user)}</span>
-                    {row.user?.phone && <span className="admin-feedback-page__item-phone">{row.user.phone}</span>}
-                  </div>
-                </div>
-                <p className="admin-feedback-page__item-message">{row.message}</p>
-                <div className="admin-feedback-page__item-footer">
-                  <PaymentQueryStatusControl queryId={row.id} status={rowStatus} />
-                  {(row.linked_payment_id || row.attachment_path) && (
-                    <div className="admin-feedback-page__item-actions">
-                      {row.linked_payment_id && (
-                        <LinkedPaymentReceiptView
-                          kind={row.linked_payment_kind}
-                          paymentId={row.linked_payment_id}
-                          student={row.user}
-                        />
-                      )}
-                      {row.attachment_path && <PaymentAttachmentView path={row.attachment_path} />}
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </ScrollPanel>
-
-        <div className="admin-feedback-page__panel-foot">
-          <AdminPagination
-            page={paymentPage}
-            pageSize={ADMIN_PAGE_SIZE}
-            totalCount={paymentTotal}
-            onPageChange={setPaymentPage}
-          />
+                Clear all
+              </AppButton>
+            </div>
+          ) : null}
         </div>
-      </section>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 lg:px-5">
+        {paymentLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading payment disputes…" />
+          </div>
+        ) : paymentRows.length === 0 ? (
+          <div className="admin-feedback-page__empty">No payment disputes match these filters.</div>
+        ) : (
+          <div className="admin-feedback-page__panel overflow-hidden border border-slate-200 bg-white shadow-sm">
+            <table className="w-full table-fixed text-left text-[12px]">
+              <colgroup>
+                <col className="w-[16%]" />
+                <col className="w-[12%]" />
+                <col className="w-[34%]" />
+                <col className="w-[10%]" />
+                <col className="w-[16%]" />
+                <col className="w-[12%]" />
+              </colgroup>
+              <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-1.5">Student</th>
+                  <th className="px-3 py-1.5">Issue</th>
+                  <th className="px-3 py-1.5">Message</th>
+                  <th className="px-3 py-1.5">Date</th>
+                  <th className="px-3 py-1.5">Status</th>
+                  <th className="px-3 py-1.5">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {paymentRows.map((row) => {
+                  const rowStatus = paymentQueryStatusOrDefault(row.status);
+                  return (
+                    <tr key={row.id} className="align-top">
+                      <td className="min-w-0 px-3 py-2">
+                        <p className="truncate text-[12px] font-medium text-slate-900">{userName(row.user)}</p>
+                        <p className="truncate text-[10px] text-slate-400">{row.user?.phone || "—"}</p>
+                        {row.order_reference ? (
+                          <p className="mt-0.5 truncate text-[10px] text-slate-400" title={row.order_reference}>
+                            {row.order_reference}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.neutral}`}>
+                          {PAYMENT_CATEGORY_LABELS[row.category] ?? row.category}
+                        </span>
+                      </td>
+                      <td className="min-w-0 px-3 py-2">
+                        <p className="line-clamp-2 text-[11px] leading-snug text-slate-700" title={row.message}>
+                          {row.message}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2 text-[11px] text-slate-500">{formatDate(row.created_at)}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={`${BADGE} w-fit px-1.5 py-0.5 text-[10px] ${
+                              STATUS_BADGE_VARIANTS[rowStatus] ?? BADGE_VARIANTS.neutral
+                            }`}
+                          >
+                            {STATUS_LABELS[rowStatus] ?? rowStatus}
+                          </span>
+                          <PaymentQueryStatusControl queryId={row.id} status={rowStatus} />
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1">
+                          {row.linked_payment_id ? (
+                            <LinkedPaymentReceiptView
+                              kind={row.linked_payment_kind}
+                              paymentId={row.linked_payment_id}
+                              student={row.user}
+                            />
+                          ) : null}
+                          {row.attachment_path ? <PaymentAttachmentView path={row.attachment_path} /> : null}
+                          {!row.linked_payment_id && !row.attachment_path ? (
+                            <span className="text-[10px] text-slate-400">—</span>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            <div className="border-t border-slate-100 px-3 py-2">
+              <AdminPagination
+                page={paymentPage}
+                pageSize={ADMIN_PAGE_SIZE}
+                totalCount={paymentTotal}
+                onPageChange={setPaymentPage}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

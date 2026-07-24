@@ -1,6 +1,7 @@
 import { useState } from "react";
 import AppButton from "../core/AppButton";
-import { FORM_INPUT } from "../../styles/ui";
+import AdminNumberField from "./AdminNumberField";
+import AdminSettingsCard from "./AdminSettingsCard";
 import { formatValidity } from "../../utils/pricing";
 
 const FALLBACK_AMOUNT = 99;
@@ -8,22 +9,28 @@ const FALLBACK_VALIDITY_DAYS = 90;
 
 function WandIcon(props) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
       <path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M12.2 6.2L11 5M12.2 11.8L11 13" />
       <path d="M3 21l9-9M12.5 8.5l3 3L6 21H3v-3z" />
     </svg>
   );
 }
 
-// Saves default pricing (applied automatically to every NEW subject via
-// a DB trigger) and stamps the same amount + validity onto all existing
-// subjects.
 export default function DefaultPricingCard({
   currency,
   initialAmount,
   initialValidityDays,
   onApply,
   isApplying,
+  className = "",
 }) {
   const [amount, setAmount] = useState(String(initialAmount ?? FALLBACK_AMOUNT));
   const [days, setDays] = useState(String(initialValidityDays ?? FALLBACK_VALIDITY_DAYS));
@@ -39,7 +46,8 @@ export default function DefaultPricingCard({
     setDays(String(initialValidityDays ?? FALLBACK_VALIDITY_DAYS));
   }
 
-  const isValid = amount !== "" && !Number.isNaN(Number(amount)) && Number(amount) > 0 && days !== "" && Number(days) > 0;
+  const isValid =
+    amount !== "" && !Number.isNaN(Number(amount)) && Number(amount) > 0 && days !== "" && Number(days) > 0;
 
   function handleSave() {
     if (!isValid) return;
@@ -47,54 +55,46 @@ export default function DefaultPricingCard({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-start gap-3 border-b border-slate-100 bg-gradient-to-br from-blue-50 to-white px-5 py-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-200">
-          <WandIcon className="h-4.5 w-4.5" />
-        </div>
-        <div>
-          <h2 className="text-sm font-bold text-slate-900">Default pricing for all subjects</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Applied to every existing subject on Save, and automatically to any new subject that is added later.
-          </p>
-        </div>
+    <AdminSettingsCard
+      tone="blue"
+      icon={WandIcon}
+      compact
+      title="Default subject pricing"
+      description={`Amount (${currency}) + validity for all subjects`}
+      minimizedDescription={`${currency} ${initialAmount ?? FALLBACK_AMOUNT} · ${initialValidityDays ?? FALLBACK_VALIDITY_DAYS} days`}
+      className={className}
+    >
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[12px]">
+        <AdminNumberField
+          id="default-price-amount"
+          compact
+          label={`Amt (${currency})`}
+          min={0}
+          step={0.01}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <AdminNumberField
+          id="default-price-days"
+          compact
+          label="Days"
+          min={1}
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+        />
+        {formatValidity(Number(days)) ? (
+          <span className="text-[10px] text-slate-400">{formatValidity(Number(days))}</span>
+        ) : null}
+        <AppButton
+          type="button"
+          size="xs"
+          className="ml-auto h-6 w-auto px-2.5 text-[10px]"
+          onClick={handleSave}
+          disabled={!isValid || isApplying}
+        >
+          {isApplying ? "Saving…" : "Save"}
+        </AppButton>
       </div>
-
-      <div className="flex flex-wrap items-start gap-3 px-5 py-4">
-        <div className="w-32">
-          <label className="mb-1 block text-[11px] font-semibold text-slate-500">Amount ({currency})</label>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className={`${FORM_INPUT} py-1.5 text-sm`}
-          />
-        </div>
-        <div className="w-32">
-          <label className="mb-1 block text-[11px] font-semibold text-slate-500">Valid for (days)</label>
-          <input
-            type="number"
-            min="1"
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            className={`${FORM_INPUT} py-1.5 text-sm`}
-          />
-          {formatValidity(Number(days)) && (
-            <p className="mt-1 text-[11px] font-medium text-slate-400">{formatValidity(Number(days))}</p>
-          )}
-        </div>
-
-        <div>
-          <span className="mb-1 block text-[11px] font-semibold text-transparent select-none" aria-hidden="true">
-            Save
-          </span>
-          <AppButton type="button" size="sm" className="w-auto px-5" onClick={handleSave} disabled={!isValid || isApplying}>
-            {isApplying ? "Saving…" : "Save"}
-          </AppButton>
-        </div>
-      </div>
-    </div>
+    </AdminSettingsCard>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminPagination from "../../components/admin/AdminPagination";
+import { AdminDateFilter, AdminFilterChip } from "../../components/admin/adminListUi";
 import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
 import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
@@ -391,19 +392,6 @@ function examLabel(row) {
   return paperIssueMetadataSummary(row.extractedMetadata);
 }
 
-function FilterChip({ label, onRemove }) {
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-    >
-      <span>{label}</span>
-      <span aria-hidden="true" className="text-slate-400">×</span>
-    </button>
-  );
-}
-
 export default function AdminPaperIssuesPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -577,153 +565,136 @@ export default function AdminPaperIssuesPage() {
     setDateTo("");
   }
 
+  const showTable = !isLoading && rows.length > 0;
+
   return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-slate-900">Paper processing</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          Track every PDF upload — successful processing, in-progress papers, and failures — with
-          clear details on what happened and what to fix.
-        </p>
+    <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
+      <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
+        <div className="px-3 pt-2 pb-1.5 lg:px-5">
+          <Banner>
+            {missingTable
+              ? "The paper processing log is not available yet. Run the latest database schema update, then refresh."
+              : isError
+                ? "Couldn't load paper processing history. Please refresh the page."
+                : null}
+          </Banner>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+              placeholder="File, subject…"
+              className="w-44"
+              compact
+            />
+
+            <MultiSelectFilter
+              label="Stage"
+              options={PAPER_ISSUE_STAGE_FILTER_OPTIONS}
+              selected={selectedStages}
+              onChange={resetToFirstPage(setSelectedStages)}
+              compact
+            />
+
+            <MultiSelectFilter
+              label="Outcome"
+              options={outcomeFilterOptions}
+              selected={selectedOutcomes}
+              onChange={resetToFirstPage(setSelectedOutcomes)}
+              compact
+            />
+
+            <MultiSelectFilter
+              label="Subjects"
+              options={subjectFilterOptions}
+              selected={selectedSubjectIds}
+              onChange={resetToFirstPage(setSelectedSubjectIds)}
+              disabled={subjectsLoading}
+              compact
+              alwaysSearchable
+            />
+
+            {selectedSubjectIds.length === 1 ? (
+              <DeleteSubjectAction
+                subjectId={selectedSubjectIds[0]}
+                subjectLabel={
+                  subjectFilterOptions.find((option) => option.value === selectedSubjectIds[0])?.label ??
+                  "this subject"
+                }
+              />
+            ) : null}
+
+            <MultiSelectFilter
+              label="Scheme"
+              options={schemeFilterOptions}
+              selected={selectedSchemeIds}
+              onChange={resetToFirstPage(setSelectedSchemeIds)}
+              disabled={schemesLoading}
+              compact
+              alwaysSearchable
+            />
+
+            <AdminDateFilter label="From" value={dateFrom} onChange={resetToFirstPage(setDateFrom)} />
+            <AdminDateFilter label="To" value={dateTo} onChange={resetToFirstPage(setDateTo)} />
+          </div>
+
+          {activeFilterChips.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {activeFilterChips.map((chip) => (
+                <AdminFilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
+              ))}
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-5 w-auto px-1.5 text-[9px]"
+                onClick={clearAllFilters}
+              >
+                Clear all
+              </AppButton>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <Banner>
-        {missingTable
-          ? "The paper processing log is not available yet. Run the latest database schema update, then refresh."
-          : isError
-            ? "Couldn't load paper processing history. Please refresh the page."
-            : null}
-      </Banner>
-
-      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
-        <AdminSearchInput
-          value={search}
-          onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-          placeholder="Search file, subject, message…"
-          className="w-full sm:w-64"
-        />
-
-        <MultiSelectFilter
-          label="Stage"
-          options={PAPER_ISSUE_STAGE_FILTER_OPTIONS}
-          selected={selectedStages}
-          onChange={resetToFirstPage(setSelectedStages)}
-          alwaysSearchable
-          showSelectedSummary
-        />
-
-        <MultiSelectFilter
-          label="Outcome"
-          options={outcomeFilterOptions}
-          selected={selectedOutcomes}
-          onChange={resetToFirstPage(setSelectedOutcomes)}
-          alwaysSearchable
-          showSelectedSummary
-        />
-
-        <MultiSelectFilter
-          label="Subjects"
-          options={subjectFilterOptions}
-          selected={selectedSubjectIds}
-          onChange={resetToFirstPage(setSelectedSubjectIds)}
-          disabled={subjectsLoading}
-          alwaysSearchable
-          showSelectedSummary
-        />
-
-        {selectedSubjectIds.length === 1 && (
-          <DeleteSubjectAction
-            subjectId={selectedSubjectIds[0]}
-            subjectLabel={
-              subjectFilterOptions.find((option) => option.value === selectedSubjectIds[0])?.label ??
-              "this subject"
-            }
-          />
-        )}
-
-        <MultiSelectFilter
-          label="Scheme"
-          options={schemeFilterOptions}
-          selected={selectedSchemeIds}
-          onChange={resetToFirstPage(setSelectedSchemeIds)}
-          disabled={schemesLoading}
-          alwaysSearchable
-          showSelectedSummary
-        />
-
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          From
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
-
-        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-          To
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
-            className={`${FORM_INPUT} w-40 text-sm`}
-          />
-        </label>
-      </div>
-
-      {activeFilterChips.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {activeFilterChips.map((chip) => (
-            <FilterChip key={chip.key} label={chip.label} onRemove={chip.onRemove} />
-          ))}
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="text-xs font-medium text-slate-500 hover:text-slate-700"
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3 lg:px-5 ${showTable ? "pb-2" : "py-2"}`}>
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader label="Loading paper processing history…" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className={`${EMPTY_STATE} text-xs`}>No paper uploads match your filters.</div>
+        ) : (
+          <div
+            className={`overflow-hidden border border-slate-200 bg-white shadow-sm ${
+              isFetching ? "opacity-60" : ""
+            }`}
           >
-            Clear all
-          </button>
-        </div>
-      )}
-
-      {isLoading ? (
-        <div className="mt-10 flex justify-center">
-          <Loader label="Loading paper processing history…" />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className={`${EMPTY_STATE} mt-6`}>No paper uploads match your filters.</div>
-      ) : (
-        <div className={`mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${isFetching ? "opacity-60" : ""}`}>
-          <div className="overflow-x-hidden">
-            <table className="w-full table-fixed text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <table className="w-full table-fixed text-left text-[12px]">
+              <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5">Date</th>
-                  <th className="px-4 py-2.5">File</th>
-                  <th className="px-4 py-2.5">Subject</th>
-                  <th className="px-4 py-2.5">Exam</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5">Issue</th>
-                  <th className="px-4 py-2.5">Qs</th>
-                  <th className="px-4 py-2.5">Actions</th>
+                  <th className="px-3 py-1.5">Date</th>
+                  <th className="px-3 py-1.5">File</th>
+                  <th className="px-3 py-1.5">Subject</th>
+                  <th className="px-3 py-1.5">Exam</th>
+                  <th className="px-3 py-1.5">Status</th>
+                  <th className="px-3 py-1.5">Issue</th>
+                  <th className="px-3 py-1.5">Qs</th>
+                  <th className="px-3 py-1.5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => {
-                  // basePaperRowFields falls back to the "—" placeholder when
-                  // neither storage_path nor file_name is on record (rare
-                  // legacy rows) — don't build a bogus preview for it.
                   const pdfUrl =
                     row.storagePath && row.storagePath !== "—"
                       ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath, id: row.questionPaperId })
                       : null;
                   return (
-                    <tr key={row.id} className="align-top hover:bg-slate-50/70">
-                      <td className="max-w-[7rem] truncate px-4 py-2.5 text-xs text-slate-500">
+                    <tr key={row.id} className="align-top">
+                      <td className="max-w-[7rem] truncate px-3 py-2 text-[11px] text-slate-500">
                         {formatDateTimeOrDash(row.createdAt)}
                       </td>
-                      <td className="max-w-[10rem] px-4 py-2.5">
+                      <td className="max-w-[10rem] px-3 py-2">
                         <div className="flex items-center gap-1.5">
                           {pdfUrl ? (
                             <button
@@ -733,13 +704,13 @@ export default function AdminPaperIssuesPage() {
                               aria-label={`View ${row.fileName}`}
                               title="View PDF"
                             >
-                              <DocumentIcon className="h-4 w-4" />
+                              <DocumentIcon className="h-3.5 w-3.5" />
                             </button>
                           ) : null}
                           <HoverPopover
                             className="min-w-0 flex-1 truncate"
                             content={
-                              <div className="space-y-1.5">
+                              <div className="space-y-1.5 text-[12px]">
                                 <p className="font-semibold text-slate-800">{row.fileName}</p>
                                 {row.schemeName && <p className="text-slate-500">Scheme: {row.schemeName}</p>}
                                 {row.storagePath && row.storagePath !== "—" && (
@@ -751,25 +722,29 @@ export default function AdminPaperIssuesPage() {
                               </div>
                             }
                           >
-                            <span className="truncate font-medium text-slate-900">{row.fileName}</span>
+                            <span className="truncate text-[12px] font-medium text-slate-900">{row.fileName}</span>
                           </HoverPopover>
                         </div>
                       </td>
-                      <td className="max-w-[9rem] truncate px-4 py-2.5 text-slate-600" title={folderLabel(row)}>
+                      <td className="max-w-[9rem] truncate px-3 py-2 text-[11px] text-slate-600" title={folderLabel(row)}>
                         {folderLabel(row)}
                       </td>
-                      <td className="px-4 py-2.5 text-slate-600">{examLabel(row)}</td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-3 py-2 text-[11px] text-slate-600">{examLabel(row)}</td>
+                      <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">
-                          <span className={`${BADGE} ${BADGE_VARIANTS.blue}`}>
+                          <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.blue}`}>
                             {PAPER_ISSUE_STAGE_LABELS[row.stage] ?? row.stage}
                           </span>
-                          <span className={`${BADGE} ${OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral}`}>
+                          <span
+                            className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+                              OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral
+                            }`}
+                          >
                             {PAPER_ISSUE_OUTCOME_LABELS[row.outcome] ?? row.outcome}
                           </span>
                         </div>
                       </td>
-                      <td className="max-w-[22rem] px-4 py-2.5">
+                      <td className="max-w-[22rem] px-3 py-2">
                         {paperRowIsProcessing(row) ? (
                           <Loader
                             size="sm"
@@ -779,12 +754,12 @@ export default function AdminPaperIssuesPage() {
                           <>
                             <div className="flex items-start gap-1.5">
                               <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium text-slate-900">{row.title}</p>
-                                <p className="truncate text-xs text-slate-500">{row.message}</p>
+                                <p className="truncate text-[12px] font-medium text-slate-900">{row.title}</p>
+                                <p className="truncate text-[10px] text-slate-500">{row.message}</p>
                               </div>
                               <HoverPopover
                                 content={
-                                  <div className="space-y-2.5">
+                                  <div className="space-y-2.5 text-[12px]">
                                     <div>
                                       <p className="font-semibold text-slate-800">
                                         {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode}
@@ -833,10 +808,10 @@ export default function AdminPaperIssuesPage() {
                           </>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-slate-600">
+                      <td className="px-3 py-2 text-[11px] text-slate-600">
                         {row.totalQuestions != null ? row.totalQuestions : "—"}
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-3 py-2">
                         <DeletePaperAction row={row} />
                       </td>
                     </tr>
@@ -844,13 +819,13 @@ export default function AdminPaperIssuesPage() {
                 })}
               </tbody>
             </table>
-          </div>
 
-          <div className="border-t border-slate-100 px-4 py-3">
-            <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            <div className="border-t border-slate-100 px-3 py-2">
+              <AdminPagination page={page} pageSize={ADMIN_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {pdfPreview && (
         <PdfViewerModal

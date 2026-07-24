@@ -1,74 +1,29 @@
 @use "../variables" as v;
 
 .admin-feedback-page {
-  max-width: 72rem;
-  margin: 0 auto;
-
-  &__hero {
-    margin-bottom: 1.1rem;
-    border-radius: 1.1rem;
-    border: 1px solid #dbeafe;
-    background:
-      radial-gradient(circle at top right, rgba(59, 130, 246, 0.14), transparent 42%),
-      linear-gradient(135deg, #f8fafc 0%, #eff6ff 52%, #f5f3ff 100%);
-    padding: 1.15rem 1.2rem;
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 1.55rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: v.$slate-900;
-  }
-
-  &__lead {
-    margin: 0.4rem 0 0;
-    max-width: 42rem;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: v.$slate-600;
+  &__empty {
+    margin-top: 0.5rem;
+    border-radius: 0.65rem;
+    border: 1px dashed v.$slate-200;
+    background: #fff;
+    padding: 1.5rem 1rem;
+    text-align: center;
+    font-size: 0.75rem;
+    color: v.$slate-500;
   }
 
   &__panel {
-    margin-top: 0;
-    border-radius: 1rem;
-    border: 1px solid v.$slate-200;
-    background: #fff;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    overflow: hidden;
-  }
-
-  &__filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid v.$slate-100;
-  }
-
-  &__filter-field {
-    min-width: 0;
-  }
-
-  &__filter-label {
-    display: block;
-    margin: 0 0 0.35rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: v.$slate-500;
+    margin-top: 0.35rem;
   }
 
   &__icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
+    width: 1.5rem;
+    height: 1.5rem;
     border: 1px solid v.$slate-200;
-    border-radius: 0.55rem;
+    border-radius: 0.35rem;
     background: #fff;
     color: v.$blue-600;
     cursor: pointer;
@@ -87,156 +42,24 @@
   }
 
   &__icon-btn-svg {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  &__scroll {
-    height: 26rem;
-    overflow-y: auto;
-    padding: 0.85rem 1rem;
-    background: linear-gradient(180deg, #fafbfc 0%, #fff 12%);
-
-    &::-webkit-scrollbar {
-      width: 0.45rem;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      border-radius: 999px;
-      background: #cbd5e1;
-    }
-  }
-
-  &__scroll-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    min-height: 100%;
-  }
-
-  &__scroll-state {
-    display: grid;
-    place-items: center;
-    min-height: 14rem;
-    text-align: center;
-    color: v.$slate-500;
-    font-size: 0.875rem;
-  }
-
-  &__item {
-    border-radius: 0.9rem;
-    border: 1px solid v.$slate-200;
-    background: #fff;
-    padding: 0.85rem 0.95rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-
-    &--payment {
-      border-left: 0.28rem solid #7c3aed;
-    }
-
-    &--closed {
-      background: #f8fafc;
-      border-color: #e2e8f0;
-    }
-  }
-
-  &__item-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.45rem;
-  }
-
-  &__item-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.74rem;
-    color: v.$slate-500;
-  }
-
-  &__item-date {
-    font-weight: 600;
-    color: v.$slate-600;
-  }
-
-  &__item-student {
-    font-weight: 700;
-    color: v.$slate-800;
-  }
-
-  &__item-phone {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.7rem;
-  }
-
-  &__item-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-top: 0.7rem;
-    padding-top: 0.7rem;
-    border-top: 1px solid v.$slate-100;
-  }
-
-  &__status-control {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 10rem;
-  }
-
-  &__status-label {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: v.$slate-500;
+    width: 0.8rem;
+    height: 0.8rem;
   }
 
   &__status-select {
-    min-height: 2rem;
-    padding-top: 0.3rem;
-    padding-bottom: 0.3rem;
-    font-size: 0.8rem;
-  }
-
-  &__item-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  &__item-message {
-    margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.6;
-    color: v.$slate-800;
-    white-space: pre-wrap;
-  }
-
-  &__order-ref {
-    display: inline-flex;
-    align-items: center;
-    border-radius: 0.4rem;
-    background: #f1f5f9;
-    padding: 0.15rem 0.45rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.68rem;
-    color: v.$slate-700;
+    width: 100%;
+    max-width: 8.5rem;
+    min-height: 1.5rem;
+    padding: 0.1rem 0.35rem;
+    font-size: 0.625rem;
+    line-height: 1.2;
   }
 
   &__attachment-link {
     border: 0;
     background: transparent;
     padding: 0;
-    font-size: 0.74rem;
+    font-size: 0.625rem;
     font-weight: 700;
     color: v.$blue-600;
     cursor: pointer;
@@ -245,21 +68,5 @@
       opacity: 0.6;
       cursor: wait;
     }
-  }
-
-  &__panel-foot {
-    border-top: 1px solid v.$slate-100;
-    padding: 0.65rem 1rem 0.85rem;
-    background: #fff;
-  }
-}
-
-@media (max-width: 767px) {
-  .admin-feedback-page__filters {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-feedback-page__scroll {
-    height: 22rem;
   }
 }

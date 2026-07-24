@@ -541,8 +541,25 @@ export function buildAdminEndpoints(builder) {
     }),
 
     getAdminPaymentQueries: builder.query({
-      async queryFn({ page = 1, pageSize = 15, category = "all", status = "all" } = {}) {
+      async queryFn({
+        page = 1,
+        pageSize = 15,
+        categories,
+        statuses,
+        category = "all",
+        status = "all",
+      } = {}) {
         const from = (page - 1) * pageSize;
+        const categoryList = Array.isArray(categories)
+          ? categories.filter(Boolean)
+          : category && category !== "all"
+            ? [category]
+            : [];
+        const statusList = Array.isArray(statuses)
+          ? statuses.filter(Boolean)
+          : status && status !== "all"
+            ? [status]
+            : [];
 
         function buildRequest(selectFields, applyStatusFilter) {
           let request = supabase
@@ -550,11 +567,15 @@ export function buildAdminEndpoints(builder) {
             .select(selectFields, { count: "exact" })
             .order("created_at", { ascending: false });
 
-          if (category && category !== "all") {
-            request = request.eq("category", category);
+          if (categoryList.length === 1) {
+            request = request.eq("category", categoryList[0]);
+          } else if (categoryList.length > 1) {
+            request = request.in("category", categoryList);
           }
-          if (applyStatusFilter && status && status !== "all") {
-            request = request.eq("status", status);
+          if (applyStatusFilter && statusList.length === 1) {
+            request = request.eq("status", statusList[0]);
+          } else if (applyStatusFilter && statusList.length > 1) {
+            request = request.in("status", statusList);
           }
 
           return request.range(from, from + pageSize - 1);
@@ -592,8 +613,9 @@ export function buildAdminEndpoints(builder) {
         if (error) return { error };
 
         let rows = normalizeAdminPaymentQueryRows(data);
-        if (status && status !== "all") {
-          rows = rows.filter((row) => row.status === status);
+        if (statusList.length > 0) {
+          const allowed = new Set(statusList);
+          rows = rows.filter((row) => allowed.has(row.status));
         }
 
         return { data: { rows, totalCount: count ?? 0 } };
