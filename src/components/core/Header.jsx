@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import useOutsideClick from "../../hooks/useOutsideClick";
-import { ROUTES } from "../../routes/paths";
+import useSidebarCollapsed from "../../hooks/useSidebarCollapsed";
+import { ROUTES, VTU_RESULTS_LABEL } from "../../routes/paths";
+import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
 import FeedbackWidget from "./FeedbackWidget";
@@ -65,10 +67,14 @@ function LogoutIcon(props) {
 export default function Header({ onToggleSidebar }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
+  const { collapsed: sidebarCollapsed } = useSidebarCollapsed();
   const [menuOpen, setMenuOpen] = useState(false);
   const profileRef = useRef(null);
 
   const initial = (user?.email?.[0] || "?").toUpperCase();
+  const sidebarOffset = sidebarCollapsed
+    ? SIDEBAR_COLLAPSED_WIDTH
+    : "var(--app-sidebar-expanded-width, 16rem)";
 
   useOutsideClick(profileRef, () => setMenuOpen(false), { active: menuOpen });
 
@@ -95,8 +101,11 @@ export default function Header({ onToggleSidebar }) {
   }
 
   return (
-    <header className="app-header">
-      <div className="app-header__left">
+    <header
+      className="app-header"
+      style={{ "--header-sidebar-offset": sidebarOffset }}
+    >
+      <div className="app-header__rail">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -110,55 +119,81 @@ export default function Header({ onToggleSidebar }) {
         </Link>
       </div>
 
-      <div className="app-header__right">
-        <LockedSubjectHint
-          className="app-header__locked-hint"
-          withLabel
-          unlockLabel="Unlock Subjects"
-          ariaLabel="Unlock subjects"
-          dataTour="header-unlock"
-        />
-        <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
-        <button
-          type="button"
-          onClick={() => setMenuOpen((open) => !open)}
-          className={`app-header__avatar${menuOpen ? " app-header__avatar--open" : ""}`}
-          aria-label="Account menu"
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
+      <div className="app-header__content">
+        <NavLink
+          to={ROUTES.vtuResults}
+          className={({ isActive }) =>
+            `app-btn app-btn--primary app-btn--sm app-header__vtu-btn${
+              isActive ? " app-header__vtu-btn--active" : ""
+            }`
+          }
+          data-tour="header-vtu-results"
         >
-          {initial}
-        </button>
+          {VTU_RESULTS_LABEL}
+        </NavLink>
 
-        {menuOpen && (
-          <div className="app-header__menu" role="menu">
-            {user?.email && <p className="app-header__menu-email">{user.email}</p>}
-            <button type="button" role="menuitem" onClick={goToProfile} className="app-header__menu-item">
-              <UserIcon className="app-header__menu-icon" />
-              Profile
-            </button>
-
-            {!profile?.is_admin && (
-              <FeedbackWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
-            )}
-            {!profile?.is_admin && (
-              <PaymentQueryWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
-            )}
-            <TakeTourButton variant="menu" onSelect={() => setMenuOpen(false)} />
-
-            <div className="app-header__menu-divider" />
-
+        <div className="app-header__right">
+          <LockedSubjectHint
+            className="app-header__locked-hint"
+            withLabel
+            unlockLabel="Unlock Subjects"
+            ariaLabel="Unlock subjects"
+            dataTour="header-unlock"
+          />
+          <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
             <button
               type="button"
-              role="menuitem"
-              onClick={handleSignOut}
-              className="app-header__menu-item app-header__menu-item--danger"
+              onClick={() => setMenuOpen((open) => !open)}
+              className={`app-header__avatar${menuOpen ? " app-header__avatar--open" : ""}`}
+              aria-label="Account menu"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
             >
-              <LogoutIcon className="app-header__menu-icon" />
-              Sign out
+              {initial}
             </button>
+
+            {menuOpen && (
+              <div className="app-header__menu" role="menu">
+                {user?.email && <p className="app-header__menu-email">{user.email}</p>}
+                <button type="button" role="menuitem" onClick={goToProfile} className="app-header__menu-item">
+                  <UserIcon className="app-header__menu-icon" />
+                  Profile
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate(ROUTES.vtuResults);
+                  }}
+                  className="app-header__menu-item"
+                >
+                  {VTU_RESULTS_LABEL}
+                </button>
+
+                {!profile?.is_admin && (
+                  <FeedbackWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
+                )}
+                {!profile?.is_admin && (
+                  <PaymentQueryWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
+                )}
+                <TakeTourButton variant="menu" onSelect={() => setMenuOpen(false)} />
+
+                <div className="app-header__menu-divider" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  className="app-header__menu-item app-header__menu-item--danger"
+                >
+                  <LogoutIcon className="app-header__menu-icon" />
+                  Sign out
+                </button>
+              </div>
+            )}
           </div>
-        )}
         </div>
       </div>
     </header>

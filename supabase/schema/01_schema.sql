@@ -37,6 +37,9 @@ DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
 DROP FUNCTION IF EXISTS public.apply_default_subject_pricing() CASCADE;
 DROP FUNCTION IF EXISTS public.seed_default_vtu_schemes_for_program(UUID, UUID) CASCADE;
 DROP FUNCTION IF EXISTS public.trg_seed_default_vtu_schemes() CASCADE;
+DROP TABLE IF EXISTS student_result_subject CASCADE;
+DROP TABLE IF EXISTS student_result_semester CASCADE;
+DROP TABLE IF EXISTS student_result_profile CASCADE;
 DROP TABLE IF EXISTS paper_processing_issue CASCADE;
 DROP TABLE IF EXISTS prediction_retrospective_report CASCADE;
 DROP TABLE IF EXISTS model_question_paper CASCADE;
@@ -513,6 +516,7 @@ CREATE TABLE app_user (
     first_name TEXT,
     last_name TEXT,
     phone VARCHAR(15),
+    usn VARCHAR(20),
     current_sem SMALLINT,
     is_verified BOOLEAN NOT NULL DEFAULT false,
     is_admin BOOLEAN NOT NULL DEFAULT false,
@@ -1827,3 +1831,68 @@ VALUES (
   ARRAY['image/png', 'image/jpeg', 'image/webp']::text[]
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================
+-- 10. Student VTU results (USN lookup + peer ranks)
+--
+-- Students add semester marksheets (manual entry for now). Others can
+-- look up a USN to see the cached card. Class rank / percentile are
+-- computed against other profiles on Smart Score with the same
+-- college + branch for that semester — not VTU's official ranks.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.student_result_profile (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usn TEXT NOT NULL,
+  usn_normalized TEXT NOT NULL UNIQUE,
+  full_name TEXT NOT NULL,
+  college_code TEXT,
+  college_name TEXT,
+  branch_code TEXT,
+  branch_name TEXT,
+  scheme_label TEXT,
+  cgpa NUMERIC(4, 2),
+  backlog_count INT NOT NULL DEFAULT 0,
+  user_id UUID REFERENCES public.app_user(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS student_result_profile_user_id_idx
+  ON public.student_result_profile (user_id);
+
+CREATE INDEX IF NOT EXISTS student_result_profile_college_branch_idx
+  ON public.student_result_profile (college_code, branch_code);
+
+CREATE TABLE IF NOT EXISTS public.student_result_semester (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  profile_id UUID NOT NULL REFERENCES public.student_result_profile(id) ON DELETE CASCADE,
+  semester SMALLINT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  sgpa NUMERIC(4, 2),
+  exam_session TEXT,
+  total_credits NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (profile_id, semester)
+);
+
+CREATE INDEX IF NOT EXISTS student_result_semester_profile_id_idx
+  ON public.student_result_semester (profile_id);
+
+CREATE TABLE IF NOT EXISTS public.student_result_subject (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  semester_id UUID NOT NULL REFERENCES public.student_result_semester(id) ON DELETE CASCADE,
+  subject_code TEXT NOT NULL,
+  subject_name TEXT NOT NULL,
+  credits NUMERIC(4, 2) NOT NULL DEFAULT 0 CHECK (credits >= 0),
+  grade TEXT NOT NULL,
+  grade_points NUMERIC(4, 2) NOT NULL DEFAULT 0,
+  sort_order SMALLINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS student_result_subject_semester_id_idx
+  ON public.student_result_subject (semester_id);
+
+-- Live additive: usn on app_user for existing databases
+ALTER TABLE public.app_user ADD COLUMN IF NOT EXISTS usn VARCHAR(20);

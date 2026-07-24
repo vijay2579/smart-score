@@ -7,6 +7,7 @@ import {
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
   PREDICTION_ANALYSIS_LABEL,
+  VTU_RESULTS_LABEL,
   ADMIN_COMMERCE_NAV_LABEL,
   ADMIN_CONTENT_NAV_LABEL,
   ADMIN_PEOPLE_NAV_LABEL,
@@ -24,6 +25,7 @@ import {
   PredictIcon,
   FeaturedIcon,
   RepeatIcon,
+  ResultIcon,
   SearchIcon,
   TargetIcon,
   TopicIcon,
@@ -32,6 +34,11 @@ import {
 
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
 export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
+export const VTU_RESULTS_NAV_ITEM = {
+  to: ROUTES.vtuResults,
+  label: VTU_RESULTS_LABEL,
+  icon: ResultIcon,
+};
 
 export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },

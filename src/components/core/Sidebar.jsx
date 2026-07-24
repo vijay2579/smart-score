@@ -16,6 +16,7 @@ import {
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
   SUBSCRIPTIONS_NAV_ITEM,
+  VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
 import {
   CollapseToggleIcon,
@@ -294,6 +295,15 @@ function SidebarPanel({ className, onClose, collapsed = false, onToggleCollapse,
             dataTour="sidebar-subscriptions"
           />
         )}
+
+        <SidebarNavLink
+          to={VTU_RESULTS_NAV_ITEM.to}
+          icon={VTU_RESULTS_NAV_ITEM.icon}
+          label={VTU_RESULTS_NAV_ITEM.label}
+          onClose={onClose}
+          collapsed={collapsed}
+          dataTour="sidebar-vtu-results"
+        />
 
         <NavSection
           id="ai-insights"

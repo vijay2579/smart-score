@@ -13,6 +13,7 @@ export const ROUTES = {
   bookmarks: "/bookmarks",
   syllabusSearch: "/search/syllabus",
   insights: "/insights",
+  vtuResults: "/results",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",
@@ -50,6 +51,10 @@ export const KEY_TOPICS_LABEL = "AI Key Topics";
 
 /** AI-extracted keyword trends from parsed past papers (sidebar). */
 export const KEYWORD_TRENDS_LABEL = "AI Keyword Trends";
+
+/** Student VTU USN marksheet lookup + peer ranks. */
+export const VTU_RESULTS_LABEL = "VTU Results";
+export const VTU_RESULTS_TITLE = "Your VTU results";
 
 /** Sidebar section group labels. */
 export const PAST_PAPERS_NAV_LABEL = "Past year papers";

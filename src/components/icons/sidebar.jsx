@@ -91,6 +91,19 @@ export const StarIcon = strokeIcon(
   "StarIcon",
 );
 
+export const ResultIcon = strokeIcon(
+  <>
+    <path d="M8 6h11" />
+    <path d="M8 12h11" />
+    <path d="M8 18h7" />
+    <path d="M4 6h.01" />
+    <path d="M4 12h.01" />
+    <path d="M4 18h.01" />
+    <rect x="3" y="3" width="18" height="18" rx="2.5" />
+  </>,
+  "ResultIcon",
+);
+
 export const UpgradeIcon = strokeIcon(
   <>
     <path d="M12 19V5" />

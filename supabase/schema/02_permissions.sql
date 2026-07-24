@@ -116,6 +116,12 @@ GRANT SELECT, INSERT ON public.user_payment_query TO authenticated;
 GRANT UPDATE (status) ON public.user_payment_query TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
 
+-- VTU results — reads via SECURITY DEFINER RPCs; direct table access
+-- limited so peers can browse cached cards but only owners mutate.
+GRANT SELECT ON public.student_result_profile TO authenticated;
+GRANT SELECT ON public.student_result_semester TO authenticated;
+GRANT SELECT ON public.student_result_subject TO authenticated;
+
 -- user_device: no direct client writes — register_device()/
 -- check_device_session() below (SECURITY DEFINER) are the only writers.
 -- SELECT grant only matters for admins reading other users' rows (RLS:
@@ -3555,6 +3561,439 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.admin_get_insights_overview(UUID[], UUID[], UUID[], UUID[], INT[], TIMESTAMPTZ, TIMESTAMPTZ, INT) TO authenticated;
+
+
+-- ============================================================
+-- Student VTU results (USN lookup + semester upsert + peer ranks)
+-- ============================================================
+
+ALTER TABLE public.student_result_profile ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_result_semester ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_result_subject ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "anyone_read_result_profiles" ON public.student_result_profile;
+CREATE POLICY "anyone_read_result_profiles"
+  ON public.student_result_profile FOR SELECT TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "anyone_read_result_semesters" ON public.student_result_semester;
+CREATE POLICY "anyone_read_result_semesters"
+  ON public.student_result_semester FOR SELECT TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "anyone_read_result_subjects" ON public.student_result_subject;
+CREATE POLICY "anyone_read_result_subjects"
+  ON public.student_result_subject FOR SELECT TO authenticated
+  USING (true);
+
+CREATE OR REPLACE FUNCTION public.normalize_usn(p_usn TEXT)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT upper(regexp_replace(trim(COALESCE(p_usn, '')), '[^A-Za-z0-9]', '', 'g'));
+$$;
+
+CREATE OR REPLACE FUNCTION public.vtu_grade_points(p_grade TEXT)
+RETURNS NUMERIC
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  g TEXT := upper(trim(COALESCE(p_grade, '')));
+BEGIN
+  RETURN CASE g
+    WHEN 'O' THEN 10
+    WHEN 'S' THEN 10
+    WHEN 'A+' THEN 9
+    WHEN 'A' THEN 8
+    WHEN 'B+' THEN 7
+    WHEN 'B' THEN 6
+    WHEN 'C' THEN 5
+    WHEN 'P' THEN 4
+    WHEN 'E' THEN 4
+    WHEN 'F' THEN 0
+    WHEN 'X' THEN 0
+    WHEN 'I' THEN 0
+    WHEN 'W' THEN 0
+    ELSE NULL
+  END;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.recompute_student_result_profile(p_profile_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cgpa NUMERIC(4, 2);
+  v_backlogs INT;
+BEGIN
+  SELECT
+    CASE
+      WHEN COALESCE(SUM(s.total_credits), 0) > 0
+        THEN ROUND((SUM(s.sgpa * s.total_credits) / SUM(s.total_credits))::NUMERIC, 2)
+      ELSE NULL
+    END
+  INTO v_cgpa
+  FROM public.student_result_semester s
+  WHERE s.profile_id = p_profile_id
+    AND s.sgpa IS NOT NULL
+    AND s.total_credits > 0;
+
+  SELECT COUNT(*)::INT
+  INTO v_backlogs
+  FROM public.student_result_subject sub
+  JOIN public.student_result_semester sem ON sem.id = sub.semester_id
+  WHERE sem.profile_id = p_profile_id
+    AND upper(trim(sub.grade)) IN ('F', 'X', 'I', 'W');
+
+  UPDATE public.student_result_profile
+  SET
+    cgpa = v_cgpa,
+    backlog_count = COALESCE(v_backlogs, 0),
+    updated_at = now()
+  WHERE id = p_profile_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lookup_student_result(p_usn TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_usn TEXT := public.normalize_usn(p_usn);
+  v_profile public.student_result_profile%ROWTYPE;
+  v_semesters JSONB;
+  v_active_sem INT;
+  v_active_sgpa NUMERIC(4, 2);
+  v_rank INT;
+  v_cohort INT;
+  v_percentile NUMERIC(5, 1);
+  v_uid UUID := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Sign in required.';
+  END IF;
+
+  IF v_usn IS NULL OR length(v_usn) < 10 THEN
+    RAISE EXCEPTION 'Enter a valid USN.';
+  END IF;
+
+  SELECT *
+  INTO v_profile
+  FROM public.student_result_profile
+  WHERE usn_normalized = v_usn;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object(
+      'found', false,
+      'usn', v_usn,
+      'can_edit', true
+    );
+  END IF;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', sem.id,
+        'semester', sem.semester,
+        'sgpa', sem.sgpa,
+        'exam_session', sem.exam_session,
+        'total_credits', sem.total_credits,
+        'subjects', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', sub.id,
+              'subject_code', sub.subject_code,
+              'subject_name', sub.subject_name,
+              'credits', sub.credits,
+              'grade', sub.grade,
+              'grade_points', sub.grade_points
+            )
+            ORDER BY sub.sort_order, sub.subject_code
+          )
+          FROM public.student_result_subject sub
+          WHERE sub.semester_id = sem.id
+        ), '[]'::jsonb)
+      )
+      ORDER BY sem.semester
+    ),
+    '[]'::jsonb
+  )
+  INTO v_semesters
+  FROM public.student_result_semester sem
+  WHERE sem.profile_id = v_profile.id;
+
+  SELECT sem.semester, sem.sgpa
+  INTO v_active_sem, v_active_sgpa
+  FROM public.student_result_semester sem
+  WHERE sem.profile_id = v_profile.id
+  ORDER BY sem.semester DESC
+  LIMIT 1;
+
+  IF v_active_sem IS NOT NULL
+     AND v_active_sgpa IS NOT NULL
+     AND COALESCE(v_profile.college_code, '') <> ''
+     AND COALESCE(v_profile.branch_code, '') <> ''
+  THEN
+    WITH cohort AS (
+      SELECT
+        p.id,
+        s.sgpa,
+        RANK() OVER (ORDER BY s.sgpa DESC NULLS LAST) AS rnk,
+        COUNT(*) OVER () AS cohort_size
+      FROM public.student_result_profile p
+      JOIN public.student_result_semester s
+        ON s.profile_id = p.id
+       AND s.semester = v_active_sem
+       AND s.sgpa IS NOT NULL
+      WHERE upper(COALESCE(p.college_code, '')) = upper(v_profile.college_code)
+        AND upper(COALESCE(p.branch_code, '')) = upper(v_profile.branch_code)
+    )
+    SELECT rnk::INT, cohort_size::INT
+    INTO v_rank, v_cohort
+    FROM cohort
+    WHERE id = v_profile.id;
+
+    IF v_cohort IS NOT NULL AND v_cohort > 0 AND v_rank IS NOT NULL THEN
+      v_percentile := ROUND((((v_cohort - v_rank + 1)::NUMERIC / v_cohort) * 100)::NUMERIC, 1);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'found', true,
+    'can_edit', (v_profile.user_id IS NULL OR v_profile.user_id = v_uid),
+    'is_owner', (v_profile.user_id = v_uid),
+    'profile', jsonb_build_object(
+      'id', v_profile.id,
+      'usn', v_profile.usn,
+      'full_name', v_profile.full_name,
+      'college_code', v_profile.college_code,
+      'college_name', v_profile.college_name,
+      'branch_code', v_profile.branch_code,
+      'branch_name', v_profile.branch_name,
+      'scheme_label', v_profile.scheme_label,
+      'cgpa', v_profile.cgpa,
+      'backlog_count', v_profile.backlog_count,
+      'updated_at', v_profile.updated_at
+    ),
+    'semesters', v_semesters,
+    'active_semester', v_active_sem,
+    'active_sgpa', v_active_sgpa,
+    'rank', jsonb_build_object(
+      'class_rank', v_rank,
+      'cohort_size', v_cohort,
+      'percentile', v_percentile
+    )
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.lookup_student_result(TEXT) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.upsert_my_result_semester(
+  p_usn TEXT,
+  p_full_name TEXT,
+  p_semester INT,
+  p_subjects JSONB,
+  p_college_code TEXT DEFAULT NULL,
+  p_college_name TEXT DEFAULT NULL,
+  p_branch_code TEXT DEFAULT NULL,
+  p_branch_name TEXT DEFAULT NULL,
+  p_scheme_label TEXT DEFAULT NULL,
+  p_exam_session TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_usn TEXT := public.normalize_usn(p_usn);
+  v_name TEXT := trim(COALESCE(p_full_name, ''));
+  v_profile_id UUID;
+  v_owner UUID;
+  v_semester_id UUID;
+  v_subject JSONB;
+  v_idx INT := 0;
+  v_credits NUMERIC;
+  v_points NUMERIC;
+  v_credit_sum NUMERIC := 0;
+  v_weighted NUMERIC := 0;
+  v_sgpa NUMERIC(4, 2);
+  v_grade TEXT;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Sign in required.';
+  END IF;
+
+  IF v_usn IS NULL OR v_usn !~ '^[1-9][A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{3}$' THEN
+    RAISE EXCEPTION 'USN must look like 4JN25EC074.';
+  END IF;
+
+  IF v_name = '' OR char_length(v_name) < 2 THEN
+    RAISE EXCEPTION 'Enter the student name as on the marksheet.';
+  END IF;
+
+  IF p_semester IS NULL OR p_semester < 1 OR p_semester > 8 THEN
+    RAISE EXCEPTION 'Semester must be between 1 and 8.';
+  END IF;
+
+  IF p_subjects IS NULL OR jsonb_typeof(p_subjects) <> 'array' OR jsonb_array_length(p_subjects) = 0 THEN
+    RAISE EXCEPTION 'Add at least one subject with a grade.';
+  END IF;
+
+  SELECT id, user_id
+  INTO v_profile_id, v_owner
+  FROM public.student_result_profile
+  WHERE usn_normalized = v_usn;
+
+  IF v_profile_id IS NOT NULL AND v_owner IS NOT NULL AND v_owner <> v_uid THEN
+    RAISE EXCEPTION 'This USN is already claimed by another Smart Score account.';
+  END IF;
+
+  IF v_profile_id IS NULL THEN
+    INSERT INTO public.student_result_profile (
+      usn, usn_normalized, full_name, college_code, college_name,
+      branch_code, branch_name, scheme_label, user_id
+    ) VALUES (
+      v_usn, v_usn, v_name,
+      NULLIF(upper(trim(COALESCE(p_college_code, ''))), ''),
+      NULLIF(trim(COALESCE(p_college_name, '')), ''),
+      NULLIF(upper(trim(COALESCE(p_branch_code, ''))), ''),
+      NULLIF(trim(COALESCE(p_branch_name, '')), ''),
+      NULLIF(trim(COALESCE(p_scheme_label, '')), ''),
+      v_uid
+    )
+    RETURNING id INTO v_profile_id;
+  ELSE
+    UPDATE public.student_result_profile
+    SET
+      full_name = v_name,
+      college_code = COALESCE(NULLIF(upper(trim(COALESCE(p_college_code, ''))), ''), college_code),
+      college_name = COALESCE(NULLIF(trim(COALESCE(p_college_name, '')), ''), college_name),
+      branch_code = COALESCE(NULLIF(upper(trim(COALESCE(p_branch_code, ''))), ''), branch_code),
+      branch_name = COALESCE(NULLIF(trim(COALESCE(p_branch_name, '')), ''), branch_name),
+      scheme_label = COALESCE(NULLIF(trim(COALESCE(p_scheme_label, '')), ''), scheme_label),
+      user_id = COALESCE(user_id, v_uid),
+      updated_at = now()
+    WHERE id = v_profile_id;
+  END IF;
+
+  UPDATE public.app_user
+  SET usn = v_usn, updated_at = now()
+  WHERE id = v_uid
+    AND (usn IS NULL OR public.normalize_usn(usn) = v_usn);
+
+  INSERT INTO public.student_result_semester (
+    profile_id, semester, exam_session, sgpa, total_credits
+  ) VALUES (
+    v_profile_id, p_semester, NULLIF(trim(COALESCE(p_exam_session, '')), ''), NULL, 0
+  )
+  ON CONFLICT (profile_id, semester) DO UPDATE
+  SET
+    exam_session = COALESCE(EXCLUDED.exam_session, student_result_semester.exam_session),
+    updated_at = now()
+  RETURNING id INTO v_semester_id;
+
+  DELETE FROM public.student_result_subject WHERE semester_id = v_semester_id;
+
+  FOR v_subject IN SELECT * FROM jsonb_array_elements(p_subjects)
+  LOOP
+    v_grade := upper(trim(COALESCE(v_subject->>'grade', '')));
+    v_points := public.vtu_grade_points(v_grade);
+    IF v_points IS NULL THEN
+      RAISE EXCEPTION 'Unsupported grade "%". Use O/S/A+/A/B+/B/C/P/F.', v_grade;
+    END IF;
+
+    v_credits := COALESCE((v_subject->>'credits')::NUMERIC, 0);
+    IF v_credits < 0 OR v_credits > 20 THEN
+      RAISE EXCEPTION 'Credits must be between 0 and 20.';
+    END IF;
+
+    IF trim(COALESCE(v_subject->>'subject_code', '')) = ''
+       OR trim(COALESCE(v_subject->>'subject_name', '')) = '' THEN
+      RAISE EXCEPTION 'Each subject needs a code and name.';
+    END IF;
+
+    INSERT INTO public.student_result_subject (
+      semester_id, subject_code, subject_name, credits, grade, grade_points, sort_order
+    ) VALUES (
+      v_semester_id,
+      upper(trim(v_subject->>'subject_code')),
+      trim(v_subject->>'subject_name'),
+      v_credits,
+      v_grade,
+      v_points,
+      v_idx
+    );
+
+    v_credit_sum := v_credit_sum + v_credits;
+    v_weighted := v_weighted + (v_points * v_credits);
+    v_idx := v_idx + 1;
+  END LOOP;
+
+  IF v_credit_sum > 0 THEN
+    v_sgpa := ROUND((v_weighted / v_credit_sum)::NUMERIC, 2);
+  ELSE
+    v_sgpa := NULL;
+  END IF;
+
+  UPDATE public.student_result_semester
+  SET sgpa = v_sgpa, total_credits = v_credit_sum, updated_at = now()
+  WHERE id = v_semester_id;
+
+  PERFORM public.recompute_student_result_profile(v_profile_id);
+
+  RETURN public.lookup_student_result(v_usn);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.upsert_my_result_semester(
+  TEXT, TEXT, INT, JSONB, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT
+) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_my_result_usn()
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_usn TEXT;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT public.normalize_usn(usn) INTO v_usn
+  FROM public.app_user
+  WHERE id = v_uid;
+
+  IF v_usn IS NOT NULL AND v_usn <> '' THEN
+    RETURN v_usn;
+  END IF;
+
+  SELECT usn_normalized INTO v_usn
+  FROM public.student_result_profile
+  WHERE user_id = v_uid
+  ORDER BY updated_at DESC
+  LIMIT 1;
+
+  RETURN v_usn;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_my_result_usn() TO authenticated;
 
 
 -- ============================================================
