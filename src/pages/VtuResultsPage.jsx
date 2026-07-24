@@ -3,32 +3,26 @@ import AppButton from "../components/core/AppButton";
 import Banner from "../components/core/Banner";
 import Loader from "../components/core/Loader";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
-import { useAuth } from "../context/AuthContext";
 import { PAGE_SHELL } from "../styles/ui";
 import {
   useGetMyResultUsnQuery,
   useLookupStudentResultQuery,
   useStartVtuFetchSessionMutation,
   useSubmitVtuFetchResultMutation,
-  useUpsertMyResultSemesterMutation,
 } from "../store/contentApi";
+import { CloseIcon, DownloadIcon } from "../components/icons";
 import {
-  VTU_GRADES,
-  emptySubjectRow,
   formatCgpa,
   formatGradePoints,
   gradePointsFor,
   gradeTone,
   isValidUsn,
   normalizeUsnInput,
-  previewSgpa,
 } from "../utils/vtuResults";
 import { downloadVtuResultPdf } from "../utils/vtuResultsPdf";
 import { invokeAuthenticatedEdgeFunction } from "../utils/supabase";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/VtuResultsPage.scss";
-
-const SEMESTER_OPTIONS = Array.from({ length: 8 }, (_, index) => index + 1);
 
 const FALLBACK_EXAMS = [
   { id: "MJ26cbcs", label: "May/June 2026 · CBCS", path: "MJ26cbcs" },
@@ -473,283 +467,14 @@ function FetchFromVtuModal({ initialUsn, onClose, onSaved }) {
   );
 }
 
-function SemesterEditorModal({ initial, busy, error, onClose, onSave }) {
-  const [fullName, setFullName] = useState(initial.fullName);
-  const [usn, setUsn] = useState(initial.usn);
-  const [semester, setSemester] = useState(initial.semester);
-  const [collegeCode, setCollegeCode] = useState(initial.collegeCode);
-  const [branchCode, setBranchCode] = useState(initial.branchCode);
-  const [branchName, setBranchName] = useState(initial.branchName);
-  const [schemeLabel, setSchemeLabel] = useState(initial.schemeLabel);
-  const [examSession, setExamSession] = useState(initial.examSession);
-  const [subjects, setSubjects] = useState(initial.subjects);
-
-  const sgpaPreview = useMemo(() => previewSgpa(subjects), [subjects]);
-
-  return (
-    <div className="vtu-results__modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="vtu-results__modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="vtu-result-editor-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="vtu-results__modal-head">
-          <div>
-            <h2 id="vtu-result-editor-title">Add semester result</h2>
-            <p>Marksheet grades · SGPA/CGPA auto-calculate</p>
-          </div>
-          <button type="button" className="vtu-results__modal-close" onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </div>
-
-        <div className="vtu-results__modal-body">
-          {error ? <Banner variant="error">{error}</Banner> : null}
-
-          <div className="vtu-results__grid-4">
-            <div className="vtu-results__field">
-              <label htmlFor="vr-name">Student name</label>
-              <input
-                id="vr-name"
-                className="vtu-results__input"
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
-                placeholder="As on marksheet"
-              />
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-usn">USN</label>
-              <input
-                id="vr-usn"
-                className="vtu-results__input vtu-results__input--usn"
-                value={usn}
-                onChange={(event) => setUsn(normalizeUsnInput(event.target.value))}
-                placeholder="1VE21CS042"
-              />
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-sem">Semester</label>
-              <select
-                id="vr-sem"
-                className="vtu-results__select"
-                value={semester}
-                onChange={(event) => setSemester(Number(event.target.value))}
-              >
-                {SEMESTER_OPTIONS.map((value) => (
-                  <option key={value} value={value}>
-                    Sem {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-session">Exam session</label>
-              <input
-                id="vr-session"
-                className="vtu-results__input"
-                value={examSession}
-                onChange={(event) => setExamSession(event.target.value)}
-                placeholder="Jun/Jul 2025"
-              />
-            </div>
-          </div>
-
-          <div className="vtu-results__grid-3">
-            <div className="vtu-results__field">
-              <label htmlFor="vr-college">College</label>
-              <input
-                id="vr-college"
-                className="vtu-results__input vtu-results__input--usn"
-                value={collegeCode}
-                onChange={(event) => setCollegeCode(normalizeUsnInput(event.target.value).slice(0, 4))}
-                placeholder="1VE"
-              />
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-branch">Branch</label>
-              <input
-                id="vr-branch"
-                className="vtu-results__input vtu-results__input--usn"
-                value={branchCode}
-                onChange={(event) => setBranchCode(normalizeUsnInput(event.target.value).slice(0, 4))}
-                placeholder="CS"
-              />
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-branch-name">Branch name</label>
-              <input
-                id="vr-branch-name"
-                className="vtu-results__input"
-                value={branchName}
-                onChange={(event) => setBranchName(event.target.value)}
-                placeholder="Computer Science"
-              />
-            </div>
-            <div className="vtu-results__field">
-              <label htmlFor="vr-scheme">Scheme</label>
-              <input
-                id="vr-scheme"
-                className="vtu-results__input"
-                value={schemeLabel}
-                onChange={(event) => setSchemeLabel(event.target.value)}
-                placeholder="2022 Scheme"
-              />
-            </div>
-          </div>
-
-          <div className="vtu-results__subject-editor">
-            <div className="vtu-results__subject-editor-head">
-              <strong>Subjects</strong>
-              <p className="vtu-results__preview">
-                SGPA {sgpaPreview == null ? "—" : formatCgpa(sgpaPreview)}
-              </p>
-            </div>
-
-            <div className="vtu-results__subject-cols" aria-hidden="true">
-              <span>Code</span>
-              <span>Name</span>
-              <span>Cr</span>
-              <span>Grade</span>
-              <span />
-            </div>
-
-            {subjects.map((row, index) => (
-              <div key={`subject-${index}`} className="vtu-results__subject-editor-grid">
-                <div className="vtu-results__field">
-                  <label>Code</label>
-                  <input
-                    className="vtu-results__input vtu-results__input--usn"
-                    value={row.subject_code}
-                    onChange={(event) => {
-                      const next = [...subjects];
-                      next[index] = {
-                        ...next[index],
-                        subject_code: normalizeUsnInput(event.target.value),
-                      };
-                      setSubjects(next);
-                    }}
-                    placeholder="21CS61"
-                    aria-label={`Subject ${index + 1} code`}
-                  />
-                </div>
-                <div className="vtu-results__field">
-                  <label>Name</label>
-                  <input
-                    className="vtu-results__input"
-                    value={row.subject_name}
-                    onChange={(event) => {
-                      const next = [...subjects];
-                      next[index] = { ...next[index], subject_name: event.target.value };
-                      setSubjects(next);
-                    }}
-                    placeholder="Machine Learning"
-                    aria-label={`Subject ${index + 1} name`}
-                  />
-                </div>
-                <div className="vtu-results__field">
-                  <label>Credits</label>
-                  <input
-                    className="vtu-results__input"
-                    type="number"
-                    min="0"
-                    max="20"
-                    step="0.5"
-                    value={row.credits}
-                    onChange={(event) => {
-                      const next = [...subjects];
-                      next[index] = { ...next[index], credits: event.target.value };
-                      setSubjects(next);
-                    }}
-                    aria-label={`Subject ${index + 1} credits`}
-                  />
-                </div>
-                <div className="vtu-results__field">
-                  <label>Grade</label>
-                  <select
-                    className="vtu-results__select"
-                    value={row.grade}
-                    onChange={(event) => {
-                      const next = [...subjects];
-                      next[index] = { ...next[index], grade: event.target.value };
-                      setSubjects(next);
-                    }}
-                    aria-label={`Subject ${index + 1} grade`}
-                  >
-                    {VTU_GRADES.map((grade) => (
-                      <option key={grade} value={grade}>
-                        {grade}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  className="vtu-results__icon-btn"
-                  disabled={subjects.length <= 1}
-                  onClick={() => setSubjects((current) => current.filter((_, i) => i !== index))}
-                  aria-label={`Remove subject ${index + 1}`}
-                  title="Remove"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="vtu-results__modal-actions">
-          <AppButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => setSubjects((current) => [...current, emptySubjectRow()])}
-          >
-            + Subject
-          </AppButton>
-          <div className="vtu-results__modal-actions-right">
-            <AppButton type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>
-              Cancel
-            </AppButton>
-            <AppButton
-              type="button"
-              size="sm"
-              onClick={() =>
-                onSave({
-                  fullName,
-                  usn,
-                  semester,
-                  collegeCode,
-                  branchCode,
-                  branchName,
-                  schemeLabel,
-                  examSession,
-                  subjects,
-                })
-              }
-              disabled={busy}
-            >
-              {busy ? "Saving…" : "Save"}
-            </AppButton>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function VtuResultsPage() {
-  const { profile } = useAuth();
   const { data: myUsn } = useGetMyResultUsnQuery();
-  const [upsertSemester, upsertState] = useUpsertMyResultSemesterMutation();
 
   const [usnDraft, setUsnDraft] = useState("");
+  const [preferSavedUsn, setPreferSavedUsn] = useState(true);
   const [lookupUsn, setLookupUsn] = useState(null);
-  const [semesterOverride, setSemesterOverride] = useState(null);
-  const [editorOpen, setEditorOpen] = useState(false);
   const [fetchOpen, setFetchOpen] = useState(false);
-  const [editorError, setEditorError] = useState("");
+  const [awaitingLookup, setAwaitingLookup] = useState(false);
   const [banner, setBanner] = useState("");
 
   // Warm the Edge isolate so the first captcha open is less flaky after idle.
@@ -772,8 +497,8 @@ export default function VtuResultsPage() {
     };
   }, []);
 
-  const activeLookupUsn = lookupUsn || myUsn || null;
-  const usnInput = usnDraft || myUsn || "";
+  const usnInput = preferSavedUsn ? usnDraft || myUsn || "" : usnDraft;
+  const activeLookupUsn = lookupUsn || (preferSavedUsn ? myUsn || null : null);
 
   const {
     data: result,
@@ -791,39 +516,44 @@ export default function VtuResultsPage() {
     result?.active_semester ??
     result?.semesters?.[result.semesters.length - 1]?.semester ??
     null;
-  const activeSemester = semesterOverride ?? preferredSemester;
 
   const activeSemRow = useMemo(() => {
     if (!result?.semesters?.length) return null;
     return (
-      result.semesters.find((row) => Number(row.semester) === Number(activeSemester)) ??
+      result.semesters.find((row) => Number(row.semester) === Number(preferredSemester)) ??
       result.semesters[result.semesters.length - 1]
     );
-  }, [result, activeSemester]);
+  }, [result, preferredSemester]);
 
-  const missingSemesters = useMemo(() => {
-    const have = new Set((result?.semesters ?? []).map((row) => Number(row.semester)));
-    return SEMESTER_OPTIONS.filter((sem) => !have.has(sem));
-  }, [result]);
+  // After lookup: show DB result, or open VTU fetch when nothing is cached.
+  useEffect(() => {
+    if (!awaitingLookup || loading) return;
+    if (isError) {
+      setAwaitingLookup(false);
+      return;
+    }
+    if (!result) return;
+    setAwaitingLookup(false);
+    if (!result.found) {
+      setFetchOpen(true);
+    }
+  }, [awaitingLookup, loading, result, isError]);
 
-  const editorInitial = useMemo(() => {
-    const nextSem = missingSemesters[0] ?? activeSemester ?? profile?.current_sem ?? 1;
-    const collegeFromUsn = normalizeUsnInput(usnInput).slice(0, 3);
-    const branchFromUsn = normalizeUsnInput(usnInput).slice(5, 7);
-    return {
-      fullName: result?.profile?.full_name || profile?.full_name || "",
-      usn: result?.profile?.usn || usnInput || myUsn || "",
-      semester: nextSem,
-      collegeCode: result?.profile?.college_code || collegeFromUsn,
-      branchCode: result?.profile?.branch_code || branchFromUsn,
-      branchName: result?.profile?.branch_name || "",
-      schemeLabel: result?.profile?.scheme_label || "",
-      examSession: "",
-      subjects: [emptySubjectRow(), emptySubjectRow(), emptySubjectRow()],
-    };
-  }, [result, missingSemesters, activeSemester, profile, usnInput, myUsn]);
+  function handleUsnChange(event) {
+    setPreferSavedUsn(false);
+    setUsnDraft(normalizeUsnInput(event.target.value));
+  }
 
-  function handleSearch(event) {
+  function handleClearUsn() {
+    setPreferSavedUsn(false);
+    setUsnDraft("");
+    setLookupUsn(null);
+    setAwaitingLookup(false);
+    setFetchOpen(false);
+    setBanner("");
+  }
+
+  function handleGetResult(event) {
     event?.preventDefault?.();
     setBanner("");
     const usn = normalizeUsnInput(usnInput);
@@ -831,105 +561,69 @@ export default function VtuResultsPage() {
       setBanner("Enter a valid USN like 1VE21CS042.");
       return;
     }
-    setSemesterOverride(null);
-    setLookupUsn(usn);
+    setPreferSavedUsn(false);
     setUsnDraft(usn);
+    setLookupUsn(usn);
+    setAwaitingLookup(true);
   }
 
   function handleFetchedFromVtu(data) {
     const savedUsn = data?.result?.profile?.usn || data?.parsed?.usn || normalizeUsnInput(usnInput);
-    const semCount = data?.parsed?.semesters?.length ?? 0;
+    setPreferSavedUsn(false);
     setUsnDraft(savedUsn);
     setLookupUsn(savedUsn);
-    setSemesterOverride(data?.parsed?.semesters?.[0]?.semester ?? null);
     setFetchOpen(false);
-    setBanner(
-      semCount > 1
-        ? `Imported ${semCount} semesters from VTU. Review credits if SGPA looks off.`
-        : "Imported from VTU. Review credits if SGPA looks off, then share your USN with classmates.",
-    );
+    setAwaitingLookup(false);
   }
 
-  async function handleSaveSemester(payload) {
-    setEditorError("");
-    if (!isValidUsn(payload.usn)) {
-      setEditorError("USN must look like 1VE21CS042.");
-      return;
-    }
-    if (!payload.fullName?.trim()) {
-      setEditorError("Enter the student name.");
-      return;
-    }
-
-    const subjects = payload.subjects
-      .map((row) => ({
-        subject_code: normalizeUsnInput(row.subject_code),
-        subject_name: String(row.subject_name ?? "").trim(),
-        credits: Number(row.credits),
-        grade: String(row.grade ?? "").toUpperCase(),
-      }))
-      .filter((row) => row.subject_code && row.subject_name);
-
-    if (!subjects.length) {
-      setEditorError("Add at least one subject with code, name, credits, and grade.");
-      return;
-    }
-
-    try {
-      const saved = await upsertSemester({
-        usn: payload.usn,
-        fullName: payload.fullName.trim(),
-        semester: payload.semester,
-        subjects,
-        collegeCode: payload.collegeCode,
-        collegeName: payload.collegeCode,
-        branchCode: payload.branchCode,
-        branchName: payload.branchName,
-        schemeLabel: payload.schemeLabel,
-        examSession: payload.examSession,
-      }).unwrap();
-      const savedUsn = saved.profile?.usn || payload.usn;
-      setUsnDraft(savedUsn);
-      setLookupUsn(savedUsn);
-      setSemesterOverride(payload.semester);
-      setEditorOpen(false);
-      setBanner("Semester saved. Peer ranks update as more classmates add results.");
-    } catch (saveError) {
-      setEditorError(saveError?.message || "Could not save this semester.");
-    }
-  }
-
-  const rank = result?.rank ?? {};
-  const cohortSize = Number(rank.cohort_size ?? 0);
+  const showResult = Boolean(activeLookupUsn && result?.found && result.profile);
+  const showLookupLoading = Boolean(activeLookupUsn && (loading || awaitingLookup) && !result?.found);
 
   return (
     <div className={`vtu-results ${PAGE_SHELL}`}>
       <div className="dashboard-overview">
         <section className="dashboard-hub vtu-results__hub" aria-label="VTU results">
           <div className="vtu-results__sticky">
-            <header className="dashboard-hub__intro vtu-results__intro">
-              <span className="dashboard-hub__badge">VTU marksheet</span>
-            </header>
-
-            <form className="vtu-results__form" onSubmit={handleSearch}>
-              <div className="vtu-results__field">
-                <label htmlFor="vtu-usn-search">University Seat Number</label>
-                <input
-                  id="vtu-usn-search"
-                  className="vtu-results__input vtu-results__input--usn"
-                  value={usnInput}
-                  onChange={(event) => setUsnDraft(normalizeUsnInput(event.target.value))}
-                  placeholder="1VE21CS042"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+            <form className="vtu-results__form" onSubmit={handleGetResult}>
+              <div className="vtu-results__field vtu-results__field--usn">
+                <label htmlFor="vtu-usn-search">USN</label>
+                <div className="vtu-results__usn-input-wrap">
+                  <input
+                    id="vtu-usn-search"
+                    className="vtu-results__input vtu-results__input--usn vtu-results__input--compact"
+                    value={usnInput}
+                    onChange={handleUsnChange}
+                    placeholder="4JN25EC074"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={10}
+                  />
+                  {usnInput ? (
+                    <button
+                      type="button"
+                      className="vtu-results__usn-clear"
+                      onClick={handleClearUsn}
+                      aria-label="Clear USN"
+                      title="Clear USN"
+                    >
+                      <CloseIcon className="vtu-results__usn-clear-icon" strokeWidth={2.5} />
+                    </button>
+                  ) : null}
+                </div>
               </div>
-              <AppButton type="submit" size="sm" disabled={loading}>
-                {loading ? "Searching…" : "Show result"}
+              <AppButton type="submit" size="sm" disabled={loading || awaitingLookup}>
+                {loading || awaitingLookup ? "Getting…" : "Get result"}
               </AppButton>
-              <AppButton type="button" size="sm" variant="secondary" onClick={() => setFetchOpen(true)}>
-                Fetch from VTU
-              </AppButton>
+              <button
+                type="button"
+                className="vtu-results__download-btn"
+                onClick={() => downloadVtuResultPdf(result, activeSemRow?.semester)}
+                disabled={!showResult || !activeSemRow}
+                aria-label="Download PDF"
+                title="Download PDF"
+              >
+                <DownloadIcon className="vtu-results__download-icon" />
+              </button>
             </form>
           </div>
 
@@ -940,59 +634,21 @@ export default function VtuResultsPage() {
               </div>
             ) : null}
 
-            {isError ? <Banner variant="error">{error?.message || "Lookup failed."}</Banner> : null}
+            {activeLookupUsn && isError ? (
+              <Banner variant="error">{error?.message || "Lookup failed."}</Banner>
+            ) : null}
 
-            {loading && !result ? (
+            {showLookupLoading ? (
               <div className="dashboard-hub__loading">
-                <Loader label="Loading result…" />
+                <Loader label="Looking up result…" />
               </div>
             ) : null}
 
-            {result && !result.found ? (
-              <div className="vtu-results__empty">
-                <h2>No result for {result.usn || usnInput} yet</h2>
-                <p>
-                  Fetch it from the official VTU portal (captcha required), or add a semester from your
-                  marksheet.
-                </p>
-                <div className="vtu-results__empty-actions">
-                  <AppButton type="button" size="sm" onClick={() => setFetchOpen(true)}>
-                    Fetch from VTU
-                  </AppButton>
-                  <AppButton type="button" size="sm" variant="secondary" onClick={() => setEditorOpen(true)}>
-                    Add manually
-                  </AppButton>
-                </div>
-              </div>
-            ) : null}
-
-            {result?.found && result.profile ? (
+            {showResult ? (
               <article className="vtu-results__card">
-                {result.semesters.length ? (
-                  <div className="vtu-results__tabs" role="tablist" aria-label="Semesters">
-                    {result.semesters.map((row) => {
-                      const isActive = Number(row.semester) === Number(activeSemRow?.semester);
-                      return (
-                        <button
-                          key={row.id ?? row.semester}
-                          type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          className={`vtu-results__tab${isActive ? " vtu-results__tab--active" : " vtu-results__tab--done"}`}
-                          onClick={() => setSemesterOverride(row.semester)}
-                        >
-                          Sem {row.semester}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
                 <div className="vtu-results__sheet">
                   <header className="vtu-results__sheet-head">
                     <p className="vtu-results__sheet-uni">Visvesvaraya Technological University</p>
-                    <p className="vtu-results__sheet-place">Belagavi, Karnataka</p>
-                    <h2 className="vtu-results__sheet-title">Provisional Grade Card</h2>
                     <p className="vtu-results__sheet-stamp">Generated through Smart Score</p>
                   </header>
 
@@ -1116,75 +772,18 @@ export default function VtuResultsPage() {
                     </div>
                   </div>
                 </div>
-
-                <div className="vtu-results__actions">
-                  {result.can_edit ? (
-                    <>
-                      <AppButton type="button" size="sm" variant="secondary" onClick={() => setFetchOpen(true)}>
-                        Fetch from VTU
-                      </AppButton>
-                      <AppButton type="button" size="sm" variant="secondary" onClick={() => setEditorOpen(true)}>
-                        {missingSemesters[0]
-                          ? `Add Sem ${missingSemesters[0]} result`
-                          : "Update a semester"}
-                      </AppButton>
-                    </>
-                  ) : (
-                    <AppButton type="button" size="sm" variant="secondary" disabled>
-                      View only
-                    </AppButton>
-                  )}
-                  <AppButton
-                    type="button"
-                    size="sm"
-                    onClick={() => downloadVtuResultPdf(result, activeSemRow?.semester)}
-                    disabled={!activeSemRow}
-                  >
-                    Download PDF
-                  </AppButton>
-                </div>
-
-                <p className="vtu-results__note">
-                  Generated through Smart Score from saved or fetched marksheet data. This is not an
-                  official VTU portal document.
-                  {cohortSize > 0
-                    ? ` Peer ranks (when available) use ${cohortSize} classmates who saved Sem ${activeSemRow?.semester} results with the same college + branch.`
-                    : ""}
-                </p>
               </article>
             ) : null}
 
-            {!loading && !result && !isError && !activeLookupUsn ? (
+            {!showLookupLoading && !showResult && !isError && !activeLookupUsn ? (
               <div className="vtu-results__empty">
-                <h2>Search a USN to begin</h2>
-                <p>Fetch from VTU or add your marksheet so you can reopen it anytime.</p>
-                <div className="vtu-results__empty-actions">
-                  <AppButton type="button" size="sm" onClick={() => setFetchOpen(true)}>
-                    Fetch from VTU
-                  </AppButton>
-                  <AppButton type="button" size="sm" variant="secondary" onClick={() => setEditorOpen(true)}>
-                    Add manually
-                  </AppButton>
-                </div>
+                <h2>Enter a USN to begin</h2>
+                <p>We’ll show a saved result if we have one, or open VTU fetch if not.</p>
               </div>
             ) : null}
           </div>
         </section>
       </div>
-
-      {editorOpen ? (
-        <SemesterEditorModal
-          key={`${editorInitial.usn}-${editorInitial.semester}-${editorOpen}`}
-          initial={editorInitial}
-          busy={upsertState.isLoading}
-          error={editorError}
-          onClose={() => {
-            setEditorOpen(false);
-            setEditorError("");
-          }}
-          onSave={handleSaveSemester}
-        />
-      ) : null}
 
       {fetchOpen ? (
         <FetchFromVtuModal

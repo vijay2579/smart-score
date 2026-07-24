@@ -123,9 +123,7 @@ export default function Header({ onToggleSidebar }) {
         <NavLink
           to={ROUTES.vtuResults}
           className={({ isActive }) =>
-            `app-btn app-btn--primary app-btn--sm app-header__vtu-btn${
-              isActive ? " app-header__vtu-btn--active" : ""
-            }`
+            `app-header__nav-link${isActive ? " app-header__nav-link--active" : ""}`
           }
           data-tour="header-vtu-results"
         >
