@@ -50,6 +50,9 @@ const AdminAiToolsPage = lazy(() => import("./pages/admin/AdminAiToolsPage"));
 const AdminPaperPredictionsPage = lazy(() => import("./pages/admin/AdminPaperPredictionsPage"));
 const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
+const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
+const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
+const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -262,6 +265,30 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminSettingsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminFeedback}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminFeedbackPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminPaperIssues}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminPaperIssuesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminSecurityEvents}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminSecurityEventsPage />
                 </Suspense>
               }
             />

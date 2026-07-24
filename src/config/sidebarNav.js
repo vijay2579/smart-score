@@ -28,6 +28,8 @@ import {
   ResultIcon,
   SearchIcon,
   SettingsIcon,
+  ShieldIcon,
+  FeedbackIcon,
   TargetIcon,
   TopicIcon,
   UsersIcon,
@@ -75,16 +77,19 @@ export const ADMIN_COMMERCE_NAV_ITEMS = [
   { to: ROUTES.adminInsights, label: "Insights", icon: ChartIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
   { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },
+  { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon },
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
 ];
 
 export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminPaperPredictions, label: "Paper predictions", icon: PredictIcon },
   { to: ROUTES.adminAiTools, label: "AI reports", icon: TargetIcon },
+  { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
 ];
 
 export const ADMIN_PEOPLE_NAV_ITEMS = [
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+  { to: ROUTES.adminSecurityEvents, label: "Security activity", icon: ShieldIcon },
 ];
 
 export const ADMIN_NAV_SECTIONS = [

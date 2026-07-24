@@ -194,6 +194,23 @@ export const SettingsIcon = strokeIcon(
   "SettingsIcon",
 );
 
+export const FeedbackIcon = strokeIcon(
+  <>
+    <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+    <path d="M9 9h6" />
+    <path d="M9 13h4" />
+  </>,
+  "FeedbackIcon",
+);
+
+export const ShieldIcon = strokeIcon(
+  <>
+    <path d="M12 2.5l7.5 3.2v6c0 5-3.2 8.4-7.5 9.8-4.3-1.4-7.5-4.8-7.5-9.8v-6z" />
+    <path d="M9 12l2 2 4-4.5" />
+  </>,
+  "ShieldIcon",
+);
+
 export function SidebarSectionChevron({ open }) {
   return (
     <svg

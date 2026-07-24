@@ -1,5 +1,25 @@
 import { buildShortlistMarksHitFromCachedProof } from "../../../utils/predictedExamPaper";
 import { supabase } from "../../../utils/supabase";
+import {
+  buildAdminPaperRows,
+  paperProcessingRowMatchesDateRange,
+  paperProcessingRowMatchesFilters,
+  paperProcessingRowMatchesScheme,
+  paperProcessingRowMatchesSubject,
+} from "../../../utils/paperProcessingIssues";
+import {
+  isMissingLinkedPaymentColumnError,
+  isMissingStatusColumnError,
+  paymentQueryStatusOrDefault,
+  PAYMENT_QUERY_STATUS_IDS,
+} from "./paymentQueries";
+
+function normalizeAdminPaymentQueryRows(rows) {
+  return (rows ?? []).map((row) => ({
+    ...row,
+    status: paymentQueryStatusOrDefault(row.status),
+  }));
+}
 
 export function buildAdminEndpoints(builder) {
   return {
@@ -342,6 +362,560 @@ export function buildAdminEndpoints(builder) {
         return { data: { rows: data ?? [], totalCount: count ?? 0 } };
       },
       providesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
+    }),
+
+    getAdminSecurityEvents: builder.query({
+      async queryFn({ page = 1, pageSize = 15, eventTypes, dateFrom, dateTo } = {}) {
+        let request = supabase
+          .from("security_event")
+          .select("id, user_id, event_type, device_label, other_device_label, detail, created_at", {
+            count: "exact",
+          })
+          .order("created_at", { ascending: false });
+
+        if (Array.isArray(eventTypes) && eventTypes.length > 0) request = request.in("event_type", eventTypes);
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+
+        // security_event.user_id points at auth.users (deliberately, to
+        // avoid a sign-up race — see 01_schema.sql), not app_user, so it
+        // can't be embedded via a normal PostgREST FK join. Same batched
+        // lookup pattern as getAdminUsers' device counts below.
+        const userIds = [...new Set((data ?? []).map((row) => row.user_id).filter(Boolean))];
+        let userById = new Map();
+        if (userIds.length > 0) {
+          const { data: userRows, error: userError } = await supabase
+            .from("app_user")
+            .select("id, full_name, phone")
+            .in("id", userIds);
+          if (userError) return { error: userError };
+          userById = new Map((userRows ?? []).map((user) => [user.id, user]));
+        }
+
+        const rows = (data ?? []).map((row) => ({ ...row, user: userById.get(row.user_id) ?? null }));
+
+        return { data: { rows, totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminSecurityEvents", id: "LIST" }],
+    }),
+
+    // ── Admin: Payments console ───────────────────────────────────
+    // Paginated + filterable read of every payment_order, reachable
+    // via the "admin_read_all_orders"/"admin_read_all_order_items" RLS
+    // policies added in 02_permissions.sql. Search-by-buyer is done as
+    // a two-step lookup (resolve matching app_user ids first, then
+    // filter payment_order.user_id IN (...)) rather than trying to
+    // filter on a joined column directly — PostgREST can't apply an
+    // ilike/or filter against an embedded resource's own columns in a
+    // single request.
+    // Flat subject list for admin consoles (payments filter, etc.) —
+    // unlike getSubjectOptions this is not branch-scoped.
+    getAdminSubjectOptions: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("subject")
+          .select("id, canonical_name, full_name")
+          .eq("is_active", true)
+          .order("canonical_name", { ascending: true });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
+    getAdminPayments: builder.query({
+      async queryFn({
+        page = 1,
+        pageSize = 15,
+        statuses,
+        discountPercents,
+        subjectIds,
+        dateFrom,
+        dateTo,
+        search = "",
+      } = {}) {
+        let matchingUserIds = null;
+        const trimmedSearch = search.trim();
+        if (trimmedSearch) {
+          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
+          const { data: matchedUsers, error: userSearchError } = await supabase
+            .from("app_user")
+            .select("id")
+            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+          if (userSearchError) return { error: userSearchError };
+
+          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
+          if (matchingUserIds.length === 0) {
+            return { data: { rows: [], totalCount: 0 } };
+          }
+        }
+
+        const hasSubjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0;
+        const itemRelation = hasSubjectFilter ? "payment_order_item!inner" : "payment_order_item";
+
+        let request = supabase
+          .from("payment_order")
+          .select(
+            `id, amount_total, amount_paid, currency, discount_percent, status,
+             gateway_order_id, gateway_payment_id, created_at,
+             user:user_id ( id, full_name, phone ),
+             ${itemRelation} ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
+        if (Array.isArray(discountPercents) && discountPercents.length > 0) {
+          request = request.in(
+            "discount_percent",
+            discountPercents.map((value) => Number(value)),
+          );
+        }
+        if (hasSubjectFilter) request = request.in("payment_order_item.subject_id", subjectIds);
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminPayments", id: "LIST" }],
+    }),
+
+    // Paginated admin read of syllabus-search credit pack purchases.
+    getAdminCreditPayments: builder.query({
+      async queryFn({ page = 1, pageSize = 15, statuses, credits, dateFrom, dateTo, search = "" } = {}) {
+        let matchingUserIds = null;
+        const trimmedSearch = search.trim();
+        if (trimmedSearch) {
+          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
+          const { data: matchedUsers, error: userSearchError } = await supabase
+            .from("app_user")
+            .select("id")
+            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+          if (userSearchError) return { error: userSearchError };
+
+          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
+          if (matchingUserIds.length === 0) {
+            return { data: { rows: [], totalCount: 0 } };
+          }
+        }
+
+        let request = supabase
+          .from("search_credit_order")
+          .select(
+            `id, credits, amount_total, amount_paid, currency, status,
+             gateway_order_id, gateway_payment_id, created_at,
+             user:user_id ( id, full_name, phone ),
+             pack:pack_id ( id, credits, amount )`,
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false });
+
+        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
+        if (Array.isArray(credits) && credits.length > 0) {
+          request = request.in(
+            "credits",
+            credits.map((value) => Number(value)),
+          );
+        }
+        if (dateFrom) request = request.gte("created_at", dateFrom);
+        if (dateTo) request = request.lte("created_at", dateTo);
+        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
+
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await request.range(from, from + pageSize - 1);
+
+        if (error) return { error };
+        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
+    }),
+
+    getAdminPaymentQueries: builder.query({
+      async queryFn({ page = 1, pageSize = 15, category = "all", status = "all" } = {}) {
+        const from = (page - 1) * pageSize;
+
+        function buildRequest(selectFields, applyStatusFilter) {
+          let request = supabase
+            .from("user_payment_query")
+            .select(selectFields, { count: "exact" })
+            .order("created_at", { ascending: false });
+
+          if (category && category !== "all") {
+            request = request.eq("category", category);
+          }
+          if (applyStatusFilter && status && status !== "all") {
+            request = request.eq("status", status);
+          }
+
+          return request.range(from, from + pageSize - 1);
+        }
+
+        const fullSelect = `id, category, message, order_reference, attachment_path, status, linked_payment_kind, linked_payment_id, created_at,
+             user:user_id ( id, full_name, first_name, last_name, phone )`;
+
+        let { data, error, count } = await buildRequest(fullSelect, true);
+
+        if (error && isMissingLinkedPaymentColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, status, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            true,
+          ));
+        }
+
+        if (error && isMissingStatusColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, linked_payment_kind, linked_payment_id, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            false,
+          ));
+        }
+
+        if (error && isMissingLinkedPaymentColumnError(error)) {
+          ({ data, error, count } = await buildRequest(
+            `id, category, message, order_reference, attachment_path, created_at,
+               user:user_id ( id, full_name, first_name, last_name, phone )`,
+            false,
+          ));
+        }
+
+        if (error) return { error };
+
+        let rows = normalizeAdminPaymentQueryRows(data);
+        if (status && status !== "all") {
+          rows = rows.filter((row) => row.status === status);
+        }
+
+        return { data: { rows, totalCount: count ?? 0 } };
+      },
+      providesTags: [{ type: "AdminPaymentQueries", id: "LIST" }],
+    }),
+
+    updateAdminPaymentQueryStatus: builder.mutation({
+      async queryFn({ id, status }) {
+        if (!id) return { error: { message: "Dispute id is required." } };
+        if (!PAYMENT_QUERY_STATUS_IDS.includes(status)) {
+          return { error: { message: "Invalid status." } };
+        }
+
+        const { data, error } = await supabase
+          .from("user_payment_query")
+          .update({ status })
+          .eq("id", id)
+          .select("id, status")
+          .single();
+
+        if (error) {
+          if (isMissingStatusColumnError(error)) {
+            return { error: { message: "Status column is not available yet. Run the latest database migration." } };
+          }
+          return { error };
+        }
+
+        return { data: { ...data, status: paymentQueryStatusOrDefault(data.status) } };
+      },
+      invalidatesTags: [{ type: "AdminPaymentQueries", id: "LIST" }, "UserPaymentQuery"],
+    }),
+
+    getAdminLinkedPaymentOrder: builder.query({
+      async queryFn({ paymentId, kind }) {
+        if (!paymentId) return { error: { message: "Payment id is required." } };
+
+        if (kind === "credit") {
+          const { data, error } = await supabase
+            .from("search_credit_order")
+            .select(
+              `id, credits, amount_total, amount_paid, currency, status,
+               payment_gateway, gateway_order_id, gateway_payment_id, created_at,
+               pack:pack_id ( id, credits, amount )`,
+            )
+            .eq("id", paymentId)
+            .maybeSingle();
+
+          if (error) return { error };
+          if (!data) return { error: { message: "Credit payment not found." } };
+          return { data: { kind: "credit", order: data } };
+        }
+
+        const { data, error } = await supabase
+          .from("payment_order")
+          .select(
+            `id, amount_total, amount_paid, currency, discount_percent, status,
+             payment_gateway, gateway_order_id, gateway_payment_id, created_at,
+             payment_order_item ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
+          )
+          .eq("id", paymentId)
+          .maybeSingle();
+
+        if (error) return { error };
+        if (!data) return { error: { message: "Subscription payment not found." } };
+        return { data: { kind: "subscription", order: data } };
+      },
+    }),
+
+    getAdminPaperIssues: builder.query({
+      async queryFn({
+        page = 1,
+        pageSize = 15,
+        search = "",
+        stages,
+        outcomes,
+        subjectIds,
+        schemeIds,
+        dateFrom,
+        dateTo,
+      } = {}) {
+        const { data: issueRows, error: issueError } = await supabase
+          .from("paper_processing_issue")
+          .select(
+            `id, question_paper_id, storage_path, file_name, stage, outcome, issue_code,
+             title, message, technical_detail, extracted_metadata, folder_subject_code,
+             folder_subject_name, folder_canonical_name, year, session, resolved_at, created_at`,
+          )
+          .order("created_at", { ascending: false })
+          .limit(1000);
+
+        if (issueError) return { error: issueError };
+
+        let paperQuery = supabase
+          .from("question_paper")
+          .select(`
+            id, year, session, exam_variant, file_name, storage_path, processing_status, processing_error,
+            total_questions, created_at, updated_at,
+            subject_alias:subject_alias_id (
+              full_name,
+              subject:subject_id ( id, canonical_name, full_name ),
+              scheme:scheme_id ( id, name )
+            )
+          `)
+          .order("updated_at", { ascending: false })
+          .limit(1500);
+
+        if (dateFrom) paperQuery = paperQuery.gte("created_at", dateFrom);
+        if (dateTo) paperQuery = paperQuery.lte("created_at", dateTo);
+
+        const { data: paperRows, error: paperError } = await paperQuery;
+        if (paperError) return { error: paperError };
+
+        // One display row per uploaded file (paper), not one per event —
+        // see buildAdminPaperRows for how upload/extraction/issue events
+        // for the same file are collapsed together.
+        const merged = buildAdminPaperRows(paperRows, issueRows);
+
+        const subjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0 ? subjectIds : null;
+
+        let subjectCanonicalNames = null;
+        if (subjectFilter) {
+          const { data: subjectRows, error: subjectError } = await supabase
+            .from("subject")
+            .select("id, canonical_name")
+            .in("id", subjectFilter);
+          if (subjectError) return { error: subjectError };
+          subjectCanonicalNames = new Set((subjectRows ?? []).map((subject) => subject.canonical_name));
+        }
+
+        const schemeFilter = Array.isArray(schemeIds) && schemeIds.length > 0 ? schemeIds : null;
+
+        const trimmed = search.trim().toLowerCase();
+        const filtered = merged.filter((row) => {
+          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes })) return false;
+          if (!paperProcessingRowMatchesSubject(row, subjectFilter, subjectCanonicalNames)) return false;
+          if (!paperProcessingRowMatchesScheme(row, schemeFilter)) return false;
+          if (!paperProcessingRowMatchesDateRange(row, dateFrom, dateTo)) return false;
+          if (!trimmed) return true;
+          const haystack = [
+            row.storagePath,
+            row.fileName,
+            row.title,
+            row.message,
+            row.folderSubjectName,
+            row.folderCanonicalName,
+            row.technicalDetail,
+            row.totalQuestions != null ? String(row.totalQuestions) : null,
+            row.searchText,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(trimmed);
+        });
+
+        const from = (page - 1) * pageSize;
+        return {
+          data: {
+            rows: filtered.slice(from, from + pageSize),
+            totalCount: filtered.length,
+          },
+        };
+      },
+      providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Flat scheme list for the admin "Fix scheme" picker — university/
+    // program names joined in purely for display so an admin can tell
+    // schemes apart across institutions without a dedicated filter.
+    getAdminSchemeOptions: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase
+          .from("scheme")
+          .select(
+            `id, name, year_start, year_end,
+             university:university_id ( id, short_name ),
+             program:program_id ( id, code )`,
+          )
+          .order("year_start", { ascending: false });
+
+        if (error) return { error };
+        return { data: data ?? [] };
+      },
+    }),
+
+    // Admin correction for a paper whose curriculum scheme handle-paper-upload
+    // flagged instead of guessing silently ('scheme_unresolved',
+    // 'scheme_alias_unconfirmed', or 'scheme_conflict'). Re-points the
+    // paper's subject_alias, bulk-refreshes question_appearance.scheme_year,
+    // and resolves the matching paper_processing_issue rows — all inside
+    // admin_fix_question_paper_scheme() (02_permissions.sql).
+    fixQuestionPaperScheme: builder.mutation({
+      async queryFn({ questionPaperId, schemeId }) {
+        if (!questionPaperId || !schemeId) {
+          return { error: { message: "Question paper and scheme are required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_fix_question_paper_scheme", {
+          p_question_paper_id: questionPaperId,
+          p_scheme_id: schemeId,
+        });
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Generic dismiss for 'flagged' issues with no dedicated fix flow
+    // (e.g. page_extraction_blocked). See admin_resolve_paper_issue().
+    resolvePaperIssue: builder.mutation({
+      async queryFn({ issueId }) {
+        if (!issueId) {
+          return { error: { message: "Issue id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_resolve_paper_issue", {
+          p_issue_id: issueId,
+        });
+
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Undo an accidental upload: removes one paper and every question
+    // occurrence it created. See admin_delete_question_paper() — the
+    // RPC only touches DB rows, so the PDF itself is removed from the
+    // "question-papers" bucket here afterwards using the storage_path it
+    // returns. Storage cleanup failing does NOT roll back the DB
+    // deletion, but — unlike before — it's surfaced back to the caller
+    // (storageRemovalFailed) instead of only console.error'd: leftover
+    // bytes at that same path are not harmless here, since a corrected
+    // re-upload to that same filename/path would otherwise get served
+    // the old file's content again (see the admin_delete_question_papers
+    // storage RLS policy in 02_permissions.sql for the fix that makes
+    // this removal actually succeed).
+    deleteQuestionPaper: builder.mutation({
+      async queryFn({ questionPaperId }) {
+        if (!questionPaperId) {
+          return { error: { message: "Question paper id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_delete_question_paper", {
+          p_question_paper_id: questionPaperId,
+        });
+        if (error) return { error };
+
+        let storageRemovalFailed = false;
+        if (data?.storage_path) {
+          const { error: storageError } = await supabase.storage
+            .from("question-papers")
+            .remove([data.storage_path]);
+          if (storageError) {
+            console.error("Deleted paper's DB rows but failed to remove its file from storage", storageError);
+            storageRemovalFailed = true;
+          }
+        }
+
+        return { data: { ...data, storageRemovalFailed } };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Undo an accidentally-created subject entirely: every paper under
+    // it, its topics/question bank, and the subject row itself. Blocked
+    // server-side (admin_delete_subject) if the subject has any real
+    // payment/subscription history.
+    deleteSubject: builder.mutation({
+      async queryFn({ subjectId }) {
+        if (!subjectId) {
+          return { error: { message: "Subject id is required." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_delete_subject", {
+          p_subject_id: subjectId,
+        });
+        if (error) return { error };
+
+        const storagePaths = Array.isArray(data?.storage_paths) ? data.storage_paths : [];
+        let storageRemovalFailed = false;
+        if (storagePaths.length > 0) {
+          const { error: storageError } = await supabase.storage
+            .from("question-papers")
+            .remove(storagePaths);
+          if (storageError) {
+            console.error("Deleted subject's DB rows but failed to remove some files from storage", storageError);
+            storageRemovalFailed = true;
+          }
+        }
+
+        return { data: { ...data, storageRemovalFailed } };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Re-runs processing for a failed paper without a fresh re-upload —
+    // either re-extracting an existing question_paper row, or (if the
+    // failure happened before that row was ever created, e.g.
+    // "upload_failed") re-running the whole upload pipeline against the
+    // same file still sitting in storage. See retry-paper-processing.
+    retryPaperProcessing: builder.mutation({
+      async queryFn({ paperId, storagePath, issueId }) {
+        if (!paperId && !storagePath) {
+          return { error: { message: "Paper id or storage path is required." } };
+        }
+
+        const { data, error } = await supabase.functions.invoke("retry-paper-processing", {
+          body: {
+            paper_id: paperId ?? null,
+            storage_path: paperId ? null : storagePath,
+            issue_id: issueId ?? null,
+          },
+        });
+
+        if (error) return { error };
+        if (data?.success === false) return { error: { message: data.error ?? "Could not retry this paper." } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
 
     getAdminPredictionReportCandidates: builder.query({
