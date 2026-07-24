@@ -17,10 +17,15 @@ function ChatIcon(props) {
 }
 
 export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
-  const { openFeedback } = useFeedback();
+  const { openFeedback, openRating } = useFeedback();
 
-  function handleClick() {
+  function handleFeedbackClick() {
     openFeedback();
+    onTriggerClick?.();
+  }
+
+  function handleRatingClick() {
+    openRating();
     onTriggerClick?.();
   }
 
@@ -31,7 +36,7 @@ export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
         role="menuitem"
         className="app-header__menu-item"
         aria-controls="feedback-widget-panel"
-        onClick={handleClick}
+        onClick={handleFeedbackClick}
       >
         <ChatIcon className="app-header__menu-icon" aria-hidden="true" />
         Feedback
@@ -46,7 +51,7 @@ export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
         className="app-header__nav-link"
         aria-controls="feedback-widget-panel"
         data-tour="header-feedback"
-        onClick={handleClick}
+        onClick={handleFeedbackClick}
       >
         Feedback
       </button>
@@ -57,10 +62,10 @@ export default function FeedbackWidget({ variant = "header", onTriggerClick }) {
     <button
       type="button"
       className="app-header__text-btn"
-      aria-controls="feedback-widget-panel"
-      onClick={handleClick}
+      aria-controls="rating-widget-panel"
+      onClick={handleRatingClick}
     >
-      Feedback
+      Rate us
     </button>
   );
 }

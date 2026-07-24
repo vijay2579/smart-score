@@ -169,6 +169,7 @@ export default function Header({ onToggleSidebar }) {
             ariaLabel="Unlock subjects"
             dataTour="header-unlock"
           />
+          {!profile?.is_admin ? <FeedbackWidget /> : null}
           <div className="app-header__profile" ref={profileRef} data-tour="header-profile">
             <button
               type="button"

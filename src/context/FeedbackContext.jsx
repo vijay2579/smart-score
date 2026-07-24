@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import FeedbackPanel from "../components/core/FeedbackPanel";
+import RatingPanel from "../components/core/RatingPanel";
 
 const FeedbackContext = createContext(null);
 
@@ -12,22 +13,37 @@ export function useFeedback() {
 }
 
 export function FeedbackProvider({ children }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isRatingOpen, setIsRatingOpen] = useState(false);
 
   const openFeedback = useCallback(() => {
-    setIsOpen(true);
+    setIsRatingOpen(false);
+    setIsFeedbackOpen(true);
   }, []);
 
   const closeFeedback = useCallback(() => {
-    setIsOpen(false);
+    setIsFeedbackOpen(false);
   }, []);
 
-  const value = useMemo(() => ({ openFeedback, closeFeedback }), [openFeedback, closeFeedback]);
+  const openRating = useCallback(() => {
+    setIsFeedbackOpen(false);
+    setIsRatingOpen(true);
+  }, []);
+
+  const closeRating = useCallback(() => {
+    setIsRatingOpen(false);
+  }, []);
+
+  const value = useMemo(
+    () => ({ openFeedback, closeFeedback, openRating, closeRating }),
+    [openFeedback, closeFeedback, openRating, closeRating],
+  );
 
   return (
     <FeedbackContext.Provider value={value}>
       {children}
-      {isOpen && <FeedbackPanel onClose={closeFeedback} />}
+      {isFeedbackOpen && <FeedbackPanel onClose={closeFeedback} />}
+      {isRatingOpen && <RatingPanel onClose={closeRating} />}
     </FeedbackContext.Provider>
   );
 }
