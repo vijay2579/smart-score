@@ -49,10 +49,28 @@ export async function getDeviceFingerprint() {
   return cachedFingerprint;
 }
 
-// Human-readable label for the admin "Devices" view — just a trimmed
-// user-agent string. Not trying to parse it into "Chrome on Windows"
-// (would need a UA-parsing dependency for marginal benefit); the raw
-// string is unambiguous enough for an admin glancing at the list.
+// Stored on user_device.device_label. The admin users table turns this
+// into a short name (describeDevice); the raw string stays available on hover.
 export function getDeviceLabel() {
   return (window.navigator?.userAgent ?? "Unknown device").slice(0, 180);
+}
+
+// Names a stored user-agent for the admin users table. Check phones and
+// tablets before desktop OSes — Android strings contain "Linux", and
+// iPhone / iPad strings contain "Mac OS X".
+export function describeDevice(userAgent) {
+  const ua = (userAgent ?? "").trim();
+  if (!ua || ua === "Unknown device") return "Unknown device";
+
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/iPod/i.test(ua)) return "iPod";
+  if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? "Android" : "Android tablet";
+  if (/Windows Phone|IEMobile/i.test(ua)) return "Windows phone";
+  if (/CrOS/i.test(ua)) return "Desktop · ChromeOS";
+  if (/Windows/i.test(ua)) return "Desktop · Windows";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "Desktop · Mac";
+  if (/Linux/i.test(ua)) return "Desktop · Linux";
+  if (/Mobile/i.test(ua)) return "Mobile";
+  return "Desktop";
 }

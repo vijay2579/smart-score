@@ -15,7 +15,6 @@ import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
 import FeedbackWidget from "./FeedbackWidget";
-import PaymentQueryWidget from "./PaymentQueryWidget";
 import LockedSubjectHint from "./LockedSubjectHint";
 import "../../styles/core/Header.scss";
 import "../../styles/core/SmartScoreLogo.scss";
@@ -211,9 +210,6 @@ export default function Header({ onToggleSidebar }) {
 
                 {!profile?.is_admin && (
                   <FeedbackWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
-                )}
-                {!profile?.is_admin && (
-                  <PaymentQueryWidget variant="menu" onTriggerClick={() => setMenuOpen(false)} />
                 )}
                 <TakeTourButton variant="menu" onSelect={() => setMenuOpen(false)} />
 

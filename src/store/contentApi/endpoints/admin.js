@@ -142,8 +142,11 @@ export function buildAdminEndpoints(builder) {
         search = "",
         universityId,
         universityIds,
+        collegeIds,
+        collegeOtherNames,
         programId,
         branchId,
+        semesters,
         isVerified,
         isAdmin,
       } = {}) {
@@ -174,8 +177,38 @@ export function buildAdminEndpoints(builder) {
         } else if (selectedUniversityIds.length > 1) {
           request = request.in("university_id", selectedUniversityIds);
         }
+        const selectedCollegeIds = Array.isArray(collegeIds)
+          ? [...new Set(collegeIds.map(Number).filter((value) => Number.isInteger(value)))]
+          : [];
+        const selectedCollegeNames = Array.isArray(collegeOtherNames)
+          ? [...new Set(collegeOtherNames.map((name) => String(name).trim()).filter(Boolean))]
+          : [];
+        if (selectedCollegeIds.length > 0 && selectedCollegeNames.length > 0) {
+          const quotedNames = selectedCollegeNames
+            .map((name) => `"${name.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`)
+            .join(",");
+          request = request.or(
+            `college_id.in.(${selectedCollegeIds.join(",")}),college_other_name.in.(${quotedNames})`,
+          );
+        } else if (selectedCollegeIds.length === 1) {
+          request = request.eq("college_id", selectedCollegeIds[0]);
+        } else if (selectedCollegeIds.length > 1) {
+          request = request.in("college_id", selectedCollegeIds);
+        } else if (selectedCollegeNames.length === 1) {
+          request = request.eq("college_other_name", selectedCollegeNames[0]);
+        } else if (selectedCollegeNames.length > 1) {
+          request = request.in("college_other_name", selectedCollegeNames);
+        }
         if (programId) request = request.eq("program_id", programId);
         if (branchId) request = request.eq("branch_id", branchId);
+        const selectedSemesters = Array.isArray(semesters)
+          ? [...new Set(semesters.map(Number).filter((value) => Number.isInteger(value)))]
+          : [];
+        if (selectedSemesters.length === 1) {
+          request = request.eq("current_sem", selectedSemesters[0]);
+        } else if (selectedSemesters.length > 1) {
+          request = request.in("current_sem", selectedSemesters);
+        }
         if (isVerified !== undefined && isVerified !== null) request = request.eq("is_verified", isVerified);
         if (isAdmin !== undefined && isAdmin !== null) request = request.eq("is_admin", isAdmin);
 
@@ -185,26 +218,42 @@ export function buildAdminEndpoints(builder) {
         if (error) return { error };
 
         const userIds = (data ?? []).map((user) => user.id);
-        let deviceCountByUserId = new Map();
+        let devicesByUserId = new Map();
         if (userIds.length > 0) {
           // Not returned via a join — user_device is a many-rows-per-user
           // table with no natural single-row embed, so it's a separate
           // batched lookup scoped to just this page's users.
           const { data: deviceRows, error: deviceError } = await supabase
             .from("user_device")
-            .select("user_id")
+            .select("user_id, device_label, is_active, last_active_at")
             .in("user_id", userIds);
           if (deviceError) return { error: deviceError };
-          deviceCountByUserId = (deviceRows ?? []).reduce((map, row) => {
-            map.set(row.user_id, (map.get(row.user_id) ?? 0) + 1);
+          devicesByUserId = (deviceRows ?? []).reduce((map, row) => {
+            const list = map.get(row.user_id) ?? [];
+            list.push({
+              label: row.device_label,
+              isActive: row.is_active,
+              lastActiveAt: row.last_active_at,
+            });
+            map.set(row.user_id, list);
             return map;
           }, new Map());
+          for (const list of devicesByUserId.values()) {
+            list.sort((a, b) => {
+              if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+              return new Date(b.lastActiveAt ?? 0) - new Date(a.lastActiveAt ?? 0);
+            });
+          }
         }
 
-        const rows = (data ?? []).map((user) => ({
-          ...user,
-          deviceCount: deviceCountByUserId.get(user.id) ?? 0,
-        }));
+        const rows = (data ?? []).map((user) => {
+          const devices = devicesByUserId.get(user.id) ?? [];
+          return {
+            ...user,
+            devices,
+            deviceCount: devices.length,
+          };
+        });
 
         return { data: { rows, totalCount: count ?? 0 } };
       },
