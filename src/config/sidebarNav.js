@@ -73,13 +73,16 @@ export const AI_INSIGHT_NAV_ITEMS = [
 export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);
 export const AI_INSIGHT_PATHS = AI_INSIGHT_NAV_ITEMS.map((item) => item.to);
 
+// Flip to true to show payment links in the admin sidebar again.
+const SHOW_ADMIN_PAYMENT_NAV = false;
+
 export const ADMIN_COMMERCE_NAV_ITEMS = [
   { to: ROUTES.adminInsights, label: "Insights", icon: ChartIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
-  { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon },
-  { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon },
+  { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon, hidden: !SHOW_ADMIN_PAYMENT_NAV },
+  { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon, hidden: !SHOW_ADMIN_PAYMENT_NAV },
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
-];
+].filter((item) => !item.hidden);
 
 export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminPaperPredictions, label: "Paper predictions", icon: PredictIcon },

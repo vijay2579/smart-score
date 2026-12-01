@@ -15,7 +15,7 @@ import MultiSelectFilter from "../../components/core/MultiSelectFilter";
 import { useGetAdminUsersQuery, useGetSecuritySettingsQuery, useResetUserDevicesMutation } from "../../store/contentApi";
 import { SECURITY_DEFAULTS } from "../../config/securityDefaults";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
-import { formatDateOrDash } from "../../utils/date";
+import { formatDateTimeOrDash } from "../../utils/date";
 import { describeDevice } from "../../utils/deviceFingerprint";
 import { supabase } from "../../utils/supabase";
 
@@ -134,8 +134,8 @@ const TABLE_COLUMNS = (
     <col className="w-[6%]" />
     <col className="w-[10%]" />
     <col className="w-[10%]" />
-    <col className="w-[18%]" />
-    <col className="w-[8%]" />
+    <col className="w-[13%]" />
+    <col className="w-[13%]" />
   </colgroup>
 );
 
@@ -569,7 +569,9 @@ export default function AdminUsersPage() {
                     <td className="min-w-0 px-3 py-2">
                       <DevicesCell user={user} maxDevices={maxDevices} />
                     </td>
-                    <td className="px-3 py-2 text-[11px] text-slate-500">{formatDateOrDash(user.created_at)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[11px] text-slate-500">
+                      {formatDateTimeOrDash(user.created_at)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
