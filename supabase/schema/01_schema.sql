@@ -31,6 +31,7 @@ DROP FUNCTION IF EXISTS update_question_search() CASCADE;
 DROP FUNCTION IF EXISTS public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) CASCADE;
 DROP FUNCTION IF EXISTS public.add_search_credits(UUID, INTEGER) CASCADE;
 DROP FUNCTION IF EXISTS public.consume_search_credit_for(UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.save_question_paper_comparison(UUID, TEXT, JSONB) CASCADE;
 DROP FUNCTION IF EXISTS public.consume_search_credit() CASCADE;
 DROP FUNCTION IF EXISTS public.deactivate_expired_syllabus_search_reports() CASCADE;
 DROP FUNCTION IF EXISTS public.get_my_search_credits() CASCADE;
@@ -59,6 +60,7 @@ DROP TABLE IF EXISTS subject_pricing CASCADE;
 DROP TABLE IF EXISTS subject_pricing_defaults CASCADE;
 DROP TABLE IF EXISTS pricing_discount_tier CASCADE;
 DROP TABLE IF EXISTS ai_processing_log CASCADE;
+DROP TABLE IF EXISTS question_paper_comparison_report CASCADE;
 DROP TABLE IF EXISTS syllabus_search_report CASCADE;
 DROP TABLE IF EXISTS user_bookmark CASCADE;
 DROP TABLE IF EXISTS subscription CASCADE;
@@ -853,6 +855,15 @@ CREATE TABLE syllabus_search_report (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE question_paper_comparison_report (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    paper_hash TEXT NOT NULL CHECK (paper_hash ~ '^[a-f0-9]{64}$'),
+    created_by UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    result JSONB NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE user_bookmark (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES app_user(id),
@@ -1000,6 +1011,8 @@ CREATE INDEX syllabus_search_report_user_active_idx
 CREATE INDEX syllabus_search_report_expires_idx
   ON syllabus_search_report (expires_at)
   WHERE is_active = true;
+CREATE INDEX question_paper_comparison_report_lookup_idx
+  ON question_paper_comparison_report (paper_hash, created_at DESC, expires_at);
 
 CREATE INDEX idx_question_keywords_gin ON question USING gin(keywords);
 CREATE INDEX idx_question_hash ON question(topic_id, question_hash);

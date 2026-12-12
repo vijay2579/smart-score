@@ -307,6 +307,14 @@ export default function InsightsPage() {
     <PageShell>
       <div className="insights-page">
         {!isLoading && <InsightsHero overview={overview} paymentsEnabled={paymentsEnabled} />}
+        {!isLoading && (
+          <Link
+            to={ROUTES.compareQuestionPaper}
+            className="inline-flex w-fit items-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 transition hover:bg-blue-100"
+          >
+            Compare an uploaded question paper
+          </Link>
+        )}
 
         {isLoading && (
           <header className="insights-page__hero insights-page__hero--loading">

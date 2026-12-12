@@ -116,6 +116,8 @@ GRANT SELECT, INSERT ON public.user_feedback TO authenticated;
 GRANT SELECT, INSERT ON public.user_payment_query TO authenticated;
 GRANT UPDATE (status) ON public.user_payment_query TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
+REVOKE ALL ON public.question_paper_comparison_report FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.question_paper_comparison_report TO service_role;
 
 -- VTU results — reads via SECURITY DEFINER RPCs; direct table access
 -- limited so peers can browse cached cards but only owners mutate.
@@ -186,6 +188,7 @@ ALTER TABLE public.user_app_rating ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_payment_query ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.syllabus_search_report ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.question_paper_comparison_report ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_profile" ON public.app_user;
 CREATE POLICY "own_profile" ON public.app_user
@@ -827,6 +830,81 @@ $$;
 REVOKE ALL ON FUNCTION public.consume_search_credit_for(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.consume_search_credit_for(UUID) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_search_credit_for(UUID) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.save_question_paper_comparison(
+  p_user_id UUID,
+  p_paper_hash TEXT,
+  p_report JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_is_admin BOOLEAN;
+  v_existing RECORD;
+  v_consumed JSONB;
+  v_report_id UUID;
+  v_expires_at TIMESTAMPTZ := now() + INTERVAL '30 days';
+BEGIN
+  IF p_user_id IS NULL OR p_paper_hash IS NULL OR p_paper_hash !~ '^[a-f0-9]{64}$' OR p_report IS NULL THEN
+    RAISE EXCEPTION 'user_id, a valid paper hash, and comparison report are required';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext(p_paper_hash));
+
+  SELECT COALESCE(u.is_admin, false)
+  INTO v_is_admin
+  FROM public.app_user u
+  WHERE u.id = p_user_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'User not found';
+  END IF;
+
+  IF NOT v_is_admin THEN
+    SELECT r.id, r.result, r.expires_at
+    INTO v_existing
+    FROM public.question_paper_comparison_report r
+    WHERE r.paper_hash = p_paper_hash
+      AND r.expires_at > now()
+    ORDER BY r.created_at DESC
+    LIMIT 1;
+
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'ok', true,
+        'already_available', true,
+        'report_id', v_existing.id,
+        'report', v_existing.result,
+        'expires_at', v_existing.expires_at
+      );
+    END IF;
+  END IF;
+
+  v_consumed := public.consume_search_credit_for(p_user_id);
+  IF NOT COALESCE((v_consumed->>'ok')::BOOLEAN, false) THEN
+    RETURN jsonb_build_object('ok', false, 'balance', COALESCE((v_consumed->>'balance')::INTEGER, 0));
+  END IF;
+
+  INSERT INTO public.question_paper_comparison_report (paper_hash, created_by, result, expires_at)
+  VALUES (p_paper_hash, p_user_id, p_report, v_expires_at)
+  RETURNING id INTO v_report_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'already_available', false,
+    'report_id', v_report_id,
+    'report', p_report,
+    'expires_at', v_expires_at,
+    'balance', v_consumed->'balance'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.save_question_paper_comparison(UUID, TEXT, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.save_question_paper_comparison(UUID, TEXT, JSONB) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.save_question_paper_comparison(UUID, TEXT, JSONB) TO service_role;
 
 -- Atomically add credits to a user's balance (service role only).
 CREATE OR REPLACE FUNCTION public.add_search_credits(p_user_id UUID, p_credits INTEGER)

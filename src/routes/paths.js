@@ -13,6 +13,7 @@ export const ROUTES = {
   bookmarks: "/bookmarks",
   syllabusSearch: "/search/syllabus",
   insights: "/insights",
+  compareQuestionPaper: "/compare-question-paper",
   vtuResults: "/results",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",

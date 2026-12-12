@@ -42,6 +42,7 @@ const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
 const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
+const CompareQuestionPaperPage = lazy(() => import("./pages/CompareQuestionPaperPage"));
 const VtuResultsPage = lazy(() => import("./pages/VtuResultsPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
@@ -186,6 +187,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <InsightsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.compareQuestionPaper}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <CompareQuestionPaperPage />
                 </Suspense>
               }
             />

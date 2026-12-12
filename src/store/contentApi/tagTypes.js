@@ -10,6 +10,7 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminCreditPayments",
   "AdminInsights",
   "SearchCredits",
+  "QuestionPaperComparisons",
   "MyPayments",
   "MyCreditPayments",
   "SearchInsights",

@@ -54,6 +54,53 @@ export function buildSearchEndpoints(builder) {
             ],
     }),
 
+    compareQuestionPaper: builder.mutation({
+      async queryFn({ reportId, file }) {
+        const formData = new FormData();
+        formData.append("reportId", reportId);
+        formData.append("paper", file, file.name);
+        const { data, error } = await invokeEdgeFunction(
+          "compare-question-paper",
+          { body: formData },
+          { retries: 0 },
+        );
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error, status: data.status } };
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "SearchCredits", id: "ME" },
+        { type: "QuestionPaperComparisons", id: "LIST" },
+      ],
+    }),
+
+    getQuestionPaperComparison: builder.mutation({
+      async queryFn({ reportId }) {
+        const { data, error } = await invokeEdgeFunction(
+          "compare-question-paper",
+          { body: { action: "get-report", reportId } },
+          { retries: 0 },
+        );
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error, status: data.status } };
+        return { data };
+      },
+    }),
+
+    getMyQuestionPaperComparisons: builder.query({
+      async queryFn() {
+        const { data, error } = await invokeEdgeFunction(
+          "compare-question-paper",
+          { body: { action: "list-reports" } },
+          { retries: 0 },
+        );
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error, status: data.status } };
+        return { data: Array.isArray(data?.reports) ? data.reports : [] };
+      },
+      providesTags: [{ type: "QuestionPaperComparisons", id: "LIST" }],
+    }),
+
     getMySearchInsights: builder.query({
       async queryFn(userId) {
         if (!userId) return { data: [] };
