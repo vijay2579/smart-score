@@ -88,7 +88,7 @@ function invoiceFromCreditOrder(order, { profile, user }) {
     customer: customerFromProfile(profile, user),
     lineItems: [
       {
-        description: `Units & Modules search credits — ${credits} credit${credits === 1 ? "" : "s"}`,
+        description: `Predicted Questions search credits — ${credits} credit${credits === 1 ? "" : "s"}`,
         quantity: 1,
         unitPrice: total,
         amount: total,

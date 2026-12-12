@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { formatStudyMinutes, priorityTierMeta } from "../../utils/questionSetAnalytics";
+import { priorityTierMeta } from "../../utils/questionSetAnalytics";
 import PriorityTierQuestions from "./PriorityTierQuestions";
 import ReportTabShell from "./ReportTabShell";
 
@@ -11,13 +11,7 @@ const TIER_TAB_TONES = {
   low: "priority-low",
 };
 
-export default function PriorityQuestionsPanel({
-  priorityTiers,
-  timeBudget,
-  questions = [],
-  aiPrioritiesById = {},
-  sectionId,
-}) {
+export default function PriorityQuestionsPanel({ priorityTiers, questions = [], sectionId }) {
   const [activeKey, setActiveKey] = useState("high");
 
   const tabs = useMemo(
@@ -25,21 +19,15 @@ export default function PriorityQuestionsPanel({
       PRIORITY_TIERS.map((tier) => {
         const meta = priorityTierMeta(tier);
         const items = priorityTiers[tier] ?? [];
-        const minutes =
-          tier === "high"
-            ? timeBudget.highMinutes
-            : tier === "medium"
-              ? timeBudget.mediumMinutes
-              : timeBudget.lowMinutes;
 
         return {
           key: tier,
           label: meta.label,
           tone: TIER_TAB_TONES[tier],
-          badge: `${formatStudyMinutes(minutes)} · ${items.length} Q`,
+          badge: `${items.length} Q`,
         };
       }),
-    [priorityTiers, timeBudget.highMinutes, timeBudget.mediumMinutes, timeBudget.lowMinutes],
+    [priorityTiers],
   );
 
   const hasQuestions = PRIORITY_TIERS.some((tier) => (priorityTiers[tier]?.length ?? 0) > 0);
@@ -65,7 +53,6 @@ export default function PriorityQuestionsPanel({
             tier={activeTab.key}
             tierItems={priorityTiers[activeTab.key] ?? []}
             questions={questions}
-            aiPrioritiesById={aiPrioritiesById}
           />
         )}
       </ReportTabShell>

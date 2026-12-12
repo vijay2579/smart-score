@@ -30,13 +30,13 @@ export const ROUTES = {
   refundPolicy: "/refund-policy",
 };
 
-/** Student-facing nav / page title — paste official units or modules to match questions. */
-export const UNIT_SEARCH_LABEL = "Units & Modules";
-export const UNIT_SEARCH_TITLE = "Units & modules";
+/** Student-facing search / report names for syllabus-based predicted questions. */
+export const UNIT_SEARCH_LABEL = "Predicted Questions";
+export const UNIT_SEARCH_TITLE = "Predicted questions";
 
-/** Saved Units & Modules search analytics (sidebar + list page). */
-export const INSIGHTS_LABEL = "Unit reports";
-export const INSIGHTS_TITLE = "Unit reports";
+/** Saved Predicted Questions search reports (sidebar + list page). */
+export const INSIGHTS_LABEL = "Predicted Questions Reports";
+export const INSIGHTS_TITLE = "Predicted Questions Reports";
 
 /** Starred questions students save to revise later (sidebar + list page). */
 export const STARRED_QUESTIONS_LABEL = "Starred questions";

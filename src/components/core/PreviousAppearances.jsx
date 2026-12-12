@@ -3,13 +3,10 @@ import { createPortal } from "react-dom";
 import { ChevronIcon } from "../icons";
 import { RepeatIcon } from "../icons/sidebar";
 import Loader from "./Loader";
-import PdfViewerModal from "./PdfViewerModal";
 import QuestionText from "./QuestionText";
-import ViewOriginalPaperLink from "./ViewOriginalPaperLink";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useUpgradeModal } from "../../context/UpgradeModalContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import { formatPaperLabel } from "../../utils/examVariant";
@@ -58,7 +55,7 @@ function useIsMobile() {
   return isMobile;
 }
 
-function AppearanceHistory({ question, appearances, isFetching, onViewPaper, previewLocked = false }) {
+function AppearanceHistory({ question, appearances, isFetching }) {
   return (
     <>
       {isFetching && <Loader size="sm" label="Loading exam history…" />}
@@ -88,19 +85,6 @@ function AppearanceHistory({ question, appearances, isFetching, onViewPaper, pre
                   </span>
                 )}
               </div>
-              {resolveQuestionPaperPdfUrl(appearance.question_paper) && !previewLocked && (
-                <ViewOriginalPaperLink
-                  pdfUrl={resolveQuestionPaperPdfUrl(appearance.question_paper)}
-                  title={paperLabel(appearance.question_paper)}
-                  onOpen={() =>
-                    onViewPaper({
-                      pdfUrl: resolveQuestionPaperPdfUrl(appearance.question_paper),
-                      title: paperLabel(appearance.question_paper),
-                    })
-                  }
-                  className="question-card__paper-link shrink-0"
-                />
-              )}
             </div>
             <QuestionText
               text={appearance.question_text || question.question_text}
@@ -133,7 +117,6 @@ export default function PreviousAppearances({
   const [hovering, setHovering] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState(null);
-  const [viewingPaper, setViewingPaper] = useState(null);
   const closeTimeoutRef = useRef(null);
   const triggerRef = useRef(null);
 
@@ -240,8 +223,6 @@ export default function PreviousAppearances({
                     question={question}
                     appearances={appearances}
                     isFetching={isFetching}
-                    onViewPaper={setViewingPaper}
-                    previewLocked={previewLocked}
                   />
                 </div>,
                 document.body,
@@ -269,18 +250,8 @@ export default function PreviousAppearances({
             question={question}
             appearances={appearances}
             isFetching={isFetching}
-            onViewPaper={setViewingPaper}
-            previewLocked={previewLocked}
           />
         </div>
-      )}
-
-      {viewingPaper && (
-        <PdfViewerModal
-          pdfUrl={viewingPaper.pdfUrl}
-          title={viewingPaper.title}
-          onClose={() => setViewingPaper(null)}
-        />
       )}
     </Fragment>
   );

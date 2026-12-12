@@ -1016,7 +1016,7 @@ REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEX
 REVOKE ALL ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_search_credit_order(UUID, UUID, TEXT, TEXT) TO service_role;
 
--- Marks expired Units & Modules reports inactive so RLS hides them.
+-- Marks expired Predicted Questions reports inactive so RLS hides them.
 CREATE OR REPLACE FUNCTION public.deactivate_expired_syllabus_search_reports()
 RETURNS INTEGER
 LANGUAGE plpgsql

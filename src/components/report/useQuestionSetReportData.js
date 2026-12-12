@@ -16,17 +16,6 @@ export default function useQuestionSetReportData({
     [analytics.priorityTiers, aiReport?.questionPriorities],
   );
   const outlook = scoreOutlookMeta(aiReport?.scoreOutlook);
-  const { timeBudget } = priorityTiers;
-  const examPrep = analytics.examPrep;
-  const { coverageSimulator } = examPrep;
-
-  const aiPrioritiesById = useMemo(() => {
-    const map = {};
-    for (const item of aiReport?.questionPriorities ?? []) {
-      if (item?.questionId) map[item.questionId] = item;
-    }
-    return map;
-  }, [aiReport?.questionPriorities]);
 
   const headline =
     aiReport?.headline ||
@@ -34,15 +23,12 @@ export default function useQuestionSetReportData({
 
   const summary =
     aiReport?.summary ||
-    "These questions cover your pasted syllabus. Start with high-priority repeats, then medium if you still have time.";
+    "These questions cover your pasted syllabus. Start with high-priority repeats, then practice the medium-priority set.";
 
   return {
     analytics,
     priorityTiers,
     outlook,
-    timeBudget,
-    coverageSimulator,
-    aiPrioritiesById,
     headline,
     summary,
   };

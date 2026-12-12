@@ -4,15 +4,10 @@ import PageShell from "../components/core/PageShell";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { usePaperArchive } from "../context/PaperArchiveContext";
 import PaperViewer from "../components/core/PaperViewer";
-import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
-import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
-import { formatPaperLabel } from "../utils/examVariant";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import { EMPTY_STATE } from "../styles/ui";
-
-const paperLabel = formatPaperLabel;
 
 export default function PaperViewerPage() {
   const location = useLocation();
@@ -21,8 +16,6 @@ export default function PaperViewerPage() {
   const { paper, setPaper } = usePaperArchive();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const isLocked = isPaidSubject && !hasAccess;
-  const pdfUrl = paper ? resolveQuestionPaperPdfUrl(paper) : null;
-  const showPdfLink = Boolean(pdfUrl && (!isPaidSubject || hasAccess));
 
   useEffect(() => {
     if (isLocked) {
@@ -52,12 +45,7 @@ export default function PaperViewerPage() {
         <div className={EMPTY_STATE}>Select a session to view its questions.</div>
       )}
       {subject && !isLocked && paper && (
-        <>
-          {showPdfLink && (
-            <ViewOriginalPaperLink pdfUrl={pdfUrl} title={paperLabel(paper)} className="mb-3" />
-          )}
-          <PaperViewer paperId={paper.id} paper={paper} subject={subject} />
-        </>
+        <PaperViewer paperId={paper.id} paper={paper} subject={subject} />
       )}
     </PageShell>
   );

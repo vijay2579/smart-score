@@ -1362,7 +1362,7 @@ export default function AdminInsightsPage() {
 
               <ChartPanel
                 title="Syllabus searches by day"
-                description="Units & Modules searches (one row per search report)."
+                description="Predicted Questions searches (one row per search report)."
                 empty={searchTrend.length === 0}
               >
                 <ResponsiveContainer width="100%" height={240}>

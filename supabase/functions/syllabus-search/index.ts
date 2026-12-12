@@ -4,7 +4,7 @@
 //   2. Those terms are queried against our topic / keyword bank for
 //      the selected subject, and matching questions are returned.
 //   3. Gemini analyses the matched set and returns a student-facing report.
-//   4. Report is saved to syllabus_search_report (7-day retention).
+//   4. Report is saved to syllabus_search_report (30-day retention).
 //
 // Deploy: supabase functions deploy syllabus-search
 // Secrets: GEMINI_API_KEY (shared with generate-model-papers)
@@ -20,7 +20,8 @@ const CORS_HEADERS = {
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 const MAX_TEXT_CHARS = 8_000;
 const MAX_EXTRACTED_TERMS = 40;
-const MAX_QUESTIONS = 80;
+const MAX_QUESTIONS = 40;
+const REPORT_RETENTION_DAYS = 30;
 const MIN_TERM_LEN = 3;
 
 const EXTRACT_SCHEMA = {
@@ -410,7 +411,7 @@ function buildAnalysisPrompt(
   stats: ReturnType<typeof summarizeQuestionsForAnalysis>,
   questions: MatchedQuestion[],
 ) {
-  const questionCatalog = questions.slice(0, 40).map((q, index) => ({
+  const questionCatalog = questions.slice(0, MAX_QUESTIONS).map((q, index) => ({
     index: index + 1,
     questionId: q.id,
     topic: q.topic_name || "General",
@@ -715,8 +716,8 @@ Deno.serve(async (req) => {
       console.error("syllabus-search analysis step failed", analysisErr);
     }
 
-    // ── Step 4: Persist report (available to user for 7 days) ──
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    // ── Step 4: Persist report (available to user for 30 days) ──
+    const expiresAt = new Date(Date.now() + REPORT_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
     const headline =
       typeof aiReport?.headline === "string" ? aiReport.headline : null;
 

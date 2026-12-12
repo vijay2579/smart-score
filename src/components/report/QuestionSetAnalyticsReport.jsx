@@ -1,10 +1,11 @@
-import CoveragePanel from "./CoveragePanel";
 import MatchedQuestionsSection from "./MatchedQuestionsSection";
 import PriorityQuestionsPanel from "./PriorityQuestionsPanel";
 import ReportBreakdownCharts from "./ReportBreakdownCharts";
 import ReportHeroHeader from "./ReportHeroHeader";
 import useQuestionSetReportData from "./useQuestionSetReportData";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
+
+const MAX_REPORT_QUESTIONS = 40;
 
 export default function QuestionSetAnalyticsReport({
   questions = [],
@@ -17,17 +18,13 @@ export default function QuestionSetAnalyticsReport({
   const isPreview = variant === "preview";
   const isDashboard = variant === "dashboard";
   const enableSectionAnchors = !isPreview;
-  const showCoverage = previewLocked || !isPreview;
   const showFullReport = !previewLocked;
-  const {
-    analytics,
-    priorityTiers,
-    outlook,
-    timeBudget,
-    coverageSimulator,
-    aiPrioritiesById,
-    headline,
-  } = useQuestionSetReportData({ questions, aiReport, subjectLabel });
+  const reportQuestions = questions.slice(0, MAX_REPORT_QUESTIONS);
+  const { analytics, priorityTiers, outlook, headline } = useQuestionSetReportData({
+    questions: reportQuestions,
+    aiReport,
+    subjectLabel,
+  });
 
   if (analytics.totalQuestions === 0) return null;
 
@@ -45,14 +42,6 @@ export default function QuestionSetAnalyticsReport({
         isDashboard={isDashboard}
       />
 
-      {showCoverage && (
-        <CoveragePanel
-          coverageSimulator={coverageSimulator}
-          sectionId={enableSectionAnchors ? "report-coverage" : undefined}
-          className={isDashboard || previewLocked ? "qs-report__section--after-hero" : ""}
-        />
-      )}
-
       {showFullReport && (
         <>
           <ReportBreakdownCharts
@@ -65,16 +54,13 @@ export default function QuestionSetAnalyticsReport({
           {isDashboard ? (
             <MatchedQuestionsSection
               priorityTiers={priorityTiers}
-              questions={questions}
-              aiPrioritiesById={aiPrioritiesById}
+              questions={reportQuestions}
               sectionId={enableSectionAnchors ? "report-priority" : undefined}
             />
           ) : (
             <PriorityQuestionsPanel
               priorityTiers={priorityTiers}
-              timeBudget={timeBudget}
-              questions={questions}
-              aiPrioritiesById={aiPrioritiesById}
+              questions={reportQuestions}
               sectionId={enableSectionAnchors ? "report-priority" : undefined}
             />
           )}

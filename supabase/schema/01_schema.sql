@@ -833,7 +833,7 @@ CREATE TABLE search_credit_order (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Saved Units & Modules AI reports — one row per search, visible for 7 days.
+-- Saved Predicted Questions reports — one row per search, visible for 30 days.
 CREATE TABLE syllabus_search_report (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,

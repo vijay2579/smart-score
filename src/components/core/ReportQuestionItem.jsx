@@ -3,20 +3,17 @@ import BookmarkButton from "./BookmarkButton";
 import ReportMetaTile from "../report/ReportMetaTile";
 import QuestionText from "./QuestionText";
 import { formatQuestionType, isCompoundQuestion } from "../../utils/questionContent";
-import { formatStudyMinutes } from "../../utils/questionSetAnalytics";
 
 const TIER_LABELS = {
-  high: "Must do first",
-  medium: "Do if time allows",
-  low: "Skim / skip last",
+  high: "High priority",
+  medium: "Medium priority",
+  low: "Lower priority",
 };
 
 export default function ReportQuestionItem({
   question,
   rank,
   tier,
-  studyMinutes,
-  howToAnswer,
   schemeIds,
   hideAppearances = false,
   omitListWrapper = false,
@@ -30,7 +27,7 @@ export default function ReportQuestionItem({
       <div className="qs-report__matched-item-head">
         <div className="qs-report__matched-meta">
           {rank != null && <span className="qs-report__matched-rank">{rank}</span>}
-          {tierLabel && (
+          {tierLabel && tier !== "high" && (
             <ReportMetaTile
               label={tierLabel}
               className={`qs-report__meta-tile--tier-${tier}`}
@@ -57,14 +54,6 @@ export default function ReportQuestionItem({
             />
           ) : null}
           {isCompoundQuestion(question) && <ReportMetaTile label="Compound" />}
-          {studyMinutes != null && <ReportMetaTile label={formatStudyMinutes(studyMinutes)} />}
-          {howToAnswer && (
-            <ReportMetaTile
-              label="How to answer"
-              hint={howToAnswer}
-              className="qs-report__meta-tile--guide"
-            />
-          )}
         </div>
         {question.id && <BookmarkButton questionId={question.id} variant="report" />}
       </div>

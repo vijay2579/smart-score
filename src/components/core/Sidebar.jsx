@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
-import LegalLinkButton from "../legal/LegalLinkButton";
 import "../../styles/core/Sidebar.scss";
 import {
   ADMIN_NAV_SECTIONS,
@@ -374,19 +373,6 @@ function SidebarPanel({
           <LogoutIcon className="sidebar-signout__icon" aria-hidden="true" />
           <span className="sidebar__text">Sign out</span>
         </button>
-        {!collapsed && (
-          <nav className="sidebar__legal-links" aria-label="Legal pages">
-            <LegalLinkButton doc="privacy">Privacy</LegalLinkButton>
-            <span className="sidebar__legal-sep" aria-hidden="true">
-              ·
-            </span>
-            <LegalLinkButton doc="terms">Terms</LegalLinkButton>
-            <span className="sidebar__legal-sep" aria-hidden="true">
-              ·
-            </span>
-            <LegalLinkButton doc="refund">Refunds</LegalLinkButton>
-          </nav>
-        )}
       </div>
     </aside>
   );

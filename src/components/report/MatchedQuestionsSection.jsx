@@ -1,11 +1,6 @@
 import ReportQuestionList from "./ReportQuestionList";
 
-export default function MatchedQuestionsSection({
-  questions = [],
-  priorityTiers,
-  aiPrioritiesById = {},
-  sectionId,
-}) {
+export default function MatchedQuestionsSection({ questions = [], priorityTiers, sectionId }) {
   if (questions.length === 0) return null;
 
   return (
@@ -16,11 +11,7 @@ export default function MatchedQuestionsSection({
     >
       <h3 className="qs-report__section-title">Matched questions</h3>
       <div className="report-question-list-page">
-        <ReportQuestionList
-          questions={questions}
-          priorityTiers={priorityTiers}
-          aiPrioritiesById={aiPrioritiesById}
-        />
+        <ReportQuestionList questions={questions} priorityTiers={priorityTiers} />
       </div>
     </section>
   );

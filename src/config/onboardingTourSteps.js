@@ -67,7 +67,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       mobilePlacement: "center",
       eyebrow: "Subscriptions",
       title: "See what you've unlocked",
-      body: "Subscriptions shows active subject access, payment history, and how long each unlock lasts. Unlocking a subject also adds search credits for Units & Modules.",
+      body: "Subscriptions shows active subject access, payment history, and how long each unlock lasts. Unlocking a subject also adds search credits for Predicted Questions.",
       bullets: [
         "Active plans show days remaining per subject",
         "Payment history lists completed checkouts only",
@@ -128,18 +128,18 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       icon: "book",
     },
     {
-      id: "units-modules",
+      id: "predicted-questions",
       target: '[data-tour="sidebar-units-modules"]',
       placement: "right",
       mobilePlacement: "center",
       openSidebarOnMobile: true,
       eyebrow: UNIT_SEARCH_LABEL,
-      title: "How a syllabus search works",
-      body: "Paste whatever you're covering — a unit title, module bullets, or notes from class. Smart Score matches real exam questions and builds a full AI analytics report.",
+      title: "Generate predicted questions from your syllabus",
+      body: "Paste what you're covering — unit titles, module bullets, or class notes. Smart Score matches relevant exam questions and builds a full AI report.",
       bullets: [
         "Step 1: Pick your subject",
-        "Step 2: Paste syllabus text and tap Find questions",
-        "Step 3: Read matched questions and the full AI report",
+        "Step 2: Paste syllabus content and generate your report",
+        "Step 3: Review matched questions and the AI report",
         "Each search uses credits; subject unlocks add bonus credits",
       ],
       icon: "search",
@@ -181,7 +181,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       placement: "center",
       eyebrow: "On every tool page",
       title: "Always pick your subject first",
-      body: "Top Questions, AI Key Topics, Units & Modules, and other analytics pages show a subject bar below the header. Rankings and filters apply only to that subject.",
+      body: "Top Questions, AI Key Topics, Predicted Questions, and other analytics pages show a subject bar below the header. Rankings and filters apply only to that subject.",
       bullets: [
         "Subject picker + filters sit below the header on tool pages",
         "Free subjects show a preview; upgrade unlocks everything",
@@ -198,7 +198,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       bullets: [
         "Overview → branch stats, subject spotlight, and semester charts",
         `${UNIT_SEARCH_LABEL} → paste → priorities + coverage`,
-        `${INSIGHTS_LABEL} → reopen for 7 days`,
+        `${INSIGHTS_LABEL} → reopen for 30 days`,
         !isAdmin && paymentsEnabled
           ? "Subscriptions → see unlocks and payments"
           : "Profile → keep university and branch correct",

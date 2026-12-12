@@ -1,4 +1,3 @@
-import { computeExamPrepAnalytics } from "./examPrepAnalytics";
 import {
   formatQuestionPreview,
   formatQuestionType,
@@ -268,7 +267,6 @@ export function computeQuestionSetAnalytics(questions = []) {
       topicBreakdown: [],
       topRepeats: [],
       priorityTiers: buildQuestionPriorityTiers([]),
-      examPrep: computeExamPrepAnalytics([]),
     };
   }
 
@@ -364,7 +362,6 @@ export function computeQuestionSetAnalytics(questions = []) {
     topicBreakdown,
     topRepeats,
     priorityTiers: buildQuestionPriorityTiers(questions),
-    examPrep: computeExamPrepAnalytics(questions),
   };
 }
 
@@ -382,10 +379,10 @@ export function scoreOutlookMeta(outlook) {
 export function priorityTierMeta(tier) {
   switch (tier) {
     case "high":
-      return { label: "Must do first", tone: "red", hint: "Repeats & heavy marks — non-negotiable when time is tight." };
+      return { label: "High priority", tone: "red", hint: "Repeated questions and high-mark topics to focus on first." };
     case "medium":
-      return { label: "Do if time allows", tone: "amber", hint: "Practice after high-priority set is done." };
+      return { label: "Medium priority", tone: "amber", hint: "Practice after completing the high-priority questions." };
     default:
-      return { label: "Skim / skip last", tone: "slate", hint: "Lowest ROI — only if everything else is covered." };
+      return { label: "Lower priority", tone: "slate", hint: "Additional questions to review after the higher-priority set." };
   }
 }

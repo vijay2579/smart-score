@@ -98,7 +98,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
 
   const expiryLabel =
     overview.daysToSoonest == null
-      ? "7-day window"
+      ? "30-day window"
       : overview.daysToSoonest === 0
         ? "Next expires today"
         : `Next expires in ${overview.daysToSoonest}d`;
@@ -108,7 +108,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
       <span className="insights-page__accent" aria-hidden="true" />
       <div>
         <p className="insights-page__eyebrow">
-          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · auto-expire after 7 days
+          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · auto-expire after 30 days
         </p>
         <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
         <p className="insights-page__lead">
@@ -204,7 +204,7 @@ function InsightCard({ report }) {
   const outlook = scoreOutlookMeta(report.scoreOutlook);
   const daysLeft = daysUntil(report.expiresAt);
   const expiryPct =
-    daysLeft == null ? null : Math.max(Math.min(Math.round((daysLeft / 7) * 100), 100), 4);
+    daysLeft == null ? null : Math.max(Math.min(Math.round((daysLeft / 30) * 100), 100), 4);
 
   return (
     <Link
@@ -334,7 +334,7 @@ export default function InsightsPage() {
               <Link to={ROUTES.syllabusSearch} className="insights-page__link">
                 {UNIT_SEARCH_LABEL}
               </Link>{" "}
-              — your priority list, coverage, and breakdown will appear here for 7 days.
+              — your priority list, coverage, and breakdown will appear here for 30 days.
             </p>
           </div>
         )}

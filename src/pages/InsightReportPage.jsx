@@ -106,7 +106,7 @@ export default function InsightReportPage() {
           <div className={EMPTY_STATE}>
             <p>{errorMessage}</p>
             <p className="insights-page__empty-hint">
-              Unit reports expire after 7 days. Run a new search to generate a fresh one.
+              Predicted Questions Reports expire after 30 days. Run a new search to generate a fresh one.
             </p>
           </div>
         )}

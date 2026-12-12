@@ -3,7 +3,6 @@ import AppButton from "../components/core/AppButton";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import PaperPicker from "../components/core/PaperPicker";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import ViewOriginalPaperLink from "../components/core/ViewOriginalPaperLink";
 import PredictionAnalysisGeneratingStatus from "../components/predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import PredictionConfidenceNote from "../components/predictionAnalysis/PredictionConfidenceNote";
 import PredictionGenerateAction from "../components/predictionAnalysis/PredictionGenerateAction";
@@ -33,7 +32,6 @@ import {
   buildPredictedExamInsufficientDataMessage,
   hasEnoughDataForPredictedExam,
 } from "../utils/predictedExamPaper";
-import { resolveQuestionPaperPdfUrl } from "../utils/questionPaperUrl";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/PredictionAnalysisPage.scss";
@@ -227,17 +225,7 @@ export default function PredictionAnalysisPage() {
   const subjectName = getSubjectDisplayName(subject);
   const examLabel = paperLabel || currentExamLabel || subjectName;
   const [paperOpen, setPaperOpen] = useState(false);
-  const selectedPaperPdfUrl = selectedPaper ? resolveQuestionPaperPdfUrl(selectedPaper) : null;
   const comparedResultsLabel = buildPredictionComparedResultsLabel(paperLabel || reportExamLabel);
-  const universityShort =
-    profile?.university?.short_name?.trim() || profile?.university?.name?.trim() || "";
-  const previousPaperPdfLabel = paperLabel
-    ? universityShort
-      ? `${universityShort} question paper · ${paperLabel}`
-      : `Question paper · ${paperLabel}`
-    : universityShort
-      ? `${universityShort} question paper`
-      : "Question paper";
 
   const paywall = previewLocked ? (
     <SubjectPaywall
@@ -331,15 +319,6 @@ export default function PredictionAnalysisPage() {
                         ) : null}
                         <span className="pred-analysis-page__questions-label">{comparedResultsLabel}</span>
                       </AppButton>
-                    ) : null}
-
-                    {selectedPaperPdfUrl && !previewLocked ? (
-                      <ViewOriginalPaperLink
-                        pdfUrl={selectedPaperPdfUrl}
-                        title={previousPaperPdfLabel}
-                        label={previousPaperPdfLabel}
-                        className="pred-analysis-page__pdf-link"
-                      />
                     ) : null}
                   </div>
                 </div>

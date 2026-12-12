@@ -70,7 +70,7 @@ function SyllabusQueryBody({ lines, collapsed }) {
 }
 
 /**
- * Shows the syllabus paste that powered a Units & Modules search.
+ * Shows the syllabus paste that powered a Predicted Questions search.
  */
 export default function SearchQueryPanel({
   syllabusText = "",

@@ -1,16 +1,8 @@
 import { useMemo } from "react";
 import ReportQuestionItem from "../core/ReportQuestionItem";
-import useQuestionSolutions from "../../hooks/useQuestionSolutions";
 import { priorityTierMeta } from "../../utils/questionSetAnalytics";
-import { buildStudyAnswerGuide } from "../../utils/studyAnswerGuide";
 
-export default function PriorityTierQuestions({
-  tier,
-  tierItems = [],
-  questions = [],
-  aiPrioritiesById = {},
-}) {
-  const solutionsById = useQuestionSolutions(questions);
+export default function PriorityTierQuestions({ tier, tierItems = [], questions = [] }) {
   const meta = priorityTierMeta(tier);
 
   const questionsById = useMemo(
@@ -30,19 +22,11 @@ export default function PriorityTierQuestions({
           const question = questionsById.get(item.id);
           if (!question) return null;
 
-          const howToAnswer = buildStudyAnswerGuide({
-            question,
-            aiReason: aiPrioritiesById[item.id]?.reason || item.reason,
-            solutionText: solutionsById[item.id],
-          });
-
           return (
             <ReportQuestionItem
               key={item.id}
               question={question}
               rank={index + 1}
-              studyMinutes={item.studyMinutes}
-              howToAnswer={howToAnswer}
             />
           );
         })}

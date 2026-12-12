@@ -329,7 +329,7 @@ export default function SyllabusSearchPage() {
             </div>
 
             <label className="syllabus-search__label" htmlFor="syllabus-paste">
-              Units &amp; modules
+              Syllabus content
             </label>
 
             {subject && (
@@ -490,7 +490,7 @@ export default function SyllabusSearchPage() {
                         </Link>
                         {result.expiresAt
                           ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
-                          : " · available for 7 days"}
+                          : " · available for 30 days"}
                       </p>
                     )}
 

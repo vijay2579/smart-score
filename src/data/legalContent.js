@@ -37,7 +37,7 @@ export const PRIVACY_POLICY = {
         "Account & profile — name, phone number, college, university, program, branch, and semester, collected when you complete your profile.",
         "Sign-in data — your email address from Google Sign-In, used for identifying your account and sending invoices; we don't request or store your Google profile photo.",
         "Payment data — order amounts, currency, and Razorpay's order/payment reference IDs. We never see or store your card, UPI, or bank details — Razorpay's own checkout handles that directly.",
-        "Usage data — the subjects you view, questions you star/bookmark, filters you apply, and syllabus text you paste into Units & Modules (used to match questions and generate your AI report).",
+        "Usage data — the subjects you view, questions you star/bookmark, filters you apply, and syllabus text you paste into Predicted Questions (used to match questions and generate your AI report).",
         "Device & security data — a non-identifying device fingerprint (derived from browser/device signals, not your IP address) and session activity, used to enforce the registered-device login limit and detect unusual login activity.",
       ],
     },
@@ -46,7 +46,7 @@ export const PRIVACY_POLICY = {
       list: [
         "To show you the right subjects, papers, and pricing for your university, branch, and semester.",
         "To process subject unlocks and search-credit purchases, and to generate invoices.",
-        "To run your Units & Modules searches through our AI provider and return matched questions plus a study report.",
+        "To run your Predicted Questions searches through our AI provider and return matched questions plus a study report.",
         "To enforce login-security limits (a configurable maximum of registered devices, one active session) and flag unusual activity for review.",
         "To respond to support requests, payment queries, and refund requests you submit in-app.",
       ],
@@ -60,14 +60,14 @@ export const PRIVACY_POLICY = {
         "Supabase — hosts our database, authentication, file storage, and backend functions.",
         "Google — provides Google Sign-In for authentication.",
         "Razorpay — processes all payments for subject unlocks and search-credit purchases. Razorpay is PCI-DSS compliant; Smart Score never touches your raw card or bank credentials.",
-        "Google Gemini (Google AI) — processes uploaded past-paper PDFs to extract questions, and processes the syllabus text you paste into Units & Modules to generate matched questions and your AI study report.",
+        "Google Gemini (Google AI) — processes uploaded past-paper PDFs to extract questions, and processes the syllabus text you paste into Predicted Questions to generate matched questions and your AI study report.",
       ],
     },
     {
       heading: "5. Data retention",
       list: [
         "Profile, subscription, and payment records are kept for as long as your account is active, and afterwards as needed to meet accounting and tax record-keeping obligations.",
-        "Saved Units & Modules AI reports are automatically hidden 7 days after you generate them.",
+        "Saved Predicted Questions Reports are automatically hidden 30 days after you generate them.",
         "Device and security-activity records are kept to support the login-security features described above.",
       ],
     },
@@ -127,7 +127,7 @@ export const TERMS_OF_SERVICE = {
       heading: "3. Subscriptions and search credits",
       list: [
         "Subject access is unlocked individually, per subject, for a fixed validity period shown at checkout (typically a few months) — not an auto-renewing subscription. Access simply ends when the validity period expires; you can unlock again anytime.",
-        "Units & Modules searches use search credits — you start with a small number free, receive more when you unlock a subject, and can buy additional packs. Credits don't expire, but they're not refundable once purchased except as described in our Refund Policy.",
+        "Predicted Questions searches use search credits — you start with a small number free, receive more when you unlock a subject, and can buy additional packs. Credits don't expire, but they're not refundable once purchased except as described in our Refund Policy.",
         "Prices are shown in INR inclusive of applicable taxes. We may change prices for future purchases; this never affects access you've already paid for.",
         "A limited free preview (a capped number of questions/topics/keywords) is available on paid subjects so you can evaluate the app before unlocking.",
       ],

@@ -1,7 +1,6 @@
 export const REPORT_SECTION_IDS = {
   query: "report-query",
   overview: "report-overview",
-  coverage: "report-coverage",
   breakdown: "report-breakdown",
   priority: "report-priority",
   questions: "report-questions",
@@ -12,18 +11,11 @@ export const SCROLL_SPY_LOCK_MS = 1000;
 const SCROLL_OFFSET_GAP = 10;
 const SECTION_ACTIVATION_BUFFER = 40;
 
-export function buildReportSectionNav({
-  isPreview = false,
-  paywallPreview = false,
-} = {}) {
+export function buildReportSectionNav({ paywallPreview = false } = {}) {
   const sections = [
     { id: REPORT_SECTION_IDS.query, label: "Search query" },
     { id: REPORT_SECTION_IDS.overview, label: "Overview" },
   ];
-
-  if (!isPreview || paywallPreview) {
-    sections.push({ id: REPORT_SECTION_IDS.coverage, label: "Coverage" });
-  }
 
   const lockedSections = [
     { id: REPORT_SECTION_IDS.breakdown, label: "Breakdown" },
