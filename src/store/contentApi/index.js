@@ -10,6 +10,7 @@ import { buildSettingsEndpoints } from "./endpoints/settings";
 import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
 import { buildVtuResultsEndpoints } from "./endpoints/vtuResults";
+import { buildContributionEndpoints } from "./endpoints/contributions";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
@@ -33,6 +34,7 @@ export const contentApi = createApi({
     ...buildFeedbackEndpoints(builder),
     ...buildPaymentQueryEndpoints(builder),
     ...buildVtuResultsEndpoints(builder),
+    ...buildContributionEndpoints(builder),
   }),
 });
 
@@ -124,4 +126,16 @@ export const {
   useListVtuFetchExamsQuery,
   useStartVtuFetchSessionMutation,
   useSubmitVtuFetchResultMutation,
+  useGetContributionUniversitiesQuery,
+  useGetContributionProgramsQuery,
+  useGetContributionBranchesQuery,
+  useGetContributionSemestersQuery,
+  useGetContributionSubjectsQuery,
+  useGetContributionSchemesQuery,
+  useGetContributionAvailablePapersQuery,
+  useContributeQuestionPaperMutation,
+  useModeratePaperContributionMutation,
+  useGetAdminPaperContributionsQuery,
+  useGetPaperContributionSettingsQuery,
+  useSavePaperContributionSettingsMutation,
 } = contentApi;

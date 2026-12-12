@@ -4,6 +4,7 @@ import PaywallSettingsCard from "../../components/admin/PaywallSettingsCard";
 import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
 import SecuritySettingsCard from "../../components/admin/SecuritySettingsCard";
 import DonationQrSettingsCard from "../../components/admin/DonationQrSettingsCard";
+import PaperContributionSettingsCard from "../../components/admin/PaperContributionSettingsCard";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
@@ -21,6 +22,8 @@ import {
   useSaveSearchCreditPacksMutation,
   useSaveSecuritySettingsMutation,
   useSaveDonationQrCodeMutation,
+  useGetPaperContributionSettingsQuery,
+  useSavePaperContributionSettingsMutation,
 } from "../../store/contentApi";
 
 const CURRENCY = "INR";
@@ -29,6 +32,7 @@ export default function AdminSettingsPage() {
   const { showToast } = useToast();
 
   const { data: settings, isLoading, isError } = useGetPaywallSettingsQuery();
+  const { data: contributionSettings, isLoading: contributionLoading, isError: contributionError } = useGetPaperContributionSettingsQuery();
   const {
     data: securitySettings,
     isLoading: securityLoading,
@@ -60,6 +64,7 @@ export default function AdminSettingsPage() {
   const [saveDonationQrCode, { isLoading: isSavingDonationQr }] = useSaveDonationQrCodeMutation();
   const [saveDonationButtonEnabled, { isLoading: isSavingDonationButton }] =
     useSaveDonationButtonEnabledMutation();
+  const [savePaperContributionSettings, { isLoading: isSavingContributions }] = useSavePaperContributionSettingsMutation();
 
   const creditPacks = creditConfig?.packs ?? [];
   const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
@@ -135,15 +140,25 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleSavePaperContributionSettings(nextSettings) {
+    try {
+      await savePaperContributionSettings(nextSettings).unwrap();
+      showToast("Student paper contribution settings updated.");
+    } catch (error) {
+      showToast(error?.data?.message || error?.message || "Couldn't save student paper contribution settings.", { type: "error" });
+    }
+  }
+
   const loading =
     isLoading ||
+    contributionLoading ||
     securityLoading ||
     isTiersLoading ||
     isSubjectsLoading ||
     isPacksLoading ||
     isDefaultsLoading;
   const hasError =
-    isError || securityError || isTiersError || isSubjectsError || isPacksError || isDefaultsError;
+    isError || contributionError || securityError || isTiersError || isSubjectsError || isPacksError || isDefaultsError;
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
@@ -182,6 +197,11 @@ export default function AdminSettingsPage() {
               settings={securitySettings}
               onSave={handleSaveSecurity}
               isSaving={isSavingSecurity}
+            />
+            <PaperContributionSettingsCard
+              settings={contributionSettings}
+              onSave={handleSavePaperContributionSettings}
+              isSaving={isSavingContributions}
             />
             <DonationQrSettingsCard
               qrUrl={settings?.donationQrUrl}

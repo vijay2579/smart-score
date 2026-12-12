@@ -135,6 +135,40 @@ export function buildSettingsEndpoints(builder) {
       invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
     }),
 
+    getPaperContributionSettings: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.from("paper_contribution_settings")
+          .select("enabled,credits_per_paper,updated_at")
+          .eq("id", 1)
+          .maybeSingle();
+        if (error) return { error };
+        return {
+          data: {
+            enabled: Boolean(data?.enabled),
+            creditsPerPaper: Number(data?.credits_per_paper ?? 1),
+            updatedAt: data?.updated_at ?? null,
+          },
+        };
+      },
+      providesTags: [{ type: "PaperContribution", id: "SETTINGS" }],
+    }),
+
+    savePaperContributionSettings: builder.mutation({
+      async queryFn({ enabled, creditsPerPaper }) {
+        const reward = Number(creditsPerPaper);
+        if (![1, 2].includes(reward)) return { error: { message: "Choose a reward of 1 or 2 credits per accepted paper." } };
+        const { error } = await supabase.from("paper_contribution_settings").upsert({
+          id: 1,
+          enabled: Boolean(enabled),
+          credits_per_paper: reward,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "id" });
+        if (error) return { error };
+        return { data: { enabled: Boolean(enabled), creditsPerPaper: reward } };
+      },
+      invalidatesTags: [{ type: "PaperContribution", id: "SETTINGS" }],
+    }),
+
     getSecuritySettings: builder.query({
       async queryFn() {
         const { data, error } = await supabase

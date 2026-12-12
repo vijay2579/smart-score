@@ -1,0 +1,490 @@
+import { createClient } from "npm:@supabase/supabase-js";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
+
+const BUCKET = "student-paper-contributions";
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+	super(message);
+	this.status = status;
+  }
+}
+
+interface HeaderMetadata {
+  subject_name: string | null;
+  subject_code: string | null;
+  program: string | null;
+  semester: string | number | null;
+  scheme_name: string | null;
+  exam_year: number | null;
+  exam_session: string | null;
+  exam_variant: string | null;
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+	status,
+	headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
+}
+
+function normalizeText(value: unknown): string {
+  return String(value ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function normalizeSemester(value: unknown): number | null {
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  const normalized = normalizeText(value);
+  const numeric = normalized.match(/\b(10|[1-9])\b/);
+  if (numeric) return Number(numeric[1]);
+  const words: Record<string, number> = {
+	first: 1, one: 1, i: 1, second: 2, two: 2, ii: 2, third: 3, three: 3, iii: 3,
+	fourth: 4, four: 4, iv: 4, fifth: 5, five: 5, v: 5, sixth: 6, six: 6, vi: 6,
+	seventh: 7, seven: 7, vii: 7, eighth: 8, eight: 8, viii: 8, ninth: 9, nine: 9, ix: 9,
+	tenth: 10, ten: 10, x: 10,
+  };
+  return words[normalized] ?? normalized.split(" ").reverse().map((token) => words[token]).find(Number.isInteger) ?? null;
+}
+
+const SESSION_MAP: Record<string, string> = {
+  jan: "JAN", january: "JAN", feb: "FEB", february: "FEB", mar: "MAR", march: "MAR",
+  apr: "APR", april: "APR", may: "MAY", jun: "JUN", june: "JUN", jul: "JUL", july: "JUL",
+  aug: "AUG", august: "AUG", sep: "SEP", september: "SEP", oct: "OCT", october: "OCT",
+  nov: "NOV", november: "NOV", dec: "DEC", december: "DEC",
+};
+
+function normalizeSession(value: string): string | null {
+  const firstToken = value.trim().toLowerCase().split(/[\/\-\s]+/)[0].replace(/[^a-z]/g, "");
+  return SESSION_MAP[firstToken] ?? null;
+}
+
+function resolveSessionYear(rawSession: string, sessionCode: string, fallbackYear: number): number {
+  for (const segment of rawSession.split(/[\/]+/)) {
+    const month = segment.trim().toLowerCase().replace(/[^a-z]/g, "");
+    if (SESSION_MAP[month] !== sessionCode) continue;
+    const year = segment.match(/\b(19|20|21)\d{2}\b/);
+    if (year) return Number(year[0]);
+  }
+  return fallbackYear;
+}
+
+function normalizeExamVariant(value: unknown): string {
+  const normalized = normalizeText(value).replace(/[^a-z]/g, "");
+  if (!normalized || normalized === "regular" || normalized === "na" || normalized === "none") return "REGULAR";
+  if (normalized.includes("makeup")) return "MAKEUP";
+  if (normalized.includes("supplementary") || normalized.includes("supple")) return "SUPPLEMENTARY";
+  if (normalized.includes("revaluation") || normalized.includes("reval")) return "REVALUATION";
+  if (normalized.includes("summer")) return "SUMMER";
+  return "REGULAR";
+}
+
+function subjectNamesMatch(expected: string, actual: string): boolean {
+  const ignored = new Set(["and", "the", "of", "for", "with", "in", "to", "a", "an", "subject", "paper"]);
+  const expectedTokens = new Set(normalizeText(expected).split(" ").filter((token) => token.length > 1 && !ignored.has(token)));
+  const actualTokens = new Set(normalizeText(actual).split(" ").filter((token) => token.length > 1 && !ignored.has(token)));
+  if (!expectedTokens.size || !actualTokens.size) return false;
+  const overlap = [...expectedTokens].filter((token) => actualTokens.has(token)).length;
+  return overlap / Math.min(expectedTokens.size, actualTokens.size) >= 0.6;
+}
+
+function parseHeaderResponse(text: unknown): unknown {
+  if (typeof text !== "string" || !text.trim()) {
+    throw new HttpError(422, "AI returned no readable header details. Try another scan or a clearer first page.");
+  }
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        throw new HttpError(422, "AI returned unreadable header details. Try another scan or a clearer first page.");
+      }
+    }
+    throw new HttpError(422, "AI returned unreadable header details. Try another scan or a clearer first page.");
+  }
+}
+
+function parseMetadata(value: unknown): HeaderMetadata {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(422, "AI returned unreadable header details. Try another scan or a clearer first page.");
+  const row = value as Record<string, unknown>;
+  const year = typeof row.exam_year === "number" ? row.exam_year : Number.parseInt(String(row.exam_year ?? ""), 10);
+  return {
+	subject_name: typeof row.subject_name === "string" && row.subject_name.trim() ? row.subject_name.trim().slice(0, 200) : null,
+	subject_code: typeof row.subject_code === "string" && row.subject_code.trim() ? row.subject_code.trim().slice(0, 50) : null,
+	program: typeof row.program === "string" && row.program.trim() ? row.program.trim().slice(0, 50) : null,
+	semester: typeof row.semester === "string" || typeof row.semester === "number" ? row.semester : null,
+	scheme_name: typeof row.scheme_name === "string" && row.scheme_name.trim() ? row.scheme_name.trim().slice(0, 100) : null,
+	exam_year: Number.isInteger(year) && year >= 1990 && year <= 2100 ? year : null,
+	exam_session: typeof row.exam_session === "string" && row.exam_session.trim() ? row.exam_session.trim().slice(0, 40) : null,
+	exam_variant: typeof row.exam_variant === "string" && row.exam_variant.trim() ? row.exam_variant.trim().slice(0, 50) : null,
+  };
+}
+
+async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!geminiKey) throw new HttpError(500, "Paper header analysis is not configured.");
+  let firstPageBytes: Uint8Array;
+  try {
+	const sourcePdf = await PDFDocument.load(fileBytes);
+	if (sourcePdf.getPageCount() < 1) throw new Error("PDF contains no pages");
+	const headerPdf = await PDFDocument.create();
+	const [firstPage] = await headerPdf.copyPages(sourcePdf, [0]);
+	headerPdf.addPage(firstPage);
+	firstPageBytes = await headerPdf.save();
+  } catch {
+	throw new HttpError(400, "Could not read the PDF. Choose an unencrypted, valid question paper.");
+  }
+  let binary = "";
+  for (let offset = 0; offset < firstPageBytes.length; offset += 0x8000) {
+	binary += String.fromCharCode(...firstPageBytes.subarray(offset, offset + 0x8000));
+  }
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiKey}`, {
+	method: "POST",
+	headers: { "Content-Type": "application/json" },
+	body: JSON.stringify({
+	  contents: [{ parts: [
+		{ text: `Visually inspect the first page of the attached question-paper PDF and read only its exam header, including scanned or image-based text. Return one JSON object only with these keys: subject_name, subject_code, program, semester, scheme_name, exam_year, exam_session, exam_variant. Copy visible values as printed; normalize semester and year only when unambiguous. Use null only for an individual field that is missing or unreadable; do not make every field null just because some fields are unclear. Do not infer missing values, decide whether the paper is unique, or extract/return question contents. For exam_variant, return the printed label or "REGULAR" only when the header clearly indicates a regular exam.` },
+		{ inline_data: { mime_type: "application/pdf", data: btoa(binary) } },
+	  ] }],
+	  generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 1024 },
+	}),
+  });
+  if (!response.ok) {
+	const detail = await response.text();
+	console.error("Gemini header extraction failed", response.status, detail);
+	throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+  }
+  const result = await response.json();
+  const text = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("");
+  return parseMetadata(parseHeaderResponse(text));
+}
+
+async function recordFailure(db: ReturnType<typeof createClient>, params: {
+  uploaderId: string; requestId: string; aliasId: string | null; branchId: string; schemeId: string;
+  semester: number; customSubjectName: string | null; fileName: string;
+  fileHash: string; metadata: HeaderMetadata | Record<string, never>; message: string;
+}) {
+  const failure = {
+	subject_alias_id: params.aliasId,
+	branch_id: params.branchId,
+	scheme_id: params.schemeId,
+	semester: params.semester,
+	custom_subject_name: params.customSubjectName,
+	file_name: params.fileName.slice(0, 255),
+	storage_path: null,
+	file_hash: params.fileHash,
+	extracted_metadata: params.metadata,
+	status: "failed",
+	failure_detail: params.message.slice(0, 1000),
+	credits_awarded: 0,
+  };
+  const { data: previous, error: previousError } = await db.from("student_paper_contribution")
+	.select("id,status")
+	.eq("uploader_id", params.uploaderId)
+	.eq("idempotency_key", params.requestId)
+	.maybeSingle();
+  if (previousError) {
+	console.error("Could not inspect paper contribution before recording failure", previousError.message);
+	return;
+  }
+  if (["accepted", "pending", "duplicate", "rejected"].includes(previous?.status)) return;
+  const result = previous
+	? await db.from("student_paper_contribution").update(failure).eq("id", previous.id).eq("status", "failed")
+	: await db.from("student_paper_contribution").insert({ ...failure, uploader_id: params.uploaderId, idempotency_key: params.requestId });
+  if (result.error) console.error("Could not record paper contribution failure", result.error.message);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+
+  const authHeader = req.headers.get("Authorization");
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) return jsonResponse({ error: "Server configuration is incomplete." }, 500);
+  if (!authHeader?.startsWith("Bearer ")) return jsonResponse({ error: "Sign in required." }, 401);
+
+  const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
+  const { data: userData, error: userError } = await userClient.auth.getUser();
+  if (userError || !userData.user) return jsonResponse({ error: "Sign in required." }, 401);
+  const uploaderId = userData.user.id;
+  const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+  let requestId = "";
+  let aliasId = "";
+  let branchId = "";
+  let schemeId = "";
+  let selectedSemester = 0;
+  let customSubjectName: string | null = null;
+  let fileName = "question-paper.pdf";
+  let fileHash = "";
+  let metadata: HeaderMetadata | Record<string, never> = {};
+  let storagePath: string | null = null;
+  let uploaded = false;
+
+  try {
+	const form = await req.formData();
+	const file = form.get("file");
+	requestId = String(form.get("requestId") ?? "");
+	aliasId = String(form.get("subjectAliasId") ?? "");
+	branchId = String(form.get("branchId") ?? "");
+	schemeId = String(form.get("schemeId") ?? "");
+	selectedSemester = Number(form.get("semester") ?? 0);
+	customSubjectName = String(form.get("customSubjectName") ?? "").trim() || null;
+	if (!(file instanceof File) || file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
+	  throw new HttpError(400, "Choose a valid PDF question paper.");
+	}
+	if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new HttpError(400, "PDF files must be between 1 byte and 25 MB.");
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+	  throw new HttpError(400, "Invalid upload request. Please select the file again.");
+	}
+	const isCustomSubject = aliasId === "__custom__";
+	aliasId = isCustomSubject ? "" : aliasId;
+	if ((!isCustomSubject && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(aliasId))
+	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)
+	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schemeId)
+	  || !Number.isInteger(selectedSemester) || selectedSemester < 1 || selectedSemester > 10) {
+	  throw new HttpError(400, "Select a valid subject and academic context.");
+	}
+	if (customSubjectName && customSubjectName.length > 200) {
+	  throw new HttpError(400, "Subject name must be 200 characters or fewer.");
+	}
+	fileName = file.name.split(/[\\/]/).pop() || "question-paper.pdf";
+
+	const { data: previous, error: previousError } = await db.from("student_paper_contribution")
+	  .select("id,status,credits_awarded,subject_alias_id,file_hash,branch_id,scheme_id,semester,custom_subject_name")
+	  .eq("uploader_id", uploaderId)
+	  .eq("idempotency_key", requestId)
+	  .maybeSingle();
+	if (previousError) throw new HttpError(500, "Could not verify this upload request.");
+	if (previous && (previous.subject_alias_id !== (aliasId || null) || previous.branch_id !== branchId
+	  || previous.scheme_id !== schemeId || Number(previous.semester) !== selectedSemester
+	  || (customSubjectName && String(previous.custom_subject_name ?? "").toLowerCase() !== customSubjectName.toLowerCase()))) {
+	  throw new HttpError(409, "This upload request was already used for another subject.");
+	}
+	const { data: settings, error: settingsError } = await db.from("paper_contribution_settings")
+	  .select("enabled,credits_per_paper")
+	  .eq("id", 1)
+	  .single();
+	if (settingsError) throw new HttpError(500, "Could not verify paper contribution settings.");
+	if (!settings.enabled) throw new HttpError(403, "Paper contributions are not available right now.");
+
+	const { data: branch, error: branchError } = await db.from("branch")
+	  .select("id,program_id,is_active")
+	  .eq("id", branchId)
+	  .maybeSingle();
+	if (branchError) throw new HttpError(500, "Could not verify the selected branch.");
+	if (!branch?.is_active) throw new HttpError(400, "The selected branch is no longer available.");
+	const { data: scheme, error: schemeError } = await db.from("scheme")
+	  .select("id,name,year_start,university_id,program_id,is_active")
+	  .eq("id", schemeId)
+	  .maybeSingle();
+	if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
+	if (!scheme || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
+	let alias = null;
+	if (aliasId) {
+	  const { data: aliasData, error: aliasError } = await db.from("subject_alias")
+		.select("id,semester,scheme:scheme_id(id,name,year_start,university_id,program_id,is_active),subject:subject_id(id,full_name,canonical_name,branch_id,is_active)")
+		.eq("id", aliasId)
+		.maybeSingle();
+	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
+	  if (!aliasData || !aliasData.subject?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
+	  alias = aliasData;
+	  if (alias.subject.branch_id !== branchId || alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
+		throw new HttpError(400, "The selected subject does not match your academic context.");
+	  }
+	}
+	const { data: program, error: programError } = await db.from("program")
+	  .select("id,code,name,university_id,is_active")
+	  .eq("id", branch.program_id)
+	  .maybeSingle();
+	if (programError) throw new HttpError(500, "Could not verify the selected program.");
+	if (!program?.is_active || program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
+	if (alias && alias.subject.branch_id !== branchId) throw new HttpError(400, "The selected subject does not belong to this branch.");
+	const subjectNameExpected = alias?.subject.full_name ?? customSubjectName;
+
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") {
+	  throw new HttpError(400, "The selected file is not a valid PDF.");
+	}
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	fileHash = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
+	if (previous?.file_hash && previous.file_hash !== fileHash) throw new HttpError(409, "Choose the same PDF to retry this upload request.");
+	if (previous && previous.status !== "failed") return jsonResponse({ status: previous.status, creditsAwarded: previous.credits_awarded, replay: true });
+
+	let exactContribution = null;
+	if (aliasId) {
+	  const { data, error: hashError } = await db.from("student_paper_contribution").select("id")
+		.eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+		.eq("subject_alias_id", aliasId).eq("file_hash", fileHash).in("status", ["accepted", "pending"]).maybeSingle();
+	  if (hashError) throw new HttpError(500, "Could not check for duplicate papers.");
+	  exactContribution = data;
+	}
+	let exactPaper = null;
+	if (aliasId) {
+	  const { data, error: paperHashError } = await db.from("question_paper").select("id")
+		.eq("subject_alias_id", aliasId).eq("file_hash", fileHash).maybeSingle();
+	  if (paperHashError) throw new HttpError(500, "Could not check for duplicate papers.");
+	  exactPaper = data;
+	}
+
+	if (exactContribution || exactPaper) {
+	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
+		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
+		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
+		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+		p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
+	  });
+	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
+	}
+
+	metadata = await extractHeader(bytes);
+	const semester = normalizeSemester(metadata.semester);
+	if (!metadata.subject_name || (!isCustomSubject && (!subjectNameExpected || !subjectNamesMatch(subjectNameExpected, metadata.subject_name)))) {
+	  throw new HttpError(422, "The paper header subject could not be verified against your selection. Check the first page and try again.");
+	}
+	if (isCustomSubject) {
+	  customSubjectName = metadata.subject_name;
+	  if (previous?.custom_subject_name && String(previous.custom_subject_name).toLowerCase() !== customSubjectName.toLowerCase()) {
+		throw new HttpError(409, "The paper header subject changed on retry. Start a new upload.");
+	  }
+	}
+	if (semester == null || semester !== selectedSemester) {
+	  throw new HttpError(422, "The semester in the paper header does not match your selected semester.");
+	}
+	const selectedSchemeYear = String(scheme.year_start ?? "").match(/\b(19|20|21)\d{2}\b/)?.[0]
+	  ?? scheme.name.match(/\b(19|20|21)\d{2}\b/)?.[0];
+	if (metadata.program) {
+	  const printedProgram = normalizeText(metadata.program).replace(/[^a-z0-9]/g, "");
+	  const selectedProgramNames = [program.code, program.name].filter(Boolean).map((value: string) => normalizeText(value).replace(/[^a-z0-9]/g, ""));
+	  const selectedSchemeNames = [scheme.name, String(scheme.year_start ?? "")]
+		.filter(Boolean)
+		.map((value: string) => normalizeText(value).replace(/[^a-z0-9]/g, ""));
+	  const printedSchemeYear = metadata.program.match(/\b(19|20|21)\d{2}\b/)?.[0];
+	  const printedSchemeName = normalizeText(metadata.scheme_name).replace(/[^a-z0-9]/g, "");
+	  const printedSchemeMetadataYear = metadata.scheme_name?.match(/\b(19|20|21)\d{2}\b/)?.[0];
+	  const matchesProgram = selectedProgramNames.some((name) => name && printedProgram.includes(name));
+	  const matchesScheme = selectedSchemeNames.some((name) => name && printedProgram.includes(name))
+		|| Boolean(printedSchemeYear && selectedSchemeYear && printedSchemeYear === selectedSchemeYear)
+		|| Boolean(printedSchemeName && selectedSchemeNames.some((name) => name && printedSchemeName.includes(name)))
+		|| Boolean(printedSchemeMetadataYear && selectedSchemeYear && printedSchemeMetadataYear === selectedSchemeYear);
+	  if (!matchesProgram && !matchesScheme) {
+		throw new HttpError(422, "The program or scheme in the paper header does not match the selected program or scheme.");
+	  }
+	}
+	if (metadata.scheme_name) {
+	  const printedSchemeYear = metadata.scheme_name.match(/\b(19|20|21)\d{2}\b/)?.[0];
+	  if (printedSchemeYear && selectedSchemeYear && printedSchemeYear !== selectedSchemeYear) {
+		throw new HttpError(422, "The scheme in the paper header does not match the selected scheme.");
+	  }
+	}
+	if (!metadata.exam_year || !metadata.exam_session) {
+	  throw new HttpError(422, "The exam year or session could not be read. Upload a clearer first page.");
+	}
+
+	const examVariant = normalizeExamVariant(metadata.exam_variant);
+	const sessionCode = normalizeSession(metadata.exam_session);
+	if (!sessionCode) throw new HttpError(422, "The exam session could not be matched to the paper archive.");
+	const examYear = resolveSessionYear(metadata.exam_session, sessionCode, metadata.exam_year);
+	const normalizedSession = sessionCode;
+	let duplicateMetadata = null;
+	let duplicateMetadataError = null;
+	if (aliasId) {
+	  const { data, error } = await db.from("question_paper").select("id")
+		.eq("subject_alias_id", aliasId).eq("year", examYear)
+		.ilike("session", normalizedSession).ilike("exam_variant", examVariant).maybeSingle();
+	  duplicateMetadata = data;
+	  duplicateMetadataError = error;
+	}
+	if (duplicateMetadataError) throw new HttpError(500, "Could not check for duplicate papers.");
+	let duplicateSubmissionRequest = db.from("student_paper_contribution").select("id")
+	  .eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+	  .eq("year", examYear).ilike("session", normalizedSession).ilike("exam_variant", examVariant).in("status", ["accepted", "pending"]);
+	duplicateSubmissionRequest = aliasId
+	  ? duplicateSubmissionRequest.eq("subject_alias_id", aliasId)
+	  : duplicateSubmissionRequest.is("subject_alias_id", null).eq("custom_subject_name", customSubjectName!);
+	const { data: duplicateSubmission, error: duplicateSubmissionError } = await duplicateSubmissionRequest.maybeSingle();
+	if (duplicateSubmissionError) throw new HttpError(500, "Could not check for duplicate papers.");
+	if (duplicateMetadata || duplicateSubmission) {
+	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
+		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
+		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
+		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+		p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
+	  });
+	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
+	}
+
+	storagePath = `${uploaderId}/${requestId}.pdf`;
+	if (previous) {
+	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
+	  if (cleanupError) throw new HttpError(500, "Could not prepare your upload retry. Please try again.");
+	}
+	const { error: uploadError } = await db.storage.from(BUCKET).upload(storagePath, new Blob([bytes], { type: "application/pdf" }), {
+	  contentType: "application/pdf", cacheControl: "3600", upsert: false,
+	});
+	if (uploadError) throw new HttpError(500, "Could not securely upload your paper. Please try again.");
+	uploaded = true;
+
+	const { data: result, error: finalizeError } = await db.rpc("finalize_student_paper_contribution", {
+	  p_uploader_id: uploaderId,
+	  p_idempotency_key: requestId,
+	  p_subject_alias_id: aliasId || null,
+	  p_branch_id: branchId,
+	  p_scheme_id: schemeId,
+	  p_semester: selectedSemester,
+	  p_custom_subject_name: customSubjectName,
+	  p_file_name: fileName,
+	  p_storage_path: storagePath,
+	  p_file_hash: fileHash,
+	  p_metadata: metadata,
+	  p_year: examYear,
+	  p_session: normalizedSession,
+	  p_exam_variant: examVariant,
+	});
+	if (finalizeError) throw new HttpError(500, "Could not finalize your contribution. Please try again.");
+
+	if (result.status === "duplicate") {
+	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
+	  if (cleanupError) console.error("Could not remove duplicate student paper upload", cleanupError.message);
+	  uploaded = false;
+	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
+	}
+	if (result.status === "pending") {
+	  return jsonResponse({ status: "pending", creditsAwarded: 0, replay: Boolean(result.idempotent_replay) });
+	}
+	return jsonResponse({ status: "accepted", creditsAwarded: Number(result.credits_awarded), balance: Number(result.balance), replay: Boolean(result.idempotent_replay) });
+  } catch (error) {
+	const message = error instanceof Error ? error.message : "Paper upload failed. Please try again.";
+	if (uploaded && storagePath) {
+	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
+	  if (cleanupError) console.error("Could not remove incomplete student paper upload", cleanupError.message);
+	}
+	if (fileHash && branchId && schemeId && selectedSemester) {
+	  await recordFailure(db, {
+		uploaderId, requestId, aliasId: aliasId || null, branchId, schemeId, semester: selectedSemester,
+		customSubjectName, fileName, fileHash, metadata, message,
+	  });
+	}
+	const status = error instanceof HttpError ? error.status : 500;
+	if (status >= 500) console.error("Student paper contribution failed", message);
+	return jsonResponse({ error: message }, status);
+  }
+});

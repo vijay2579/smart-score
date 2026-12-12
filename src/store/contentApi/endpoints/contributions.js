@@ -1,0 +1,214 @@
+import { invokeAuthenticatedEdgeFunction, supabase } from "../../../utils/supabase";
+
+export function buildContributionEndpoints(builder) {
+  return {
+	getContributionUniversities: builder.query({
+	  async queryFn() {
+		const { data, error } = await supabase.from("university")
+		  .select("id,name,short_name")
+		  .eq("is_active", true)
+		  .order("name");
+		if (error) return { error };
+		return { data: data ?? [] };
+	  },
+	}),
+
+	getContributionPrograms: builder.query({
+	  async queryFn(universityId) {
+		if (!universityId) return { data: [] };
+		const { data, error } = await supabase.from("program")
+		  .select("id,name,code,university_id")
+		  .eq("university_id", universityId)
+		  .eq("is_active", true)
+		  .order("name");
+		if (error) return { error };
+		return { data: data ?? [] };
+	  },
+	}),
+
+	getContributionBranches: builder.query({
+	  async queryFn(programId) {
+		if (!programId) return { data: [] };
+		const { data, error } = await supabase.from("branch")
+		  .select("id,name,code,program_id")
+		  .eq("program_id", programId)
+		  .eq("is_active", true)
+		  .eq("is_common", false)
+		  .order("name");
+		if (error) return { error };
+		return { data: data ?? [] };
+	  },
+	}),
+
+	getContributionSemesters: builder.query({
+	  async queryFn({ branchId, programId }) {
+		if (!branchId) return { data: [] };
+		const { data: commonBranches, error: commonError } = await supabase.from("branch")
+		  .select("id")
+		  .eq("program_id", programId)
+		  .eq("is_common", true)
+		  .eq("is_active", true);
+		if (commonError) return { error: commonError };
+		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const { data, error } = await supabase.from("subject")
+		  .select("subject_alias(semester)")
+		  .in("branch_id", branchIds)
+		  .eq("is_active", true);
+		if (error) return { error };
+		const years = new Set();
+		(data ?? []).forEach((row) => (row.subject_alias ?? []).forEach((alias) => {
+		  const semester = Number(alias.semester);
+		  if (Number.isInteger(semester) && semester >= 1 && semester <= 10) years.add(Math.ceil(semester / 2));
+		}));
+		return { data: [...years].sort((a, b) => a - b) };
+	  },
+	}),
+
+	getContributionSubjects: builder.query({
+	  async queryFn({ branchId, programId, semesterYear }) {
+		if (!branchId || !semesterYear) return { data: [] };
+		const semesters = [Number(semesterYear) * 2 - 1, Number(semesterYear) * 2];
+		const { data: commonBranches, error: commonError } = await supabase.from("branch")
+		  .select("id")
+		  .eq("program_id", programId)
+		  .eq("is_common", true)
+		  .eq("is_active", true);
+		if (commonError) return { error: commonError };
+		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const { data, error } = await supabase.from("subject")
+		  .select("id,canonical_name,full_name,branch_id,subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
+		  .in("branch_id", branchIds)
+		  .eq("is_active", true)
+		  .in("subject_alias.semester", semesters)
+		  .order("full_name");
+		if (error) return { error };
+		return {
+		  data: (data ?? []).map((subject) => ({
+			...subject,
+			subject_alias: (subject.subject_alias ?? []).filter((alias) => semesters.includes(Number(alias.semester)) && alias.scheme),
+		  })).filter((subject) => subject.subject_alias.length > 0),
+		};
+	  },
+	}),
+
+	getContributionSchemes: builder.query({
+	  async queryFn(programId) {
+		if (!programId) return { data: [] };
+		const { data, error } = await supabase.from("scheme")
+		  .select("id,name,year_start,program_id")
+		  .eq("program_id", programId)
+		  .order("year_start", { ascending: false })
+		  .limit(3);
+		if (error) return { error };
+		return { data: data ?? [] };
+	  },
+	}),
+
+	getContributionAvailablePapers: builder.query({
+	  async queryFn(context) {
+		if (!context) return { data: [] };
+		if (typeof context === "object") {
+		  const { data, error } = await supabase.rpc("get_student_custom_contribution_papers", {
+			p_branch_id: context.branchId,
+			p_scheme_id: context.schemeId,
+			p_semester: context.semester,
+			p_custom_subject_name: context.customSubjectName,
+		  });
+		  if (error) return { error };
+		  return { data: data ?? [] };
+		}
+		const { data, error } = await supabase.from("question_paper")
+		  .select("id,year,session,exam_variant,file_name,total_questions")
+		  .eq("subject_alias_id", context)
+		  .eq("processing_status", "completed")
+		  .order("year", { ascending: false });
+		if (error) return { error };
+		return { data: data ?? [] };
+	  },
+	  providesTags: () => [{ type: "PaperContribution", id: "AVAILABLE" }],
+	}),
+
+	contributeQuestionPaper: builder.mutation({
+	  async queryFn({ file, subjectAliasId, branchId, schemeId, semester, customSubjectName, requestId }) {
+		const formData = new FormData();
+		formData.set("file", file);
+		formData.set("subjectAliasId", subjectAliasId);
+		formData.set("branchId", branchId);
+		formData.set("schemeId", schemeId);
+		formData.set("semester", String(semester));
+		if (customSubjectName) formData.set("customSubjectName", customSubjectName);
+		formData.set("requestId", requestId);
+		const { data, error } = await invokeAuthenticatedEdgeFunction(
+		  "contribute-question-paper",
+		  { body: formData },
+		  { retries: 1 },
+		);
+		if (error) {
+		  const response = error.context;
+		  if (response && typeof response.clone === "function") {
+			const body = await response.clone().json().catch(() => null);
+			if (body?.error) return { error: { message: body.error, status: response.status } };
+		  }
+		  return { error };
+		}
+		if (data?.error) return { error: { message: data.error } };
+		return { data };
+	  },
+	  invalidatesTags: (result) => result?.status === "accepted" || result?.status === "pending"
+		? [
+			{ type: "PaperContribution", id: "ADMIN_LIST" },
+			{ type: "PaperContribution", id: "AVAILABLE" },
+			...(result.status === "accepted" ? [{ type: "SearchCredits", id: "ME" }] : []),
+		  ]
+		: result?.status === "duplicate"
+		  ? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }]
+		  : [],
+	}),
+
+	moderatePaperContribution: builder.mutation({
+	  async queryFn({ contributionId, decision }) {
+		const { data, error } = await supabase.rpc("moderate_student_paper_contribution", {
+		  p_contribution_id: contributionId,
+		  p_decision: decision,
+		});
+		if (error) return { error };
+		return { data };
+	  },
+	  invalidatesTags: (result) => result
+		? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }, { type: "SearchCredits", id: "ME" }]
+		: [],
+	}),
+
+	getAdminPaperContributions: builder.query({
+	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all" } = {}) {
+		let request = supabase.from("student_paper_contribution").select(`
+		  id,uploader_id,idempotency_key,subject_alias_id,branch_id,scheme_id,semester,custom_subject_name,year,session,exam_variant,file_name,storage_path,file_hash,
+		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,
+		  branch:branch_id(name,program:program_id(name,university:university_id(name,short_name))),scheme:scheme_id(name,year_start),
+		  subject_alias:subject_alias_id(full_name,semester,subject:subject_id(full_name,canonical_name)),
+		  uploader:uploader_id(full_name,first_name,last_name)
+		`).order("created_at", { ascending: false }).limit(2000);
+		if (status !== "all") request = request.eq("status", status);
+		const { data, error } = await request;
+		if (error) return { error };
+		const query = search.trim().toLowerCase();
+		const filtered = (data ?? []).filter((row) => {
+		  if (!query) return true;
+		  const alias = row.subject_alias;
+		  const subject = alias?.subject;
+		  const branch = subject?.branch;
+		  const haystack = [row.file_name, row.status, row.failure_detail, row.custom_subject_name, alias?.full_name, subject?.canonical_name,
+			subject?.full_name, row.branch?.name, row.branch?.program?.name, row.branch?.program?.university?.name,
+			row.scheme?.name, branch?.name, branch?.program?.name, branch?.program?.university?.name,
+			alias?.scheme?.name, row.uploader?.full_name, row.uploader?.first_name, row.uploader?.last_name,
+			row.extracted_metadata?.subject_name, row.extracted_metadata?.subject_code]
+			.filter(Boolean).join(" ").toLowerCase();
+		  return haystack.includes(query);
+		});
+		const start = (page - 1) * pageSize;
+		return { data: { rows: filtered.slice(start, start + pageSize), totalCount: filtered.length } };
+	  },
+	  providesTags: [{ type: "PaperContribution", id: "ADMIN_LIST" }],
+	}),
+  };
+}

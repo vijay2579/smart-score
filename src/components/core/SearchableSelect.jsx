@@ -123,7 +123,18 @@ export default function SearchableSelect({
     function updatePosition() {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      setPopupPosition({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+      const maxHeight = Math.min(288, window.innerHeight * 0.45);
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      const openAbove = spaceBelow < Math.min(180, maxHeight) && spaceAbove > spaceBelow;
+      const availableSpace = openAbove ? spaceAbove : spaceBelow;
+      const popupHeight = Math.max(96, Math.min(maxHeight, availableSpace));
+      setPopupPosition({
+        top: openAbove ? Math.max(4, rect.top - popupHeight - 4) : rect.bottom + 4,
+        left: rect.left,
+        width: rect.width,
+        maxHeight: popupHeight,
+      });
     }
 
     updatePosition();
@@ -249,7 +260,7 @@ export default function SearchableSelect({
         createPortal(
           <div
             ref={popupRef}
-            style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width }}
+            style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width, maxHeight: popupPosition.maxHeight, overflowY: "auto" }}
             className={`searchable-select__menu z-[60]${menuClassName ? ` ${menuClassName}` : ""}`}
           >
             {loading && (
