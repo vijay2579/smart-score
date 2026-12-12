@@ -13,7 +13,8 @@
 --
 -- Contains: GRANTs, RLS policies, is_admin_user(), and app RPCs
 -- (search credits: get_my_search_credits, consume_search_credit,
--- add_search_credits, complete_search_credit_order).
+-- add_search_credits, admin_grant_search_credits,
+-- complete_search_credit_order).
 --
 -- Keep this file in sync whenever grants, policies, or RPCs change.
 -- ============================================================
@@ -856,6 +857,60 @@ $$;
 REVOKE ALL ON FUNCTION public.add_search_credits(UUID, INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.add_search_credits(UUID, INTEGER) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.add_search_credits(UUID, INTEGER) TO service_role;
+
+-- Admin-only manual credit grants for one user or every existing account.
+CREATE OR REPLACE FUNCTION public.admin_grant_search_credits(
+  p_user_id UUID,
+  p_credits INTEGER
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_affected_users INTEGER := 0;
+BEGIN
+  IF NOT public.is_admin_user() THEN
+    RAISE EXCEPTION 'Only admins can grant search credits.';
+  END IF;
+
+  IF p_credits IS NULL OR p_credits < 1 OR p_credits > 10000 THEN
+    RAISE EXCEPTION 'Credits must be between 1 and 10000.';
+  END IF;
+
+  IF p_user_id IS NULL THEN
+    INSERT INTO public.user_search_credit (user_id, balance, included_granted, updated_at)
+    SELECT au.id, p_credits, 0, now()
+    FROM public.app_user au
+    ON CONFLICT (user_id) DO UPDATE
+    SET
+      balance = public.user_search_credit.balance + EXCLUDED.balance,
+      updated_at = now();
+    GET DIAGNOSTICS v_affected_users = ROW_COUNT;
+  ELSE
+    IF NOT EXISTS (SELECT 1 FROM public.app_user au WHERE au.id = p_user_id) THEN
+      RAISE EXCEPTION 'User not found.';
+    END IF;
+
+    INSERT INTO public.user_search_credit (user_id, balance, included_granted, updated_at)
+    VALUES (p_user_id, p_credits, 0, now())
+    ON CONFLICT (user_id) DO UPDATE
+    SET
+      balance = public.user_search_credit.balance + EXCLUDED.balance,
+      updated_at = now();
+    v_affected_users := 1;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'affected_users', v_affected_users,
+    'credits_per_user', p_credits
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_grant_search_credits(UUID, INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_grant_search_credits(UUID, INTEGER) TO authenticated;
 
 -- Atomically mark a credit-pack order completed and add credits.
 -- Used by verify-credit-payment (service role) so a crash between

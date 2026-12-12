@@ -277,6 +277,25 @@ export function buildAdminEndpoints(builder) {
       invalidatesTags: [{ type: "AdminUsers", id: "LIST" }],
     }),
 
+    grantAdminSearchCredits: builder.mutation({
+      async queryFn({ userId = null, credits }) {
+        if (!Number.isInteger(credits) || credits < 1 || credits > 10000) {
+          return { error: { message: "Credits must be a whole number between 1 and 10000." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_grant_search_credits", {
+          p_user_id: userId,
+          p_credits: credits,
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "AdminUsers", id: "LIST" },
+        { type: "SearchCredits", id: "ME" },
+      ],
+    }),
+
     // ── Admin: Payments console ───────────────────────────────────
     // Paginated + filterable read of every payment_order, reachable
     // via the "admin_read_all_orders"/"admin_read_all_order_items" RLS

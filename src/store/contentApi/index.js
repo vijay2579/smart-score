@@ -72,6 +72,7 @@ export const {
   useApplyDefaultSubjectPricingMutation,
   useGetAdminUsersQuery,
   useResetUserDevicesMutation,
+  useGrantAdminSearchCreditsMutation,
   useGetAdminSecurityEventsQuery,
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,

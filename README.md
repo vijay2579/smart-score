@@ -264,7 +264,7 @@ SET is_admin = true
 WHERE id = 'YOUR_AUTH_USER_UUID';
 ```
 
-Admins get `/admin/pricing`, `/admin/users`, `/admin/settings`, etc.
+Admins get `/admin/pricing`, `/admin/users`, `/admin/settings`, etc. On **Admin → Users**, admins can add search credits to an individual account or grant the same amount to all existing accounts. The updated `admin_grant_search_credits` RPC in `supabase/schema/02_permissions.sql` must be applied to an existing database before using these controls.
 
 ---
 

@@ -9,10 +9,16 @@ import {
 import AdminSearchInput, { useAdminPageReset } from "../../components/admin/adminTableUtils";
 import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
+import ConfirmDialog from "../../components/core/ConfirmDialog";
 import HoverPopover from "../../components/core/HoverPopover";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
-import { useGetAdminUsersQuery, useGetSecuritySettingsQuery, useResetUserDevicesMutation } from "../../store/contentApi";
+import {
+  useGetAdminUsersQuery,
+  useGetSecuritySettingsQuery,
+  useGrantAdminSearchCreditsMutation,
+  useResetUserDevicesMutation,
+} from "../../store/contentApi";
 import { SECURITY_DEFAULTS } from "../../config/securityDefaults";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatDateTimeOrDash } from "../../utils/date";
@@ -264,6 +270,10 @@ export default function AdminUsersPage() {
   const [selectedSemesters, setSelectedSemesters] = useState([]);
   const [selectedVerified, setSelectedVerified] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
+  const [creditAmount, setCreditAmount] = useState("5");
+  const [creditGrantDialog, setCreditGrantDialog] = useState(null);
+  const [creditGrantFeedback, setCreditGrantFeedback] = useState(null);
+  const [grantSearchCredits, { isLoading: isGrantingCredits }] = useGrantAdminSearchCreditsMutation();
   const [universityFilterOptions, setUniversityFilterOptions] = useState([]);
   const [collegeFilterOptions, setCollegeFilterOptions] = useState([]);
   const [semesterFilterOptions, setSemesterFilterOptions] = useState([]);
@@ -328,7 +338,31 @@ export default function AdminUsersPage() {
 
   const rows = data?.rows ?? [];
   const totalCount = data?.totalCount ?? 0;
+  const parsedCreditAmount = Number(creditAmount);
+  const validCreditAmount = Number.isInteger(parsedCreditAmount) && parsedCreditAmount >= 1 && parsedCreditAmount <= 10000;
   const showTableHeader = !isLoading && rows.length > 0;
+
+  async function confirmCreditGrant() {
+    if (!creditGrantDialog || !validCreditAmount) return;
+
+    try {
+      const result = await grantSearchCredits({
+        userId: creditGrantDialog.user?.id ?? null,
+        credits: parsedCreditAmount,
+      }).unwrap();
+      const affectedUsers = Number(result?.affected_users ?? 0);
+      setCreditGrantFeedback({
+        type: "success",
+        message: `Added ${parsedCreditAmount} search credits to ${affectedUsers} ${affectedUsers === 1 ? "user" : "users"}.`,
+      });
+      setCreditGrantDialog(null);
+    } catch (grantError) {
+      setCreditGrantFeedback({
+        type: "error",
+        message: grantError?.message ?? "Could not grant search credits. Please try again.",
+      });
+    }
+  }
 
   const activeChips = useMemo(() => {
     const chips = [];
@@ -422,6 +456,18 @@ export default function AdminUsersPage() {
       <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
         <div className="px-3 pt-2 pb-1.5 lg:px-5">
           <Banner>{isError ? "Couldn't load students. Please refresh the page." : null}</Banner>
+          {creditGrantFeedback && (
+            <p
+              className={`mb-1.5 rounded-md px-2 py-1 text-[11px] ${
+                creditGrantFeedback.type === "success"
+                  ? "bg-emerald-50 text-emerald-800"
+                  : "bg-red-50 text-red-700"
+              }`}
+              role="status"
+            >
+              {creditGrantFeedback.message}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-1.5">
             <AdminSearchInput
@@ -485,6 +531,37 @@ export default function AdminUsersPage() {
             ) : null}
           </div>
 
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/70 px-2 py-1.5">
+            <label htmlFor="admin-credit-amount" className="text-[11px] font-semibold text-slate-700">
+              Credits per user
+            </label>
+            <input
+              id="admin-credit-amount"
+              type="number"
+              min="1"
+              max="10000"
+              step="1"
+              value={creditAmount}
+              onChange={(event) => {
+                setCreditAmount(event.target.value);
+                setCreditGrantFeedback(null);
+              }}
+              className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-[11px]"
+            />
+            <AppButton
+              type="button"
+              size="xs"
+              disabled={!validCreditAmount || isGrantingCredits}
+              onClick={() => {
+                setCreditGrantFeedback(null);
+                setCreditGrantDialog({ scope: "all" });
+              }}
+            >
+              Grant to all existing users
+            </AppButton>
+            <span className="text-[10px] text-slate-500">Whole number, 1–10,000</span>
+          </div>
+
           {activeChips.length > 0 ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {activeChips.map((chip) => (
@@ -532,6 +609,19 @@ export default function AdminUsersPage() {
                         popoverTitle="Name"
                         className="text-[12px] font-medium leading-snug text-slate-900"
                       />
+                      <AppButton
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        className="mt-1 h-5 w-auto px-1.5 text-[9px]"
+                        disabled={!validCreditAmount || isGrantingCredits}
+                        onClick={() => {
+                          setCreditGrantFeedback(null);
+                          setCreditGrantDialog({ scope: "user", user });
+                        }}
+                      >
+                        Add {validCreditAmount ? parsedCreditAmount : "credits"}
+                      </AppButton>
                     </td>
                     <td className="px-3 py-2 text-[11px] text-slate-600">{user.phone || "—"}</td>
                     <td className="min-w-0 px-3 py-2">
@@ -589,6 +679,20 @@ export default function AdminUsersPage() {
           className="mt-0 text-[11px]"
         />
       </div>
+      {creditGrantDialog && (
+        <ConfirmDialog
+          title={creditGrantDialog.scope === "all" ? "Grant credits to all users?" : "Grant search credits?"}
+          message={
+            creditGrantDialog.scope === "all"
+              ? `Add ${parsedCreditAmount} search credits to every existing user account? This cannot be undone.`
+              : `Add ${parsedCreditAmount} search credits to ${fullName(creditGrantDialog.user)}? This cannot be undone.`
+          }
+          confirmLabel="Grant credits"
+          loading={isGrantingCredits}
+          onCancel={() => setCreditGrantDialog(null)}
+          onConfirm={confirmCreditGrant}
+        />
+      )}
     </div>
   );
 }
