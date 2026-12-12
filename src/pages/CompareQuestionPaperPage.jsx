@@ -129,7 +129,7 @@ export default function CompareQuestionPaperPage() {
           </section>
           <div className="paper-compare__comparison-connector" aria-hidden="true">{question.predicted ? "matches" : "compared with"}<span>→</span></div>
           <section className={`paper-compare__question-panel${question.predicted ? " paper-compare__question-panel--prediction" : " paper-compare__question-panel--empty"}`}>
-            <h4>{question.predicted ? "Related question(s) in your report" : "No close match in your report"}</h4>
+            {!question.predicted && <h4>No close match in your report</h4>}
             {matches.length > 0 ? (
               <ul className="paper-compare__predicted-list">
                 {matches.map((item) => {
