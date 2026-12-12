@@ -3,6 +3,7 @@ import DiscountTiersCard from "../../components/admin/DiscountTiersCard";
 import PaywallSettingsCard from "../../components/admin/PaywallSettingsCard";
 import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard";
 import SecuritySettingsCard from "../../components/admin/SecuritySettingsCard";
+import DonationQrSettingsCard from "../../components/admin/DonationQrSettingsCard";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
@@ -16,8 +17,10 @@ import {
   useGetSubjectPricingDefaultsQuery,
   useSaveDiscountTiersMutation,
   useSavePaywallSettingsMutation,
+  useSaveDonationButtonEnabledMutation,
   useSaveSearchCreditPacksMutation,
   useSaveSecuritySettingsMutation,
+  useSaveDonationQrCodeMutation,
 } from "../../store/contentApi";
 
 const CURRENCY = "INR";
@@ -54,6 +57,9 @@ export default function AdminSettingsPage() {
   const [applyDefaultSubjectPricing, { isLoading: isApplyingDefault }] =
     useApplyDefaultSubjectPricingMutation();
   const [saveSearchCreditPacks, { isLoading: isSavingPacks }] = useSaveSearchCreditPacksMutation();
+  const [saveDonationQrCode, { isLoading: isSavingDonationQr }] = useSaveDonationQrCodeMutation();
+  const [saveDonationButtonEnabled, { isLoading: isSavingDonationButton }] =
+    useSaveDonationButtonEnabledMutation();
 
   const creditPacks = creditConfig?.packs ?? [];
   const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
@@ -109,6 +115,26 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleSaveDonationQr(file) {
+    try {
+      await saveDonationQrCode({ file }).unwrap();
+      showToast("Donation QR code updated.");
+    } catch (error) {
+      showToast(error?.data?.message || error?.message || "Couldn't save the donation QR code.", { type: "error" });
+    }
+  }
+
+  async function handleSaveDonationButton(enabled) {
+    try {
+      await saveDonationButtonEnabled(enabled).unwrap();
+      showToast(`Donate button ${enabled ? "shown" : "hidden"} for users.`);
+      return true;
+    } catch (error) {
+      showToast(error?.data?.message || error?.message || "Couldn't update the Donate button setting.", { type: "error" });
+      return false;
+    }
+  }
+
   const loading =
     isLoading ||
     securityLoading ||
@@ -156,6 +182,14 @@ export default function AdminSettingsPage() {
               settings={securitySettings}
               onSave={handleSaveSecurity}
               isSaving={isSavingSecurity}
+            />
+            <DonationQrSettingsCard
+              qrUrl={settings?.donationQrUrl}
+              donationButtonEnabled={settings?.donationButtonEnabled}
+              onSave={handleSaveDonationQr}
+              isSaving={isSavingDonationQr}
+              onSaveButtonVisibility={handleSaveDonationButton}
+              isSavingButtonVisibility={isSavingDonationButton}
             />
           </div>
         )}

@@ -9,13 +9,16 @@ export function buildSettingsEndpoints(builder) {
         const { data, error } = await supabase
           .from("paywall_settings")
           .select(
-            "payments_enabled, free_question_limit, free_topics_count, free_keywords_count, free_questions_per_section, free_papers_count",
+            "payments_enabled, free_question_limit, free_topics_count, free_keywords_count, free_questions_per_section, free_papers_count, donation_qr_path, donation_button_enabled",
           )
           .eq("id", 1)
           .maybeSingle();
 
         if (error) return { error };
-        return { data: normalizePaywallSettings(data) };
+        const donationQrUrl = data?.donation_qr_path
+          ? supabase.storage.from("donation-qr").getPublicUrl(data.donation_qr_path).data.publicUrl
+          : null;
+        return { data: { ...normalizePaywallSettings(data), donationQrUrl } };
       },
       providesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
     }),
@@ -52,6 +55,82 @@ export function buildSettingsEndpoints(builder) {
             freePapersCount: Number(payload.freePapersCount),
           },
         };
+      },
+      invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
+    }),
+
+    saveDonationButtonEnabled: builder.mutation({
+      async queryFn(enabled) {
+        const { error } = await supabase.from("paywall_settings").upsert(
+          {
+            id: 1,
+            donation_button_enabled: Boolean(enabled),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+
+        if (error) return { error };
+        return { data: { donationButtonEnabled: Boolean(enabled) } };
+      },
+      invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
+    }),
+
+    saveDonationQrCode: builder.mutation({
+      async queryFn({ file, remove = false }) {
+        const allowedTypes = new Map([
+          ["image/png", "png"],
+          ["image/jpeg", "jpg"],
+          ["image/webp", "webp"],
+        ]);
+        if (!remove && (!file || !allowedTypes.has(file.type))) {
+          return { error: { message: "Choose a PNG, JPEG, or WebP QR-code image." } };
+        }
+        if (!remove && file.size > 5 * 1024 * 1024) {
+          return { error: { message: "The QR-code image must be 5 MB or smaller." } };
+        }
+
+        const { data: current, error: currentError } = await supabase
+          .from("paywall_settings")
+          .select("donation_qr_path")
+          .eq("id", 1)
+          .maybeSingle();
+        if (currentError) return { error: currentError };
+
+        const previousPath = current?.donation_qr_path ?? null;
+        let nextPath = null;
+        if (!remove) {
+          const extension = allowedTypes.get(file.type);
+          nextPath = `qr/${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await supabase.storage.from("donation-qr").upload(nextPath, file, {
+            cacheControl: "3600",
+            contentType: file.type,
+            upsert: false,
+          });
+          if (uploadError) return { error: uploadError };
+        }
+
+        const { error: saveError } = await supabase.from("paywall_settings").upsert(
+          { id: 1, donation_qr_path: nextPath, updated_at: new Date().toISOString() },
+          { onConflict: "id" },
+        );
+        if (saveError) {
+          if (nextPath) {
+            const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([nextPath]);
+            if (cleanupError) console.error("Could not clean up an unlinked donation QR upload", cleanupError);
+          }
+          return { error: saveError };
+        }
+
+        if (previousPath && previousPath !== nextPath) {
+          const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([previousPath]);
+          if (cleanupError) console.error("Donation QR was updated, but the previous image could not be removed", cleanupError);
+        }
+
+        const donationQrUrl = nextPath
+          ? supabase.storage.from("donation-qr").getPublicUrl(nextPath).data.publicUrl
+          : null;
+        return { data: { donationQrUrl } };
       },
       invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
     }),

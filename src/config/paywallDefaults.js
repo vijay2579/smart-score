@@ -6,4 +6,5 @@ export const PAYWALL_DEFAULTS = {
   freeKeywordsCount: 3,
   freeQuestionsPerSection: 5,
   freePapersCount: 3,
+  donationButtonEnabled: true,
 };

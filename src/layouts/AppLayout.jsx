@@ -4,6 +4,7 @@ import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
 import AppRatingPrompt from "../components/core/AppRatingPrompt";
+import DonateWidget from "../components/core/DonateWidget";
 import useAppRatingPrompt from "../hooks/useAppRatingPrompt";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
@@ -98,6 +99,7 @@ export default function AppLayout() {
         onDismiss={dismissRatingPrompt}
         onRated={closeRatingAfterSubmit}
       />
+      <DonateWidget />
     </div>
   );
 }

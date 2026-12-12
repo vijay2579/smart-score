@@ -10,6 +10,7 @@ export function normalizePaywallSettings(row) {
       row?.free_questions_per_section ?? PAYWALL_DEFAULTS.freeQuestionsPerSection,
     ),
     freePapersCount: Number(row?.free_papers_count ?? PAYWALL_DEFAULTS.freePapersCount),
+    donationButtonEnabled: row?.donation_button_enabled ?? PAYWALL_DEFAULTS.donationButtonEnabled,
   };
 }
 

@@ -771,8 +771,14 @@ CREATE TABLE paywall_settings (
     free_keywords_count INTEGER NOT NULL DEFAULT 3 CHECK (free_keywords_count >= 0),
     free_questions_per_section INTEGER NOT NULL DEFAULT 5 CHECK (free_questions_per_section >= 0),
     free_papers_count INTEGER NOT NULL DEFAULT 3 CHECK (free_papers_count >= 0),
+    donation_qr_path TEXT,
+    donation_button_enabled BOOLEAN NOT NULL DEFAULT true,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.paywall_settings
+    ADD COLUMN IF NOT EXISTS donation_qr_path TEXT,
+    ADD COLUMN IF NOT EXISTS donation_button_enabled BOOLEAN NOT NULL DEFAULT true;
 
 INSERT INTO paywall_settings (
     id,
@@ -1839,6 +1845,17 @@ INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 VALUES (
   'question-images',
   'question-images',
+  true,
+  5242880,
+  ARRAY['image/png', 'image/jpeg', 'image/webp']::text[]
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Public donation QR images; only admins may manage stored objects.
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'donation-qr',
+  'donation-qr',
   true,
   5242880,
   ARRAY['image/png', 'image/jpeg', 'image/webp']::text[]

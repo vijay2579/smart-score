@@ -103,6 +103,8 @@ export const {
   useVerifyCreditPaymentMutation,
   useGetPaywallSettingsQuery,
   useSavePaywallSettingsMutation,
+  useSaveDonationButtonEnabledMutation,
+  useSaveDonationQrCodeMutation,
   useGetSecuritySettingsQuery,
   useSaveSecuritySettingsMutation,
   useGetMyAppRatingQuery,
