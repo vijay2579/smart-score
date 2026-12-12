@@ -21,6 +21,7 @@ const GEMINI_MODEL = Deno.env.get("GEMINI_SYLLABUS_REPORT_MODEL") || "gemini-4-c
 const MAX_TEXT_CHARS = 8_000;
 const MAX_EXTRACTED_TERMS = 40;
 const MAX_QUESTIONS = 40;
+const MAX_DEDUP_CANDIDATES = 200;
 const REPORT_RETENTION_DAYS = 30;
 const MIN_TERM_LEN = 3;
 
@@ -379,7 +380,41 @@ type QuestionDeduplicationSignature = {
   comparisonTerms: Set<string>;
   coreTerms: Set<string>;
   topicTerms: Set<string>;
+  implementationFamily: string | null;
 };
+
+function getImplementationFamily(questionText: string) {
+  const text = questionText.toLowerCase();
+  const hasImplementationIntent = /\b(implement(?:ation)?|program|functions?|write|develop|operations?)\b/.test(text);
+
+  if (/\bstacks?\b/.test(text) &&
+    (/\barrays?\b/.test(text) || /\bfull\b/.test(text)) &&
+    hasImplementationIntent &&
+    /\b(push|pop|display|operations?)\b/.test(text)) {
+    return "stack-array-operations";
+  }
+
+  const isTreeTerminology = /\btrees?\b/.test(text) &&
+    /\b(terminolog(?:y|ies)|terms?|degree|ancestor|sibling|height|level|non[ -]?terminal|leaf|node)\b/.test(text) &&
+    /\b(define|explain|describe|write|terminolog(?:y|ies)|terms?)\b/.test(text);
+  if (isTreeTerminology) return "tree-terminology";
+
+  const isPolynomialAddition = /\bpolynomials?\b/.test(text) &&
+    /\b(add|addition|sum|summing|additive)\b/.test(text);
+  if (isPolynomialAddition) return "polynomial-addition";
+
+  const isCircularQueueImplementation = /\bcircular\s+queues?\b/.test(text) &&
+    /\b(queues?|linear|ordinary|disadvantage|insert|delete|enqueue|dequeue|implement(?:ation)?|algorithm)\b/.test(text);
+  if (isCircularQueueImplementation) return "circular-queue-implementation";
+
+  const isSinglyLinkedList = /\bsingly\s+linked\s+lists?\b/.test(text) || /\bsll\b/.test(text);
+  const hasLinkedListOperation = /\b(insert|delete|remove|concatenate|display|traverse|operations?|different\s+types)\b/.test(text);
+  if (isSinglyLinkedList && hasImplementationIntent && hasLinkedListOperation) {
+    return "singly-linked-list-operations";
+  }
+
+  return null;
+}
 
 function buildQuestionDeduplicationSignature(question: MatchedQuestion): QuestionDeduplicationSignature {
   const questionText = String(question.question_text ?? "");
@@ -390,6 +425,7 @@ function buildQuestionDeduplicationSignature(question: MatchedQuestion): Questio
     comparisonTerms: comparisonSignature?.terms ?? new Set<string>(),
     coreTerms: getCoreQuestionTerms(questionText),
     topicTerms: getCoreQuestionTerms(question.topic_name ?? ""),
+    implementationFamily: getImplementationFamily(questionText),
   };
 }
 
@@ -459,6 +495,9 @@ function selectDistinctMatchedQuestions(
   if (candidates.length === 0) return [];
 
   const signatures = candidates.map(buildQuestionDeduplicationSignature);
+  const relevanceById = new Map(
+    candidates.map((question) => [question.id, scoreQuestionRelevance(question, searchTerms, matchedTopicIds)]),
+  );
   const parentById = new Map(candidates.map((question) => [question.id, question.id]));
   function findRoot(questionId: string): string {
     const parent = parentById.get(questionId);
@@ -481,6 +520,9 @@ function selectDistinctMatchedQuestions(
       const previousSignature = signatures[previousIndex];
       if (
         previousSignature.normalizedQuestion === signature.normalizedQuestion ||
+        (previousSignature.implementationFamily !== null &&
+          previousSignature.implementationFamily === signature.implementationFamily &&
+          (previousSignature.topicId === signature.topicId || shareTerms(previousSignature.topicTerms, signature.topicTerms))) ||
         areComparisonQuestionVariants(previousSignature, signature) ||
         areCoreQuestionVariants(previousSignature, signature)
       ) {
@@ -502,10 +544,10 @@ function selectDistinctMatchedQuestions(
       const representative = [...group].sort((a, b) =>
         (Number(b.marks) || 0) - (Number(a.marks) || 0) ||
         (Number(b.occurrence_count) || 0) - (Number(a.occurrence_count) || 0) ||
-        scoreQuestionRelevance(b, searchTerms, matchedTopicIds) - scoreQuestionRelevance(a, searchTerms, matchedTopicIds) ||
+        (relevanceById.get(b.id) ?? 0) - (relevanceById.get(a.id) ?? 0) ||
         (Number(b.ai_importance_score) || 0) - (Number(a.ai_importance_score) || 0),
       )[0];
-      const bestRelevance = Math.max(...group.map((question) => scoreQuestionRelevance(question, searchTerms, matchedTopicIds)));
+      const bestRelevance = Math.max(...group.map((question) => relevanceById.get(question.id) ?? 0));
       const maxOccurrences = Math.max(...group.map((question) => Number(question.occurrence_count) || 0));
       const maxImportance = Math.max(...group.map((question) => Number(question.ai_importance_score) || 0));
 
@@ -897,20 +939,23 @@ Deno.serve(async (req) => {
         );
       })
       .map((q) => ({
-        ...q,
-        topic_name: topicNameById.get(q.topic_id) ?? "",
+        question: {
+          ...q,
+          topic_name: topicNameById.get(q.topic_id) ?? "",
+        },
+        relevance: scoreQuestionRelevance({
+          ...q,
+          topic_name: topicNameById.get(q.topic_id) ?? "",
+        }, searchTerms, topicIdSet),
       }))
-      .sort((a, b) => {
-        const relevanceDifference =
-          scoreQuestionRelevance(b, searchTerms, topicIdSet) -
-          scoreQuestionRelevance(a, searchTerms, topicIdSet);
-        if (relevanceDifference !== 0) return relevanceDifference;
-        const marksDifference = (Number(b.marks) || 0) - (Number(a.marks) || 0);
-        if (marksDifference !== 0) return marksDifference;
-        const repeatDifference = (Number(b.occurrence_count) || 0) - (Number(a.occurrence_count) || 0);
-        if (repeatDifference !== 0) return repeatDifference;
-        return (Number(b.ai_importance_score) || 0) - (Number(a.ai_importance_score) || 0);
-      });
+      .sort((a, b) =>
+        b.relevance - a.relevance ||
+        (Number(b.question.marks) || 0) - (Number(a.question.marks) || 0) ||
+        (Number(b.question.occurrence_count) || 0) - (Number(a.question.occurrence_count) || 0) ||
+        (Number(b.question.ai_importance_score) || 0) - (Number(a.question.ai_importance_score) || 0),
+      )
+      .slice(0, MAX_DEDUP_CANDIDATES)
+      .map(({ question }) => question);
     const matchedQuestions = selectDistinctMatchedQuestions(rankedMatchedQuestions, searchTerms, topicIdSet);
 
     // Collect keywords that actually appeared on matched questions.
