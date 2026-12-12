@@ -241,11 +241,19 @@ export default function StudentPaperContributionWidget() {
 		<div className="student-contribution__backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isLoading) setOpen(false); }}>
 		  <section className="student-contribution__dialog" role="dialog" aria-modal="true" aria-labelledby="student-contribution-title">
 			<button type="button" className="student-contribution__close" onClick={() => setOpen(false)} disabled={isLoading} aria-label="Close upload dialog">×</button>
+			{uploadState.status === "error" && (
+			  <div className="student-contribution__status student-contribution__status--error student-contribution__top-error" role="alert">
+				<span>{uploadState.message}</span>
+				{uploadState.file && <button type="button" onClick={retryUpload} disabled={isLoading}>Try again</button>}
+				<button type="button" className="student-contribution__dismiss-error" onClick={() => setUploadState({ status: "idle", message: "", file: uploadState.file, requestId: uploadState.requestId })} aria-label="Dismiss error">×</button>
+			  </div>
+			)}
 			<div className="student-contribution__header">
 			  <div className="student-contribution__icon"><UploadIcon /></div>
 			  <span className="student-contribution__eyebrow">Contribute to the paper archive</span>
 			  <h2 id="student-contribution-title">Upload a question paper</h2>
 			  <p>Select the academic details and a PDF. If the selected subject is not linked to that scheme, an admin will review it before it can be approved for processing.</p>
+			  <p className="student-contribution__reward">Earn {settings.creditsPerPaper} credit{settings.creditsPerPaper === 1 ? "" : "s"} when your paper is accepted. Papers needing admin review earn credits after approval.</p>
 			</div>
 			<div className="student-contribution__body">
 			  {(universitiesError || programsError || branchesError || semestersError || subjectsError || schemesError) && <p className="student-contribution__error" role="alert">Couldn’t load the academic catalog. Please close and reopen this form, or try again later.</p>}
@@ -270,11 +278,12 @@ export default function StudentPaperContributionWidget() {
 				/></label>
 				<label>Scheme<select value={selection.schemeId} onChange={(event) => updateSelection("schemeId", event.target.value)} disabled={!selection.subjectId}><option value="">Select scheme</option>{schemes.map((scheme) => <option key={scheme.id} value={scheme.id}>{scheme.name}</option>)}</select></label>
 			  </div>
-			  {hasAvailablePaperContext && papersError && <p className="student-contribution__error">Couldn’t load available papers. Please try changing the selection.</p>}
-			  {hasAvailablePaperContext && !papersLoading && !papersError && availablePapers.length >= 3 && (
+			  {hasAvailablePaperContext && (
 				<div className="student-contribution__available">
 				  <strong>Available papers for {selectedSubjectName} and selected scheme</strong>
-				  <ul>{availablePapers.slice(0, 6).map((paper) => <li key={paper.id}>{paper.year} {paper.session} {paper.exam_variant ? `· ${paper.exam_variant}` : ""}</li>)}</ul>
+				  {papersLoading ? <p>Loading available papers…</p> : papersError ? <p className="student-contribution__error">Couldn’t load available papers. Please try changing the selection.</p> : availablePapers.length ? (
+					<ul>{availablePapers.slice(0, 6).map((paper) => <li key={paper.id}>{paper.year} {paper.session} {paper.exam_variant ? `· ${paper.exam_variant}` : ""}</li>)}</ul>
+				  ) : <p>No papers are available for this selection yet. You can upload the first one.</p>}
 				</div>
 			  )}
 			  <div className="student-contribution__file-row">
@@ -286,11 +295,10 @@ export default function StudentPaperContributionWidget() {
 				<small>PDF only · Up to 25 MB · Processing starts automatically</small>
 			  </div>
 			  {uploadState.file && <p className="student-contribution__filename">Selected: {uploadState.file.name}</p>}
-			  {uploadState.status !== "idle" && (
+			  {uploadState.status !== "idle" && uploadState.status !== "error" && (
 				<div className={`student-contribution__status student-contribution__status--${uploadState.status}`} role="status" aria-live="polite">
 				  {uploadState.status === "processing" && <Spinner />}
 				  <span>{uploadState.message}</span>
-				  {uploadState.status === "error" && uploadState.file && <button type="button" onClick={retryUpload} disabled={isLoading}>Try again</button>}
 				</div>
 			  )}
 			</div>

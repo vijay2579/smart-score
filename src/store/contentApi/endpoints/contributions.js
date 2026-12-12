@@ -97,8 +97,8 @@ export function buildContributionEndpoints(builder) {
 		const { data, error } = await supabase.from("scheme")
 		  .select("id,name,year_start,program_id")
 		  .eq("program_id", programId)
-		  .order("year_start", { ascending: false })
-		  .limit(3);
+		  .in("year_start", [2025, 2022])
+		  .order("year_start", { ascending: false });
 		if (error) return { error };
 		return { data: data ?? [] };
 	  },

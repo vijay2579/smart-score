@@ -356,7 +356,7 @@ Deno.serve(async (req) => {
 	metadata = await extractHeader(bytes);
 	const semester = normalizeSemester(metadata.semester);
 	if (!metadata.subject_name || (!isCustomSubject && (!subjectNameExpected || !subjectNamesMatch(subjectNameExpected, metadata.subject_name)))) {
-	  throw new HttpError(422, "The paper header subject could not be verified against your selection. Check the first page and try again.");
+	  throw new HttpError(422, "This paper doesn’t appear to match the selected subject. Check your selection and upload the correct paper.");
 	}
 	if (isCustomSubject) {
 	  customSubjectName = metadata.subject_name;
