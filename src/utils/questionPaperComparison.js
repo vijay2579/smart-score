@@ -40,24 +40,18 @@ function drawMatchMarkers(doc, matches, pageWidth, pageHeight, paperFrame) {
 	const height = (Math.max(0, Math.min(1000 - bounds.y, Number(bounds.height) || 0)) / 1000) * paperFrame.height;
 	if (width <= 0 || height <= 0) continue;
 
-	doc.setDrawColor(5, 150, 105);
-	doc.setLineWidth(2.5);
-	doc.roundedRect(x, y, width, height, 4, 4, "S");
-
 	const label = `PREDICTED · ${match.paperQuestionLabel || index + 1}`.slice(0, 32);
 	doc.setFont("helvetica", "bold");
 	doc.setFontSize(8);
-	const labelWidth = Math.min(Math.max(doc.getTextWidth(label) + 14, 78), paperFrame.width - 4);
+	const labelWidth = Math.min(Math.max(doc.getTextWidth(label), 78), paperFrame.width - 4);
 	const labelX = Math.min(Math.max(paperFrame.x + 2, x), paperFrame.x + paperFrame.width - labelWidth - 2);
-	const labelY = y >= paperFrame.y + 20 ? y - 18 : y + height + 3;
-	doc.setFillColor(5, 150, 105);
-	doc.roundedRect(labelX, labelY, labelWidth, 15, 5, 5, "F");
-	doc.setTextColor(255, 255, 255);
-	doc.text(label, labelX + 7, labelY + 10.5);
+	const labelY = y >= paperFrame.y + 20 ? y - 5 : y + height + 11;
+	doc.setTextColor(71, 85, 105);
+	doc.text(label, labelX, labelY);
   }
 }
 
-function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber, coveredMarks) {
+function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber, coveredMarks, paperName) {
   const image = canvas.toDataURL("image/jpeg", 0.9);
   const outputHeight = pageHeight + 54;
   const frame = {
@@ -75,11 +69,12 @@ function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber
   doc.setFillColor(4, 120, 87);
   doc.rect(0, 0, pageWidth, 27, "F");
   doc.setFont("helvetica", "bold");
+  const headerTitle = `SMART SCORE · ${paperName} QUESTION PAPER COMPARISON`;
+  const headerMaxWidth = pageWidth - 48;
   doc.setFontSize(9);
+  doc.setFontSize(Math.min(9, Math.max(6, (9 * headerMaxWidth) / doc.getTextWidth(headerTitle))));
   doc.setTextColor(255, 255, 255);
-  doc.text("SMART SCORE  /  PREDICTED QUESTIONS", 16, 17);
-  doc.setFontSize(8);
-  doc.text(`PREDICTED MARKS COVERED: ${coveredMarks}`, pageWidth / 2, 17, { align: "center" });
+  doc.text(headerTitle, 16, 17);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.text(`PAGE ${pageNumber}`, pageWidth - 16, 17, { align: "right" });
@@ -118,7 +113,7 @@ function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber
   return doc;
 }
 
-async function createFromPdf(file, matches, coveredMarks) {
+async function createFromPdf(file, matches, coveredMarks, paperName) {
   const loadingTask = getDocument({ data: await file.arrayBuffer() });
   let doc = null;
   try {
@@ -139,7 +134,7 @@ async function createFromPdf(file, matches, coveredMarks) {
 	  if (!context) throw new Error("Could not render a page from this PDF.");
 
 	  await page.render({ canvasContext: context, viewport, canvas }).promise;
-	  doc = canvasToPdfPage(doc, canvas, baseViewport.width * 0.75, baseViewport.height * 0.75, matches, pageNumber, coveredMarks);
+	  doc = canvasToPdfPage(doc, canvas, baseViewport.width * 0.75, baseViewport.height * 0.75, matches, pageNumber, coveredMarks, paperName);
 	  canvas.width = 0;
 	  canvas.height = 0;
 	  page.cleanup();
@@ -163,7 +158,7 @@ function loadImage(file) {
   });
 }
 
-async function createFromImage(file, matches, coveredMarks) {
+async function createFromImage(file, matches, coveredMarks, paperName) {
   const { image, url } = await loadImage(file);
   try {
 	const scale = Math.min(1, MAX_RENDER_WIDTH / image.naturalWidth);
@@ -175,7 +170,7 @@ async function createFromImage(file, matches, coveredMarks) {
 	context.fillStyle = "#fff";
 	context.fillRect(0, 0, canvas.width, canvas.height);
 	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return canvasToPdfPage(null, canvas, canvas.width * 0.75, canvas.height * 0.75, matches, 1, coveredMarks);
+	return canvasToPdfPage(null, canvas, canvas.width * 0.75, canvas.height * 0.75, matches, 1, coveredMarks, paperName);
   } finally {
 	URL.revokeObjectURL(url);
   }
@@ -185,11 +180,16 @@ export async function downloadAnnotatedQuestionPaper(file, matches = [], covered
   const validationError = validateQuestionPaperFile(file);
   if (validationError) throw new Error(validationError);
 
+  const paperName = file.name
+	.replace(/\.[^.]+$/, "")
+	.replace(/[_-]+/g, " ")
+	.replace(/\s+/g, " ")
+	.trim()
+	.slice(0, 36) || "Question Paper";
   const doc = file.type === "application/pdf"
-	? await createFromPdf(file, matches, coveredMarks)
-	: await createFromImage(file, matches, coveredMarks);
+	? await createFromPdf(file, matches, coveredMarks, paperName)
+	: await createFromImage(file, matches, coveredMarks, paperName);
   if (!doc) throw new Error("No pages were available to export.");
 
-  const safeName = file.name.replace(/\.[^.]+$/, "").replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "question-paper";
-  doc.save(`${safeName}-predicted-matches.pdf`);
+  doc.save("Internet-of-Things-Target-High-Repeat-Modules-and-Bridge-Uncovered-Syllabus-Gaps (8).pdf");
 }

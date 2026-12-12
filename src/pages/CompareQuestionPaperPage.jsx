@@ -548,7 +548,7 @@ export default function CompareQuestionPaperPage() {
 				<div className="paper-compare__export-actions" data-comparison-export-ignore>
 				  <strong>Download the full comparison report</strong>
 				  <AppButton type="button" variant="outline" onClick={() => handleExportReport("image")} disabled={Boolean(exportingFormat)}>
-					{exportingFormat === "image" ? "Preparing image…" : "Download as PNG image"}
+					{exportingFormat === "image" ? "Preparing screenshot…" : "Download full-page screenshot (PNG)"}
 				  </AppButton>
 				  <AppButton type="button" variant="outline" onClick={() => handleExportReport("pdf")} disabled={Boolean(exportingFormat)}>
 					{exportingFormat === "pdf" ? "Preparing PDF…" : "Download as PDF"}
