@@ -57,7 +57,7 @@ function drawMatchMarkers(doc, matches, pageWidth, pageHeight, paperFrame) {
   }
 }
 
-function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber) {
+function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber, coveredMarks) {
   const image = canvas.toDataURL("image/jpeg", 0.9);
   const outputHeight = pageHeight + 54;
   const frame = {
@@ -72,12 +72,14 @@ function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber
 	doc.addPage([pageWidth, outputHeight], pageWidth > pageHeight ? "landscape" : "portrait");
   }
 
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(4, 120, 87);
   doc.rect(0, 0, pageWidth, 27, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(255, 255, 255);
   doc.text("SMART SCORE  /  PREDICTED QUESTIONS", 16, 17);
+  doc.setFontSize(8);
+  doc.text(`PREDICTED MARKS COVERED: ${coveredMarks}`, pageWidth / 2, 17, { align: "center" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.text(`PAGE ${pageNumber}`, pageWidth - 16, 17, { align: "right" });
@@ -85,6 +87,15 @@ function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber
   doc.setFillColor(248, 250, 252);
   doc.roundedRect(frame.x - 3, frame.y - 3, frame.width + 6, frame.height + 6, 3, 3, "F");
   doc.addImage(image, "JPEG", frame.x, frame.y, frame.width, frame.height, undefined, "FAST");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(Math.min(24, Math.max(14, pageWidth / 28)));
+  doc.setTextColor(5, 150, 105);
+  doc.setGState(doc.GState({ opacity: 0.16 }));
+  doc.text(`SMART-SCORE.IN  ·  ${coveredMarks} MARKS COVERED`, pageWidth / 2, pageHeight / 2, {
+    align: "center",
+    angle: -32,
+  });
+  doc.setGState(doc.GState({ opacity: 1 }));
   drawMatchMarkers(doc, getPageMatches(matches, pageNumber), pageWidth, pageHeight, frame);
 
   doc.setFillColor(236, 253, 245);
@@ -98,10 +109,16 @@ function canvasToPdfPage(doc, canvas, pageWidth, pageHeight, matches, pageNumber
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
   doc.text("Green outlines mark questions found in your prediction report.", 112, pageHeight + 47);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(4, 120, 87);
+  doc.textWithLink("smart-score.in", pageWidth - 16, pageHeight + 47, {
+    url: "https://smart-score.in",
+    align: "right",
+  });
   return doc;
 }
 
-async function createFromPdf(file, matches) {
+async function createFromPdf(file, matches, coveredMarks) {
   const loadingTask = getDocument({ data: await file.arrayBuffer() });
   let doc = null;
   try {
@@ -122,7 +139,7 @@ async function createFromPdf(file, matches) {
 	  if (!context) throw new Error("Could not render a page from this PDF.");
 
 	  await page.render({ canvasContext: context, viewport, canvas }).promise;
-	  doc = canvasToPdfPage(doc, canvas, baseViewport.width * 0.75, baseViewport.height * 0.75, matches, pageNumber);
+	  doc = canvasToPdfPage(doc, canvas, baseViewport.width * 0.75, baseViewport.height * 0.75, matches, pageNumber, coveredMarks);
 	  canvas.width = 0;
 	  canvas.height = 0;
 	  page.cleanup();
@@ -146,7 +163,7 @@ function loadImage(file) {
   });
 }
 
-async function createFromImage(file, matches) {
+async function createFromImage(file, matches, coveredMarks) {
   const { image, url } = await loadImage(file);
   try {
 	const scale = Math.min(1, MAX_RENDER_WIDTH / image.naturalWidth);
@@ -158,19 +175,19 @@ async function createFromImage(file, matches) {
 	context.fillStyle = "#fff";
 	context.fillRect(0, 0, canvas.width, canvas.height);
 	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return canvasToPdfPage(null, canvas, canvas.width * 0.75, canvas.height * 0.75, matches, 1);
+	return canvasToPdfPage(null, canvas, canvas.width * 0.75, canvas.height * 0.75, matches, 1, coveredMarks);
   } finally {
 	URL.revokeObjectURL(url);
   }
 }
 
-export async function downloadAnnotatedQuestionPaper(file, matches = []) {
+export async function downloadAnnotatedQuestionPaper(file, matches = [], coveredMarks = 0) {
   const validationError = validateQuestionPaperFile(file);
   if (validationError) throw new Error(validationError);
 
   const doc = file.type === "application/pdf"
-	? await createFromPdf(file, matches)
-	: await createFromImage(file, matches);
+	? await createFromPdf(file, matches, coveredMarks)
+	: await createFromImage(file, matches, coveredMarks);
   if (!doc) throw new Error("No pages were available to export.");
 
   const safeName = file.name.replace(/\.[^.]+$/, "").replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "question-paper";

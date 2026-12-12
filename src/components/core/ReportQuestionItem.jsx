@@ -43,6 +43,12 @@ export default function ReportQuestionItem({
               }
             />
           )}
+          {Number(question.mergedQuestionCount) > 1 && (
+            <ReportMetaTile
+              label={`${question.mergedQuestionCount} similar entries combined`}
+              hint="High-confidence duplicate entries are shown once. Marks use the highest-mark variant; repeat count uses the highest source count without summing overlapping records."
+            />
+          )}
           {typeLabel && <ReportMetaTile label={typeLabel} className="qs-report__meta-tile--type" />}
           {!hideAppearances ? (
             <PreviousAppearances

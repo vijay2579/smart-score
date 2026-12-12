@@ -51,7 +51,7 @@ export const PAST_PAPER_NAV_ITEMS = [
 export const AI_INSIGHT_NAV_ITEMS = [
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
-  { to: ROUTES.compareQuestionPaper, label: "Compare question paper", icon: PaperIcon },
+  { to: ROUTES.compareQuestionPaper, label: "Compare question paper", icon: PaperIcon, resetNavigationState: true },
 ];
 
 export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);

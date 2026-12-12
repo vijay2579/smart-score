@@ -24,6 +24,19 @@ export function buildSearchEndpoints(builder) {
               },
             };
           }
+          const response = error.context;
+          if (response && typeof response.clone === "function") {
+            const responseBody = await response.clone().json().catch(() => null);
+            const responseMessage = responseBody?.error || responseBody?.message;
+            if (responseMessage) {
+              return {
+                error: {
+                  status: response.status,
+                  data: { error: responseMessage, message: responseMessage },
+                },
+              };
+            }
+          }
           return { error };
         }
         if (data?.error) return { error: { message: data.error, status: data.status } };
@@ -101,6 +114,20 @@ export function buildSearchEndpoints(builder) {
       providesTags: [{ type: "QuestionPaperComparisons", id: "LIST" }],
     }),
 
+    deleteQuestionPaperComparison: builder.mutation({
+      async queryFn({ reportId }) {
+        const { data, error } = await invokeEdgeFunction(
+          "compare-question-paper",
+          { body: { action: "delete-report", reportId } },
+          { retries: 0 },
+        );
+        if (error) return { error };
+        if (data?.error) return { error: { message: data.error, status: data.status } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "QuestionPaperComparisons", id: "LIST" }],
+    }),
+
     getMySearchInsights: builder.query({
       async queryFn(userId) {
         if (!userId) return { data: [] };
@@ -171,6 +198,21 @@ export function buildSearchEndpoints(builder) {
         return { data: normalizeSearchInsightRow(data) };
       },
       providesTags: (_result, _error, arg) => [{ type: "SearchInsights", id: arg.reportId }],
+    }),
+
+    deleteMySearchInsight: builder.mutation({
+      async queryFn({ reportId }) {
+        const { data, error } = await supabase.rpc("delete_my_syllabus_search_report", {
+          p_report_id: reportId,
+        });
+        if (error) return { error };
+        if (!data) return { error: { message: "Report not found or could not be removed." } };
+        return { data: true };
+      },
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "SearchInsights", id: "LIST" },
+        { type: "SearchInsights", id: arg.reportId },
+      ],
     }),
 
     getMySearchCredits: builder.query({

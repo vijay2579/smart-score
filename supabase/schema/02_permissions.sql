@@ -117,7 +117,7 @@ GRANT SELECT, INSERT ON public.user_payment_query TO authenticated;
 GRANT UPDATE (status) ON public.user_payment_query TO authenticated;
 GRANT SELECT ON public.syllabus_search_report TO authenticated;
 REVOKE ALL ON public.question_paper_comparison_report FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON public.question_paper_comparison_report TO service_role;
+GRANT SELECT, DELETE ON public.question_paper_comparison_report TO service_role;
 
 -- VTU results — reads via SECURITY DEFINER RPCs; direct table access
 -- limited so peers can browse cached cards but only owners mutate.
@@ -382,6 +382,28 @@ CREATE POLICY "service_writes_syllabus_search_reports" ON public.syllabus_search
 DROP POLICY IF EXISTS "service_updates_syllabus_search_reports" ON public.syllabus_search_report;
 CREATE POLICY "service_updates_syllabus_search_reports" ON public.syllabus_search_report
   FOR UPDATE USING (auth.role() = 'service_role');
+
+CREATE OR REPLACE FUNCTION public.delete_my_syllabus_search_report(p_report_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  DELETE FROM public.syllabus_search_report
+  WHERE id = p_report_id
+    AND user_id = auth.uid();
+
+  RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_my_syllabus_search_report(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_my_syllabus_search_report(UUID) TO authenticated;
 
 -- ── Public catalog/content tables ───────────────────────────────
 -- These are meant to be public catalog/content data (no student-

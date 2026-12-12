@@ -35,12 +35,20 @@ function SidebarNavLink({
   collapsed,
   dataTour,
   end = false,
+  resetNavigationState = false,
 }) {
+  const navigate = useNavigate();
   return (
     <NavLink
       to={to}
       end={end}
-      onClick={onClose}
+      onClick={(event) => {
+        onClose?.();
+        if (resetNavigationState) {
+          event.preventDefault();
+          navigate(to, { state: null });
+        }
+      }}
       title={collapsed ? label : undefined}
       data-tour={dataTour}
       className={({ isActive }) => {
@@ -157,7 +165,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
           {items.length === 0 ? (
             <p className="sidebar-section__empty">Coming soon</p>
           ) : (
-            items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour }) => (
+            items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour, resetNavigationState }) => (
               <SidebarNavLink
                 key={to}
                 to={to}
@@ -169,6 +177,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 onClose={onClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}
+                resetNavigationState={resetNavigationState}
               />
             ))
           )}
@@ -189,7 +198,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
             onMouseLeave={hideFlyout}
           >
             <p className="sidebar-section__flyout-title">{label}</p>
-            {items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour }) => (
+            {items.map(({ to, label: itemLabel, icon: ItemIcon, trailingIcon, dataTour: itemDataTour, resetNavigationState }) => (
               <SidebarNavLink
                 key={to}
                 to={to}
@@ -201,6 +210,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
                 onClose={handleFlyoutLinkClose}
                 collapsed={collapsed}
                 dataTour={itemDataTour}
+                resetNavigationState={resetNavigationState}
               />
             ))}
           </div>,
