@@ -90,7 +90,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       bullets: [
         "Top Questions — highest-repeat questions first",
         `${KEY_TOPICS_LABEL} & ${KEYWORD_TRENDS_LABEL} — AI-ranked clusters where marks land`,
-        `Paper Archive & ${STARRED_QUESTIONS_LABEL} — browse papers and save questions to revise`,
+        `Previous papers & ${STARRED_QUESTIONS_LABEL} — browse papers and save questions to revise`,
       ],
       icon: "globe",
     },

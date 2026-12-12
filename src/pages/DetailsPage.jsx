@@ -185,7 +185,7 @@ export default function DetailsPage() {
               <div className="details-form__notice" role="status">
                 <strong>Complete your profile to unlock the app.</strong> Fill in every field marked
                 with <span className="text-red-500">*</span>, then tap <strong>Update</strong>. After
-                that you can open Overview, Top Questions, AI Key Topics, Paper Archive, and other
+                that you can open Overview, Top Questions, AI Key Topics, Previous papers, and other
                 pages from the sidebar.
               </div>
             )}

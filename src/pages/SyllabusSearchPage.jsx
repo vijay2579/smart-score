@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
+import ConfirmDialog from "../components/core/ConfirmDialog";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
@@ -19,6 +20,7 @@ import { useSyllabusSearchAlert } from "../context/SyllabusSearchAlertContext";
 import { UNIT_SEARCH_TITLE, ROUTES, INSIGHTS_LABEL } from "../routes/paths";
 import {
   useGetMySearchCreditsQuery,
+  useGetPapersForSubjectQuery,
   useGetSearchCreditPacksQuery,
   useSearchBySyllabusMutation,
 } from "../store/contentApi";
@@ -37,15 +39,19 @@ import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectio
 import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
 const MAX_CHARS = 8_000;
+const MIN_REPORT_PAPER_COUNT = 4;
 /** Stable empty list — `?? []` would allocate a new array every render and
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
 
 export default function SyllabusSearchPage() {
+  const navigate = useNavigate();
   const { profile } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
   const { showToast } = useToast();
   const { subject } = useSelectedSubject();
+  const { data: subjectPapers = [], isLoading: papersLoading, isError: papersError } =
+    useGetPapersForSubjectQuery(subject?.id, { skip: !subject?.id });
   const { freeQuestionLimit, paymentsEnabled } = usePaywallSettings();
   const {
     hasAccess,
@@ -56,6 +62,7 @@ export default function SyllabusSearchPage() {
   const [text, setText] = useState("");
   const [tipEmphasis, setTipEmphasis] = useState(false);
   const [result, setResult] = useState(null);
+  const [showPaperRequirement, setShowPaperRequirement] = useState(false);
   const textareaRef = useRef(null);
   const reportContainerRef = useRef(null);
   const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
@@ -82,6 +89,9 @@ export default function SyllabusSearchPage() {
   } = useRazorpayCreditCheckout();
 
   const profileReady = Boolean(profile?.university_id && profile?.branch_id);
+  const paperCount = subjectPapers.length;
+  const hasEnoughPapers = paperCount >= MIN_REPORT_PAPER_COUNT;
+  const subjectLabel = subject?.full_name || subject?.canonical_name;
   const questions = result?.questions ?? EMPTY_QUESTIONS;
   const isLocked = isPaidSubject && !hasAccess;
   const previewLocked = isLocked;
@@ -151,6 +161,8 @@ export default function SyllabusSearchPage() {
     profileReady &&
     text.trim().length > 0 &&
     !isLoading &&
+    !papersLoading &&
+    !papersError &&
     (isAdmin || hasCredits) &&
     !(creditsLoading && !isAdmin);
 
@@ -204,6 +216,10 @@ export default function SyllabusSearchPage() {
   async function handleSearch(event) {
     event.preventDefault();
     if (!canSearch) return;
+    if (!hasEnoughPapers) {
+      setShowPaperRequirement(true);
+      return;
+    }
 
     dismissSubjectMismatch();
 
@@ -315,6 +331,34 @@ export default function SyllabusSearchPage() {
             <label className="syllabus-search__label" htmlFor="syllabus-paste">
               Units &amp; modules
             </label>
+
+            {subject && (
+              <div className="syllabus-search__paper-count" role="status" aria-live="polite">
+                {papersLoading ? (
+                  <p className="syllabus-search__paper-count-line">Loading previous-paper count…</p>
+                ) : papersError ? (
+                  <p className="syllabus-search__paper-count-line syllabus-search__paper-count-line--error">
+                    Couldn’t load the paper count for {subjectLabel}. Please try again shortly.
+                  </p>
+                ) : (
+                  <>
+                    <p className="syllabus-search__paper-count-line">
+                      {paperCount} completed {paperCount === 1 ? "paper" : "papers"} available for {subjectLabel}.
+                    </p>
+                    {!hasEnoughPapers && (
+                      <p className="syllabus-search__paper-count-message">
+                        At least {MIN_REPORT_PAPER_COUNT} previous papers are required to generate an AI report.
+                        This subject has {paperCount} {paperCount === 1 ? "paper" : "papers"} so far. Please refer to{" "}
+                        <Link to={ROUTES.browsePaper} className="syllabus-search__paper-count-link">
+                          Previous papers
+                        </Link>
+                        {" "}to review the questions currently available.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
             {!profileReady || !subject ? (
               <div
@@ -505,6 +549,19 @@ export default function SyllabusSearchPage() {
           </div>
         ) : null}
       </form>
+      {showPaperRequirement && (
+        <ConfirmDialog
+          title="More previous papers needed"
+          message={`At least ${MIN_REPORT_PAPER_COUNT} completed previous papers are required to generate an AI report for ${subjectLabel}. This subject currently has ${paperCount} ${paperCount === 1 ? "completed paper" : "completed papers"}.`}
+          confirmLabel="View Previous papers"
+          cancelLabel="Close"
+          onCancel={() => setShowPaperRequirement(false)}
+          onConfirm={() => {
+            setShowPaperRequirement(false);
+            navigate(ROUTES.browsePaper);
+          }}
+        />
+      )}
     </PageShell>
   );
 }

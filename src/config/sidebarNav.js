@@ -44,7 +44,7 @@ export const PAST_PAPER_NAV_ITEMS = [
   { to: ROUTES.mostAppeared, label: "Top Questions", icon: RepeatIcon },
   { to: ROUTES.mostTopics, label: KEY_TOPICS_LABEL, icon: TopicIcon },
   { to: ROUTES.mostKeywords, label: KEYWORD_TRENDS_LABEL, icon: KeywordIcon },
-  { to: ROUTES.browsePaper, label: "Paper Archive", icon: PaperIcon },
+  { to: ROUTES.browsePaper, label: "Previous papers", icon: PaperIcon },
   { to: ROUTES.bookmarks, label: STARRED_QUESTIONS_LABEL, icon: StarIcon },
 ];
 
