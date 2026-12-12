@@ -3,10 +3,8 @@ import {
   UNIT_SEARCH_LABEL,
   INSIGHTS_LABEL,
   STARRED_QUESTIONS_LABEL,
-  AI_PREDICTED_QUESTIONS_LABEL,
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
-  PREDICTION_ANALYSIS_LABEL,
   VTU_RESULTS_LABEL,
   ADMIN_COMMERCE_NAV_LABEL,
   ADMIN_CONTENT_NAV_LABEL,
@@ -23,7 +21,6 @@ import {
   PaperIcon,
   PaymentsIcon,
   PredictIcon,
-  FeaturedIcon,
   RepeatIcon,
   ResultIcon,
   SearchIcon,
@@ -54,20 +51,6 @@ export const PAST_PAPER_NAV_ITEMS = [
 export const AI_INSIGHT_NAV_ITEMS = [
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
-  {
-    to: ROUTES.predictionAnalysis,
-    label: PREDICTION_ANALYSIS_LABEL,
-    icon: TargetIcon,
-    trailingIcon: FeaturedIcon,
-    dataTour: "sidebar-prediction-analysis",
-  },
-  {
-    to: ROUTES.predicted,
-    label: AI_PREDICTED_QUESTIONS_LABEL,
-    icon: PredictIcon,
-    trailingIcon: FeaturedIcon,
-    dataTour: "sidebar-predicted-exam-paper",
-  },
 ];
 
 export const PAST_PAPER_PATHS = PAST_PAPER_NAV_ITEMS.map((item) => item.to);
