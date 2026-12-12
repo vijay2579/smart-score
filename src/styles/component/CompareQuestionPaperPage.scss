@@ -1579,8 +1579,36 @@
 	&__results,
 	&__history { padding: 0.75rem; }
 	&__question-group { padding: 0.65rem; }
+	&__comparison-card { padding: 0.7rem; }
+	&__comparison-card-heading {
+	  align-items: flex-start;
+	  flex-direction: row;
+	  gap: 0.45rem;
+
+	  > div { min-width: 0; }
+	  h3 { font-size: 0.88rem; overflow-wrap: anywhere; }
+	}
+	&__question-index { font-size: 0.56rem; }
+	&__status { padding: 0.28rem 0.45rem; font-size: 0.6rem; }
+	&__comparison-grid { gap: 0.35rem; }
+	&__comparison-connector { grid-auto-flow: column; gap: 0.35rem; font-size: 0.58rem; }
+	&__comparison-connector span { transform: rotate(90deg); }
+	&__question-panel { padding: 0.6rem; }
+	&__question-line { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+	&__question-line-label { grid-column: 1 / -1; white-space: normal; }
+	&__question-line p { min-width: 0; }
+	&__question-line > strong { align-self: start; }
+	&__predicted-number { gap: 0.1rem 0.4rem; padding: 0.45rem 0.5rem; }
+	&__predicted-number > strong { font-size: 1rem; }
 	&__saved-actions { align-items: flex-start; flex-direction: column; }
 	&__history-actions { flex-wrap: wrap; }
+  }
+
+  @media (max-width: 360px) {
+	&__comparison-card-heading { flex-direction: column; }
+	&__status { align-self: flex-start; }
+	&__question-line { grid-template-columns: minmax(0, 1fr); }
+	&__question-line-label { grid-column: auto; }
   }
 
   @keyframes paper-compare-spin {
