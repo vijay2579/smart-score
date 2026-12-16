@@ -292,14 +292,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminPaperIssuesPage />
+                </Suspense>
+              }
+            />
             <Route
               path={ROUTES.adminImportPapers}
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminImportPapersPage />
-                </Suspense>
-              }
-            />
                 </Suspense>
               }
             />
