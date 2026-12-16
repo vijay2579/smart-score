@@ -518,6 +518,17 @@ const BRANCH_DEFAULTS: Record<string, { name: string; isCommon?: boolean }> = {
   COMMON: { name: "Common (1st Year)", isCommon: true },
 };
 
+
+// Reads a request header flag (defaults to false when absent).
+function reqHeaderFlag(_unused: boolean, _name: string): boolean {
+  return _unused;
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  // deno-lint-ignore no-explicit-any
+  const buf = await crypto.subtle.digest("SHA-256", bytes as any);
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 function log(msg: string) {
   console.log(`[handle-upload] ${new Date().toISOString()} — ${msg}`);
 }
@@ -827,28 +838,56 @@ function parseSemester(raw: string | number): number | null {
 // makes subject resolution an exact lookup instead of fuzzy OCR
 // matching, other than semester itself (see buildCanonicalName).
 // ------------------------------------------------------------
+// Accepted storage layouts (bucket question-papers):
+//   VTU/BE/<BRANCH>/<SUBJECT_CODE>/<file>.pdf                          (legacy)
+//   VTU/BE/<SCHEME>/<BRANCH>/<SEMESTER>/<SUBJECT_CODE>/<file>.pdf      (v2)
+// <SCHEME> is "2022", "2022 Scheme", "2025" ... The path values are
+// only hints; the PDF header (Gemini) remains the source of truth.
 function parseStoragePath(fullPath: string): {
   university_short_name: string;
   program_code: string;
   branch_code: string;
   subject_code: string;
   fileName: string;
+  scheme_hint: number | null;
+  semester_hint: number | null;
 } | null {
   const segments = fullPath.split("/").filter(Boolean);
   if (segments.length < 5) return null; // university/program/branch/subject/filename minimum
 
-  const [universitySeg, programSeg, branchSeg, subjectSeg] = segments;
   const fileName = segments[segments.length - 1];
-
   if (!fileName.toLowerCase().endsWith(".pdf")) return null;
 
+  const schemeMatch = segments[2]?.match(/^(20\d\d)(?:\s*scheme)?$/i);
+  if (schemeMatch && segments.length >= 7) {
+    const semMatch = segments[4]?.match(/^(\d)(?:st|nd|rd|th)?(?:\s*sem(?:ester)?)?$/i);
+    return {
+      university_short_name: segments[0].toUpperCase(),
+      program_code: segments[1].toUpperCase(),
+      scheme_hint: parseInt(schemeMatch[1], 10),
+      branch_code: segments[3].toUpperCase(),
+      semester_hint: semMatch ? parseInt(semMatch[1], 10) : null,
+      subject_code: segments[5].toUpperCase(),
+      fileName,
+    };
+  }
+
+  const [universitySeg, programSeg, branchSeg, subjectSeg] = segments;
   return {
     university_short_name: universitySeg.toUpperCase(),
     program_code: programSeg.toUpperCase(),
     branch_code: branchSeg.toUpperCase(),
     subject_code: subjectSeg.toUpperCase(),
     fileName,
+    scheme_hint: null,
+    semester_hint: null,
   };
+}
+
+function normalizeSubjectCode(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return c.length >= 4 && c.length <= 16 ? c : null;
 }
 
 // ------------------------------------------------------------
@@ -1258,6 +1297,38 @@ async function lookupSubjectByCode(
   return { subject: existing ?? null, canonicalName };
 }
 
+// v2: a subject is identified by (scheme, code) across ALL branches.
+// subject_alias.code is unique per scheme, so the same subject taught in
+// several branches (e.g. common 3rd-semester maths/chemistry) is ONE
+// subject row, linked to every branch via subject_branch.
+async function lookupCommonSubjectByCode(supabase: any, schemeId: string, code: string) {
+  const { data, error } = await supabase
+    .from("subject_alias")
+    .select(`
+      id, full_name, semester, scheme_id, subject_id,
+      subject:subject_id ( id, canonical_name, full_name, branch_id ),
+      scheme:scheme_id ( id, name, year_end )
+    `)
+    .eq("scheme_id", schemeId)
+    .eq("code", code)
+    .maybeSingle();
+  if (error) throw new Error(`Common-subject lookup failed: ${error.message}`);
+  if (!data?.subject) return null;
+  const { data: aliases, error: aliasErr } = await supabase
+    .from("subject_alias")
+    .select("id, full_name, semester, scheme_id, scheme:scheme_id ( id, name, year_end )")
+    .eq("subject_id", data.subject.id);
+  if (aliasErr) throw new Error(`Subject alias lookup failed: ${aliasErr.message}`);
+  return { ...data.subject, subject_alias: aliases ?? [] } as any;
+}
+
+async function linkSubjectBranch(supabase: any, subjectId: string, branchId: string, source: string) {
+  const { error } = await supabase
+    .from("subject_branch")
+    .upsert({ subject_id: subjectId, branch_id: branchId, source }, { onConflict: "subject_id,branch_id", ignoreDuplicates: true });
+  if (error) log(`WARNING: could not link subject_branch (${error.message}) — non-fatal`);
+}
+
 async function createSubjectByCode(
   supabase: any,
   universityId: string,
@@ -1462,6 +1533,7 @@ function pickBestAlias(aliases: any[], schemeId: string, semester: number | null
 async function ensureSubjectAlias(
   supabase: any,
   subject: any,
+  code: string | null,
   schemeId: string,
   semester: number | null,
   extractedFullName: string,
@@ -1492,6 +1564,19 @@ async function ensureSubjectAlias(
         `Consider adding an exact subject_alias.`
       );
     }
+    if (code && !best.code) {
+      const { data: patched } = await supabase
+        .from("subject_alias")
+        .update({ code })
+        .eq("id", best.id)
+        .is("code", null)
+        .select("id, code")
+        .maybeSingle();
+      if (patched?.code) {
+        actions.push(`Set subject_alias.code=${code} on subject_alias id=${best.id}`);
+        best.code = code;
+      }
+    }
     return { alias: best, actions, wasCreated: false };
   }
 
@@ -1509,8 +1594,9 @@ async function ensureSubjectAlias(
       scheme_id: schemeId,
       full_name: extractedFullName,
       semester: semester ?? null,
+      code,
     })
-    .select("id, full_name, semester")
+    .select("id, full_name, semester, code")
     .single();
   if (error) throw new Error(`Auto-create subject_alias failed: ${error.message}`);
 
@@ -1741,7 +1827,7 @@ async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMe
 // Process a single storage webhook payload (one paper).
 // Throws on hard failures so the caller can retry once.
 // ============================================================
-async function processPaperUpload(supabase: any, body: any): Promise<Response> {
+async function processPaperUpload(supabase: any, body: any, asyncParseFlag = false): Promise<Response> {
   const record = body.record ?? body;
   const fullPath: string | undefined = record?.name;
   const bucket: string | undefined = record?.bucket_id;
@@ -1796,7 +1882,8 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   const metadata = await extractMetadataFromPdf(pdfBytes);
   log(`Gemini extracted: ${JSON.stringify(metadata)}`);
 
-  const semester = parseSemester(metadata.semester);
+  // Header wins; the v2 path segment .../<SEMESTER>/<CODE>/ is a fallback.
+  const semester = parseSemester(metadata.semester) ?? parsedPath.semester_hint;
   const session = parseSessionToken(metadata.session);
   const geminiYear = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
   // Guards against "Dec.2025/Jan.2026" resolving to the wrong calendar
@@ -1840,9 +1927,23 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   }
 
   // ── STEP 7: Resolve subject — validate BEFORE any auto-create ─
-  const { subject: existingSubject, canonicalName } = await lookupSubjectByCode(
+  const codeForLookup = normalizeSubjectCode(printedSubjectCode) ?? normalizeSubjectCode(subject_code);
+  const perBranch = await lookupSubjectByCode(
     supabase, branchId, program_code, branch_code, semester, subject_code
   );
+  const canonicalName = perBranch.canonicalName;
+  let existingSubject: any = perBranch.subject;
+  // v2: fall back to the shared (scheme, code) subject taught in other branches.
+  if (!existingSubject && codeForLookup) {
+    const common = await lookupCommonSubjectByCode(supabase, schemeId, codeForLookup);
+    if (common) {
+      existingSubject = common;
+      bootstrapActions.push(
+        `Using common subject_id=${common.id} (${common.full_name}) for branch ${branch_code} via code ${codeForLookup}`
+      );
+      log(`Resolved COMMON subject_id=${common.id} (${common.full_name}) by code ${codeForLookup}`);
+    }
+  }
 
   if (existingSubject) {
     log(`Resolved subject_id=${existingSubject.id} (${existingSubject.canonical_name} / ${existingSubject.full_name})`);
@@ -1881,6 +1982,8 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
     log(`Bootstrapped subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
   }
 
+  await linkSubjectBranch(supabase, subject.id, branchId, existingSubject === perBranch.subject ? "legacy" : "code");
+
   // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
   // Captured BEFORE ensureSubjectAlias runs, since a brand-new subject
   // (bootstrapped moments ago in STEP 7) having zero prior aliases is
@@ -1893,7 +1996,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   );
 
   const { alias: activeAlias, actions: aliasActions, wasCreated: aliasWasCreated } = await ensureSubjectAlias(
-    supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name, schemeResolved
+    supabase, subject, codeForLookup, schemeId, semester, metadata.subject_name ?? subject.full_name, schemeResolved
   );
   bootstrapActions.push(...aliasActions);
   log(`Resolved subject_alias_id=${activeAlias.id} (semester=${activeAlias.semester})`);
@@ -1937,6 +2040,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       file_name: fileName,
       storage_path: fullPath, // full bucket-relative path — see migration notes
       printed_subject_code: printedSubjectCode,
+      file_hash: await sha256Hex(pdfBytes),
       processing_status: "pending",
     })
     .select("id")
@@ -2046,6 +2150,31 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // path itself — that reconstruction is almost certainly the
   // cause of "Download failed: Object not found" seen in
   // production logs after this folder-structure migration.
+  const asyncParse = reqHeaderFlag(asyncParseFlag, "x-async-parse");
+  if (asyncParse) {
+    // Admin batch import: fire and forget, keep the worker alive with waitUntil.
+    const parseFetch = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
+      body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
+    }).then(async (r) => log(`[async] parse-question-paper responded ${r.status}`))
+      .catch((e) => log(`[async] parse trigger failed: ${(e as Error).message}`));
+    // deno-lint-ignore no-explicit-any
+    const rt: any = (globalThis as any).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(parseFetch);
+    log(`Created question_paper id=${newPaper.id}; parse running in background`);
+    return finishUpload({
+      success: true,
+      async: true,
+      file_path: fullPath,
+      paper_id: newPaper.id,
+      extracted_metadata: metadata,
+    });
+  }
+
   const triggerResp = await fetch(
     `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
     {
@@ -2159,7 +2288,7 @@ Deno.serve(async (req) => {
         await sleep(PAPER_GAP_MS);
       }
 
-      const response = await processPaperUpload(supabase, body);
+      const response = await processPaperUpload(supabase, body, req.headers.get("x-async-parse") === "1");
 
       // Pace sequential uploads: wait 5s after each paper is handled
       // (success or intentional skip) before returning to the caller.

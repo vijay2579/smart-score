@@ -76,6 +76,16 @@ function AppearanceHistory({ question, appearances, isFetching }) {
                 {appearance.scheme_year != null && (
                   <span className="question-card__history-chip">{appearance.scheme_year} scheme</span>
                 )}
+                {appearance.question_paper?.exam_variant &&
+                  appearance.question_paper.exam_variant !== "REGULAR" && (
+                    <span className="question-card__history-chip">
+                      {appearance.question_paper.exam_variant === "MAKEUP"
+                        ? "Make-up"
+                        : appearance.question_paper.exam_variant === "SUPPLEMENTARY"
+                          ? "Supplementary"
+                          : appearance.question_paper.exam_variant}
+                    </span>
+                  )}
                 {question.marks != null && (
                   <span className="question-card__history-chip">{question.marks} marks</span>
                 )}

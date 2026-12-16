@@ -480,7 +480,7 @@ type QuestionContent = {
   instruction: string | null;
   sub_parts: { label: string; text: string; marks: number | null }[];
   tables: { label: string | null; headers: string[]; rows: string[][] }[];
-  images: { url: string; alt?: string; type?: string; hash?: string }[];
+  images: { url: string; alt?: string; type?: string; hash?: string; phash?: string }[];
   visuals: VisualMeta[];
 };
 
@@ -742,19 +742,15 @@ function tablesTextFor(content: QuestionContent): string {
     .join("\n\n");
 }
 
-// Full question wording + table/image descriptors for semantic dedup.
+// Semantic-dedup text: QUESTION WORDING + TABLES ONLY.
+// Images are deliberately excluded: their sha256, Gemini's `alt` text
+// and the visual descriptions change from scan to scan, which used to
+// make identical image-bearing questions embed differently and never
+// match. Media equivalence is handled separately (perceptual hash in
+// media_fingerprint_match on the DB side).
 function embeddingTextFor(content: QuestionContent): string {
-  const parts = [
-    flattenContent(content),
-    tablesTextFor(content),
-    ...content.images.map((image) =>
-      [image.hash ? `hash:${image.hash}` : null, image.type, image.alt].filter(Boolean).join(": "),
-    ),
-    ...content.visuals.map((visual) =>
-      [visual.type, visual.description].filter(Boolean).join(": "),
-    ),
-  ].filter((part) => part && part.trim());
-
+  const parts = [flattenContent(content), tablesTextFor(content)]
+    .filter((part) => part && part.trim());
   return parts.join("\n").trim();
 }
 
@@ -770,6 +766,30 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// 64-bit difference hash (dHash) of a PNG: resize to 9x8 and compare luminance,
+// compare horizontal neighbours. Tolerant of scan noise / re-rendering,
+// which exact sha256 is not.
+async function dHashHex(pngBytes: Uint8Array): Promise<string | null> {
+  try {
+    const { Image } = await import("npm:imagescript@3.20.6");
+    const img = await Image.decode(pngBytes);
+    const small = img.resize(9, 8);
+    const lum = (c: number) => 0.299 * ((c >>> 24) & 255) + 0.587 * ((c >>> 16) & 255) + 0.114 * ((c >>> 8) & 255); // packed RGBA int
+    let bits = 0n;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const l = small.getPixelAt(x + 1, y); // 0-indexed in imagescript 3.x
+        const r = small.getPixelAt(x, y);
+        bits = (bits << 1n) | ((lum(l) > lum(r)) ? 1n : 0n);
+      }
+    }
+    return bits.toString(16).padStart(16, "0");
+  } catch (err) {
+    log(`WARNING: dHash failed (${(err as Error).message})`);
+    return null;
+  }
 }
 
 // VTU scans often carry owner-password encryption (print/copy lock) with no
@@ -874,7 +894,7 @@ async function tryRenderPagePng(pdfBytes: Uint8Array, pageNumber: number): Promi
 
 async function cropPngWithBox2d(pngBytes: Uint8Array, box2d: number[]): Promise<Uint8Array | null> {
   try {
-    const { Image } = await import("npm:@imagescript/imagescript");
+    const { Image } = await import("npm:imagescript@3.20.6");
     const image = await Image.decode(pngBytes);
     const [ymin, xmin, ymax, xmax] = expandBox2d(box2d);
     const x = Math.floor((xmin / 1000) * image.width);
@@ -940,11 +960,13 @@ async function attachExtractedVisualImages(
 
       const { data: urlData } = supabase.storage.from(QUESTION_IMAGES_BUCKET).getPublicUrl(path);
       const hash = await sha256Hex(cropped);
+      const phash = await dHashHex(cropped);
       content.images.push({
         url: urlData.publicUrl,
         alt: visual.description ?? visualLabel(visual.type),
         type: visual.type,
         hash,
+        ...(phash ? { phash } : {}),
       });
       uploadedCount += 1;
     }

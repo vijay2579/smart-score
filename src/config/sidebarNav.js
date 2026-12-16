@@ -71,6 +71,7 @@ export const ADMIN_COMMERCE_NAV_ITEMS = [
 export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminPaperPredictions, label: "Paper predictions", icon: PredictIcon },
   { to: ROUTES.adminAiTools, label: "AI reports", icon: TargetIcon },
+  { to: ROUTES.adminImportPapers, label: "Import papers", icon: PaperIcon },
   { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
   { to: ROUTES.adminPaperContributions, label: "Student uploads", icon: PaperIcon },
 ];
