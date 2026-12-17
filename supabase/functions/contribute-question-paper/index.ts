@@ -224,10 +224,30 @@ async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
   return parseMetadata(parseHeaderResponse(text));
 }
 
+/** Store the uploaded PDF once per request. Upsert so a retry of the same
+ *  request simply replaces it. */
+async function storeFile(db: ReturnType<typeof createClient>, uploaderId: string, requestId: string, bytes: Uint8Array) {
+  const storagePath = `${uploaderId}/${requestId}.pdf`;
+  const { error } = await db.storage.from(BUCKET).upload(storagePath, new Blob([bytes], { type: "application/pdf" }), {
+	contentType: "application/pdf", cacheControl: "3600", upsert: true,
+  });
+  if (error) throw new HttpError(500, "Could not securely upload your paper. Please try again.");
+  return storagePath;
+}
+
+/** The duplicate branch of finalize_student_paper_contribution leaves
+ *  storage_path NULL; attach the stored file afterwards. */
+async function attachFileToContribution(db: ReturnType<typeof createClient>, uploaderId: string, requestId: string, storagePath: string) {
+  const { error } = await db.from("student_paper_contribution").update({ storage_path: storagePath })
+	.eq("uploader_id", uploaderId).eq("idempotency_key", requestId);
+  if (error) console.error("Could not attach stored file to contribution", error.message);
+}
+
 async function recordFailure(db: ReturnType<typeof createClient>, params: {
   uploaderId: string; requestId: string; aliasId: string | null; branchId: string; schemeId: string;
   semester: number; customSubjectName: string | null; fileName: string;
   fileHash: string; metadata: HeaderMetadata | Record<string, never>; message: string;
+  storagePath?: string | null;
 }) {
   const failure = {
 	subject_alias_id: params.aliasId,
@@ -236,7 +256,8 @@ async function recordFailure(db: ReturnType<typeof createClient>, params: {
 	semester: params.semester,
 	custom_subject_name: params.customSubjectName,
 	file_name: params.fileName.slice(0, 255),
-	storage_path: null,
+    // The PDF is always stored, so an admin can review/delete failed submissions too.
+    storage_path: params.storagePath ?? null,
 	file_hash: params.fileHash,
 	extracted_metadata: params.metadata,
 	status: "failed",
@@ -379,6 +400,11 @@ Deno.serve(async (req) => {
 	if (previous?.file_hash && previous.file_hash !== fileHash) throw new HttpError(409, "Choose the same PDF to retry this upload request.");
 	if (previous && previous.status !== "failed") return jsonResponse({ status: previous.status, creditsAwarded: previous.credits_awarded, replay: true });
 
+	// Store the PDF up front: accepted, pending, duplicate AND failed
+	// submissions all keep their file for admin review / deletion.
+	storagePath = await storeFile(db, uploaderId, requestId, bytes);
+	uploaded = true;
+
 	let exactContribution = null;
 	if (aliasId) {
 	  const { data, error: hashError } = await db.from("student_paper_contribution").select("id")
@@ -399,7 +425,7 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: storagePath,
 	p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
@@ -407,6 +433,7 @@ Deno.serve(async (req) => {
 		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
 	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 
@@ -481,7 +508,7 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: storagePath,
 	p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
@@ -489,19 +516,10 @@ Deno.serve(async (req) => {
 		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
 	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 
-	storagePath = `${uploaderId}/${requestId}.pdf`;
-	if (previous) {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) throw new HttpError(500, "Could not prepare your upload retry. Please try again.");
-	}
-	const { error: uploadError } = await db.storage.from(BUCKET).upload(storagePath, new Blob([bytes], { type: "application/pdf" }), {
-	  contentType: "application/pdf", cacheControl: "3600", upsert: false,
-	});
-	if (uploadError) throw new HttpError(500, "Could not securely upload your paper. Please try again.");
-	uploaded = true;
 
 	const { data: result, error: finalizeError } = await db.rpc("finalize_student_paper_contribution", {
 	  p_uploader_id: uploaderId,
@@ -525,9 +543,7 @@ Deno.serve(async (req) => {
   }
 
   if (result.status === "duplicate") {
-	const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) console.error("Could not remove duplicate student paper upload", cleanupError.message);
-	  uploaded = false;
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 	if (result.status === "pending") {
@@ -536,14 +552,11 @@ Deno.serve(async (req) => {
 	return jsonResponse({ status: "accepted", creditsAwarded: Number(result.credits_awarded), balance: Number(result.balance), replay: Boolean(result.idempotent_replay) });
   } catch (error) {
 	const message = error instanceof Error ? error.message : "Paper upload failed. Please try again.";
-	if (uploaded && storagePath) {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) console.error("Could not remove incomplete student paper upload", cleanupError.message);
-	}
+	// The stored PDF is kept on failure too (admin can review/delete it).
 	if (fileHash && branchId && schemeId && selectedSemester) {
 	  await recordFailure(db, {
 		uploaderId, requestId, aliasId: aliasId || null, branchId, schemeId, semester: selectedSemester,
-		customSubjectName, fileName, fileHash, metadata, message,
+		customSubjectName, fileName, fileHash, metadata, message, storagePath,
 	  });
 	}
 	const status = error instanceof HttpError ? error.status : 500;

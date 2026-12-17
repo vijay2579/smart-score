@@ -179,6 +179,15 @@ export function buildContributionEndpoints(builder) {
 		: [],
 	}),
 
+	deletePaperContribution: builder.mutation({
+	  async queryFn(contributionId) {
+		const { data, error } = await supabase.rpc("admin_delete_student_paper_contribution", { p_id: contributionId });
+		if (error) return { error: { message: error.message, status: 403 } };
+		return { data };
+	  },
+	  invalidatesTags: [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }],
+	}),
+
 	getAdminPaperContributions: builder.query({
 	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all" } = {}) {
 		let request = supabase.from("student_paper_contribution").select(`

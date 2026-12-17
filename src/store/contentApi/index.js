@@ -135,6 +135,7 @@ export const {
   useGetContributionAvailablePapersQuery,
   useContributeQuestionPaperMutation,
   useModeratePaperContributionMutation,
+  useDeletePaperContributionMutation,
   useGetAdminPaperContributionsQuery,
   useGetPaperContributionSettingsQuery,
   useSavePaperContributionSettingsMutation,

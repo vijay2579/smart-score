@@ -1,8 +1,9 @@
 import { useState } from "react";
 import AppButton from "../../components/core/AppButton";
+import ConfirmDialog from "../../components/core/ConfirmDialog";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
-import { useGetAdminPaperContributionsQuery, useModeratePaperContributionMutation } from "../../store/contentApi";
+import { useDeletePaperContributionMutation, useGetAdminPaperContributionsQuery, useModeratePaperContributionMutation } from "../../store/contentApi";
 import { supabase } from "../../utils/supabase";
 
 const PAGE_SIZE = 20;
@@ -44,10 +45,12 @@ export default function AdminPaperContributionsPage() {
   const [status, setStatus] = useState("all");
   const { data, isLoading, isError, isFetching } = useGetAdminPaperContributionsQuery({ page, pageSize: PAGE_SIZE, search, status });
   const [moderateContribution, { isLoading: isModerating }] = useModeratePaperContributionMutation();
+  const [deleteContribution, { isLoading: isDeleting }] = useDeletePaperContributionMutation();
+  const [confirmRow, setConfirmRow] = useState(null);
   const rows = data?.rows ?? [];
   const pageCount = Math.max(1, Math.ceil((data?.totalCount ?? 0) / PAGE_SIZE));
   async function downloadPaper(row) {
-	if (!row.storage_path || !["accepted", "pending", "rejected"].includes(row.status)) {
+	if (!row.storage_path) {
 	  showToast("This contribution does not have a downloadable file.", { type: "error" });
 	  return;
 	}
@@ -78,6 +81,17 @@ export default function AdminPaperContributionsPage() {
 	  }
 	} catch (error) {
 	  showToast(error?.data?.message || error?.message || "Could not update the paper review.", { type: "error" });
+	}
+  }
+
+  async function confirmDelete() {
+	if (!confirmRow) return;
+	try {
+	  await deleteContribution(confirmRow.id).unwrap();
+	  showToast("Contribution and its stored PDF were deleted.", { type: "success" });
+	  setConfirmRow(null);
+	} catch (error) {
+	  showToast(error?.data?.message || error?.message || "Could not delete this contribution.", { type: "error" });
 	}
   }
 
@@ -122,7 +136,8 @@ export default function AdminPaperContributionsPage() {
 					{row.status === "failed" && row.failure_detail && <p className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700">{row.failure_detail}</p>}
 				  </div>
 				  <div className="flex flex-wrap gap-2">
-					{["accepted", "pending", "rejected"].includes(row.status) && row.storage_path && <AppButton size="xs" variant="outline" onClick={() => downloadPaper(row)}>Download PDF</AppButton>}
+					{row.storage_path && <AppButton size="xs" variant="outline" onClick={() => downloadPaper(row)}>Download PDF</AppButton>}
+					<AppButton size="xs" variant="outline" className="!text-red-600" onClick={() => setConfirmRow(row)} disabled={isDeleting}>Delete</AppButton>
 					{row.status === "pending" && <>
 					  <AppButton size="xs" onClick={() => reviewContribution(row, "approve")} disabled={isModerating}>Approve for processing</AppButton>
 					  <AppButton size="xs" variant="outline" onClick={() => reviewContribution(row, "reject")} disabled={isModerating}>Reject</AppButton>
@@ -138,6 +153,17 @@ export default function AdminPaperContributionsPage() {
 		  <div className="flex gap-2"><AppButton size="xs" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</AppButton><AppButton size="xs" variant="outline" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</AppButton></div>
 		</div>
 	  </div>
+	  {confirmRow && (
+		<ConfirmDialog
+		  title="Delete this contribution?"
+		  message={`"${confirmRow.file_name}" and its stored PDF will be permanently deleted. This cannot be undone.`}
+		  confirmLabel="Delete"
+		  danger
+		  loading={isDeleting}
+		  onConfirm={confirmDelete}
+		  onCancel={() => !isDeleting && setConfirmRow(null)}
+		/>
+	  )}
 	</div>
   );
 }
