@@ -36,7 +36,6 @@ export default function PaperViewer({ paperId, paper, subject }) {
   if (appearances.length === 0) return <div className={EMPTY_STATE}>No questions recorded for this paper yet.</div>;
 
   const programLine = [profile?.program?.name, profile?.branch?.name].filter(Boolean).join(" — ");
-  const universityName = profile?.university?.short_name || profile?.university?.name;
   const groups = groupPaperQuestions(appearances);
   const allItems = groups.flatMap((group) => group.items);
   const visibleItems = hasAccess ? allItems : allItems.slice(0, freeQuestionsPerSection);
@@ -48,9 +47,6 @@ export default function PaperViewer({ paperId, paper, subject }) {
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-5 font-serif">
         <div className="text-center">
-          {universityName && (
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{universityName}</p>
-          )}
           <h2 className="mt-1 text-lg font-bold text-slate-900">
             {subject?.full_name || subject?.canonical_name}
           </h2>
