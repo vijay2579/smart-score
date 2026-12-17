@@ -1109,14 +1109,25 @@ function sanitizeFigurePathSegment(raw: string): string {
 type PageBitmap = { width: number; height: number; data: Uint8Array };
 
 let pdfiumLibraryPromise: Promise<any> | null = null;
+// Parsing the PDF with PDFium is the CPU-heavy part of figure cropping; keep one
+// document alive for the whole invocation instead of re-parsing per page.
+let pdfiumDocPromise: Promise<any> | null = null;
+
+export async function releasePageDoc(): Promise<void> {
+  const pending = pdfiumDocPromise;
+  pdfiumDocPromise = null;
+  if (!pending) return;
+  try { (await pending).destroy(); } catch { /* already gone */ }
+}
 
 async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promise<PageBitmap | null> {
   try {
     const { PDFiumLibrary } = await import("npm:@hyzyla/pdfium@3.0.1");
     if (!pdfiumLibraryPromise) pdfiumLibraryPromise = PDFiumLibrary.init();
     const library = await pdfiumLibraryPromise;
-    const doc = await library.loadDocument(pdfBytes);
-    try {
+    if (!pdfiumDocPromise) pdfiumDocPromise = library.loadDocument(pdfBytes);
+    const doc = await pdfiumDocPromise;
+    {
       // PDFium pages are 0-based; our pageNumber is 1-based (same as the
       // per-page PDFs fed to Gemini). Using pageNumber here shifted every
       // diagram crop to the next page.
@@ -1124,7 +1135,7 @@ async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promi
       try {
         let bitmap: PageBitmap | null = null;
         await page.render({
-          scale: 2.0,
+          scale: 1.5,
           render: (opts: { data: Uint8Array; width: number; height: number }) => {
             if (opts.width * opts.height * 4 > MAX_PAGE_BITMAP_BYTES) {
               throw new Error("PDF page exceeded the rendering-memory limit");
@@ -1137,8 +1148,6 @@ async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promi
       } finally {
         page.close?.();
       }
-    } finally {
-      doc.destroy();
     }
   } catch (err) {
     log(`WARNING: PDFium page render failed for page ${pageNumber}: ${(err as Error).message.slice(0, 200)}`);
@@ -2486,7 +2495,11 @@ async function processQuestionPaper(
     if (reused > 0) log(`Reused ${reused} prior embedding(s) to avoid duplicate question rows on reprocessing`);
   }
 
-  await attachExtractedVisualImages(supabase, paper_id, pdfBytes, questions, normalizedContents);
+  try {
+    await attachExtractedVisualImages(supabase, paper_id, pdfBytes, questions, normalizedContents);
+  } finally {
+    await releasePageDoc();
+  }
   const embeddedCount = embeddings.filter((e) => e !== null).length;
   log(`Embeddings generated for ${embeddedCount}/${questions.length} questions`);
 

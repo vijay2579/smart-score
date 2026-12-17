@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import SchemeChips from "../../components/core/SchemeChips";
 import AdminPagination from "../../components/admin/AdminPagination";
 import { AdminDateFilter, AdminFilterChip } from "../../components/admin/adminListUi";
 import AdminSearchInput, { ADMIN_PAGE_SIZE, useAdminPageReset } from "../../components/admin/adminTableUtils";
@@ -623,6 +624,13 @@ export default function AdminPaperIssuesPage() {
                 }
               />
             ) : null}
+
+            <SchemeChips
+              label="Scheme"
+              value={selectedSchemeIds.length === 1 ? String(schemes.find((sc) => sc.id === selectedSchemeIds[0])?.year_start ?? "") : ""}
+              onChange={(year) => resetToFirstPage(setSelectedSchemeIds)(year ? schemes.filter((sc) => String(sc.year_start) === year).map((sc) => sc.id) : [])}
+              options={[...new Set(schemes.map((sc) => sc.year_start))].sort((a, b) => b - a).map((y) => ({ value: String(y), label: `${y}` }))}
+            />
 
             <MultiSelectFilter
               label="Scheme"

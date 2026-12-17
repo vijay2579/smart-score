@@ -121,6 +121,13 @@ export const CoinIcon = strokeIcon(
   "CoinIcon",
 );
 
+export const ActivityIcon = strokeIcon(
+  <>
+    <path d="M3 12h4l3-7 4 14 3-7h4" />
+  </>,
+  "ActivityIcon",
+);
+
 export const UsersIcon = strokeIcon(
   <>
     <circle cx="9" cy="8" r="3.5" />

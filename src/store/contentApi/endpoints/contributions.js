@@ -189,7 +189,7 @@ export function buildContributionEndpoints(builder) {
 	}),
 
 	getAdminPaperContributions: builder.query({
-	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all" } = {}) {
+	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all", scheme = "all" } = {}) {
 		let request = supabase.from("student_paper_contribution").select(`
 		  id,uploader_id,idempotency_key,subject_alias_id,branch_id,scheme_id,semester,custom_subject_name,year,session,exam_variant,file_name,storage_path,file_hash,
 		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,
@@ -198,6 +198,7 @@ export function buildContributionEndpoints(builder) {
 		  uploader:uploader_id(full_name,first_name,last_name)
 		`).order("created_at", { ascending: false }).limit(2000);
 		if (status !== "all") request = request.eq("status", status);
+if (scheme && scheme !== "all") request = request.eq("scheme_id", scheme);
 		const { data, error } = await request;
 		if (error) return { error };
 		const query = search.trim().toLowerCase();

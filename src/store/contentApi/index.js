@@ -11,6 +11,7 @@ import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
 import { buildVtuResultsEndpoints } from "./endpoints/vtuResults";
 import { buildContributionEndpoints } from "./endpoints/contributions";
+import { buildVtuSyllabusEndpoints } from "./endpoints/vtuSyllabus";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
@@ -35,10 +36,13 @@ export const contentApi = createApi({
     ...buildPaymentQueryEndpoints(builder),
     ...buildVtuResultsEndpoints(builder),
     ...buildContributionEndpoints(builder),
+    ...buildVtuSyllabusEndpoints(builder),
   }),
 });
 
 export const {
+  useGetVtuSyllabusListQuery,
+  useGetVtuSyllabusContentQuery,
   useLazyGetSubjectOptionsQuery,
   useGetSubjectSemesterOptionsQuery,
   useGetDashboardOverviewQuery,
@@ -119,6 +123,8 @@ export const {
   useClearAllAdminPredictionReportsMutation,
   useGetAdminModelPaperCandidatesQuery,
   useGetAdminInsightsOverviewQuery,
+  useGetAdminUserActivityQuery,
+  useGetAdminUserActivityTimelineQuery,
   useGetMyResultUsnQuery,
   useLookupStudentResultQuery,
   useLazyLookupStudentResultQuery,

@@ -53,6 +53,8 @@ const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
 const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
+const AdminPaperCoveragePage = lazy(() => import("./pages/admin/AdminPaperCoveragePage"));
+const AdminUserActivityPage = lazy(() => import("./pages/admin/AdminUserActivityPage"));
 const AdminPaperContributionsPage = lazy(() => import("./pages/admin/AdminPaperContributionsPage"));
 const AdminImportPapersPage = lazy(() => import("./pages/admin/AdminImportPapersPage"));
 const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
@@ -296,6 +298,14 @@ function AppRoutes() {
               }
             />
             <Route
+              path={ROUTES.adminPaperCoverage}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminPaperCoveragePage />
+                </Suspense>
+              }
+            />
+            <Route
               path={ROUTES.adminImportPapers}
               element={
                 <Suspense fallback={<LoadingScreen />}>
@@ -316,6 +326,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminSecurityEventsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminUserActivity}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminUserActivityPage />
                 </Suspense>
               }
             />

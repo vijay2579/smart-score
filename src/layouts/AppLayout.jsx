@@ -7,6 +7,7 @@ import AppRatingPrompt from "../components/core/AppRatingPrompt";
 import DonateWidget from "../components/core/DonateWidget";
 import StudentPaperContributionWidget from "../components/core/StudentPaperContributionWidget";
 import useAppRatingPrompt from "../hooks/useAppRatingPrompt";
+import useActivityTracker from "../hooks/useActivityTracker";
 import useSidebarCollapsed from "../hooks/useSidebarCollapsed";
 import { useAuth } from "../context/AuthContext";
 import { useOnboardingTour } from "../context/OnboardingTourContext";
@@ -36,6 +37,7 @@ export default function AppLayout() {
   const profileComplete = isDetailsComplete(profile);
   const { visible: ratingPromptVisible, dismiss: dismissRatingPrompt, closeAfterSubmit: closeRatingAfterSubmit } =
     useAppRatingPrompt();
+  useActivityTracker(user?.id ?? null);
 
   useEffect(() => {
     registerSidebarOpener(() => setSidebarOpen(true));

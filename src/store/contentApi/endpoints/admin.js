@@ -1133,5 +1133,39 @@ export function buildAdminEndpoints(builder) {
       },
       providesTags: [{ type: "AdminInsights", id: "OVERVIEW" }],
     }),
+
+    // Admin → User activity: overview KPIs, per-user aggregates and
+    // top pages for the selected window / device type.
+    getAdminUserActivity: builder.query({
+      async queryFn({ days = 7, device = null, includeAdmin = false } = {}) {
+        const { data, error } = await supabase.rpc("admin_get_user_activity", {
+          p_days: days,
+          p_device: device || null,
+          p_include_admin: Boolean(includeAdmin),
+        });
+        if (error) return { error };
+        return {
+          data: {
+            overview: data?.overview ?? {},
+            users: Array.isArray(data?.users) ? data.users : [],
+            topPages: Array.isArray(data?.top_pages) ? data.top_pages : [],
+          },
+        };
+      },
+      providesTags: [{ type: "UserActivity", id: "LIST" }],
+    }),
+
+    getAdminUserActivityTimeline: builder.query({
+      async queryFn({ userId, days = 30 } = {}) {
+        if (!userId) return { data: [] };
+        const { data, error } = await supabase.rpc("admin_get_user_activity_timeline", {
+          p_user_id: userId,
+          p_days: days,
+        });
+        if (error) return { error };
+        return { data: Array.isArray(data) ? data : [] };
+      },
+      providesTags: (result, error, arg) => [{ type: "UserActivity", id: `TL-${arg?.userId}` }],
+    }),
   };
 }

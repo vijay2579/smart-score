@@ -30,6 +30,7 @@ import {
   TargetIcon,
   TopicIcon,
   UsersIcon,
+  ActivityIcon,
 } from "../components/icons/sidebar";
 
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
@@ -73,11 +74,13 @@ export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminAiTools, label: "AI reports", icon: TargetIcon },
   { to: ROUTES.adminImportPapers, label: "Import papers", icon: PaperIcon },
   { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
+  { to: ROUTES.adminPaperCoverage, label: "Paper coverage", icon: TargetIcon },
   { to: ROUTES.adminPaperContributions, label: "Student uploads", icon: PaperIcon },
 ];
 
 export const ADMIN_PEOPLE_NAV_ITEMS = [
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+  { to: ROUTES.adminUserActivity, label: "User activity", icon: ActivityIcon },
   { to: ROUTES.adminSecurityEvents, label: "Security activity", icon: ShieldIcon },
 ];
 

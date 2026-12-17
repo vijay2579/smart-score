@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import SchemeChips from "../../components/core/SchemeChips";
 import AppButton from "../../components/core/AppButton";
 import ConfirmDialog from "../../components/core/ConfirmDialog";
 import Loader from "../../components/core/Loader";
@@ -43,7 +44,18 @@ export default function AdminPaperContributionsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const { data, isLoading, isError, isFetching } = useGetAdminPaperContributionsQuery({ page, pageSize: PAGE_SIZE, search, status });
+  const [scheme, setScheme] = useState("all");
+  const { data, isLoading, isError, isFetching } = useGetAdminPaperContributionsQuery({ page, pageSize: PAGE_SIZE, search, status, scheme });
+  const [schemeChoices, setSchemeChoices] = useState([]);
+  useEffect(() => {
+const found = new Map();
+for (const row of data?.rows ?? []) if (row.scheme?.name && row.scheme_id) found.set(row.scheme_id, row.scheme.name);
+if (found.size) setSchemeChoices((prev) => {
+  const merged = new Map(prev.map((s) => [s.value, s.label]));
+  for (const [id, name] of found) merged.set(id, name);
+  return [...merged].map(([value, label]) => ({ value, label: label.replace(/\s*Scheme\s*$/i, "") + " Scheme" }));
+});
+  }, [data]);
   const [moderateContribution, { isLoading: isModerating }] = useModeratePaperContributionMutation();
   const [deleteContribution, { isLoading: isDeleting }] = useDeletePaperContributionMutation();
   const [confirmRow, setConfirmRow] = useState(null);
@@ -118,6 +130,7 @@ export default function AdminPaperContributionsPage() {
 			<option value="all">All statuses</option><option value="pending">Needs review</option><option value="accepted">Approved</option><option value="duplicate">Duplicate</option><option value="rejected">Rejected</option><option value="failed">Failed</option>
 		  </select>
 		</div>
+		<SchemeChips className="mb-3" value={scheme} onChange={(next) => updateFilter(setScheme, next)} options={schemeChoices} />
 		{isFetching && <p className="mb-2 text-xs text-slate-500" role="status">Updating results…</p>}
 		{!rows.length ? <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No student contributions match this filter.</div> : (
 		  <div className="space-y-2">

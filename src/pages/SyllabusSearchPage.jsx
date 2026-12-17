@@ -34,6 +34,8 @@ import {
   FORM_INPUT,
 } from "../styles/ui";
 import SyllabusSearchCreditsPanel from "../components/syllabus/SyllabusSearchCreditsPanel";
+import VtuSyllabusPicker from "../components/syllabus/VtuSyllabusPicker";
+import { cutAtBoundary } from "../utils/vtuSyllabusText";
 import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
 import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
 import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
@@ -67,6 +69,7 @@ export default function SyllabusSearchPage() {
   const reportContainerRef = useRef(null);
   const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
   const [showBuyCredits, setShowBuyCredits] = useState(false);
+  const [showSyllabusPicker, setShowSyllabusPicker] = useState(false);
   const [searchBySyllabus, { isLoading, error }] =
     useSearchBySyllabusMutation();
   const { setPageFilterPool, clearAll: clearFilters, selectedMarks, selectedTopics, selectedTypes, selectedAppearances } =
@@ -328,9 +331,20 @@ export default function SyllabusSearchPage() {
               </p>
             </div>
 
-            <label className="syllabus-search__label" htmlFor="syllabus-paste">
-              Syllabus content
-            </label>
+            <div className="flex items-center justify-between gap-3">
+              <label className="syllabus-search__label" htmlFor="syllabus-paste">
+                Syllabus content
+              </label>
+              {subject && (
+                <button
+                  type="button"
+                  onClick={() => setShowSyllabusPicker(true)}
+                  className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 active:bg-indigo-100"
+                >
+                  Load VTU syllabus
+                </button>
+              )}
+            </div>
 
             {subject && (
               <div className="syllabus-search__paper-count" role="status" aria-live="polite">
@@ -549,6 +563,25 @@ export default function SyllabusSearchPage() {
           </div>
         ) : null}
       </form>
+      {showSyllabusPicker && subject && (
+      <VtuSyllabusPicker
+        subject={subject}
+        onClose={() => setShowSyllabusPicker(false)}
+        onPick={(picked, mode) => {
+          if (mode === "append") {
+            setText((current) => {
+              const base = current.trim();
+              return cutAtBoundary(base ? `${base}\n\n${picked}` : picked, MAX_CHARS);
+            });
+            showToast("Added to syllabus box");
+            return;
+          }
+          setText(cutAtBoundary(picked, MAX_CHARS));
+          setTipEmphasis(false);
+          setShowSyllabusPicker(false);
+        }}
+      />
+      )}
       {showPaperRequirement && (
         <ConfirmDialog
           title="More previous papers needed"
