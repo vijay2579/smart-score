@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
@@ -7,7 +7,6 @@ import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
@@ -37,7 +36,7 @@ import SyllabusSearchCreditsPanel from "../components/syllabus/SyllabusSearchCre
 import VtuSyllabusPicker from "../components/syllabus/VtuSyllabusPicker";
 import { cutAtBoundary } from "../utils/vtuSyllabusText";
 import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
-import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
+import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
 const MAX_CHARS = 8_000;
@@ -144,21 +143,6 @@ export default function SyllabusSearchPage() {
     selectedAppearances.length > 0;
   const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
   const showReportSections = Boolean(result && visibleQuestions.length > 0);
-  const reportSections = useMemo(
-    () =>
-      buildReportSectionNav({
-        paywallPreview: previewLocked,
-      }),
-    [previewLocked],
-  );
-
-  const revealPaywall = useCallback(() => {
-    document.getElementById(REPORT_SECTION_IDS.paywall)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, []);
-
   const canSearch =
     Boolean(subject?.id) &&
     profileReady &&
@@ -473,12 +457,6 @@ export default function SyllabusSearchPage() {
                   ref={reportContainerRef}
                   className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
                 >
-                  <ReportSectionNav
-                    containerRef={reportContainerRef}
-                    sections={reportSections}
-                    onLockedSectionClick={previewLocked ? revealPaywall : undefined}
-                  />
-
                   <div className="report-frame--compact__frame">
                     <div className="report-frame--compact__query-wrap">
                       <SearchQueryPanel
@@ -509,11 +487,12 @@ export default function SyllabusSearchPage() {
                     )}
 
                     <QuestionSetAnalyticsReport
-                      variant="dashboard"
+                      variant="modules"
                       previewLocked={previewLocked}
                       questions={reportQuestions}
                       aiReport={result.aiReport}
                       subjectLabel={subject?.full_name || subject?.canonical_name}
+                      subjectId={subject?.id}
                       className="report-frame--compact__report"
                     />
 
@@ -524,7 +503,7 @@ export default function SyllabusSearchPage() {
                           pricing={pricing}
                           variant="preview"
                           title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
-                          description="See priority questions, coverage, and breakdown charts for this subject."
+                          description="See module-wise questions, coverage, and breakdown charts for this subject."
                         />
                       </div>
                     )}

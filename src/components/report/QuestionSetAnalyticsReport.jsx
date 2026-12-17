@@ -1,5 +1,4 @@
-import MatchedQuestionsSection from "./MatchedQuestionsSection";
-import PriorityQuestionsPanel from "./PriorityQuestionsPanel";
+import ModuleGroupedQuestionList from "./ModuleGroupedQuestionList";
 import ReportBreakdownCharts from "./ReportBreakdownCharts";
 import ReportHeroHeader from "./ReportHeroHeader";
 import useQuestionSetReportData from "./useQuestionSetReportData";
@@ -11,20 +10,33 @@ export default function QuestionSetAnalyticsReport({
   questions = [],
   aiReport = null,
   subjectLabel = "",
+  subjectId = null,
   className = "",
   variant = "full",
   previewLocked = false,
 }) {
   const isPreview = variant === "preview";
+  const isModulesOnly = variant === "modules";
   const isDashboard = variant === "dashboard";
   const enableSectionAnchors = !isPreview;
   const showFullReport = !previewLocked;
   const reportQuestions = questions.slice(0, MAX_REPORT_QUESTIONS);
-  const { analytics, priorityTiers, outlook, headline } = useQuestionSetReportData({
+  const { analytics, outlook, headline } = useQuestionSetReportData({
     questions: reportQuestions,
     aiReport,
     subjectLabel,
   });
+
+  if (isModulesOnly) {
+    return (
+      <section
+        className={`qs-report qs-report--modules-only${className ? ` ${className}` : ""}`}
+        aria-label="Questions by module"
+      >
+        <ModuleGroupedQuestionList questions={questions} subjectId={subjectId} />
+      </section>
+    );
+  }
 
   if (analytics.totalQuestions === 0) return null;
 
@@ -51,19 +63,14 @@ export default function QuestionSetAnalyticsReport({
             sectionId={enableSectionAnchors ? "report-breakdown" : undefined}
           />
 
-          {isDashboard ? (
-            <MatchedQuestionsSection
-              priorityTiers={priorityTiers}
-              questions={reportQuestions}
-              sectionId={enableSectionAnchors ? "report-priority" : undefined}
-            />
-          ) : (
-            <PriorityQuestionsPanel
-              priorityTiers={priorityTiers}
-              questions={reportQuestions}
-              sectionId={enableSectionAnchors ? "report-priority" : undefined}
-            />
-          )}
+          <section
+            id={enableSectionAnchors ? "report-priority" : undefined}
+            className="qs-report__section qs-report__section--wide"
+            aria-label="Questions by module"
+          >
+            <h3 className="qs-report__section-title">Questions by module</h3>
+            <ModuleGroupedQuestionList questions={reportQuestions} subjectId={subjectId} />
+          </section>
         </>
       )}
     </section>

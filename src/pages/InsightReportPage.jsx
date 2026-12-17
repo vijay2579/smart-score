@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
@@ -7,14 +7,13 @@ import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useDeleteMySearchInsightMutation, useGetSearchInsightByIdQuery } from "../store/contentApi";
 import { daysUntil, formatDate } from "../utils/date";
-import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
+import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/DashboardOverview.scss";
@@ -80,21 +79,6 @@ export default function InsightReportPage() {
         .join(" · ")
     : "";
 
-  const reportSections = useMemo(
-    () =>
-      buildReportSectionNav({
-        paywallPreview: previewLocked,
-      }),
-    [previewLocked],
-  );
-
-  const revealPaywall = useCallback(() => {
-    document.getElementById(REPORT_SECTION_IDS.paywall)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, []);
-
   async function handleDeleteReport() {
     try {
       await deleteMySearchInsight({ reportId }).unwrap();
@@ -142,12 +126,6 @@ export default function InsightReportPage() {
               className="dashboard-hub insights-page__report-frame report-with-section-nav report-frame--compact"
               aria-label="AI insights report"
             >
-              <ReportSectionNav
-                containerRef={reportContainerRef}
-                sections={reportSections}
-                onLockedSectionClick={previewLocked ? revealPaywall : undefined}
-              />
-
               <div className="report-frame--compact__frame">
                 <header className="dashboard-hub__intro report-frame--compact__query-wrap">
                   <SearchQueryPanel
@@ -161,11 +139,12 @@ export default function InsightReportPage() {
 
                 <div className="dashboard-hub__spotlight">
                   <QuestionSetAnalyticsReport
-                    variant="dashboard"
+                    variant="modules"
                     previewLocked={previewLocked}
                     questions={report.questions}
                     aiReport={report.aiReport}
                     subjectLabel={report.subjectName}
+                    subjectId={report.subjectId}
                     className="report-frame--compact__report"
                   />
 

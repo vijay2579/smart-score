@@ -4,9 +4,10 @@ import Loader from "./Loader";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
 import ReportQuestionList from "../report/ReportQuestionList";
+import ModuleTabsAccordion from "../report/ModuleTabsAccordion";
 import PredictionAnalysisGeneratingStatus from "../predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import usePredictionAnalysisGenerate from "../../hooks/usePredictionAnalysisGenerate";
-import { useGetPapersForSubjectQuery } from "../../store/contentApi";
+import { useGetModulePredictedQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
 import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
 import {
   buildMustPrepareQuestionsFromAnalysis,
@@ -78,10 +79,28 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
     handleGenerate,
   ]);
 
-  const questions = useMemo(
-    () => (reportReady ? buildMustPrepareQuestionsFromAnalysis(analysis) : []),
-    [reportReady, analysis],
+  const { data: moduleGroups = [] } = useGetModulePredictedQuestionsQuery(subjectId, {
+    skip: !subjectId || !reportReady,
+  });
+
+  // Prediction is capped at 8 questions per module so every module of
+  // the subject is covered. Falls back to the saved report shortlist
+  // when the per-module pool is unavailable.
+  const questions = useMemo(() => {
+    const fromModules = moduleGroups.flatMap((group) => group.questions ?? []);
+    if (fromModules.length > 0) return fromModules;
+    return reportReady ? buildMustPrepareQuestionsFromAnalysis(analysis) : [];
+  }, [reportReady, analysis, moduleGroups]);
+  const moduleGroupsForUi = useMemo(
+    () => moduleGroups.reduce((acc, group) => {
+      const prev = acc[acc.length - 1];
+      const startIndex = prev ? prev.startIndex + prev.items.length : 0;
+      acc.push({ unit: group.unit, items: group.questions, startIndex });
+      return acc;
+    }, []),
+    [moduleGroups],
   );
+  const showModules = moduleGroups.length > 0;
   const isReady = reportReady && questions.length > 0;
 
   if (!subjectId) return null;
@@ -213,9 +232,15 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
           analysisReady
           className="model-papers-section__questions"
         >
-          <div className="report-question-list-page model-papers-section__list">
-            <ReportQuestionList questions={questions} showRank hideAppearances />
-          </div>
+          {showModules ? (
+            <div className="report-question-list-page model-papers-section__list">
+              <ModuleTabsAccordion groups={moduleGroupsForUi} hideAppearances />
+            </div>
+          ) : (
+            <div className="report-question-list-page model-papers-section__list">
+              <ReportQuestionList questions={questions} showRank hideAppearances />
+            </div>
+          )}
         </PredictedExamNextSection>
       )}
     </section>
