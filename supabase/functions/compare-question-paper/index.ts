@@ -110,7 +110,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 function bytesToBase64(bytes: Uint8Array) {
   const chunks: string[] = [];
-  const chunkSize = 0x8000;
+  const chunkSize = 0x7f80; // multiple of 3 so each btoa chunk has no padding
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
 	chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)));
   }

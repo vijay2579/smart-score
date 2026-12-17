@@ -58,6 +58,11 @@
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 
+// Structured log line for Supabase function logs.
+function log(msg: unknown) {
+  console.log(typeof msg === "string" ? msg : String(msg));
+}
+
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
 // "flagged" is NON-blocking — unlike the others, the paper is still
@@ -2388,7 +2393,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     // answers 503 while busy, so retry a few times here.
     let triggerFailure = "";
     const triggerParse = async (): Promise<void> => {
-      for (let attempt = 1; attempt <= 3; attempt++) {
+      for (let attempt = 1; attempt <= 8; attempt++) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), PARSE_TRIGGER_TIMEOUT_MS);
         try {
@@ -2402,7 +2407,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
             body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
           });
           log(`[async] parse-question-paper responded ${r.status} (attempt ${attempt})`);
-          if (![429, 502, 503, 504].includes(r.status)) {
+          if (![429, 500, 502, 503, 504, 546].includes(r.status)) {
             if (!r.ok) {
               await r.body?.cancel();
               triggerFailure = `Automatic question extraction could not start (HTTP ${r.status}).`;
@@ -2424,7 +2429,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         } finally {
           clearTimeout(timer);
         }
-        await new Promise((res) => setTimeout(res, 10_000));
+        await new Promise((res) => setTimeout(res, Math.min(10_000 * attempt, 60_000)));
       }
       await recordPaperIssue(supabase, buildParseTriggerFailedIssue({
         storagePath: fullPath, questionPaperId: newPaper.id, folderSubjectName: subject.full_name,

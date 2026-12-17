@@ -228,7 +228,7 @@ export function clampVarchar(value: string, maxLength: number): string {
 
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
   let binary = "";
-  const chunkSize = 0x8000;
+  const chunkSize = 0x7f80; // multiple of 3 so each btoa chunk has no padding
   for (let i = 0; i < bytes.length; i += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
