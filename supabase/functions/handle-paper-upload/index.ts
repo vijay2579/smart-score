@@ -2153,15 +2153,28 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   const asyncParse = reqHeaderFlag(asyncParseFlag, "x-async-parse");
   if (asyncParse) {
     // Admin batch import: fire and forget, keep the worker alive with waitUntil.
-    const parseFetch = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      },
-      body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
-    }).then(async (r) => log(`[async] parse-question-paper responded ${r.status}`))
-      .catch((e) => log(`[async] parse trigger failed: ${(e as Error).message}`));
+    // parse-question-paper serialises work through a 2-slot queue and
+    // answers 503 while busy, so retry a few times here.
+    const triggerParse = async (): Promise<void> => {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
+          });
+          log(`[async] parse-question-paper responded ${r.status} (attempt ${attempt})`);
+          if (r.status !== 503) return;
+        } catch (e) {
+          log(`[async] parse trigger failed (attempt ${attempt}): ${(e as Error).message}`);
+        }
+        await new Promise((res) => setTimeout(res, 10_000));
+      }
+    };
+    const parseFetch = triggerParse();
     // deno-lint-ignore no-explicit-any
     const rt: any = (globalThis as any).EdgeRuntime;
     if (rt?.waitUntil) rt.waitUntil(parseFetch);

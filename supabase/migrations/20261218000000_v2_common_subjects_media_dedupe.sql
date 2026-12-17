@@ -257,7 +257,7 @@ BEGIN
            OR (v_cand.sim >= v_similarity_threshold
                AND media_fingerprint_match(v_cand.mf, v_incoming_media_fp)) THEN
           v_match_question_id := v_cand.id;
-          v_match_similarity := round(v_cand.sim, 4);
+          v_match_similarity := round(v_cand.sim::numeric, 4);
           EXIT;
         END IF;
       END LOOP;

@@ -818,95 +818,165 @@ function sanitizeFigurePathSegment(raw: string): string {
   return cleaned || "figure";
 }
 
-/** PDF.js 5.6+ expects newer runtime helpers missing in Supabase Edge/Deno. */
-function ensurePdfJsRuntimePolyfills(): void {
-  if (typeof Promise.withResolvers === "undefined") {
-    (Promise as any).withResolvers = function withResolvers<T>() {
-      let resolve!: (value: T | PromiseLike<T>) => void;
-      let reject!: (reason?: unknown) => void;
-      const promise = new Promise<T>((res, rej) => {
-        resolve = res;
-        reject = rej;
-      });
-      return { promise, resolve, reject };
-    };
-  }
+// ── PDF page rasterisation ─────────────────────────────────────
+// PDF.js needs the native @napi-rs/canvas binding, which does not exist in
+// Supabase Edge Runtime ("Cannot find native binding"), so diagrams were
+// never cropped into images. We render pages with PDFium compiled to WASM
+// and crop straight from the raw bitmap (no canvas, no full-page PNG).
+type PageBitmap = { width: number; height: number; data: Uint8Array };
 
-  if (typeof (Map.prototype as any).getOrInsertComputed === "undefined") {
-    Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-      value<T>(this: Map<unknown, T>, key: unknown, callbackFn: (key: unknown) => T): T {
-        if (this.has(key)) return this.get(key) as T;
-        const value = callbackFn(key);
-        this.set(key, value);
-        return value;
-      },
-      writable: true,
-      configurable: true,
-    });
-  }
+let pdfiumLibraryPromise: Promise<any> | null = null;
 
-  if (typeof (Uint8Array.prototype as any).toHex === "undefined") {
-    Object.defineProperty(Uint8Array.prototype, "toHex", {
-      value(this: Uint8Array): string {
-        let hex = "";
-        for (let i = 0; i < this.length; i++) {
-          hex += this[i]!.toString(16).padStart(2, "0");
-        }
-        return hex;
-      },
-      writable: true,
-      configurable: true,
-    });
-  }
-}
-
-async function tryRenderPagePng(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array | null> {
-  ensurePdfJsRuntimePolyfills();
-
-  const pdfJsImports = [
-    () => import("npm:pdfjs-dist"),
-    () => import("npm:pdfjs-dist/legacy/build/pdf.mjs"),
-  ];
-
-  let lastError: Error | null = null;
-
-  for (const pdfJsImport of pdfJsImports) {
-    try {
-      const { definePDFJSModule, getDocumentProxy, renderPageAsImage } = await import("npm:unpdf");
-      await definePDFJSModule(pdfJsImport);
-      const pdf = await getDocumentProxy(pdfBytes);
-      const pngBuffer = await renderPageAsImage(pdf, pageNumber, {
-        canvasImport: () => import("npm:@napi-rs/canvas"),
-        scale: 2.5,
-      });
-      return new Uint8Array(pngBuffer);
-    } catch (err) {
-      lastError = err as Error;
-    }
-  }
-
-  log(
-    `WARNING: PDF page render unavailable (${lastError?.message ?? "unknown error"}). ` +
-    `Figure metadata will be stored without uploaded images.`
-  );
-  return null;
-}
-
-async function cropPngWithBox2d(pngBytes: Uint8Array, box2d: number[]): Promise<Uint8Array | null> {
+async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promise<PageBitmap | null> {
   try {
-    const { Image } = await import("npm:imagescript@3.20.6");
-    const image = await Image.decode(pngBytes);
-    const [ymin, xmin, ymax, xmax] = expandBox2d(box2d);
-    const x = Math.floor((xmin / 1000) * image.width);
-    const y = Math.floor((ymin / 1000) * image.height);
-    const width = Math.max(1, Math.floor(((xmax - xmin) / 1000) * image.width));
-    const height = Math.max(1, Math.floor(((ymax - ymin) / 1000) * image.height));
-    const cropped = image.crop(x, y, width, height);
-    return await cropped.encode();
+    const { PDFiumLibrary } = await import("npm:@hyzyla/pdfium@3.0.1");
+    if (!pdfiumLibraryPromise) pdfiumLibraryPromise = PDFiumLibrary.init();
+    const library = await pdfiumLibraryPromise;
+    const doc = await library.loadDocument(new Uint8Array(pdfBytes));
+    try {
+      // PDFium pages are 0-based; our pageNumber is 1-based (same as the
+      // per-page PDFs fed to Gemini). Using pageNumber here shifted every
+      // diagram crop to the next page.
+      const page = await doc.getPage(Math.max(0, pageNumber - 1));
+      try {
+        let bitmap: PageBitmap | null = null;
+        await page.render({
+          scale: 2.0,
+          render: (opts: { data: Uint8Array; width: number; height: number }) => {
+            bitmap = { width: opts.width, height: opts.height, data: new Uint8Array(opts.data) };
+            return null;
+          },
+        });
+        return bitmap;
+      } finally {
+        page.close?.();
+      }
+    } finally {
+      doc.destroy();
+    }
   } catch (err) {
-    log(`WARNING: PNG crop failed (${(err as Error).message})`);
+    log(`WARNING: PDFium page render failed for page ${pageNumber}: ${(err as Error).message.slice(0, 200)}`);
     return null;
   }
+}
+
+// Minimal PNG encoder (8-bit RGBA, no filtering) so we don't need a canvas.
+function crc32(buf: Uint8Array): number {
+  let c, crc = 0xFFFFFFFF;
+  for (let n = 0; n < buf.length; n++) {
+    c = (crc ^ buf[n]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+/** Encode an RGBA buffer as PNG. */
+async function encodeRgbaPng(rgba: Uint8Array, width: number, height: number): Promise<Uint8Array> {
+  const rowLen = width * 4 + 1;
+  const raw = new Uint8Array(rowLen * height);
+  for (let y = 0; y < height; y++) {
+    raw.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * rowLen + 1);
+  }
+  const cs = new CompressionStream("deflate");
+  const writer = cs.writable.getWriter();
+  writer.write(raw);
+  writer.close();
+  const deflated = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, width);
+  dv.setUint32(4, height);
+  ihdr[8] = 8;
+  ihdr[9] = 6; // RGBA
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflated),
+    pngChunk("IEND", new Uint8Array(0)),
+  ];
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const png = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { png.set(p, off); off += p.length; }
+  return png;
+}
+
+/** Crop a normalized box_2d region out of a page bitmap and encode it as PNG. */
+async function cropBitmapToPng(bitmap: PageBitmap, box2d: number[]): Promise<Uint8Array | null> {
+  try {
+    const [ymin, xmin, ymax, xmax] = expandBox2d(box2d);
+    const x = Math.max(0, Math.min(bitmap.width - 1, Math.floor((xmin / 1000) * bitmap.width)));
+    const y = Math.max(0, Math.min(bitmap.height - 1, Math.floor((ymin / 1000) * bitmap.height)));
+    const width = Math.max(1, Math.min(bitmap.width - x, Math.floor(((xmax - xmin) / 1000) * bitmap.width)));
+    const height = Math.max(1, Math.min(bitmap.height - y, Math.floor(((ymax - ymin) / 1000) * bitmap.height)));
+    const rgba = new Uint8Array(width * height * 4);
+    const src = bitmap.data; // PDFium bitmap is BGRA
+    for (let row = 0; row < height; row++) {
+      let s = ((y + row) * bitmap.width + x) * 4;
+      let d = row * width * 4;
+      for (let col = 0; col < width; col++) {
+        rgba[d] = src[s + 2];
+        rgba[d + 1] = src[s + 1];
+        rgba[d + 2] = src[s];
+        rgba[d + 3] = src[s + 3];
+        s += 4;
+        d += 4;
+      }
+    }
+    return await encodeRgbaPng(rgba, width, height);
+  } catch (err) {
+    log(`WARNING: bitmap crop failed (${(err as Error).message})`);
+    return null;
+  }
+}
+
+/** Ink bounding rect (page pixels) of a crop region, used to detect duplicate crops. */
+function inkRectInPage(bm: PageBitmap, box2d: number[]): { x: number; y: number; w: number; h: number } | null {
+  const [ymin, xmin, ymax, xmax] = expandBox2d(box2d);
+  const x0 = Math.max(0, Math.floor((xmin / 1000) * bm.width));
+  const y0 = Math.max(0, Math.floor((ymin / 1000) * bm.height));
+  const x1 = Math.min(bm.width, Math.ceil((xmax / 1000) * bm.width));
+  const y1 = Math.min(bm.height, Math.ceil((ymax / 1000) * bm.height));
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  const d = bm.data;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const p = (y * bm.width + x) * 4;
+      const lum = (d[p] + d[p + 1] + d[p + 2]) / 3;
+      if (lum < 185) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return null;
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+function rectArea(r: { w: number; h: number }): number {
+  return r.w * r.h;
+}
+
+/** Intersection over the smaller rect's area (1 = one fully covers the other). */
+function rectOverlapMin(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): number {
+  const iw = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const ih = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = iw * ih;
+  const m = Math.min(rectArea(a), rectArea(b));
+  return m > 0 ? inter / m : 0;
 }
 
 async function attachExtractedVisualImages(
@@ -916,7 +986,7 @@ async function attachExtractedVisualImages(
   questions: any[],
   normalizedContents: QuestionContent[],
 ): Promise<void> {
-  const pageRenderCache = new Map<number, Uint8Array | null>();
+  const pageRenderCache = new Map<number, PageBitmap | null>();
   let uploadedCount = 0;
 
   for (let i = 0; i < questions.length; i++) {
@@ -926,12 +996,46 @@ async function attachExtractedVisualImages(
     const qNum = sanitizeFigurePathSegment(questions[i]?.question_number ?? `q-${i + 1}`);
     const remainingVisuals: VisualMeta[] = [];
 
+    // Duplicate-crop guard: Gemini often returns both a wide "question strip"
+    // box and a tight box for the same figure. Crops are cut only after this
+    // filter so that a question never shows the same diagram twice.
+    const visualRects: ({ x: number; y: number; w: number; h: number } | null)[] = [];
+    for (const visual of content.visuals) {
+      const pageNumber = visual.page;
+      if (!pageRenderCache.has(pageNumber)) {
+        pageRenderCache.set(pageNumber, await renderPageBitmap(pdfBytes, pageNumber));
+      }
+      const bm = pageRenderCache.get(pageNumber);
+      visualRects.push(bm ? inkRectInPage(bm, visual.box_2d) : null);
+    }
+    const droppedVisuals = new Set<number>();
+    for (let a = 0; a < content.visuals.length; a++) {
+      const ra = visualRects[a];
+      if (!ra || droppedVisuals.has(a)) continue;
+      for (let b = a + 1; b < content.visuals.length; b++) {
+        const rb = visualRects[b];
+        if (!rb || droppedVisuals.has(b)) continue;
+        if (content.visuals[a].page !== content.visuals[b].page) continue;
+        if (rectOverlapMin(ra, rb) > 0.7) {
+          // Same figure detected twice (often a strip box and a tight box
+          // with slightly offset coordinates) — keep the smaller crop.
+          const areaA = rectArea(ra), areaB = rectArea(rb);
+          droppedVisuals.add(areaB <= areaA ? b : a);
+        }
+      }
+    }
+    if (droppedVisuals.size > 0) {
+      log(`question ${qNum}: dropped ${droppedVisuals.size} duplicate figure crop(s)`);
+    }
+
+
     for (let visualIndex = 0; visualIndex < content.visuals.length; visualIndex++) {
+      if (droppedVisuals.has(visualIndex)) continue;
       const visual = content.visuals[visualIndex];
       const pageNumber = visual.page;
 
       if (!pageRenderCache.has(pageNumber)) {
-        pageRenderCache.set(pageNumber, await tryRenderPagePng(pdfBytes, pageNumber));
+        pageRenderCache.set(pageNumber, await renderPageBitmap(pdfBytes, pageNumber));
       }
 
       const pagePng = pageRenderCache.get(pageNumber);
@@ -940,7 +1044,7 @@ async function attachExtractedVisualImages(
         continue;
       }
 
-      const cropped = await cropPngWithBox2d(pagePng, visual.box_2d);
+      const cropped = await cropBitmapToPng(pagePng, visual.box_2d);
       if (!cropped) {
         remainingVisuals.push(visual);
         continue;
@@ -948,9 +1052,10 @@ async function attachExtractedVisualImages(
 
       const typeSlug = sanitizeFigurePathSegment(visual.type ?? "visual");
       const path = `${paperId}/${qNum}-${typeSlug}-${visualIndex}.png`;
+      const hash = await sha256Hex(cropped);
       const { error: uploadErr } = await supabase.storage
         .from(QUESTION_IMAGES_BUCKET)
-        .upload(path, cropped, { contentType: "image/png", upsert: true });
+        .upload(path, cropped, { contentType: "image/png", upsert: true, cacheControl: "0" });
 
       if (uploadErr) {
         log(`WARNING: visual upload failed for ${path}: ${uploadErr.message}`);
@@ -958,8 +1063,12 @@ async function attachExtractedVisualImages(
         continue;
       }
 
-      const { data: urlData } = supabase.storage.from(QUESTION_IMAGES_BUCKET).getPublicUrl(path);
-      const hash = await sha256Hex(cropped);
+      // Version the URL with the content hash: crops are overwritten under
+      // stable names when a paper is reprocessed, and phones otherwise keep
+      // showing the old (wrong) cached image for up to an hour.
+      const { data: urlData } = supabase.storage
+        .from(QUESTION_IMAGES_BUCKET)
+        .getPublicUrl(`${path}?v=${hash.slice(0, 10)}`);
       const phash = await dHashHex(cropped);
       content.images.push({
         url: urlData.publicUrl,
@@ -1091,6 +1200,28 @@ function attachVisualsToPageQuestions(
   pageNumber: number,
   detection: { visuals: any[]; question_blocks: any[] },
 ): void {
+  attachVisualsToPageQuestionsImpl(pageQuestions, pageNumber, detection);
+}
+
+/** Intersection-over-union of two normalized [ymin,xmin,ymax,xmax] boxes. */
+function boxIoU(a: number[], b: number[]): number {
+  if (!Array.isArray(a) || !Array.isArray(b)) return 0;
+  const [ay1, ax1, ay2, ax2] = a;
+  const [by1, bx1, by2, bx2] = b;
+  const iw = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+  const ih = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+  const inter = iw * ih;
+  const areaA = Math.max(0, ax2 - ax1) * Math.max(0, ay2 - ay1);
+  const areaB = Math.max(0, bx2 - bx1) * Math.max(0, by2 - by1);
+  const union = areaA + areaB - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function attachVisualsToPageQuestionsImpl(
+  pageQuestions: any[],
+  pageNumber: number,
+  detection: { visuals: any[]; question_blocks: any[] },
+): void {
   const byKey = new Map<string, any>();
   for (const question of pageQuestions) {
     byKey.set(normalizeQuestionNumberKey(question.question_number), question);
@@ -1104,6 +1235,32 @@ function attachVisualsToPageQuestions(
     if (!question) continue;
 
     if (!Array.isArray(question._visuals)) question._visuals = [];
+    // Drop boxes that mostly overlap a box already attached (Gemini often
+    // returns both a tight figure box and a larger "question block").
+    // Gemini often returns both a tight figure box and a larger "question
+    // strip" box containing it (low IoU, high containment). Treat those as
+    // duplicates and keep the tighter (smaller) crop.
+    const areaOf = (b: number[]) => Math.max(0, b[3] - b[1]) * Math.max(0, b[2] - b[0]);
+    const newArea = areaOf(box);
+    let dupIdx = -1;
+    question._visuals.forEach((v: any, idx: number) => {
+      if (dupIdx >= 0) return;
+      if (boxIoU(v.box_2d, box) > 0.35) { dupIdx = idx; return; }
+      const va = areaOf(v.box_2d);
+      if (va > 0 && newArea > 0) {
+        const iw = Math.max(0, Math.min(v.box_2d[3], box[3]) - Math.max(v.box_2d[1], box[1]));
+        const ih = Math.max(0, Math.min(v.box_2d[2], box[2]) - Math.max(v.box_2d[0], box[0]));
+        const inter = iw * ih;
+        if (inter / Math.min(va, newArea) > 0.5) dupIdx = idx;
+      }
+    });
+    if (dupIdx >= 0) {
+      const existingArea = areaOf(question._visuals[dupIdx].box_2d);
+      if (newArea > 0 && (existingArea <= 0 || newArea < existingArea)) {
+        question._visuals[dupIdx] = { page: pageNumber, box_2d: box, type: visual.type ?? "other", description: visual.description ?? null };
+      }
+      continue;
+    }
     question._visuals.push({
       page: pageNumber,
       box_2d: box,
@@ -1242,6 +1399,7 @@ COMPLETENESS (student must not miss any question):
 - Extract EVERY question and sub-part on the page: 1, 1a, 1b, 2 OR 3, etc.
 - Include BOTH sides of every "OR" pair as separate question_number entries
 - Include low-mark (2-mark) questions
+- Keep normal English words separated by single spaces even when printed in italics or math notation (write "at t = 0 after the network has attained a steady state", never "0afterthenetworkhasattainedasteadystate")
 - If text is unclear, extract what you can read and rely on visuals[] for the rest — do not omit the question
 - Before returning, count distinct question numbers printed on the page and verify your output covers each one
 
@@ -1383,6 +1541,37 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
 // Gemini almost certainly skipped a chunk of a page while still
 // returning perfectly valid JSON — the per-page try/catch can't see
 // that. Used to trigger the targeted recovery pass below.
+/** Whole question numbers (e.g. "5" from "Q.5 a.") that appear on a page per Gemini's quick inventory. */
+async function listPageQuestionNumbers(
+  genAI: GoogleGenerativeAI,
+  pageBase64: string,
+  pageNumber: number,
+  totalPages: number,
+): Promise<number[]> {
+  const prompt = `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper.
+List the main question numbers (the large numbers 1-10 before each a/b/c sub-part) that are PRINTED on this page.
+Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually visible on this page.`;
+  const model = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
+  const result = await generateWithRetry(
+    model,
+    [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
+    2,
+    { temperature: 0.1, maxOutputTokens: 1024 },
+  );
+  const rawText = result.response.text().replace(/```json|```/g, "").trim();
+  const parsed = parseGeminiJsonObject<{ numbers?: any[] }>(rawText);
+  return (parsed.numbers ?? [])
+    .map((n) => parseInt(String(n).match(/\d+/)?.[0] ?? "", 10))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 30);
+}
+
+const SIMPLE_PAGE_EXTRACTION_PROMPT = (pageNumber: number, totalPages: number, numbers: number[]) => `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper (may include handwriting, low-quality scans and circuit figures).
+Extract EVERY question printed on this page, including all a/b/c sub-parts, in reading order. The page contains question number(s) ${numbers.join(", ")} — they MUST all be included.
+Return JSON only: {"questions":[{"question_number":"Q5a","stem":"...","marks":null,"context":null,"instruction":null,"sub_parts":[],"visuals":[]}]}.
+- "question_number" = printed main number + sub-part letter, e.g. "Q.5 a.".
+- Put the full question text in "stem" (keep normal English words separated by single spaces even when printed in italics/math; e.g. "at t = 0 after the network has attained a steady state").
+- Do not skip questions that have circuit figures.`;
+
 function findMissingWholeNumbers(questions: any[]): number[] {
   const present = new Set<number>();
   for (const q of questions) {
@@ -1595,6 +1784,56 @@ async function extractQuestionsFromPdfPages(
       log(`WARNING: question number(s) ${missingNumbers.join(", ")} still missing after recovery pass — flagging for admin review.`);
     }
   }
+
+  // ── Page inventory verification ─────────────────────────────────
+  // A page can return valid JSON that silently omits whole questions
+  // (observed: page 3 of a BEE302 paper yielded Q7 but dropped Q5/Q6).
+  // Ask Gemini which main numbers are printed on each page and
+  // re-extract that page with a short, focused prompt for any number
+  // the first pass missed.
+  for (const pageIndex of succeededPageIndices) {
+    const pageNumber = pageIndex + 1;
+    try {
+      const inventory = await listPageQuestionNumbers(genAI, pageBase64List[pageIndex], pageNumber, pageBase64List.length);
+      const capturedOnPage = new Set<number>();
+      for (const q of mergedQuestions) {
+        if (Number(q._source_page) !== pageNumber) continue;
+        const m = String(q.question_number ?? "").match(/^(\d+)/);
+        if (m) capturedOnPage.add(parseInt(m[1], 10));
+      }
+      const missingOnPage = Array.from(new Set(inventory)).filter((n) => !capturedOnPage.has(n));
+      if (missingOnPage.length === 0) continue;
+      log(`WARNING: page ${pageNumber} inventory lists question(s) ${missingOnPage.join(", ")} that the first pass omitted — re-extracting page`);
+
+      const { result } = await generateWithModelFallback(genAI, [
+        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+        { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage) },
+      ], { maxOutputTokens: 16384, temperature: 0.2 });
+
+      const rawText = result.response.text().replace(/```json|```/g, "").trim();
+      const recovered = parseGeminiQuestionsResponse(rawText)
+        .map((q: any) => ({ ...q, _source_page: pageNumber }))
+        .filter((q: any) => {
+          const m = String(q.question_number ?? "").match(/^(\d+)/);
+          return m && missingOnPage.includes(parseInt(m[1], 10));
+        });
+      if (recovered.length > 0) {
+        const known = new Set(mergedQuestions.map((q) => normalizeQuestionNumberKey(String(q.question_number ?? ""))));
+        const fresh = recovered.filter((q: any) => !known.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
+        if (fresh.length > 0) {
+          const qNums = fresh.map((q: any) => String(q.question_number ?? "").trim()).filter(Boolean);
+          const detection = await detectPageVisualRegions(genAI, pageBase64List[pageIndex], pageNumber, pageBase64List.length, qNums);
+          attachVisualsToPageQuestionsImpl(fresh, pageNumber, detection);
+          log(`Page ${pageNumber} inventory recovery: added ${fresh.length} question(s): ${qNums.join(", ")}`);
+          allQuestions.push(...fresh);
+        }
+      }
+    } catch (err) {
+      log(`WARNING: page ${pageNumber} inventory check failed (non-fatal): ${(err as Error).message}`);
+    }
+  }
+  mergedQuestions = mergeQuestionsByNumber(allQuestions);
+  missingNumbers = findMissingWholeNumbers(mergedQuestions);
 
   return {
     questions: mergedQuestions,
@@ -1953,6 +2192,35 @@ Deno.serve(async (req) => {
   const paper_id: string | null = body?.paper_id ?? null;
   let lastError: Error | null = null;
 
+  // Parsing is memory-heavy; at most 2 papers run at once (see
+  // migration 20261219000100_parse_queue_slots). Callers retry on 503.
+  let slot: number | null = null;
+  // PostgREST enforces a short statement timeout, so the wait loop runs
+  // here (try every 4s, up to ~110s) rather than with pg_sleep in SQL.
+  const slotDeadline = Date.now() + 110_000;
+  while (slot == null && Date.now() < slotDeadline) {
+    try {
+      const { data: slotData, error: slotErr } = await supabase.rpc("acquire_paper_parse_slot", {
+        p_paper_id: paper_id ?? "00000000-0000-0000-0000-000000000000",
+        p_wait_seconds: 0,
+      });
+      if (slotErr) {
+        log(`WARNING: could not acquire parse slot: ${slotErr.message}`);
+        break;
+      }
+      if (slotData != null) slot = Number(slotData);
+    } catch (err) {
+      log(`WARNING: could not acquire parse slot: ${(err as Error).message}`);
+      break;
+    }
+    if (slot == null) await new Promise((res) => setTimeout(res, 4_000));
+  }
+  if (slot == null) {
+    log(`Parse queue busy — rejecting paper_id=${paper_id} so the caller retries`);
+    return jsonResponse({ success: false, retryable: true, error: "Parse queue busy, retry later" }, 503);
+  }
+
+  try {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       if (attempt > 1) {
@@ -2000,4 +2268,11 @@ Deno.serve(async (req) => {
   const msg = lastError?.message ?? "Unknown error";
   log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
   return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
+  } finally {
+    try {
+      await supabase.rpc("release_paper_parse_slot", { p_slot: slot, p_paper_id: paper_id });
+    } catch (relErr) {
+      log(`WARNING: failed to release parse slot ${slot}: ${(relErr as Error).message}`);
+    }
+  }
 });

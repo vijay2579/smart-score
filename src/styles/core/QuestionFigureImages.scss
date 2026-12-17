@@ -50,3 +50,17 @@
   margin-inline: auto;
   object-fit: contain;
 }
+
+// Mobile: scale diagrams up to the full content width instead of their
+// natural (often small) pixel size.
+@media (max-width: 639px) {
+  .question-figure__img {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .question-figure--xs .question-figure__img,
+  .question-figure--sm .question-figure__img {
+    max-height: none;
+  }
+}

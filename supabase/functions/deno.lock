@@ -2,8 +2,10 @@
   "version": "5",
   "specifiers": {
     "npm:@google/generative-ai@*": "0.24.1",
+    "npm:@hyzyla/pdfium@*": "3.0.1",
     "npm:@napi-rs/canvas@*": "1.2.1",
     "npm:@supabase/supabase-js@*": "2.120.1",
+    "npm:imagescript@*": "3.20.6",
     "npm:imagescript@3.20.6": "3.20.6",
     "npm:pdf-lib@*": "1.17.1",
     "npm:pdfjs-dist@*": "6.5.438",
@@ -12,6 +14,9 @@
   "npm": {
     "@google/generative-ai@0.24.1": {
       "integrity": "sha512-MqO+MLfM6kjxcKoy0p1wRzG3b4ZZXtPI+z2IE26UogS2Cm/XHO+7gGRBh6gcJsOiIVoH93UwKvW4HdgiOZCy9Q=="
+    },
+    "@hyzyla/pdfium@3.0.1": {
+      "integrity": "sha512-/SyNGvZh/XVIKRrKtLpAzowo8nLKWXRz3bQ2yJxoHrYsvhkIuW1q2MlmvMqekMtfy7+eAHp5gOHlp2xwGj9niQ=="
     },
     "@napi-rs/canvas-android-arm64@1.2.1": {
       "integrity": "sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==",

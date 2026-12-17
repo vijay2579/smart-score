@@ -101,7 +101,7 @@ function AppearanceHistory({ question, appearances, isFetching }) {
               content={appearance.content}
               marks={question.marks}
               size="xs"
-              showFigures={false}
+              showFigures
               className="question-card__history-text"
             />
           </div>

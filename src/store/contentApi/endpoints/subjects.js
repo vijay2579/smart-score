@@ -94,38 +94,90 @@ export function buildSubjectEndpoints(builder) {
 
         const { data: subjects, error: subjectError } = await supabase
           .from("subject")
-          .select("id, subject_alias ( semester, question_paper ( id, processing_status ) )")
+          .select("id, subject_alias ( id, semester )")
           .in("branch_id", branchIds)
           .eq("is_active", true);
         if (subjectError) return { error: subjectError };
 
+        // PostgREST caps every response at 1000 rows. The old nested
+        // select (topic -> question, alias -> paper) silently dropped
+        // rows past that, so the Overview tiles under-counted. Count by
+        // paging explicitly instead.
+        const PAGE = 1000;
+        const CHUNK = 100;
         const subjectIds = (subjects ?? []).map((subject) => subject.id);
-        const questionsBySubject = new Map();
 
-        if (subjectIds.length > 0) {
-          const chunkSize = 80;
-          for (let offset = 0; offset < subjectIds.length; offset += chunkSize) {
-            const chunk = subjectIds.slice(offset, offset + chunkSize);
-            const { data: topics, error: topicError } = await supabase
+        const topicSubject = new Map(); // topic id -> subject id
+        for (let offset = 0; offset < subjectIds.length; offset += CHUNK) {
+          const chunk = subjectIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: topicError } = await supabase
               .from("topic")
-              .select("subject_id, question ( id )")
+              .select("id, subject_id")
               .in("subject_id", chunk)
               .eq("is_active", true)
-              .eq("question.is_active", true);
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
             if (topicError) return { error: topicError };
-
-            for (const topic of topics ?? []) {
-              const count = (topic.question ?? []).length;
-              if (count === 0) continue;
-              questionsBySubject.set(
-                topic.subject_id,
-                (questionsBySubject.get(topic.subject_id) ?? 0) + count,
-              );
-            }
+            for (const row of rows ?? []) topicSubject.set(row.id, row.subject_id);
+            if (!rows || rows.length < PAGE) break;
           }
         }
 
-        const semesterStats = aggregateSemesterStats(subjects, questionsBySubject);
+        const questionsBySubject = new Map();
+        const topicIds = [...topicSubject.keys()];
+        for (let offset = 0; offset < topicIds.length; offset += CHUNK) {
+          const chunk = topicIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: qError } = await supabase
+              .from("question")
+              .select("topic_id")
+              .in("topic_id", chunk)
+              .eq("is_active", true)
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
+            if (qError) return { error: qError };
+            for (const row of rows ?? []) {
+              const sid = topicSubject.get(row.topic_id);
+              if (sid) questionsBySubject.set(sid, (questionsBySubject.get(sid) ?? 0) + 1);
+            }
+            if (!rows || rows.length < PAGE) break;
+          }
+        }
+
+        const aliasIds = (subjects ?? []).flatMap((subject) =>
+          (subject.subject_alias ?? []).map((alias) => alias.id),
+        );
+        const papersByAlias = new Map();
+        for (let offset = 0; offset < aliasIds.length; offset += CHUNK) {
+          const chunk = aliasIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: paperError } = await supabase
+              .from("question_paper")
+              .select("subject_alias_id")
+              .in("subject_alias_id", chunk)
+              .eq("processing_status", "completed")
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
+            if (paperError) return { error: paperError };
+            for (const row of rows ?? []) {
+              papersByAlias.set(row.subject_alias_id, (papersByAlias.get(row.subject_alias_id) ?? 0) + 1);
+            }
+            if (!rows || rows.length < PAGE) break;
+          }
+        }
+
+        const subjectsWithCounts = (subjects ?? []).map((subject) => ({
+          ...subject,
+          subject_alias: (subject.subject_alias ?? []).map((alias) => ({
+            semester: alias.semester,
+            question_paper: Array.from({ length: papersByAlias.get(alias.id) ?? 0 }, () => ({
+              processing_status: "completed",
+            })),
+          })),
+        }));
+
+        const semesterStats = aggregateSemesterStats(subjectsWithCounts, questionsBySubject);
         const totals = buildDashboardTotals(subjects, semesterStats, questionsBySubject);
 
         return { data: { semesterStats, totals } };
