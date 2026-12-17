@@ -14,6 +14,10 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_PAGES = 8;
 const COMPARISON_PIPELINE_VERSION = "v3";
 const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+const MODEL_TIMEOUT_MS = 45_000;
+const MAX_MODEL_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_EXTRACTED_QUESTIONS = 120;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const QUESTION_FIELDS = {
   paperQuestionLabel: { type: "string", description: "Combined printed label, for example Q1(a)" },
@@ -105,12 +109,12 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 function bytesToBase64(bytes: Uint8Array) {
-  let binary = "";
+  const chunks: string[] = [];
   const chunkSize = 0x8000;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-	binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+	chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)));
   }
-  return btoa(binary);
+  return btoa(chunks.join(""));
 }
 
 async function splitPdfIntoPages(bytes: Uint8Array) {
@@ -120,7 +124,7 @@ async function splitPdfIntoPages(bytes: Uint8Array) {
 	throw httpError(400, `Upload a PDF containing between 1 and ${MAX_PDF_PAGES} readable pages.`);
   }
 
-  const pages = [];
+  const pages: Array<{ mimeType: string; data: string }> = [];
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
 	const pageDocument = await PDFDocument.create();
 	const [page] = await pageDocument.copyPages(source, [pageIndex]);
@@ -181,14 +185,6 @@ function hasExpectedSignature(bytes: Uint8Array, mimeType: string) {
   return false;
 }
 
-function exceedsPdfPageLimit(bytes: Uint8Array) {
-  const pdfText = new TextDecoder("latin1").decode(bytes);
-  const pageTreeCounts = [...pdfText.matchAll(/\/Type\s*\/Pages\b[\s\S]{0,512}?\/Count\s+(\d+)/g)]
-    .map((match) => Number(match[1]));
-  const directPageCount = [...pdfText.matchAll(/\/Type\s*\/Page\b/g)].length;
-  return Math.max(directPageCount, ...pageTreeCounts, 0) > MAX_PDF_PAGES;
-}
-
 function buildExtractionPrompt(subjectName: string, pageNumber: number) {
   return `Stage 1 of a careful question-paper analysis for ${subjectName}. Inspect only the attached page, which is page ${pageNumber} of the original paper.
 
@@ -242,10 +238,7 @@ Return the corrected, complete set for this page. Check visually for missed ques
 
 async function callGemini(apiKey: string, prompt: string, responseSchema: Record<string, unknown>, media: Array<{ mimeType: string; data: string }> = []) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const response = await fetch(url, {
-	method: "POST",
-	headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-	body: JSON.stringify({
+  const requestBody = JSON.stringify({
 	  contents: [{
 		role: "user",
 		parts: [
@@ -255,19 +248,69 @@ async function callGemini(apiKey: string, prompt: string, responseSchema: Record
 	  }],
 	  generationConfig: {
 		temperature: 0.1,
+		maxOutputTokens: 8192,
 		responseMimeType: "application/json",
 		responseSchema,
 	  },
-	}),
   });
 
-  if (!response.ok) {
-	const errorText = await response.text();
-	console.error("Question-paper comparison model request failed", response.status, errorText.slice(0, 500));
-	throw httpError(502, "AI could not process this paper right now. Please try again later.");
+  let responseData: Uint8Array | undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+	try {
+	  const response = await fetch(url, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+		body: requestBody,
+		signal: controller.signal,
+	  });
+	  if (!response.body) throw new Error("Model response has no body");
+	  const reader = response.body.getReader();
+	  const chunks: Uint8Array[] = [];
+	  let size = 0;
+	  try {
+		while (true) {
+		  const { done, value } = await reader.read();
+		  if (done) break;
+		  size += value.byteLength;
+		  if (size > MAX_MODEL_RESPONSE_BYTES) {
+			await reader.cancel();
+			throw httpError(502, "AI returned an oversized comparison. Please try a shorter paper.");
+		  }
+		  chunks.push(value);
+		}
+	  } finally {
+		reader.releaseLock();
+	  }
+	  responseData = new Uint8Array(size);
+	  let offset = 0;
+	  for (const chunk of chunks) {
+		responseData.set(chunk, offset);
+		offset += chunk.byteLength;
+	  }
+	  if (!response.ok) {
+		console.error("Question-paper comparison model request failed", response.status, size);
+		if (attempt === 0 && [429, 500, 502, 503, 504].includes(response.status)) continue;
+		throw httpError(response.status === 429 ? 429 : 502, "AI could not process this paper right now. Please try again later.");
+	  }
+	  break;
+	} catch (error) {
+	  if ((error as Error & { status?: number }).status) throw error;
+	  if (controller.signal.aborted) throw httpError(504, "AI timed out while processing this paper. Please try again later.");
+	  if (attempt === 1) throw httpError(502, "AI could not process this paper right now. Please try again later.");
+	} finally {
+	  clearTimeout(timeout);
+	}
   }
+  if (!responseData) throw httpError(502, "AI could not process this paper right now. Please try again later.");
 
-  const payload = await response.json();
+  let payload: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  try {
+	payload = JSON.parse(new TextDecoder().decode(responseData));
+  } catch {
+	throw httpError(502, "AI returned an invalid comparison. Please try again.");
+  }
   const text = payload?.candidates?.[0]?.content?.parts?.find((part: { text?: string }) => part.text)?.text;
   if (!text) throw httpError(502, "AI returned no comparison results. Please try a clearer paper.");
   try {
@@ -285,14 +328,15 @@ async function extractPageQuestions(apiKey: string, subjectName: string, pageNum
     [media],
   );
   return (Array.isArray(result?.extractedQuestions) ? result.extractedQuestions : [])
-    .filter((question: unknown) => question && typeof question === "object")
-    .map((question: Record<string, unknown>) => ({ ...question, pageNumber }));
+    .map((question: Record<string, unknown>) => sanitizeDraftQuestions([question], pageNumber, [])[0])
+    .filter(Boolean);
 }
 
 async function matchExtractedQuestions(apiKey: string, questions: Array<Record<string, unknown>>, extractedQuestions: Array<Record<string, unknown>>) {
   const result = await callGemini(apiKey, buildMatchingPrompt(questions, extractedQuestions), MATCHING_SCHEMA);
   const matchByIndex = new Map<number, Record<string, unknown>>();
-  for (const match of Array.isArray(result?.matches) ? result.matches : []) {
+  const validIds = new Set(questions.map((question) => String(question.id)));
+  for (const match of (Array.isArray(result?.matches) ? result.matches : []).slice(0, extractedQuestions.length)) {
     if (!match || typeof match !== "object") continue;
     const row = match as Record<string, unknown>;
     const index = Number(row.extractedQuestionIndex);
@@ -303,9 +347,10 @@ async function matchExtractedQuestions(apiKey: string, questions: Array<Record<s
     const match = matchByIndex.get(index);
     return {
       ...question,
-      matchedQuestionIds: Array.isArray(match?.matchedQuestionIds) ? match.matchedQuestionIds : [],
-      confidence: match?.confidence || "low",
-      reason: typeof match?.reason === "string" ? match.reason : "No verified close match was identified.",
+      matchedQuestionIds: [...new Set((Array.isArray(match?.matchedQuestionIds) ? match.matchedQuestionIds : [])
+        .filter((id): id is string => typeof id === "string" && validIds.has(id)))].slice(0, questions.length),
+      confidence: ["high", "medium", "low"].includes(String(match?.confidence)) ? match?.confidence : "low",
+      reason: typeof match?.reason === "string" ? match.reason.slice(0, 240) : "No verified close match was identified.",
     };
   });
 }
@@ -325,8 +370,45 @@ async function verifyPageQuestions(
     [media],
   );
   return (Array.isArray(result?.extractedQuestions) ? result.extractedQuestions : [])
-    .filter((question: unknown) => question && typeof question === "object")
-    .map((question: Record<string, unknown>) => ({ ...question, pageNumber }));
+    .map((question: Record<string, unknown>) => sanitizeDraftQuestions([question], pageNumber, questions)[0])
+    .filter(Boolean);
+}
+
+function sanitizeDraftQuestions(rawQuestions: unknown[], pageNumber: number, questions: Array<Record<string, unknown>>) {
+  const validIds = new Set(questions.map((question) => String(question.id)));
+  const validText = (value: unknown) => typeof value === "string";
+  const finiteNumber = (value: unknown) => value !== null && value !== "" && Number.isFinite(Number(value));
+  const result: Array<Record<string, unknown>> = [];
+  for (const raw of rawQuestions.slice(0, MAX_EXTRACTED_QUESTIONS)) {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+	const row = raw as Record<string, unknown>;
+	const bounds = row.bounds && typeof row.bounds === "object" && !Array.isArray(row.bounds)
+	  ? row.bounds as Record<string, unknown> : {};
+	const x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height;
+	if (!validText(row.paperQuestionLabel) || !validText(row.parentQuestionLabel)
+	  || !validText(row.subQuestionLabel) || !validText(row.parentQuestionText)
+	  || !validText(row.questionText) || !String(row.questionText).trim()
+	  || !Number.isInteger(Number(row.pageNumber)) || Number(row.pageNumber) < 1 || Number(row.pageNumber) > MAX_PDF_PAGES
+	  || ![x, y, width, height, row.paperMarks].every(finiteNumber)
+	  || Number(x) < 0 || Number(y) < 0 || Number(width) <= 0 || Number(height) <= 0
+	  || Number(row.paperMarks) < 0
+	  || (row.matchedQuestionIds !== undefined && !Array.isArray(row.matchedQuestionIds))
+	  || (Array.isArray(row.matchedQuestionIds) && row.matchedQuestionIds.length > MAX_EXTRACTED_QUESTIONS)) continue;
+	result.push({
+	  ...row,
+	  pageNumber,
+	  paperQuestionLabel: String(row.paperQuestionLabel).trim().slice(0, 40),
+	  parentQuestionLabel: String(row.parentQuestionLabel).trim().slice(0, 40),
+	  subQuestionLabel: String(row.subQuestionLabel).trim().slice(0, 40),
+	  parentQuestionText: String(row.parentQuestionText).replace(/\s+/g, " ").trim().slice(0, 1200),
+	  questionText: String(row.questionText).replace(/\s+/g, " ").trim().slice(0, 1600),
+	  matchedQuestionIds: [...new Set((Array.isArray(row.matchedQuestionIds) ? row.matchedQuestionIds : [])
+		.filter((id): id is string => typeof id === "string" && validIds.has(id)))],
+	  confidence: ["high", "medium", "low"].includes(String(row.confidence)) ? row.confidence : "medium",
+	  reason: typeof row.reason === "string" ? row.reason.slice(0, 240) : "",
+	});
+  }
+  return result;
 }
 
 function normalizeExtractedQuestions(rawQuestions: unknown, questions: Array<Record<string, unknown>>) {
@@ -334,7 +416,7 @@ function normalizeExtractedQuestions(rawQuestions: unknown, questions: Array<Rec
   const usedPaperQuestions = new Set<string>();
   const extractedQuestions = [];
 
-  for (const raw of Array.isArray(rawQuestions) ? rawQuestions : []) {
+  for (const raw of (Array.isArray(rawQuestions) ? rawQuestions : []).slice(0, MAX_EXTRACTED_QUESTIONS)) {
 	if (!raw || typeof raw !== "object") continue;
 	const row = raw as Record<string, unknown>;
 	const bounds = row.bounds && typeof row.bounds === "object" ? row.bounds as Record<string, unknown> : {};
@@ -391,7 +473,7 @@ function normalizeExtractedQuestions(rawQuestions: unknown, questions: Array<Rec
 
   return extractedQuestions
     .sort((a, b) => a.pageNumber - b.pageNumber || a.bounds.y - b.bounds.y)
-    .slice(0, 120);
+    .slice(0, MAX_EXTRACTED_QUESTIONS);
 }
 
 Deno.serve(async (req) => {
@@ -416,11 +498,16 @@ Deno.serve(async (req) => {
 	const { data: userData, error: userError } = await userClient.auth.getUser();
 	if (userError || !userData?.user) throw httpError(401, "Sign in required");
 
-	if (req.headers.get("content-type")?.includes("application/json")) {
-	  const body = await req.json();
-	  if (body?.action === "list-reports") {
-		const { data: savedReports, error: savedReportsError } = await serviceClient
-		  .from("question_paper_comparison_report")
+		if (req.headers.get("content-type")?.includes("application/json")) {
+		  let body: { action?: string; reportId?: string } | null;
+		  try {
+			body = await req.json();
+		  } catch {
+			throw httpError(400, "Send a valid saved comparison request.");
+		  }
+		  if (body?.action === "list-reports") {
+			const { data: savedReports, error: savedReportsError } = await serviceClient
+			  .from("question_paper_comparison_report")
 		  .select("id, result, created_at, expires_at")
 		  .eq("created_by", userData.user.id)
 		  .gt("expires_at", new Date().toISOString())
@@ -431,17 +518,23 @@ Deno.serve(async (req) => {
 		  id: savedReport.id,
 		  result: savedReport.result,
 		  createdAt: savedReport.created_at,
-		  expiresAt: savedReport.expires_at,
-		})) });
-	  }
-	  if (body?.action === "delete-report" && typeof body.reportId === "string") {
-		const { data: deletedReport, error: deleteError } = await serviceClient
-		  .from("question_paper_comparison_report")
-		  .delete()
-		  .eq("id", body.reportId)
-		  .eq("created_by", userData.user.id)
-		  .select("id")
-		  .maybeSingle();
+			  expiresAt: savedReport.expires_at,
+			})) });
+		  }
+		  if ((body?.action === "delete-report" || body?.action === "get-report") && typeof body?.reportId !== "string") {
+			throw httpError(400, "A saved comparison report is required.");
+		  }
+		  if ((body?.action === "delete-report" || body?.action === "get-report") && !UUID_PATTERN.test(body.reportId!)) {
+			throw httpError(400, "Enter a valid saved comparison report ID.");
+		  }
+		  if (body?.action === "delete-report") {
+			const { data: deletedReport, error: deleteError } = await serviceClient
+			  .from("question_paper_comparison_report")
+			  .delete()
+			  .eq("id", body.reportId!)
+			  .eq("created_by", userData.user.id)
+			  .select("id")
+			  .maybeSingle();
 		if (deleteError) throw httpError(500, "Could not remove this comparison report.");
 		if (!deletedReport) throw httpError(404, "This comparison report was not found or is no longer available.");
 		return jsonResponse({ deleted: true });
@@ -450,12 +543,13 @@ Deno.serve(async (req) => {
 		throw httpError(400, "A saved comparison report is required.");
 	  }
 	  const { data: savedReport, error: savedReportError } = await serviceClient
-		.from("question_paper_comparison_report")
-		.select("id, result, expires_at")
-		.eq("id", body.reportId)
-		.gt("expires_at", new Date().toISOString())
-		.maybeSingle();
-	  if (savedReportError) throw httpError(500, "Could not load the saved comparison report.");
+			.from("question_paper_comparison_report")
+			.select("id, result, expires_at")
+			.eq("id", body.reportId!)
+			.eq("created_by", userData.user.id)
+			.gt("expires_at", new Date().toISOString())
+			.maybeSingle();
+		  if (savedReportError) throw httpError(500, "Could not load the saved comparison report.");
 	  if (!savedReport) throw httpError(404, "This comparison report is unavailable or has expired.");
 	  return jsonResponse({
 		...savedReport.result,
@@ -474,6 +568,7 @@ Deno.serve(async (req) => {
 	const reportId = String(form.get("reportId") ?? "").trim();
 	const uploaded = form.get("paper");
 	if (!reportId) throw httpError(400, "Choose a saved Predicted Questions report first.");
+	if (!UUID_PATTERN.test(reportId)) throw httpError(400, "Choose a valid saved Predicted Questions report.");
 	if (!(uploaded instanceof File)) throw httpError(400, "Upload a PDF or image of a question paper.");
 	if (!ALLOWED_MIME_TYPES.has(uploaded.type)) {
 	  throw httpError(400, "Upload a PDF, JPG, PNG, or WebP question paper.");
@@ -484,9 +579,6 @@ Deno.serve(async (req) => {
 	const bytes = new Uint8Array(await uploaded.arrayBuffer());
 	if (!hasExpectedSignature(bytes, uploaded.type)) {
 	  throw httpError(400, "The file contents do not match its PDF or image type.");
-	}
-	if (uploaded.type === "application/pdf" && exceedsPdfPageLimit(bytes)) {
-	  throw httpError(400, `This PDF has more than ${MAX_PDF_PAGES} pages. Upload a shorter paper.`);
 	}
 
 	const { data: report, error: reportError } = await userClient
@@ -554,7 +646,7 @@ Deno.serve(async (req) => {
 
 	const extractedByPage = await mapWithConcurrency(pageDocuments, 2, (media, index) =>
 	  extractPageQuestions(geminiKey, subjectName, index + 1, media));
-	const extractedDraft = extractedByPage.flat();
+	const extractedDraft = extractedByPage.flat().slice(0, MAX_EXTRACTED_QUESTIONS);
 	const matchedDraft = extractedDraft.length > 0
 	  ? await matchExtractedQuestions(geminiKey, questions, extractedDraft)
 	  : [];
@@ -598,8 +690,8 @@ Deno.serve(async (req) => {
 	});
   } catch (error) {
 	const status = Number((error as Error & { status?: number }).status) || 500;
-	const message = error instanceof Error ? error.message : "Unexpected comparison error";
-	if (status >= 500) console.error("compare-question-paper failed", error);
+	const message = status < 500 && error instanceof Error ? error.message : "The comparison could not be completed. Please try again.";
+	if (status >= 500) console.error("compare-question-paper failed", status, error instanceof Error ? error.message.slice(0, 500) : "Unexpected error");
 	return jsonResponse({ error: message }, status);
   }
 });

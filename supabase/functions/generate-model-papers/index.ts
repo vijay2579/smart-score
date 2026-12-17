@@ -20,6 +20,9 @@ const GENERATING_STALE_MS = 3 * 60 * 1000;
 const TOP_QUESTIONS_LIMIT = 40;
 const CANDIDATE_POOL_LIMIT = 60;
 const MIN_COMPLETED_PAPERS = 5;
+const MODEL_TIMEOUT_MS = 45_000;
+const MAX_MODEL_RESPONSE_BYTES = 64 * 1024;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -32,6 +35,11 @@ function jsonResponse(body, status = 200) {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
+}
+
+function databaseError(context, error) {
+  console.error(context, String(error?.message ?? "Database operation failed").slice(0, 500));
+  return httpError(500, "Could not load or save predicted papers. Please try again.");
 }
 
 function isStale(generatedAt) {
@@ -48,7 +56,7 @@ async function fetchCachedPapers(db, subjectId) {
     .from("model_question_paper")
     .select("id, paper_number, title, pdf_url, questions_json, status, generated_at")
     .eq("subject_id", subjectId);
-  if (error) throw httpError(500, `Failed to read cache: ${error.message}`);
+  if (error) throw databaseError("Failed to read model-paper cache", error);
 
   const rows = data ?? [];
   return PAPER_NUMBERS.map((n) => rows.find((r) => r.paper_number === n) ?? null);
@@ -73,15 +81,20 @@ async function claimGenerationSlot(db, subjectId) {
   const { error } = await db
     .from("model_question_paper")
     .upsert(placeholders, { onConflict: "subject_id,paper_number" });
-  if (error) throw httpError(500, `Failed to claim generation slot: ${error.message}`);
+  if (error) throw databaseError("Failed to claim model-paper generation slot", error);
 }
 
-async function markFailed(db, subjectId) {
-  await db
+async function markFailed(db, subjectId, detail = "Predicted paper generation failed. Please try again.") {
+  const { error } = await db
     .from("model_question_paper")
-    .update({ status: "failed", generated_at: new Date().toISOString() })
+    .update({
+      status: "failed",
+      questions_json: { version: 1, questions: [], failure_detail: detail.slice(0, 500) },
+      generated_at: new Date().toISOString(),
+    })
     .eq("subject_id", subjectId)
     .eq("status", "generating");
+  if (error) console.error("Failed to record model-paper generation failure", error.message.slice(0, 500));
 }
 
 async function countCompletedPapers(db, subjectId) {
@@ -89,7 +102,7 @@ async function countCompletedPapers(db, subjectId) {
     .from("subject_alias")
     .select("id")
     .eq("subject_id", subjectId);
-  if (aliasError) throw httpError(500, `Failed to load subject aliases: ${aliasError.message}`);
+  if (aliasError) throw databaseError("Failed to load subject aliases", aliasError);
 
   const aliasIds = (aliases ?? []).map((alias) => alias.id);
   if (aliasIds.length === 0) return 0;
@@ -99,7 +112,7 @@ async function countCompletedPapers(db, subjectId) {
     .select("id", { count: "exact", head: true })
     .in("subject_alias_id", aliasIds)
     .eq("processing_status", "completed");
-  if (error) throw httpError(500, `Failed to count completed papers: ${error.message}`);
+  if (error) throw databaseError("Failed to count completed papers", error);
 
   return count ?? 0;
 }
@@ -117,7 +130,7 @@ async function loadSubjectQuestions(db, subjectId) {
     .select("id, name")
     .eq("subject_id", subjectId)
     .eq("is_active", true);
-  if (topicError) throw httpError(500, `Failed to load topics: ${topicError.message}`);
+  if (topicError) throw databaseError("Failed to load topics", topicError);
 
   const topicById = new Map((topics ?? []).map((topic) => [topic.id, topic.name]));
   const topicIds = [...topicById.keys()];
@@ -134,7 +147,7 @@ async function loadSubjectQuestions(db, subjectId) {
     .eq("is_active", true)
     .order("occurrence_count", { ascending: false })
     .order("ai_importance_score", { ascending: false });
-  if (questionError) throw httpError(500, `Failed to load questions: ${questionError.message}`);
+  if (questionError) throw databaseError("Failed to load model-paper candidates", questionError);
 
   const rankedQuestions = (questions ?? [])
     .slice()
@@ -218,33 +231,87 @@ Respond ONLY with JSON matching the schema: { "questionIds": ["uuid", ...] }`;
 
 async function callGemini(apiKey, prompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
+  const requestBody = JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.2,
+        maxOutputTokens: 4096,
         responseMimeType: "application/json",
         responseSchema: CURATION_SCHEMA,
       },
-    }),
   });
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw httpError(502, `Gemini request failed (${res.status}): ${errText.slice(0, 500)}`);
+  let responseData: Uint8Array | undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: requestBody,
+        signal: controller.signal,
+      });
+      if (!res.body) throw new Error("Model response has no body");
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > MAX_MODEL_RESPONSE_BYTES) {
+            await reader.cancel();
+            throw httpError(502, "Gemini returned an oversized question selection");
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      responseData = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        responseData.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      if (!res.ok) {
+        console.error("Gemini question curation failed", res.status, size);
+        if (attempt === 0 && [429, 500, 502, 503, 504].includes(res.status)) continue;
+        throw httpError(res.status === 429 ? 429 : 502, "Gemini could not curate the question selection");
+      }
+      break;
+    } catch (error) {
+      if (error?.status) throw error;
+      if (controller.signal.aborted) throw httpError(504, "Gemini question curation timed out");
+      if (attempt === 1) throw httpError(502, "Gemini could not curate the question selection");
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  if (!responseData) throw httpError(502, "Gemini could not curate the question selection");
 
-  const payload = await res.json();
-  const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw httpError(502, "Gemini returned no content");
-
+  let payload;
   try {
-    return JSON.parse(text);
+    payload = JSON.parse(new TextDecoder().decode(responseData));
   } catch {
     throw httpError(502, "Gemini returned malformed JSON");
   }
+  const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw httpError(502, "Gemini returned no content");
+
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    throw httpError(502, "Gemini returned malformed JSON");
+  }
+  if (!Array.isArray(result?.questionIds) || result.questionIds.length > CANDIDATE_POOL_LIMIT
+    || !result.questionIds.every((id) => typeof id === "string" && id.length <= 64)) {
+    throw httpError(502, "Gemini returned malformed question IDs");
+  }
+  return result;
 }
 
 function selectQuestionsDeterministic(candidates, limit = TOP_QUESTIONS_LIMIT) {
@@ -292,7 +359,7 @@ async function buildPredictedQuestionList(geminiKey, context) {
     );
     return mergeCuratedSelection(uniqueCandidates, aiResult?.questionIds);
   } catch (error) {
-    console.warn("Gemini curation failed, using deterministic top list", error);
+    console.warn("Gemini curation failed, using deterministic top list", String(error?.message ?? "Unknown error").slice(0, 500));
     return selectQuestionsDeterministic(uniqueCandidates, TOP_QUESTIONS_LIMIT);
   }
 }
@@ -327,7 +394,8 @@ Deno.serve(async (req) => {
     } catch {
       throw httpError(400, "Invalid request body");
     }
-    if (!subjectId) throw httpError(400, "subjectId is required");
+    if (typeof subjectId !== "string" || !UUID_PATTERN.test(subjectId)) throw httpError(400, "A valid subjectId is required");
+    if (typeof forceRegenerate !== "boolean") throw httpError(400, "forceRegenerate must be a boolean");
 
     const db = createClient(supabaseUrl, serviceRoleKey);
 
@@ -386,21 +454,26 @@ Deno.serve(async (req) => {
       const { error: upsertError } = await db
         .from("model_question_paper")
         .upsert(finalRow, { onConflict: "subject_id,paper_number" });
-      if (upsertError) throw httpError(500, `Failed to save predicted paper: ${upsertError.message}`);
+      if (upsertError) throw databaseError("Failed to save predicted paper", upsertError);
 
-      await db
+      const { error: cleanupError } = await db
         .from("model_question_paper")
         .delete()
         .eq("subject_id", subjectId)
         .gt("paper_number", 1);
+      if (cleanupError) throw databaseError("Failed to remove obsolete predicted papers", cleanupError);
 
       return jsonResponse({ papers: [finalRow] });
     } catch (genErr) {
-      await markFailed(db, subjectId);
+      const detail = genErr?.status && genErr.status < 500 && genErr.message
+        ? genErr.message.slice(0, 500) : "Predicted paper generation failed. Please try again.";
+      await markFailed(db, subjectId, detail);
       throw genErr;
     }
   } catch (err) {
-    console.error("generate-model-papers failed", err);
-    return jsonResponse({ error: err?.message ?? "Unexpected error" }, err?.status ?? 500);
+    const status = typeof err?.status === "number" && err.status >= 400 && err.status <= 599 ? err.status : 500;
+    const message = status < 500 && err?.message ? err.message : "Predicted paper generation could not be completed. Please try again.";
+    console.error("generate-model-papers failed", status, String(err?.message ?? "Unexpected error").slice(0, 500));
+    return jsonResponse({ error: message }, status);
   }
 });

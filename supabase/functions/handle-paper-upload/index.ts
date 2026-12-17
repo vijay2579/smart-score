@@ -100,7 +100,7 @@ interface PaperIssueInput {
 
 function fileNameFromPath(storagePath: string): string | null {
   const parts = storagePath.split("/");
-  return parts[parts.length - 1] || null;
+  return safeFileName(parts[parts.length - 1] || "");
 }
 
 function buildSubjectMismatchIssue(params: {
@@ -482,11 +482,134 @@ const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true
 // Prefer subject_pricing_defaults when present; new subjects also get
 // pricing via the apply_default_subject_pricing trigger.
 const DEFAULT_SUBJECT_PRICE = Deno.env.get("DEFAULT_SUBJECT_PRICE") ?? "99.00";
-const DEFAULT_VALIDITY_DAYS = Number(Deno.env.get("DEFAULT_VALIDITY_DAYS") ?? "90");
+const configuredValidityDays = Number(Deno.env.get("DEFAULT_VALIDITY_DAYS") ?? "90");
+const DEFAULT_VALIDITY_DAYS = Number.isInteger(configuredValidityDays) && configuredValidityDays > 0 && configuredValidityDays <= 36500
+  ? configuredValidityDays : 90;
 
 /** Pause between retry attempts and after each paper is handled. */
 const PAPER_GAP_MS = 5_000;
 const MAX_ATTEMPTS = 2;
+const MAX_PDF_BYTES = 50 * 1024 * 1024; // Match the admin inbox's existing 50 MB limit.
+const MAX_PDF_PAGES = 200;
+const MAX_JSON_BYTES = 16 * 1024;
+const MAX_LLM_RESPONSE_BYTES = 64 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+const SUPABASE_DB_TIMEOUT_MS = 30_000;
+const GEMINI_TIMEOUT_MS = 120_000;
+const PARSE_TRIGGER_TIMEOUT_MS = 10 * 60_000;
+
+class UploadValidationError extends Error {}
+
+function safeText(value: unknown, maxLength = 500): string {
+  let text = typeof value === "string" ? value : String(value ?? "");
+  for (const secret of [Deno.env.get("GEMINI_API_KEY"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")]) {
+    if (secret && secret.length >= 8) text = text.split(secret).join("[redacted]");
+  }
+  text = text.replace(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g, "[redacted]");
+  return text.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, maxLength);
+}
+
+function safeFileName(name: string): string {
+  const basename = name.split(/[\\/]/).pop() ?? "paper.pdf";
+  return safeText(basename, 255).replace(/[<>:"|?*]/g, "_") || "paper.pdf";
+}
+
+function validatePdfMime(mime: unknown): void {
+  if (mime == null || mime === "") return; // Legacy Storage records may omit MIME.
+  const baseMime = typeof mime === "string" ? mime.split(";")[0].trim() : "";
+  if (!/^(application\/(pdf|x-pdf|octet-stream))$/i.test(baseMime)) {
+    throw new UploadValidationError("Only PDF files are accepted.");
+  }
+}
+
+function validateStorageObject(body: any): { fullPath: string; bucket: string; mime: unknown; declaredSize: unknown } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new UploadValidationError("Expected a Storage upload record.");
+  }
+  const record = body.record ?? body;
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    throw new UploadValidationError("Missing Storage upload record.");
+  }
+  const fullPath = record.name;
+  if (typeof fullPath !== "string" || !fullPath.trim() || fullPath !== fullPath.trim() ||
+    fullPath.length > 1024 || /[\\%?#\u0000-\u001f\u007f]/.test(fullPath)) {
+    throw new UploadValidationError("Missing or invalid file path.");
+  }
+  const segments = fullPath.split("/");
+  if (segments.length > 64 || segments.some((part: string) => !part || part === "." || part === ".." || part.length > 128)) {
+    throw new UploadValidationError("Invalid folder path.");
+  }
+  if (!/^[a-z0-9._ ()-]+$/i.test(segments[segments.length - 1]) ||
+    !segments[segments.length - 1].toLowerCase().endsWith(".pdf")) {
+    throw new UploadValidationError("Only PDF files with a .pdf extension are accepted.");
+  }
+  if (record.bucket_id != null && record.bucket_id !== "question-papers") {
+    throw new UploadValidationError("This function only accepts files in question-papers.");
+  }
+  validatePdfMime(record.metadata?.mimetype ?? record.metadata?.contentType);
+  return {
+    fullPath,
+    bucket: record.bucket_id ?? "question-papers",
+    mime: record.metadata?.mimetype ?? record.metadata?.contentType,
+    declaredSize: record.metadata?.size,
+  };
+}
+
+function requireServiceCaller(req: Request): Response | null {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204 });
+  if (req.method !== "POST") return jsonResponse({ success: false, error: "Method not allowed" }, 405);
+  const auth = req.headers.get("Authorization") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey || auth !== `Bearer ${serviceKey}`) {
+    return jsonResponse({ success: false, error: "Service authorization required" }, 403);
+  }
+  return null;
+}
+
+async function readBodyText(req: Request, maxBytes: number): Promise<string> {
+  if (!req.body) throw new UploadValidationError("Missing request body.");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let timedOut = false;
+  let shouldCancel = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new UploadValidationError("Request body read timed out."));
+      reader.cancel().catch(() => {});
+    }, DOWNLOAD_TIMEOUT_MS);
+  });
+  try {
+    while (true) {
+      const { done, value } = await Promise.race([reader.read(), timeout]);
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        shouldCancel = true;
+        throw new UploadValidationError("Request body is too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (timedOut || shouldCancel) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+async function readResponseJson(resp: Response): Promise<any> {
+  const text = await readBodyText(resp, MAX_JSON_BYTES);
+  return JSON.parse(text);
+}
 
 // ------------------------------------------------------------
 // Known short-code → full-name mappings, used only when
@@ -527,11 +650,26 @@ function reqHeaderFlag(_unused: boolean, _name: string): boolean {
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   // deno-lint-ignore no-explicit-any
   const buf = await crypto.subtle.digest("SHA-256", bytes as any);
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function supabaseFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> {
+  const controller = new AbortController();
+  const incomingSignal = init?.signal;
+  const abort = () => controller.abort();
+  if (incomingSignal?.aborted) controller.abort();
+  else incomingSignal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, SUPABASE_DB_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    incomingSignal?.removeEventListener("abort", abort);
+  }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -615,12 +753,17 @@ function parseExamVariant(raw: string | null | undefined): string {
 // Gemini occasionally returns almost-valid JSON (extra trailing brace,
 // markdown fences, preamble text, or truncated output missing `}`).
 // Extract the first balanced object, repairing common truncation.
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> | null {
-  const trimmed = fragment.trimEnd();
+  const trimmed = fragment.slice(0, MAX_LLM_RESPONSE_BYTES).trimEnd();
   if (!trimmed.startsWith("{")) return null;
 
   try {
-    return JSON.parse(trimmed) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(trimmed);
+    return isJsonObject(parsed) ? parsed : null;
   } catch {
     // fall through to brace repair
   }
@@ -655,21 +798,24 @@ function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> |
   repaired += "}".repeat(depth);
 
   try {
-    return JSON.parse(repaired) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(repaired);
+    return isJsonObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
 function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
-  const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
+  const cleaned = text.slice(0, MAX_LLM_RESPONSE_BYTES).trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
 
   try {
-    return JSON.parse(cleaned) as T;
+    const parsed: unknown = JSON.parse(cleaned);
+    if (!isJsonObject(parsed)) throw new Error("Gemini response must be a JSON object.");
+    return parsed as T;
   } catch {
     const start = cleaned.indexOf("{");
     if (start === -1) {
-      throw new Error(`No JSON object found in Gemini response: ${cleaned.slice(0, 300)}`);
+      throw new Error("No JSON object found in Gemini response.");
     }
 
     let depth = 0;
@@ -699,7 +845,9 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
       else if (ch === "}") {
         depth--;
         if (depth === 0) {
-          return JSON.parse(cleaned.slice(start, i + 1)) as T;
+          const parsed: unknown = JSON.parse(cleaned.slice(start, i + 1));
+          if (!isJsonObject(parsed)) throw new Error("Gemini response must be a JSON object.");
+          return parsed as T;
         }
       }
     }
@@ -707,11 +855,12 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
     const repaired = tryParseJsonObjectFragment(cleaned.slice(start));
     if (repaired) return repaired as T;
 
-    throw new Error(`Gemini response was not valid JSON: ${cleaned.slice(0, 300)}`);
+    throw new Error("Gemini response was not valid JSON.");
   }
 }
 
 function parseMetadataFallback(text: string): ExtractedMetadata | null {
+  text = text.slice(0, MAX_LLM_RESPONSE_BYTES);
   const pickString = (key: string): string | null => {
     const match = text.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`, "i"));
     if (!match) return null;
@@ -720,7 +869,9 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
 
   const pickNumber = (key: string): number | null => {
     const match = text.match(new RegExp(`"${key}"\\s*:\\s*(\\d+)`, "i"));
-    return match ? Number(match[1]) : null;
+    if (!match) return null;
+    const number = Number(match[1]);
+    return Number.isSafeInteger(number) ? number : null;
   };
 
   const subject_name = pickString("subject_name");
@@ -1564,28 +1715,78 @@ async function ensurePricing(supabase: any, subjectId: string): Promise<string[]
 // PDF helpers
 // ============================================================
 async function downloadPdfBytes(supabase: any, bucket: string, path: string): Promise<Uint8Array> {
-  const { data, error } = await supabase.storage.from(bucket).download(path);
-  if (error) throw new Error(`Failed to download PDF from storage: ${error.message}`);
-  const arrayBuffer = await data.arrayBuffer();
-  return new Uint8Array(arrayBuffer);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { data, error } = await Promise.race([
+      supabase.storage.from(bucket).download(path),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("PDF download timed out.")), DOWNLOAD_TIMEOUT_MS);
+      }),
+    ]);
+    if (error || !data) throw new Error("Failed to download PDF from storage.");
+    if (!data.size) throw new UploadValidationError("The uploaded PDF is empty.");
+    if (data.size > MAX_PDF_BYTES) throw new UploadValidationError("PDF exceeds the 50 MB size limit.");
+    if (data.type) validatePdfMime(data.type);
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    if (!bytes.length) throw new UploadValidationError("The uploaded PDF is empty.");
+    if (bytes.length > MAX_PDF_BYTES) throw new UploadValidationError("PDF exceeds the 50 MB size limit.");
+    const signatureOffset = bytes.subarray(0, 1024).indexOf(0x25); // Legal PDFs may have a short BOM/preamble.
+    if (signatureOffset < 0 || signatureOffset + 5 > bytes.length ||
+      !bytes.subarray(signatureOffset, signatureOffset + 5).every((byte, index) => byte === "%PDF-".charCodeAt(index))) {
+      throw new UploadValidationError("Invalid PDF: missing %PDF- signature.");
+    }
+    return bytes;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
-// Encode PDF bytes as base64 in chunks to avoid call-stack limits.
+// Encode chunks independently: no unbounded binary-string or intermediate-copy growth.
 function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const chunks: string[] = [];
+  const chunkSize = 0xbb80; // Multiple of 3, about 64 KB of encoded output.
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    let encoded = "";
+    const end = Math.min(i + chunkSize, bytes.length);
+    for (let j = i; j < end; j += 3) {
+      const a = bytes[j];
+      const hasB = j + 1 < end;
+      const hasC = j + 2 < end;
+      const b = hasB ? bytes[j + 1] : 0;
+      const c = hasC ? bytes[j + 2] : 0;
+      encoded += alphabet[a >> 2] + alphabet[((a & 3) << 4) | (b >> 4)] +
+        (hasB ? alphabet[((b & 15) << 2) | (c >> 6)] : "=") +
+        (hasC ? alphabet[c & 63] : "=");
+    }
+    chunks.push(encoded);
   }
-  return btoa(binary);
+  return chunks.join("");
+}
+
+async function loadPdfDocument(pdfBytes: Uint8Array): Promise<PDFDocument> {
+  try {
+    const document = await PDFDocument.load(pdfBytes, { ignoreEncryption: true, updateMetadata: false });
+    const pageCount = document.getPageCount();
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1) {
+      throw new UploadValidationError("Invalid PDF: no readable pages.");
+    }
+    if (pageCount > MAX_PDF_PAGES) {
+      throw new UploadValidationError(`PDF exceeds the ${MAX_PDF_PAGES}-page limit.`);
+    }
+    return document;
+  } catch (error) {
+    if (error instanceof UploadValidationError) throw error;
+    throw new UploadValidationError("Invalid or unreadable PDF.");
+  }
 }
 
 // Extracts just page 1 into a new mini-PDF. Kept as a fallback only —
 // on many VTU scans (owner-password / print-lock), pdf-lib copyPages
 // with ignoreEncryption produces a blank page, which makes Gemini
 // return all-null metadata.
-async function extractFirstPageBase64(pdfBytes: Uint8Array): Promise<string> {
-  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+async function extractFirstPageBase64(pdfBytes: Uint8Array, srcDoc?: PDFDocument): Promise<string> {
+  if (!srcDoc) srcDoc = await loadPdfDocument(pdfBytes);
   const outDoc = await PDFDocument.create();
   const [firstPage] = await outDoc.copyPages(srcDoc, [0]);
   outDoc.addPage(firstPage);
@@ -1639,35 +1840,60 @@ Rules:
 - If a field is truly unreadable, use null for that field only. subject_code is optional — use null if it's not printed or not legible, but check carefully since it's the key signal for which curriculum scheme this paper belongs to (old VTU codes start with 2 digits like "17"/"14"; 2022-scheme codes start with "B"; 2025-scheme codes start with "1B").`;
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
+  if (!GEMINI_API_KEY) throw new Error("Metadata extraction service is not configured.");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { text: METADATA_PROMPT },
-          { inline_data: { mime_type: "application/pdf", data: pdfBase64 } },
-        ],
-      }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0,
-        // Thinking tokens share maxOutputTokens on Gemini 2.5+/3.x. A small
-        // cap caused truncated JSON (missing closing `}`). Omit thinkingConfig
-        // and keep a generous budget — same approach as parse-question-paper.
-        maxOutputTokens: 4096,
-      },
-    }),
-  });
-
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`Gemini API error (${resp.status}): ${errText}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  let resp: Response;
+  let result: any;
+  try {
+    resp = await fetch(url, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: METADATA_PROMPT },
+            { inline_data: { mime_type: "application/pdf", data: pdfBase64 } },
+          ],
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0,
+          // Thinking tokens share maxOutputTokens on Gemini 2.5+/3.x. A small
+          // cap caused truncated JSON (missing closing `}`). Omit thinkingConfig
+          // and keep a generous budget — same approach as parse-question-paper.
+          maxOutputTokens: 4096,
+        },
+      }),
+    });
+    if (!resp.ok) {
+      await resp.body?.cancel();
+      if ([429, 502, 503, 504].includes(resp.status) && attempt < 3) {
+        log(`Gemini metadata extraction temporarily unavailable (HTTP ${resp.status}), retrying (attempt ${attempt + 1})`);
+        await sleep(500 * 2 ** (attempt - 1));
+        return extractMetadataWithGemini(pdfBase64, attempt + 1);
+      }
+      throw new Error(`Gemini metadata extraction failed (HTTP ${resp.status}).`);
+    }
+    try {
+      result = await readResponseJson(resp);
+    } catch {
+      throw new Error("Gemini metadata response was not valid JSON.");
+    }
+  } catch (error) {
+    if (controller.signal.aborted && attempt < 3) {
+      await sleep(500 * 2 ** (attempt - 1));
+      return extractMetadataWithGemini(pdfBase64, attempt + 1);
+    }
+    if (error instanceof Error && error.message.startsWith("Gemini metadata")) throw error;
+    throw new Error(controller.signal.aborted ? "Gemini metadata extraction timed out." : "Gemini metadata request or response failed.");
+  } finally {
+    clearTimeout(timeout);
   }
 
-  const result = await resp.json();
   const candidate = result?.candidates?.[0];
   const finishReason = candidate?.finishReason;
 
@@ -1679,8 +1905,9 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
     return extractMetadataWithGemini(pdfBase64, attempt + 1);
   }
 
-  const text = candidate?.content?.parts?.[0]?.text;
-  if (!text) {
+  const textPart = candidate?.content?.parts?.find((part: any) => typeof part?.text === "string");
+  const text: string | undefined = textPart?.text;
+  if (!text || text.length > MAX_LLM_RESPONSE_BYTES) {
     throw new Error(`Gemini returned no extractable text (finishReason=${finishReason})`);
   }
 
@@ -1694,15 +1921,20 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
       parsed = fallback;
     } else {
       throw new Error(
-        `Gemini metadata response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`
+        `Gemini metadata response was not valid JSON (finishReason=${finishReason}).`
       );
     }
   }
 
-  if (!parsed.subject_name || !parsed.year || !parsed.session) {
+  if (typeof parsed.subject_name !== "string" || !parsed.subject_name.trim() || parsed.subject_name.length > 1000 ||
+    !Number.isInteger(parsed.year) || parsed.year < 1900 || parsed.year > 2100 ||
+    typeof parsed.session !== "string" || !parsed.session.trim() || parsed.session.length > 128 ||
+    typeof parsed.semester !== "string" && typeof parsed.semester !== "number" ||
+    parsed.subject_code != null && (typeof parsed.subject_code !== "string" || parsed.subject_code.length > 50) ||
+    parsed.exam_variant != null && (typeof parsed.exam_variant !== "string" || parsed.exam_variant.length > 100)) {
     throw new Error(
       `Gemini could not extract required metadata from page 1 ` +
-      `(got: ${JSON.stringify(parsed)}). The PDF may be scanned/low-quality, ` +
+      `(got: ${safeText(JSON.stringify(parsed), 500)}). The PDF may be scanned/low-quality, ` +
       `or the header format is unrecognized.`
     );
   }
@@ -1710,7 +1942,7 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
   return parsed;
 }
 
-async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMetadata> {
+async function extractMetadataFromPdf(pdfBytes: Uint8Array, srcDoc?: PDFDocument): Promise<ExtractedMetadata> {
   // Prefer the original PDF. pdf-lib first-page copies of encrypted VTU
   // scans are often blank, which yields subject/year/session all null.
   const fullPdfBase64 = uint8ArrayToBase64(pdfBytes);
@@ -1727,7 +1959,7 @@ async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMe
     if (!shouldRetryFirstPage) throw fullErr;
 
     log(`WARNING: original-PDF metadata failed (${fullMessage}). Retrying with pdf-lib page 1 extract.`);
-    const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
+    const firstPageBase64 = await extractFirstPageBase64(pdfBytes, srcDoc);
     return await extractMetadataWithGemini(firstPageBase64);
   }
 }
@@ -1736,18 +1968,51 @@ async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMe
 // Process a single storage webhook payload (one paper).
 // Throws on hard failures so the caller can retry once.
 // ============================================================
+async function markUploadPaperFailed(supabase: any, paperId: string, error: string): Promise<void> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { error: statusErr } = await supabase
+        .from("question_paper")
+        .update({ processing_status: "failed", processing_error: safeText(error, 1000) })
+        .eq("id", paperId)
+        .eq("processing_status", "pending"); // Never overwrite a parser-owned status.
+      if (!statusErr) return;
+      log(`WARNING: failed to mark question_paper id=${paperId} as failed (attempt ${attempt}/2).`);
+    } catch {
+      log(`WARNING: failed to mark question_paper id=${paperId} as failed (attempt ${attempt}/2).`);
+    }
+    if (attempt < 2) await sleep(500 * attempt);
+  }
+}
+
+async function duplicatePdfUploadResponse(supabase: any, fullPath: string, existing: { id: string; file_name?: string | null }): Promise<Response> {
+  const issue: PaperIssueInput = {
+    questionPaperId: existing.id,
+    storagePath: fullPath,
+    stage: "upload",
+    outcome: "skipped",
+    issueCode: "duplicate_paper",
+    title: "Paper already uploaded",
+    message: `This PDF is already on file as question_paper id=${existing.id}. No new upload was created.`,
+    fileName: existing.file_name ?? safeFileName(fullPath),
+  };
+  await recordPaperIssue(supabase, issue);
+  return finishUpload({
+    skipped: true,
+    reason: issue.message,
+    title: issue.title,
+    issue_code: issue.issueCode,
+    extracted_metadata: null,
+  });
+}
+
 async function processPaperUpload(supabase: any, body: any, asyncParseFlag = false): Promise<Response> {
-  const record = body.record ?? body;
-  const fullPath: string | undefined = record?.name;
-  const bucket: string | undefined = record?.bucket_id;
-
-  if (!fullPath) {
-    return finishUpload({ skipped: true, reason: "No file path in webhook payload" });
+  const { fullPath, bucket, declaredSize } = validateStorageObject(body);
+  if (declaredSize != null && (typeof declaredSize !== "number" || !Number.isSafeInteger(declaredSize) ||
+    declaredSize < 0 || declaredSize > MAX_PDF_BYTES)) {
+    throw new UploadValidationError("Invalid PDF size metadata.");
   }
-
-  if (bucket && bucket !== "question-papers") {
-    return finishUpload({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
-  }
+  if (declaredSize === 0) throw new UploadValidationError("The uploaded PDF is empty.");
 
   // The Storage dashboard/API creates a hidden ".emptyFolderPlaceholder"
   // object whenever a folder is created with nothing in it yet (S3-style
@@ -1757,21 +2022,22 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   // issue every time someone creates a new subject/branch folder.
   const uploadedFileName = fullPath.split("/").pop() ?? "";
   if (uploadedFileName.startsWith(".")) {
-    return finishUpload({ skipped: true, reason: `Ignoring hidden/placeholder file '${fullPath}'` });
+    return finishUpload({ skipped: true, reason: `Ignoring hidden/placeholder file '${safeText(fullPath)}'` });
   }
 
-  log(`New file detected: ${fullPath}`);
+  log(`New file detected: ${safeText(fullPath)}`);
   const bootstrapActions: string[] = [];
 
   // ── STEP 1: Parse storage path ────────────────────────────
   const parsedPath = parseStoragePath(fullPath);
   if (!parsedPath) {
     throw new Error(
-      `Storage path "${fullPath}" does not match expected pattern ` +
+      `Storage path "${safeText(fullPath)}" does not match expected pattern ` +
       `<university>/<program>/<branch>/<subject_code>/<filename>.pdf`
     );
   }
-  const { university_short_name, program_code, branch_code, subject_code, fileName } = parsedPath;
+  const { university_short_name, program_code, branch_code, subject_code } = parsedPath;
+  const fileName = safeFileName(parsedPath.fileName);
   log(`Parsed path: university=${university_short_name} program=${program_code} branch=${branch_code} subject=${subject_code} file=${fileName}`);
 
   // ── STEP 2: Resolve (or auto-bootstrap) branch chain ──────
@@ -1781,15 +2047,37 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   log(`Resolved branch_id=${branchId}`);
 
   // ── STEP 3: Download PDF ──────────────────────────────────
-  const pdfBytes = await downloadPdfBytes(supabase, bucket ?? "question-papers", fullPath);
+  const pdfBytes = await downloadPdfBytes(supabase, bucket, fullPath);
+  const pdfDoc = await loadPdfDocument(pdfBytes);
+  const pdfHash = await sha256Hex(pdfBytes);
   log(`Downloaded PDF: ${pdfBytes.length} bytes`);
+
+  const { data: samePath, error: samePathErr } = await supabase
+    .from("question_paper")
+    .select("id, file_name")
+    .eq("storage_path", fullPath)
+    .limit(1)
+    .maybeSingle();
+  if (samePathErr) throw new Error("Could not check existing upload path.");
+  if (samePath) {
+    const { data: sameFile, error: sameFileErr } = await supabase
+      .from("question_paper")
+      .select("id, file_name")
+      .eq("id", samePath.id)
+      .eq("file_hash", pdfHash)
+      .limit(1)
+      .maybeSingle();
+    if (sameFileErr) throw new Error("Could not verify existing PDF fingerprint.");
+    if (sameFile) return duplicatePdfUploadResponse(supabase, fullPath, sameFile);
+    throw new UploadValidationError("This storage path is already used by another paper. Upload the replacement under a new filename.");
+  }
 
   // ── STEP 4+5: Extract metadata via Gemini ─────────────────
   // Use the original PDF (not a pdf-lib page-1 copy). Encrypted VTU
   // scans often become blank after copyPages, which caused all-null
   // subject/year/session even when the header was clearly readable.
-  const metadata = await extractMetadataFromPdf(pdfBytes);
-  log(`Gemini extracted: ${JSON.stringify(metadata)}`);
+  const metadata = await extractMetadataFromPdf(pdfBytes, pdfDoc);
+  log(`Gemini extracted: ${safeText(JSON.stringify(metadata), 1500)}`);
 
   // Header wins; the v2 path segment .../<SEMESTER>/<CODE>/ is a fallback.
   const semester = parseSemesterNumber(metadata.semester) ?? parsedPath.semester_hint;
@@ -1804,7 +2092,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   // what keeps the two from colliding as a false "duplicate paper".
   const examVariant = parseExamVariant(metadata.exam_variant);
 
-  if (semester === null) {
+  if (semester === null || !Number.isInteger(semester) || semester < 1 || semester > 8) {
     throw new Error(
       `Could not normalize semester "${metadata.semester}" to a number. ` +
       `Check ROMAN_MAP/WORD_MAP cover this format, or that the PDF header is legible.`
@@ -1813,7 +2101,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   if (!session) {
     throw new Error(`Could not normalize session token "${metadata.session}" to a known month code.`);
   }
-  if (!year || Number.isNaN(year)) {
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
     throw new Error(`Could not parse a valid year from "${metadata.year}".`);
   }
 
@@ -1946,6 +2234,16 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   // ── STEP 9: Best-effort pricing (never blocks ingestion) ──
   bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
 
+  const { data: sameAliasFile, error: sameAliasFileErr } = await supabase
+    .from("question_paper")
+    .select("id, file_name")
+    .eq("subject_alias_id", activeAlias.id)
+    .eq("file_hash", pdfHash)
+    .limit(1)
+    .maybeSingle();
+  if (sameAliasFileErr) throw new Error("Could not check the PDF fingerprint for duplicates.");
+  if (sameAliasFile) return duplicatePdfUploadResponse(supabase, fullPath, sameAliasFile);
+
   // ── STEP 10: Insert question_paper row ────────────────────
   const { data: urlData } = supabase.storage.from("question-papers").getPublicUrl(fullPath);
   const publicUrl = urlData.publicUrl;
@@ -1961,7 +2259,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
       file_name: fileName,
       storage_path: fullPath, // full bucket-relative path — see migration notes
       printed_subject_code: printedSubjectCode,
-      file_hash: await sha256Hex(pdfBytes),
+      file_hash: pdfHash,
       processing_status: "pending",
     })
     .select("id")
@@ -1969,6 +2267,17 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
 
   if (paperErr) {
     if (paperErr.code === "23505") {
+      const { data: existingByHash } = await supabase
+        .from("question_paper")
+        .select("id, file_name")
+        .eq("subject_alias_id", activeAlias.id)
+        .eq("file_hash", pdfHash)
+        .limit(1)
+        .maybeSingle();
+      if (existingByHash) return duplicatePdfUploadResponse(supabase, fullPath, existingByHash);
+      if (!/subject_alias_id[^a-z]*year[^a-z]*session[^a-z]*exam_variant/i.test(paperErr.message ?? "")) {
+        throw new Error("Could not save the paper because another upload conflicted. Retry after checking its configuration.");
+      }
       log(`Paper already exists for this subject/year/session/exam_variant — skipping insert.`);
 
       // Look up the colliding row so the issue can show, side-by-side,
@@ -1982,6 +2291,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         .eq("year", year)
         .eq("session", session)
         .eq("exam_variant", examVariant)
+        .limit(1)
         .maybeSingle();
 
       const duplicateIssue = buildDuplicatePaperIssue({
@@ -2007,7 +2317,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         bootstrap_actions: bootstrapActions,
       });
     }
-    throw new Error(`question_paper insert failed: ${paperErr.message}`);
+    throw new Error(`question_paper insert failed (${safeText(paperErr.code ?? "database error", 40)}).`);
   }
 
   log(`Created question_paper id=${newPaper.id}`);
@@ -2076,11 +2386,15 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     // Admin batch import: fire and forget, keep the worker alive with waitUntil.
     // parse-question-paper serialises work through a 2-slot queue and
     // answers 503 while busy, so retry a few times here.
+    let triggerFailure = "";
     const triggerParse = async (): Promise<void> => {
       for (let attempt = 1; attempt <= 3; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), PARSE_TRIGGER_TIMEOUT_MS);
         try {
           const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`, {
             method: "POST",
+            signal: controller.signal,
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
@@ -2088,12 +2402,36 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
             body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
           });
           log(`[async] parse-question-paper responded ${r.status} (attempt ${attempt})`);
-          if (r.status !== 503) return;
-        } catch (e) {
-          log(`[async] parse trigger failed (attempt ${attempt}): ${(e as Error).message}`);
+          if (![429, 502, 503, 504].includes(r.status)) {
+            if (!r.ok) {
+              await r.body?.cancel();
+              triggerFailure = `Automatic question extraction could not start (HTTP ${r.status}).`;
+              break;
+            }
+            const result = await readResponseJson(r);
+            if (result?.success === false) {
+              triggerFailure = safeText(result.error ?? "Automatic question extraction could not start.", 1000);
+              break;
+            }
+            return;
+          }
+          await r.body?.cancel();
+        } catch (error) {
+          triggerFailure = controller.signal.aborted
+            ? "Automatic question extraction request timed out. Check processing status before retrying."
+            : "Automatic question extraction request or response failed.";
+          log(`[async] parse trigger failed (attempt ${attempt}): ${triggerFailure}`);
+        } finally {
+          clearTimeout(timer);
         }
         await new Promise((res) => setTimeout(res, 10_000));
       }
+      await recordPaperIssue(supabase, buildParseTriggerFailedIssue({
+        storagePath: fullPath, questionPaperId: newPaper.id, folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name, year, session,
+        technicalDetail: safeText(triggerFailure || "Parse trigger retries exhausted.", 1000),
+      }));
+      await markUploadPaperFailed(supabase, newPaper.id, triggerFailure || "Automatic question extraction could not start after bounded retries.");
     };
     const parseFetch = triggerParse();
     // deno-lint-ignore no-explicit-any
@@ -2109,32 +2447,37 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     });
   }
 
-  const triggerResp = await fetch(
-    `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      },
-      body: JSON.stringify({
-        paper_id: newPaper.id,
-        storage_path: fullPath,
-        pdf_url: publicUrl,
-      }),
-    }
-  );
-
   let triggerResult: any;
   let triggerFailed = false;
+  const triggerController = new AbortController();
+  const triggerTimer = setTimeout(() => triggerController.abort(), PARSE_TRIGGER_TIMEOUT_MS);
   try {
-    triggerResult = await triggerResp.json();
+    const triggerResp = await fetch(
+      `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
+      {
+        method: "POST",
+        signal: triggerController.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
+      }
+    );
+    triggerResult = await readResponseJson(triggerResp);
     triggerFailed = !triggerResp.ok || triggerResult?.success === false;
   } catch (parseErr) {
-    triggerResult = { success: false, error: `Non-JSON response: ${(parseErr as Error).message}` };
+    triggerResult = {
+      success: false,
+      error: triggerController.signal.aborted
+        ? "Automatic question extraction request timed out. Check processing status before retrying."
+        : "Automatic question extraction request or response failed.",
+    };
     triggerFailed = true;
+  } finally {
+    clearTimeout(triggerTimer);
   }
-  log(`parse-question-paper triggered — response: ${JSON.stringify(triggerResult)}`);
+  log(`parse-question-paper triggered — success=${!triggerFailed}, paper_id=${newPaper.id}`);
 
   // ── Dead-letter marking ────────────────────────────────────
   // The question_paper row is already committed at this point.
@@ -2148,22 +2491,11 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
       folderCanonicalName: subject.canonical_name,
       year,
       session,
-      technicalDetail: JSON.stringify(triggerResult),
+      technicalDetail: safeText(triggerResult?.error ?? "Automatic question extraction could not start.", 1000),
     });
     await recordPaperIssue(supabase, triggerIssue);
 
-    const { error: statusErr } = await supabase
-      .from("question_paper")
-      .update({
-        processing_status: "failed",
-        processing_error: triggerIssue.message,
-      })
-      .eq("id", newPaper.id);
-    if (statusErr) {
-      log(`WARNING: failed to mark question_paper id=${newPaper.id} as failed: ${statusErr.message}`);
-    } else {
-      log(`Marked question_paper id=${newPaper.id} as failed (was left at 'pending' otherwise).`);
-    }
+    await markUploadPaperFailed(supabase, newPaper.id, safeText(triggerResult?.error ?? triggerIssue.message, 1000));
   }
 
   if (bootstrapActions.length > 0) {
@@ -2199,18 +2531,29 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
 // Main handler: retry once on error, 5s gap after each paper.
 // ============================================================
 Deno.serve(async (req) => {
+  const denied = requireServiceCaller(req);
+  if (denied) return denied;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ success: false, error: "Server configuration is incomplete." }, 500);
+  }
   const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    supabaseUrl,
+    serviceKey,
+    { global: { fetch: supabaseFetch } }
   );
 
   let body: any;
   try {
-    body = await req.json();
-  } catch (err) {
-    const msg = (err as Error).message;
-    log(`FATAL: invalid JSON body: ${msg}`);
-    return jsonResponse({ success: false, error: `Invalid JSON body: ${msg}` }, 400);
+    body = JSON.parse(await readBodyText(req, MAX_JSON_BYTES));
+    validateStorageObject(body);
+  } catch (error) {
+    if (error instanceof UploadValidationError || error instanceof SyntaxError) {
+      return jsonResponse({ success: false, error: "Invalid upload request body." }, 400);
+    }
+    log("FATAL: upload request body could not be read.");
+    return jsonResponse({ success: false, error: "Could not read the upload request." }, 400);
   }
 
   let lastError: Error | null = null;
@@ -2232,15 +2575,17 @@ Deno.serve(async (req) => {
       return response;
     } catch (err) {
       lastError = err as Error;
-      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${lastError.message}`);
+      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${safeText(lastError.message, 1000)}`);
+      if (lastError instanceof UploadValidationError) break;
       if (attempt >= MAX_ATTEMPTS) break;
     }
   }
 
-  const msg = lastError?.message ?? "Unknown error";
+  const msg = safeText(lastError?.message ?? "Upload processing failed.", 1000);
   log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
 
-  const fullPath: string | undefined = body?.record?.name ?? body?.name;
+  const fullPath: string | undefined = typeof (body?.record?.name ?? body?.name) === "string"
+    ? body.record?.name ?? body.name : undefined;
   if (fullPath) {
     await recordPaperIssue(
       supabase,
@@ -2251,7 +2596,11 @@ Deno.serve(async (req) => {
     );
   }
 
-  return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
+  return jsonResponse({
+    success: false,
+    error: msg,
+    attempts: lastError instanceof UploadValidationError ? 1 : MAX_ATTEMPTS,
+  }, lastError instanceof UploadValidationError ? 400 : 500);
 });
 
 // >>> vtu-normalize (generated, do not edit) >>>

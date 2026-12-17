@@ -19,6 +19,13 @@ const ALLOWED_TYPES = new Set([
   "image/webp",
   "image/gif",
 ]);
+const EXTENSIONS: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
 
 function httpError(status: number, message: string) {
   // deno-lint-ignore no-explicit-any
@@ -35,23 +42,19 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
 }
 
 function extensionFor(file: File) {
-  const fromName = file.name?.split(".").pop()?.toLowerCase();
-  if (fromName && fromName.length <= 5) return fromName;
+  return EXTENSIONS[file.type] ?? "bin";
+}
 
-  switch (file.type) {
-    case "application/pdf":
-      return "pdf";
-    case "image/jpeg":
-      return "jpg";
-    case "image/png":
-      return "png";
-    case "image/webp":
-      return "webp";
-    case "image/gif":
-      return "gif";
-    default:
-      return "bin";
-  }
+function hasExpectedSignature(bytes: Uint8Array, mimeType: string) {
+  if (mimeType === "application/pdf") return bytes.length >= 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
+  if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === "image/png") return bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  if (mimeType === "image/webp") return bytes.length >= 12
+    && new TextDecoder().decode(bytes.subarray(0, 4)) === "RIFF"
+    && new TextDecoder().decode(bytes.subarray(8, 12)) === "WEBP";
+  if (mimeType === "image/gif") return bytes.length >= 6
+    && new TextDecoder().decode(bytes.subarray(0, 6)).match(/^GIF8[79]a$/i) !== null;
+  return false;
 }
 
 Deno.serve(async (req) => {
@@ -76,19 +79,28 @@ Deno.serve(async (req) => {
     if (userError || !userData?.user) throw httpError(401, "Sign in required");
     const userId = userData.user.id;
 
-    const formData = await req.formData();
+    let formData: FormData;
+    try {
+      formData = await req.formData();
+    } catch {
+      throw httpError(400, "Upload a valid PDF or image file.");
+    }
     const file = formData.get("file");
     if (!(file instanceof File)) throw httpError(400, "file is required");
 
     if (!ALLOWED_TYPES.has(file.type)) {
       throw httpError(400, "Upload a PDF or image file (JPG, PNG, WebP, or GIF).");
     }
+    if (file.size === 0) throw httpError(400, "Upload a non-empty file.");
     if (file.size > MAX_BYTES) {
-      throw httpError(400, "File must be smaller than 3 MB.");
+      throw httpError(413, "File must be smaller than 3 MB.");
     }
 
-    const path = `${userId}/${crypto.randomUUID()}.${extensionFor(file)}`;
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!hasExpectedSignature(bytes, file.type)) {
+      throw httpError(400, "The file contents do not match its PDF or image type.");
+    }
+    const path = `${userId}/${crypto.randomUUID()}.${extensionFor(file)}`;
 
     const db = createClient(supabaseUrl, serviceRoleKey);
     const { error: uploadError } = await db.storage.from(BUCKET).upload(path, bytes, {
@@ -97,12 +109,15 @@ Deno.serve(async (req) => {
       contentType: file.type,
     });
 
-    if (uploadError) throw httpError(500, uploadError.message);
+    if (uploadError) {
+      console.error("Payment attachment upload failed", uploadError.message.slice(0, 500));
+      throw httpError(500, "Could not securely upload this attachment. Please try again.");
+    }
 
     return jsonResponse({ path });
   } catch (err) {
     const status = typeof err?.status === "number" ? err.status : 500;
-    const message = err instanceof Error ? err.message : "Upload failed";
+    const message = status < 500 && err instanceof Error ? err.message : "Upload could not be completed. Please try again.";
     return jsonResponse({ error: message }, status);
   }
 });

@@ -3,6 +3,9 @@ import { PDFDocument } from "npm:pdf-lib@1.17.1";
 
 const BUCKET = "student-paper-contributions";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_PDF_PAGES = 40;
+const MODEL_TIMEOUT_MS = 45_000;
+const MAX_MODEL_RESPONSE_BYTES = 64 * 1024;
 const MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -139,34 +142,84 @@ async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
   try {
 	const sourcePdf = await PDFDocument.load(fileBytes);
 	if (sourcePdf.getPageCount() < 1) throw new Error("PDF contains no pages");
+	if (sourcePdf.getPageCount() > MAX_PDF_PAGES) {
+	  throw new HttpError(400, `PDF files must contain no more than ${MAX_PDF_PAGES} pages.`);
+	}
 	const headerPdf = await PDFDocument.create();
 	const [firstPage] = await headerPdf.copyPages(sourcePdf, [0]);
 	headerPdf.addPage(firstPage);
 	firstPageBytes = await headerPdf.save();
-  } catch {
+  } catch (error) {
+	if (error instanceof HttpError) throw error;
 	throw new HttpError(400, "Could not read the PDF. Choose an unencrypted, valid question paper.");
   }
-  let binary = "";
+  const chunks: string[] = [];
   for (let offset = 0; offset < firstPageBytes.length; offset += 0x8000) {
-	binary += String.fromCharCode(...firstPageBytes.subarray(offset, offset + 0x8000));
+	chunks.push(String.fromCharCode(...firstPageBytes.subarray(offset, offset + 0x8000)));
   }
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiKey}`, {
-	method: "POST",
-	headers: { "Content-Type": "application/json" },
-	body: JSON.stringify({
+  const requestBody = JSON.stringify({
 	  contents: [{ parts: [
 		{ text: `Visually inspect the first page of the attached question-paper PDF and read only its exam header, including scanned or image-based text. Return one JSON object only with these keys: subject_name, subject_code, program, semester, scheme_name, exam_year, exam_session, exam_variant. Copy visible values as printed; normalize semester and year only when unambiguous. Use null only for an individual field that is missing or unreadable; do not make every field null just because some fields are unclear. Do not infer missing values, decide whether the paper is unique, or extract/return question contents. For exam_variant, return the printed label or "REGULAR" only when the header clearly indicates a regular exam.` },
-		{ inline_data: { mime_type: "application/pdf", data: btoa(binary) } },
+		{ inline_data: { mime_type: "application/pdf", data: btoa(chunks.join("")) } },
 	  ] }],
 	  generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 1024 },
-	}),
   });
-  if (!response.ok) {
-	const detail = await response.text();
-	console.error("Gemini header extraction failed", response.status, detail);
-	throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+  let responseData: Uint8Array | undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+	try {
+	  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+		body: requestBody,
+		signal: controller.signal,
+	  });
+	  if (!response.body) throw new Error("Model response has no body");
+	  const reader = response.body.getReader();
+	  const responseChunks: Uint8Array[] = [];
+	  let size = 0;
+	  try {
+		while (true) {
+		  const { done, value } = await reader.read();
+		  if (done) break;
+		  size += value.byteLength;
+		  if (size > MAX_MODEL_RESPONSE_BYTES) {
+			await reader.cancel();
+			throw new HttpError(502, "AI returned oversized header details. Please try a clearer first page.");
+		  }
+		  responseChunks.push(value);
+		}
+	  } finally {
+		reader.releaseLock();
+	  }
+	  responseData = new Uint8Array(size);
+	  let offset = 0;
+	  for (const chunk of responseChunks) {
+		responseData.set(chunk, offset);
+		offset += chunk.byteLength;
+	  }
+	  if (!response.ok) {
+		console.error("Gemini header extraction failed", response.status, size);
+		if (attempt === 0 && [429, 500, 502, 503, 504].includes(response.status)) continue;
+		throw new HttpError(response.status === 429 ? 429 : 502, "Could not analyze the paper header right now. Please try again later.");
+	  }
+	  break;
+	} catch (error) {
+	  if (error instanceof HttpError) throw error;
+	  if (controller.signal.aborted) throw new HttpError(504, "Header analysis timed out. Please try again later.");
+	  if (attempt === 1) throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+	} finally {
+	  clearTimeout(timeout);
+	}
   }
-  const result = await response.json();
+  if (!responseData) throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+  let result: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  try {
+	result = JSON.parse(new TextDecoder().decode(responseData));
+  } catch {
+	throw new HttpError(422, "AI returned unreadable header details. Try another scan or a clearer first page.");
+  }
   const text = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("");
   return parseMetadata(parseHeaderResponse(text));
 }
@@ -247,7 +300,8 @@ Deno.serve(async (req) => {
 	if (!(file instanceof File) || file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
 	  throw new HttpError(400, "Choose a valid PDF question paper.");
 	}
-	if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new HttpError(400, "PDF files must be between 1 byte and 25 MB.");
+	if (file.size === 0) throw new HttpError(400, "Choose a non-empty PDF question paper.");
+	if (file.size > MAX_FILE_BYTES) throw new HttpError(413, "The PDF is larger than 25 MB. Choose a smaller question paper.");
 	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
 	  throw new HttpError(400, "Invalid upload request. Please select the file again.");
 	}
@@ -293,7 +347,7 @@ Deno.serve(async (req) => {
 	  .eq("id", schemeId)
 	  .maybeSingle();
 	if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
-	if (!scheme || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
+	if (!scheme?.is_active || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
 	let alias = null;
 	if (aliasId) {
 	  const { data: aliasData, error: aliasError } = await db.from("subject_alias")
@@ -301,7 +355,7 @@ Deno.serve(async (req) => {
 		.eq("id", aliasId)
 		.maybeSingle();
 	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
-	  if (!aliasData || !aliasData.subject?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
+	  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
 	  alias = aliasData;
 	  if (alias.subject.branch_id !== branchId || alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
 		throw new HttpError(400, "The selected subject does not match your academic context.");
@@ -345,10 +399,13 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
-		p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+	p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (!duplicateResult || !["accepted", "duplicate"].includes(duplicateResult.status)) {
+		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
+	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
@@ -424,10 +481,13 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
-		p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
+	p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (!duplicateResult || !["accepted", "duplicate"].includes(duplicateResult.status)) {
+		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
+	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
@@ -457,12 +517,15 @@ Deno.serve(async (req) => {
 	  p_metadata: metadata,
 	  p_year: examYear,
 	  p_session: normalizedSession,
-	  p_exam_variant: examVariant,
-	});
-	if (finalizeError) throw new HttpError(500, "Could not finalize your contribution. Please try again.");
+	p_exam_variant: examVariant,
+  });
+  if (finalizeError) throw new HttpError(500, "Could not finalize your contribution. Please try again.");
+  if (!result || !["accepted", "pending", "duplicate"].includes(result.status)) {
+	throw new HttpError(500, "Could not finalize your contribution correctly. Please try again.");
+  }
 
-	if (result.status === "duplicate") {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
+  if (result.status === "duplicate") {
+	const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
 	  if (cleanupError) console.error("Could not remove duplicate student paper upload", cleanupError.message);
 	  uploaded = false;
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
@@ -484,7 +547,7 @@ Deno.serve(async (req) => {
 	  });
 	}
 	const status = error instanceof HttpError ? error.status : 500;
-	if (status >= 500) console.error("Student paper contribution failed", message);
-	return jsonResponse({ error: message }, status);
+	if (status >= 500) console.error("Student paper contribution failed", status, message.slice(0, 500));
+	return jsonResponse({ error: status >= 500 ? "Paper upload could not be completed. Please try again." : message }, status);
   }
 });

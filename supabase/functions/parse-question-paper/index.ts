@@ -229,7 +229,7 @@ async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<
     issue_code: issue.issueCode,
     title: issue.title,
     message: issue.message,
-    technical_detail: issue.technicalDetail ?? null,
+    technical_detail: issue.technicalDetail ? safeDiagnostic(issue.technicalDetail) : null,
     extracted_metadata: issue.extractedMetadata ?? null,
     folder_subject_code: issue.folderSubjectCode ?? null,
     folder_subject_name: issue.folderSubjectName ?? null,
@@ -265,6 +265,25 @@ const QUESTION_IMAGES_BUCKET = "question-images";
 /** Pause between retry attempts and after each paper is handled. */
 const PAPER_GAP_MS = 5_000;
 const MAX_ATTEMPTS = 2;
+const MAX_PDF_BYTES = 50 * 1024 * 1024; // Match handle-paper-upload's intake limit.
+const MAX_PDF_PAGES = 200;
+const MAX_PAGE_BASE64_CHARS = 72 * 1024 * 1024;
+const MAX_QUESTIONS = 5_000;
+const MAX_QUESTION_JSON_CHARS = 128 * 1024;
+const MAX_EXTRACTED_CONTENT_CHARS = 8 * 1024 * 1024;
+const MAX_QUESTION_MARKS = 200;
+const MAX_QUESTION_NUMBER = 1_000;
+const MAX_TOPICS = 200;
+const MAX_TOPIC_CONTEXT_CHARS = 16_000;
+const MAX_GENERATION_ATTEMPTS = 3;
+const MAX_LLM_REQUEST_MS = 90_000;
+const MAX_LLM_OUTPUT_TOKENS = 32_768;
+const MAX_RETRY_BACKOFF_MS = 30_000;
+const MAX_MODEL_RESPONSE_CHARS = 512 * 1024;
+const MAX_EMBEDDING_BATCH_TEXTS = 32;
+const MAX_EMBEDDING_BATCH_CHARS = 24_000;
+const MAX_PAGE_BITMAP_BYTES = 32 * 1024 * 1024;
+const MAX_CROP_PIXELS = 16_000_000;
 
 // ── helpers ──────────────────────────────────────────────────
 
@@ -279,6 +298,15 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function safeDiagnostic(message: string): string {
+  return String(message ?? "")
+    .replace(/\n\s*at\s+[^\n]*/g, "")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]")
+    .replace(/((?:authorization|bearer|password|secret|api[_-]?key|service[_-]?role[_-]?key)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9._-]{20,}\b/g, "[REDACTED]")
+    .slice(0, 2_000);
 }
 
 function isModelRetiredError(err: any): boolean {
@@ -306,29 +334,95 @@ function isRecitationError(err: unknown): boolean {
   return msg.includes("RECITATION");
 }
 
+async function isServiceAuthorized(req: Request, serviceKey: string): Promise<boolean> {
+  if (!serviceKey) return false;
+  const match = (req.headers.get("Authorization") ?? "").match(/^Bearer\s+(\S+)$/i);
+  if (!match) return false;
+  const encoder = new TextEncoder();
+  const [actual, expected] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(match[1])),
+    crypto.subtle.digest("SHA-256", encoder.encode(serviceKey)),
+  ]);
+  const a = new Uint8Array(actual);
+  const b = new Uint8Array(expected);
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
+
+function isRetryableLlmError(err: any): boolean {
+  const message = String(err?.message ?? "");
+  const status = Number(err?.status ?? err?.response?.status ?? 0);
+  return err?.name === "AbortError" || /timed out|timeout|429|quota|resource exhausted|overloaded|fetch failed|network error|ECONNRESET|ETIMEDOUT/i.test(message) ||
+    (Number.isFinite(status) && (status === 429 || status >= 500));
+}
+
+function retryBackoffMs(attempt: number): number {
+  return Math.min(MAX_RETRY_BACKOFF_MS, 1_000 * Math.pow(2, Math.max(0, attempt)));
+}
+
+async function withLlmTimeout<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MAX_LLM_REQUEST_MS);
+  try {
+    return await request(controller.signal);
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error("Gemini request timed out; no result was accepted");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readModelResponse(result: any): string {
+  const candidate = result?.response?.candidates?.[0];
+  if (candidate?.finishReason === "MAX_TOKENS") {
+    throw new Error("Gemini output was truncated at the token limit; no partial JSON was stored");
+  }
+  let text: string;
+  try {
+    text = result.response.text();
+  } catch {
+    throw new Error("Gemini returned no readable JSON response");
+  }
+  if (typeof text !== "string" || !text.trim()) throw new Error("Gemini returned an empty response");
+  if (text.length > MAX_MODEL_RESPONSE_CHARS) throw new Error("Gemini response exceeded the output-size limit");
+  return text.replace(/```json|```/g, "").trim();
+}
+
 async function generateWithRetry(
   model: any,
   content: any[],
   maxRetries = 3,
   generationConfig: Record<string, any> = {}
 ): Promise<any> {
-  for (let i = 0; i < maxRetries; i++) {
+  const attempts = Math.min(Math.max(1, Math.floor(maxRetries)), MAX_GENERATION_ATTEMPTS);
+  const config = {
+    maxOutputTokens: MAX_LLM_OUTPUT_TOKENS,
+    ...generationConfig,
+  };
+  config.maxOutputTokens = Math.min(
+    MAX_LLM_OUTPUT_TOKENS,
+    Math.max(256, Math.floor(Number(config.maxOutputTokens) || MAX_LLM_OUTPUT_TOKENS)),
+  );
+
+  for (let i = 0; i < attempts; i++) {
     try {
-      const result = await model.generateContent({
+      const result = await withLlmTimeout((signal) => model.generateContent({
         contents: [{ role: "user", parts: content }],
-        generationConfig,
-      });
+        generationConfig: config,
+      }, { signal }));
 
       if (isRecitationBlock(result)) {
-        if (i < maxRetries - 1) {
+        if (i < attempts - 1) {
           // Google's own guidance: raise temperature and vary the
           // prompt slightly to get past RECITATION blocks. Each
           // retry nudges temperature up and appends a small unique
           // instruction so the request isn't byte-identical to the
           // one that got blocked.
           const bumpedTemp = 0.4 + i * 0.3; // 0.4, 0.7, 1.0
-          log(`RECITATION block hit. Retrying with temperature=${bumpedTemp} (attempt ${i + 1}/${maxRetries})...`);
-          generationConfig = { ...generationConfig, temperature: bumpedTemp };
+          log(`RECITATION block hit. Retrying with temperature=${bumpedTemp} (attempt ${i + 1}/${attempts})...`);
+          config.temperature = bumpedTemp;
           content = [
             ...content,
             { text: `\n(Note: retry ${i + 2}. Do NOT change any numbers, mathematical operators (+ − × ÷ =), or fraction structure. Only adjust JSON formatting/spacing if needed.)` },
@@ -342,10 +436,9 @@ async function generateWithRetry(
 
       return result;
     } catch (err: any) {
-      const isRateLimit = err.message?.includes("429") || err.message?.includes("quota");
-      if (isRateLimit && i < maxRetries - 1) {
-        const wait = Math.pow(2, i) * 15000; // 15s, 30s, 60s
-        log(`Rate limit hit. Retrying in ${wait}ms (attempt ${i + 1}/${maxRetries})...`);
+      if (isRetryableLlmError(err) && i < attempts - 1) {
+        const wait = retryBackoffMs(i);
+        log(`Transient Gemini failure. Retrying in ${wait}ms (attempt ${i + 1}/${attempts})...`);
         await delay(wait);
         continue;
       }
@@ -378,9 +471,9 @@ async function generateWithModelFallback(
   }
 }
 
-// Embeds every question's text in a single batched request.
+// Embeds question text in bounded batches, preserving the input order.
 // Returns embeddings in the same order as the input array.
-// If embedding fails entirely, returns an array of nulls so the
+// If an embedding fails, leaves its slot null so the
 // pipeline can still proceed (RPC treats null embedding as
 // "skip dedup check, always insert as new").
 async function embedQuestionTexts(
@@ -389,34 +482,105 @@ async function embedQuestionTexts(
 ): Promise<(number[] | null)[]> {
   if (questionTexts.length === 0) return [];
 
-  try {
-    const embeddingModel = genAI.getGenerativeModel({ model: EMBEDDING_MODEL });
+  const embeddingModel = genAI.getGenerativeModel({ model: EMBEDDING_MODEL });
+  const embeddings: (number[] | null)[] = questionTexts.map(() => null);
+  const batches: { indices: number[]; texts: string[] }[] = [];
+  let indices: number[] = [];
+  let texts: string[] = [];
+  let chars = 0;
+  const flushBatch = () => {
+    if (indices.length) batches.push({ indices, texts });
+    indices = [];
+    texts = [];
+    chars = 0;
+  };
 
-    // Batch all questions into one request using Content objects
-    // so the API returns one embedding per input rather than a
-    // single aggregated vector.
-    const contents = questionTexts.map((text) => ({
-      role: "user",
-      parts: [{ text }],
-    }));
-
-    const result = await embeddingModel.batchEmbedContents({
-      requests: contents.map((content) => ({
-        content,
-        outputDimensionality: EMBEDDING_DIM,
-      })),
-    });
-
-    const embeddings = result.embeddings ?? [];
-    if (embeddings.length !== questionTexts.length) {
-      log(`WARNING: embedding count mismatch (got ${embeddings.length}, expected ${questionTexts.length}). Dedup will be skipped for unmatched questions.`);
+  for (let i = 0; i < questionTexts.length; i++) {
+    const text = questionTexts[i];
+    if (text.length > MAX_EMBEDDING_BATCH_CHARS) {
+      log("WARNING: oversized embedding input skipped to keep requests bounded");
+      continue;
     }
-
-    return questionTexts.map((_, i) => embeddings[i]?.values ?? null);
-  } catch (err: any) {
-    log(`WARNING: embedding generation failed entirely (${err.message}). Proceeding without dedup for this paper — all questions will be inserted as new.`);
-    return questionTexts.map(() => null);
+    if (indices.length && (indices.length >= MAX_EMBEDDING_BATCH_TEXTS ||
+        chars + text.length > MAX_EMBEDDING_BATCH_CHARS)) flushBatch();
+    indices.push(i);
+    texts.push(text);
+    chars += text.length;
   }
+  flushBatch();
+
+  for (const batch of batches) {
+    for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+      try {
+        const result = await withLlmTimeout((signal) => embeddingModel.batchEmbedContents({
+          requests: batch.texts.map((text) => ({
+            content: { role: "user", parts: [{ text }] },
+            outputDimensionality: EMBEDDING_DIM,
+          })),
+        }, { signal }));
+        const values = result.embeddings ?? [];
+        if (!Array.isArray(values) || values.length !== batch.texts.length) {
+          throw new Error("Embedding response count or shape was invalid");
+        }
+        batch.indices.forEach((questionIndex, i) => {
+          const vector = values[i]?.values;
+          if (Array.isArray(vector) && vector.length === EMBEDDING_DIM &&
+              vector.every((value: unknown) => typeof value === "number" && Number.isFinite(value))) {
+            embeddings[questionIndex] = vector;
+          }
+        });
+        break;
+      } catch (err) {
+        if (isRetryableLlmError(err) && attempt < MAX_GENERATION_ATTEMPTS - 1) {
+          await delay(retryBackoffMs(attempt));
+          continue;
+        }
+        log("WARNING: embedding batch failed; dedup skipped for its questions (prior embeddings may be reused)");
+        break;
+      }
+    }
+  }
+  return embeddings;
+}
+
+// Reuse embeddings already stored for THIS paper when a reprocessing run
+// cannot regenerate them. Otherwise a null-embedding retry inserts fresh
+// question rows even though the appearance uniqueness guard exists.
+function parseStoredEmbedding(raw: unknown): number[] | null {
+  let values = raw;
+  if (typeof values === "string") {
+    try {
+      values = JSON.parse(values);
+    } catch {
+      return null;
+    }
+  }
+  return Array.isArray(values) && values.length === EMBEDDING_DIM &&
+      values.every((value) => typeof value === "number" && Number.isFinite(value))
+    ? values : null;
+}
+
+function embeddingLookupKey(questionNumber: unknown, text: string, marks: unknown): string {
+  return `${normalizeQuestionNumberKey(questionNumber)}\u0000${normalizeMarks(marks) ?? "null"}\u0000${text}`;
+}
+
+async function loadPriorQuestionEmbeddings(
+  supabase: any,
+  paperId: string,
+): Promise<Map<string, number[]>> {
+  const { data, error } = await supabase
+    .from("question_appearance")
+    .select("question_number, question_text, question ( marks, embedding )")
+    .eq("question_paper_id", paperId)
+    .limit(MAX_QUESTIONS);
+  if (error) throw new Error("Previous question embeddings lookup failed");
+  const prior = new Map<string, number[]>();
+  for (const row of data ?? []) {
+    const text = embeddingTextFor(normalizeContent(row));
+    const vector = parseStoredEmbedding(row.question?.embedding);
+    if (text && vector) prior.set(embeddingLookupKey(row.question_number, text, row.question?.marks), vector);
+  }
+  return prior;
 }
 
 // Sanity check, not a hard failure: VTU-style papers present
@@ -484,18 +648,104 @@ type QuestionContent = {
   visuals: VisualMeta[];
 };
 
+function isRecord(value: unknown): value is Record<string, any> {
+  return value != null && typeof value === "object" && !Array.isArray(value);
+}
+
+class PaperProcessingLimitError extends Error {}
+
+function asText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function limitedText(value: unknown, maxLength: number): string | null {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) || null : null;
+}
+
+/** undefined means invalid; null is the explicitly supported unscored value. */
+function normalizeMarks(raw: unknown): number | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== "number" && !(typeof raw === "string" && raw.trim())) return undefined;
+  const marks = Number(raw);
+  return Number.isFinite(marks) && Number.isInteger(marks) && marks > 0 && marks <= MAX_QUESTION_MARKS
+    ? marks
+    : undefined;
+}
+
+function normalizeQuestionNumber(raw: unknown): string | null {
+  if (typeof raw === "number" && (!Number.isFinite(raw) || !Number.isInteger(raw))) return null;
+  const value = String(raw ?? "").trim();
+  const match = value.match(/^(?:Q(?:uestion)?[.\s:]*)?(\d{1,4})(?:\s*[.(\-]?\s*([a-z]{1,8})[).]?)?\.?$/i);
+  if (!match || !match[1]) return null;
+  const number = Number(match[1]);
+  return Number.isFinite(number) && number > 0 && number <= MAX_QUESTION_NUMBER ? value : null;
+}
+
+function canonicalQuestionNumberKey(raw: unknown): string {
+  const normalized = normalizeQuestionNumber(raw);
+  return normalized?.toLowerCase().replace(/^q(?:uestion)?[.\s:]*/, "").replace(/[\s.()\-]/g, "") ?? "";
+}
+
+function normalizeTopicUnitNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && Number.isInteger(value) && value >= 1 && value <= 20 ? value : null;
+}
+
+function validateExtractedQuestion(raw: unknown): any | null {
+  if (!isRecord(raw) || !normalizeQuestionNumber(raw.question_number)) return null;
+  if (!Object.prototype.hasOwnProperty.call(raw, "marks")) return null;
+  const marks = normalizeMarks(raw.marks);
+  if (marks === undefined) return null;
+
+  const subParts = Array.isArray(raw.sub_parts)
+    ? raw.sub_parts.filter(isRecord).map((part) => ({
+        ...part,
+        label: typeof part.label === "number" ? String(part.label) : asText(part.label) ?? "",
+        text: asText(part.text) ?? "",
+        marks: normalizeMarks(part.marks) ?? null,
+      }))
+    : [];
+  const hasText = [
+    raw.stem, raw.context, raw.instruction, raw.question_text,
+    ...subParts.map((part) => part.text),
+  ].some((text) => typeof text === "string" && text.trim());
+  if (!hasText) return null;
+
+  const question = {
+    ...raw,
+    question_number: normalizeQuestionNumber(raw.question_number),
+    marks,
+    stem: asText(raw.stem),
+    context: asText(raw.context),
+    instruction: asText(raw.instruction),
+    question_text: asText(raw.question_text),
+    sub_parts: subParts,
+    topic_name: limitedText(raw.topic_name, 150),
+    concept: limitedText(raw.concept, 200),
+    topic_unit_number: normalizeTopicUnitNumber(raw.topic_unit_number),
+    keywords: Array.isArray(raw.keywords)
+      ? raw.keywords.filter((word: unknown) => typeof word === "string" && word.trim()).map((word: string) => word.trim())
+      : [],
+    difficulty: ["Easy", "Medium", "Hard"].includes(raw.difficulty) ? raw.difficulty : null,
+    question_type: ["theory", "numerical", "diagram", "definition", "essay"].includes(raw.question_type)
+      ? raw.question_type : null,
+  };
+  return JSON.stringify(question).length <= MAX_QUESTION_JSON_CHARS ? question : null;
+}
+
 function normalizeQuestionTables(raw: unknown): QuestionContent["tables"] {
   if (!Array.isArray(raw)) return [];
 
   return raw
     .map((table: any) => {
       const headers = Array.isArray(table?.headers)
-        ? table.headers.map((cell: unknown) => String(cell ?? "").trim())
+        ? table.headers.map((cell: unknown) => asText(cell)?.trim() ?? "")
         : [];
       const rows = Array.isArray(table?.rows)
         ? table.rows
             .map((row: unknown) =>
-              Array.isArray(row) ? row.map((cell: unknown) => String(cell ?? "").trim()) : null,
+              Array.isArray(row) ? row.map((cell: unknown) => asText(cell)?.trim() ?? "") : null,
             )
             .filter((row: string[] | null): row is string[] => Boolean(row && row.length >= 2))
         : [];
@@ -518,12 +768,20 @@ function normalizeQuestionNumberKey(raw: unknown): string {
 function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
   const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
 
+  let parsed: unknown;
   try {
-    return JSON.parse(cleaned) as T;
+    parsed = JSON.parse(cleaned);
   } catch {
+    // Fall through to the existing preamble / balanced-object handling.
+  }
+  if (parsed !== undefined) {
+    if (!isRecord(parsed)) throw new Error("Expected a JSON object");
+    return parsed as T;
+  }
+  {
     const start = cleaned.indexOf("{");
     if (start === -1) {
-      throw new Error(`No JSON object found in Gemini response: ${cleaned.slice(0, 300)}`);
+      throw new Error("No JSON object found in Gemini response");
     }
 
     let depth = 0;
@@ -548,11 +806,19 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
       if (ch === "{") depth++;
       else if (ch === "}") {
         depth--;
-        if (depth === 0) return JSON.parse(cleaned.slice(start, i + 1)) as T;
+        if (depth === 0) {
+          try {
+            const parsed = JSON.parse(cleaned.slice(start, i + 1));
+            if (!isRecord(parsed)) throw new Error("Expected a JSON object");
+            return parsed as T;
+          } catch {
+            throw new Error("Gemini returned an invalid JSON object");
+          }
+        }
       }
     }
 
-    throw new Error(`Gemini response was not valid JSON: ${cleaned.slice(0, 300)}`);
+    throw new Error("Gemini response was truncated or was not valid JSON");
   }
 }
 
@@ -572,18 +838,19 @@ function dedupeVisuals(visuals: VisualMeta[]): VisualMeta[] {
   return result;
 }
 
-function parseVisualMeta(raw: any, fallbackPage: number | null): VisualMeta | null {
+function parseVisualMeta(raw: any, fallbackPage: number | null, pageCount?: number): VisualMeta | null {
   const box = parseFigureBox2d(raw?.box_2d);
   if (!box) return null;
 
   const page = Number(raw?.page ?? fallbackPage);
-  if (!Number.isFinite(page) || page <= 0) return null;
+  if (!Number.isFinite(page) || !Number.isInteger(page) || page <= 0 || page > MAX_PDF_PAGES) return null;
+  if (pageCount !== undefined && page > pageCount) return null;
 
   return {
     page,
     box_2d: box,
-    type: typeof raw?.type === "string" ? raw.type : "other",
-    description: typeof raw?.description === "string" ? raw.description : null,
+    type: limitedText(raw?.type, 64) ?? "other",
+    description: asText(raw?.description),
   };
 }
 
@@ -602,21 +869,22 @@ function shouldDropQuestionBlockVisuals(q: any): boolean {
   return questionHasReadableTextFromRaw(q);
 }
 
-function collectVisualsFromQuestion(q: any): VisualMeta[] {
+function collectVisualsFromQuestion(q: any, pageCount?: number): VisualMeta[] {
   const sourcePage = Number(q._source_page);
-  const fallbackPage = Number.isFinite(sourcePage) && sourcePage > 0 ? sourcePage : null;
+  const fallbackPage = Number.isFinite(sourcePage) && Number.isInteger(sourcePage) &&
+      sourcePage > 0 && sourcePage <= MAX_PDF_PAGES ? sourcePage : null;
   const visuals: VisualMeta[] = [];
 
   if (Array.isArray(q.visuals)) {
     for (const raw of q.visuals) {
-      const parsed = parseVisualMeta(raw, fallbackPage);
+      const parsed = parseVisualMeta(raw, fallbackPage, pageCount);
       if (parsed) visuals.push(parsed);
     }
   }
 
   if (Array.isArray(q._visuals)) {
     for (const raw of q._visuals) {
-      const parsed = parseVisualMeta(raw, fallbackPage);
+      const parsed = parseVisualMeta(raw, fallbackPage, pageCount);
       if (parsed) visuals.push(parsed);
     }
   }
@@ -625,6 +893,7 @@ function collectVisualsFromQuestion(q: any): VisualMeta[] {
     const legacy = parseVisualMeta(
       { box_2d: q.figure_box_2d, type: "diagram", description: "Question figure", page: fallbackPage },
       fallbackPage,
+      pageCount,
     );
     if (legacy) visuals.push(legacy);
   }
@@ -638,6 +907,7 @@ function collectVisualsFromQuestion(q: any): VisualMeta[] {
         page: q._question_block.page ?? fallbackPage,
       },
       fallbackPage,
+      pageCount,
     );
     if (block) visuals.push(block);
   }
@@ -651,7 +921,9 @@ function parseFigureBox2d(raw: unknown): number[] | null {
   if (!Array.isArray(raw) || raw.length !== 4) return null;
   const nums = raw.map((value) => Number(value));
   if (nums.some((value) => !Number.isFinite(value))) return null;
-  return nums.map((value) => Math.max(0, Math.min(1000, value)));
+  const box = nums.map((value) => Math.max(0, Math.min(1000, value)));
+  if (box[2] <= box[0] || box[3] <= box[1]) return null;
+  return box;
 }
 
 // Widen Gemini crop boxes — they often clip diagrams/tables too tightly.
@@ -670,7 +942,7 @@ function expandBox2d(box2d: number[], paddingRatio = 0.14): number[] {
   ];
 }
 
-function normalizeContent(q: any): QuestionContent {
+function normalizeContent(q: any, pageCount?: number): QuestionContent {
   const hasStructuredFields = q.stem != null || q.context != null || q.instruction != null ||
     (Array.isArray(q.sub_parts) && q.sub_parts.length > 0);
 
@@ -685,7 +957,7 @@ function normalizeContent(q: any): QuestionContent {
         }))
     : [];
 
-  const visuals = collectVisualsFromQuestion(q);
+  const visuals = collectVisualsFromQuestion(q, pageCount);
 
   if (!hasStructuredFields && typeof q.question_text === "string" && q.question_text.trim()) {
     log(`WARNING: question_number=${q.question_number ?? "?"} had no stem/context/instruction/sub_parts — falling back to legacy question_text as stem. Extraction prompt may not have been followed for this question.`);
@@ -701,14 +973,14 @@ function normalizeContent(q: any): QuestionContent {
   }
 
   return {
-    stem: q.stem ?? null,
-    context: q.context ?? null,
-    instruction: q.instruction ?? null,
+    stem: asText(q.stem),
+    context: asText(q.context),
+    instruction: asText(q.instruction),
     sub_parts: Array.isArray(q.sub_parts)
-      ? q.sub_parts.map((sp: any) => ({
-          label: sp.label ?? "",
-          text: sp.text ?? "",
-          marks: typeof sp.marks === "number" ? sp.marks : null,
+      ? q.sub_parts.filter(isRecord).map((sp: any) => ({
+          label: typeof sp.label === "number" ? String(sp.label) : asText(sp.label) ?? "",
+          text: asText(sp.text) ?? "",
+          marks: normalizeMarks(sp.marks) ?? null,
         }))
       : [],
     tables: normalizeQuestionTables(q.tables),
@@ -755,12 +1027,12 @@ function embeddingTextFor(content: QuestionContent): string {
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = "";
+  const chunks: string[] = [];
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + chunkSize))));
   }
-  return btoa(binary);
+  return chunks.join("");
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -794,17 +1066,28 @@ async function dHashHex(pngBytes: Uint8Array): Promise<string | null> {
 
 // VTU scans often carry owner-password encryption (print/copy lock) with no
 // open password — pdf-lib rejects those unless ignoreEncryption is set.
-async function splitPdfIntoPageBase64(pdfBytes: Uint8Array): Promise<string[]> {
+async function splitPdfIntoPageBase64(pdfBytes: Uint8Array, onlyPageIndex?: number): Promise<(string | null)[]> {
   const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const pageCount = srcDoc.getPageCount();
-  const pages: string[] = [];
+  if (pageCount < 1 || pageCount > MAX_PDF_PAGES) {
+    throw new Error(`PDF must contain between 1 and ${MAX_PDF_PAGES} pages`);
+  }
+  if (onlyPageIndex !== undefined && (!Number.isInteger(onlyPageIndex) || onlyPageIndex < 0 || onlyPageIndex >= pageCount)) {
+    throw new Error("Invalid PDF page index");
+  }
+  const pages: (string | null)[] = Array(pageCount).fill(null);
 
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+    if (onlyPageIndex !== undefined && pageIndex !== onlyPageIndex) continue;
     const outDoc = await PDFDocument.create();
     const [page] = await outDoc.copyPages(srcDoc, [pageIndex]);
     outDoc.addPage(page);
     const outBytes = await outDoc.save();
-    pages.push(uint8ArrayToBase64(outBytes));
+    const encoded = uint8ArrayToBase64(outBytes);
+    if (encoded.length > MAX_PAGE_BASE64_CHARS) {
+      throw new Error("A PDF page exceeded the encoded page-size limit");
+    }
+    pages[pageIndex] = encoded;
   }
 
   return pages;
@@ -832,7 +1115,7 @@ async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promi
     const { PDFiumLibrary } = await import("npm:@hyzyla/pdfium@3.0.1");
     if (!pdfiumLibraryPromise) pdfiumLibraryPromise = PDFiumLibrary.init();
     const library = await pdfiumLibraryPromise;
-    const doc = await library.loadDocument(new Uint8Array(pdfBytes));
+    const doc = await library.loadDocument(pdfBytes);
     try {
       // PDFium pages are 0-based; our pageNumber is 1-based (same as the
       // per-page PDFs fed to Gemini). Using pageNumber here shifted every
@@ -843,6 +1126,9 @@ async function renderPageBitmap(pdfBytes: Uint8Array, pageNumber: number): Promi
         await page.render({
           scale: 2.0,
           render: (opts: { data: Uint8Array; width: number; height: number }) => {
+            if (opts.width * opts.height * 4 > MAX_PAGE_BITMAP_BYTES) {
+              throw new Error("PDF page exceeded the rendering-memory limit");
+            }
             bitmap = { width: opts.width, height: opts.height, data: new Uint8Array(opts.data) };
             return null;
           },
@@ -920,6 +1206,7 @@ async function cropBitmapToPng(bitmap: PageBitmap, box2d: number[]): Promise<Uin
     const y = Math.max(0, Math.min(bitmap.height - 1, Math.floor((ymin / 1000) * bitmap.height)));
     const width = Math.max(1, Math.min(bitmap.width - x, Math.floor(((xmax - xmin) / 1000) * bitmap.width)));
     const height = Math.max(1, Math.min(bitmap.height - y, Math.floor(((ymax - ymin) / 1000) * bitmap.height)));
+    if (width * height > MAX_CROP_PIXELS) throw new Error("PDF crop exceeded the rendering-memory limit");
     const rgba = new Uint8Array(width * height * 4);
     const src = bitmap.data; // PDFium bitmap is BGRA
     for (let row = 0; row < height; row++) {
@@ -986,7 +1273,15 @@ async function attachExtractedVisualImages(
   questions: any[],
   normalizedContents: QuestionContent[],
 ): Promise<void> {
-  const pageRenderCache = new Map<number, PageBitmap | null>();
+  let cachedPageNumber = -1;
+  let cachedPageBitmap: PageBitmap | null = null;
+  async function getPageBitmap(pageNumber: number): Promise<PageBitmap | null> {
+    if (cachedPageNumber !== pageNumber) {
+      cachedPageNumber = pageNumber;
+      cachedPageBitmap = await renderPageBitmap(pdfBytes, pageNumber);
+    }
+    return cachedPageBitmap;
+  }
   let uploadedCount = 0;
 
   for (let i = 0; i < questions.length; i++) {
@@ -1002,10 +1297,7 @@ async function attachExtractedVisualImages(
     const visualRects: ({ x: number; y: number; w: number; h: number } | null)[] = [];
     for (const visual of content.visuals) {
       const pageNumber = visual.page;
-      if (!pageRenderCache.has(pageNumber)) {
-        pageRenderCache.set(pageNumber, await renderPageBitmap(pdfBytes, pageNumber));
-      }
-      const bm = pageRenderCache.get(pageNumber);
+      const bm = await getPageBitmap(pageNumber);
       visualRects.push(bm ? inkRectInPage(bm, visual.box_2d) : null);
     }
     const droppedVisuals = new Set<number>();
@@ -1034,11 +1326,7 @@ async function attachExtractedVisualImages(
       const visual = content.visuals[visualIndex];
       const pageNumber = visual.page;
 
-      if (!pageRenderCache.has(pageNumber)) {
-        pageRenderCache.set(pageNumber, await renderPageBitmap(pdfBytes, pageNumber));
-      }
-
-      const pagePng = pageRenderCache.get(pageNumber);
+      const pagePng = await getPageBitmap(pageNumber);
       if (!pagePng) {
         remainingVisuals.push(visual);
         continue;
@@ -1186,9 +1474,16 @@ async function detectPageVisualRegions(
       { temperature: 0.1, maxOutputTokens: 8192 },
     );
 
-    const rawText = result.response.text().replace(/```json|```/g, "").trim();
+    const rawText = readModelResponse(result);
     const parsed = parseGeminiJsonObject<{ visuals?: any[]; question_blocks?: any[] }>(rawText);
-    return { visuals: parsed.visuals ?? [], question_blocks: parsed.question_blocks ?? [] };
+    if ((parsed.visuals !== undefined && !Array.isArray(parsed.visuals)) ||
+        (parsed.question_blocks !== undefined && !Array.isArray(parsed.question_blocks))) {
+      throw new Error("Invalid visual-detection response shape");
+    }
+    return {
+      visuals: (parsed.visuals ?? []).filter(isRecord),
+      question_blocks: (parsed.question_blocks ?? []).filter(isRecord),
+    };
   } catch (err) {
     log(`WARNING: visual detection failed for page ${pageNumber}: ${(err as Error).message}`);
     return { visuals: [], question_blocks: [] };
@@ -1257,15 +1552,15 @@ function attachVisualsToPageQuestionsImpl(
     if (dupIdx >= 0) {
       const existingArea = areaOf(question._visuals[dupIdx].box_2d);
       if (newArea > 0 && (existingArea <= 0 || newArea < existingArea)) {
-        question._visuals[dupIdx] = { page: pageNumber, box_2d: box, type: visual.type ?? "other", description: visual.description ?? null };
+        question._visuals[dupIdx] = { page: pageNumber, box_2d: box, type: limitedText(visual.type, 64) ?? "other", description: asText(visual.description) };
       }
       continue;
     }
     question._visuals.push({
       page: pageNumber,
       box_2d: box,
-      type: visual.type ?? "other",
-      description: visual.description ?? null,
+      type: limitedText(visual.type, 64) ?? "other",
+      description: asText(visual.description),
     });
   }
 
@@ -1279,7 +1574,7 @@ function attachVisualsToPageQuestionsImpl(
     question._question_block = {
       page: pageNumber,
       box_2d: box,
-      reason: block.reason ?? "complex_layout",
+      reason: limitedText(block.reason, 200) ?? "complex_layout",
     };
   }
 }
@@ -1477,8 +1772,17 @@ ${basePrompt}`;
 }
 
 function parseGeminiQuestionsResponse(rawText: string): any[] {
-  const parsed = parseGeminiJsonObject<{ questions?: any[] }>(rawText);
-  return parsed.questions ?? [];
+  const parsed = parseGeminiJsonObject<{ questions?: unknown }>(rawText);
+  if (!Array.isArray(parsed.questions)) throw new Error("Gemini response is missing the questions array");
+  if (parsed.questions.length > MAX_QUESTIONS) throw new Error("Gemini response exceeded the question-count limit");
+  const questions = parsed.questions.map(validateExtractedQuestion).filter((question): question is any => question !== null);
+  if (parsed.questions.length > 0 && questions.length === 0) {
+    throw new Error("Gemini returned no valid question objects");
+  }
+  if (questions.length !== parsed.questions.length) {
+    log(`WARNING: skipped ${parsed.questions.length - questions.length} malformed question object(s) (text, marks, number or field types invalid)`);
+  }
+  return questions;
 }
 
 function mergeVisualArrays(primary: any[] | undefined, secondary: any[] | undefined): any[] {
@@ -1529,6 +1833,14 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
       continue;
     }
 
+    if (normalizeMarks(existing.marks) !== normalizeMarks(q.marks)) {
+      // A reused number with a different mark allocation is not a
+      // harmless page-continuation duplicate. Preserve both entries.
+      log(`WARNING: question ${q.question_number} repeated with different marks (${existing.marks} vs ${q.marks}); keeping both entries`);
+      byNumber.set(`${key}__duplicate_${byNumber.size}`, q);
+      continue;
+    }
+    log(`WARNING: duplicate question number ${q.question_number}; merging page fragments using the richer entry (manual coverage check recommended)`);
     byNumber.set(key, mergeQuestionEntries(existing, q));
   }
 
@@ -1558,9 +1870,10 @@ Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually
     2,
     { temperature: 0.1, maxOutputTokens: 1024 },
   );
-  const rawText = result.response.text().replace(/```json|```/g, "").trim();
-  const parsed = parseGeminiJsonObject<{ numbers?: any[] }>(rawText);
-  return (parsed.numbers ?? [])
+  const rawText = readModelResponse(result);
+  const parsed = parseGeminiJsonObject<{ numbers?: unknown }>(rawText);
+  if (!Array.isArray(parsed.numbers)) throw new Error("Question inventory response is missing its numbers array");
+  return parsed.numbers
     .map((n) => parseInt(String(n).match(/\d+/)?.[0] ?? "", 10))
     .filter((n) => Number.isFinite(n) && n > 0 && n <= 30);
 }
@@ -1605,16 +1918,37 @@ async function extractQuestionsFromPdfPages(
   totalPages: number;
   missingQuestionNumbers: number[];
 }> {
-  const pageBase64List = await splitPdfIntoPageBase64(pdfBytes);
+  const pageBase64List: (string | null)[] = await splitPdfIntoPageBase64(pdfBytes, 0);
   log(`PDF has ${pageBase64List.length} page(s) — extracting questions per page`);
+
+  async function getPageBase64(pageIndex: number): Promise<string> {
+    const cached = pageBase64List[pageIndex];
+    if (cached) return cached;
+    const pages = await splitPdfIntoPageBase64(pdfBytes, pageIndex);
+    const page = pages[pageIndex];
+    if (!page) throw new Error("PDF page could not be encoded");
+    pageBase64List[pageIndex] = page;
+    return page;
+  }
 
   const allQuestions: any[] = [];
   const failedPages: { pageNumber: number; reason: string }[] = [];
   const succeededPageIndices: number[] = [];
   let modelUsed = PRIMARY_MODEL;
+  let extractedContentChars = 0;
+
+  function appendQuestions(batch: any[]): void {
+    const batchChars = batch.reduce((total, question) => total + JSON.stringify(question).length, 0);
+    if (allQuestions.length + batch.length > MAX_QUESTIONS || extractedContentChars + batchChars > MAX_EXTRACTED_CONTENT_CHARS) {
+      throw new PaperProcessingLimitError("Extracted content exceeded the total question/text limit");
+    }
+    extractedContentChars += batchChars;
+    allQuestions.push(...batch);
+  }
 
   for (let pageIndex = 0; pageIndex < pageBase64List.length; pageIndex++) {
     const pageNumber = pageIndex + 1;
+    const pageBase64 = await getPageBase64(pageIndex);
     const prompt = buildExtractionPrompt({
       ...promptParams,
       pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
@@ -1626,13 +1960,14 @@ async function extractQuestionsFromPdfPages(
       pageModelUsed: string,
     ): Promise<void> {
       modelUsed = pageModelUsed;
-      const rawText = result.response.text().replace(/```json|```/g, "").trim();
+      const rawText = readModelResponse(result);
       log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
 
       const pageQuestions = parseGeminiQuestionsResponse(rawText).map((question) => ({
         ...question,
         _source_page: pageNumber,
       }));
+      appendQuestions(pageQuestions);
       log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
 
       const questionNumbers = pageQuestions
@@ -1642,7 +1977,7 @@ async function extractQuestionsFromPdfPages(
       log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
       const detection = await detectPageVisualRegions(
         genAI,
-        pageBase64List[pageIndex],
+        pageBase64,
         pageNumber,
         pageBase64List.length,
         questionNumbers,
@@ -1653,7 +1988,6 @@ async function extractQuestionsFromPdfPages(
         `${detection.question_blocks.length} full-question block(s)`,
       );
 
-      allQuestions.push(...pageQuestions);
       succeededPageIndices.push(pageIndex);
     }
 
@@ -1665,12 +1999,13 @@ async function extractQuestionsFromPdfPages(
       );
 
       const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
-        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+        { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: prompt },
       ], { maxOutputTokens: 32768 });
 
       await finishPageFromGeminiResult(result, pageModelUsed);
     } catch (err) {
+      if (err instanceof PaperProcessingLimitError) throw err;
       let reason = (err as Error).message;
 
       if (isRecitationError(err)) {
@@ -1682,7 +2017,7 @@ async function extractQuestionsFromPdfPages(
           const result = await generateWithRetry(
             recoveryModel,
             [
-              { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+              { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
               { text: buildRecitationRecoveryPrompt(prompt) },
             ],
             3,
@@ -1691,13 +2026,20 @@ async function extractQuestionsFromPdfPages(
           await finishPageFromGeminiResult(result, RECITATION_RECOVERY_MODEL);
           continue;
         } catch (recoveryErr) {
+          if (recoveryErr instanceof PaperProcessingLimitError) throw recoveryErr;
           reason = (recoveryErr as Error).message;
         }
       }
 
       log(`WARNING: page ${pageNumber}/${pageBase64List.length} failed and will be skipped: ${reason}`);
       failedPages.push({ pageNumber, reason });
+    } finally {
+      pageBase64List[pageIndex] = null;
     }
+  }
+
+  if (allQuestions.length === 0 && failedPages.length === 0) {
+    throw new Error("No valid questions were extracted from this PDF");
   }
 
   if (allQuestions.length === 0 && failedPages.length > 0) {
@@ -1739,6 +2081,7 @@ async function extractQuestionsFromPdfPages(
     for (const pageIndex of succeededPageIndices) {
       const pageNumber = pageIndex + 1;
       try {
+        const pageBase64 = await getPageBase64(pageIndex);
         const basePrompt = buildExtractionPrompt({
           ...promptParams,
           pageNumber: pageBase64List.length > 1 ? pageNumber : undefined,
@@ -1752,11 +2095,11 @@ async function extractQuestionsFromPdfPages(
           basePrompt;
 
         const { result } = await generateWithModelFallback(genAI, [
-          { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+          { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
           { text: recoveryPrompt },
         ], { maxOutputTokens: 32768 });
 
-        const rawText = result.response.text().replace(/```json|```/g, "").trim();
+        const rawText = readModelResponse(result);
         const recovered = parseGeminiQuestionsResponse(rawText)
           .map((question) => ({ ...question, _source_page: pageNumber }))
           // Only accept genuinely-new numbers — don't let the recovery
@@ -1768,10 +2111,13 @@ async function extractQuestionsFromPdfPages(
 
         if (recovered.length > 0) {
           log(`Recovery pass: page ${pageNumber} recovered ${recovered.length} question(s): ${recovered.map((q) => q.question_number).join(", ")}`);
-          allQuestions.push(...recovered);
+          appendQuestions(recovered);
         }
       } catch (err) {
+        if (err instanceof PaperProcessingLimitError) throw err;
         log(`WARNING: recovery pass failed for page ${pageNumber} (non-fatal): ${(err as Error).message}`);
+      } finally {
+        pageBase64List[pageIndex] = null;
       }
 
       // Stop early once nothing is missing anymore.
@@ -1794,7 +2140,8 @@ async function extractQuestionsFromPdfPages(
   for (const pageIndex of succeededPageIndices) {
     const pageNumber = pageIndex + 1;
     try {
-      const inventory = await listPageQuestionNumbers(genAI, pageBase64List[pageIndex], pageNumber, pageBase64List.length);
+      const pageBase64 = await getPageBase64(pageIndex);
+      const inventory = await listPageQuestionNumbers(genAI, pageBase64, pageNumber, pageBase64List.length);
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
         if (Number(q._source_page) !== pageNumber) continue;
@@ -1806,11 +2153,11 @@ async function extractQuestionsFromPdfPages(
       log(`WARNING: page ${pageNumber} inventory lists question(s) ${missingOnPage.join(", ")} that the first pass omitted — re-extracting page`);
 
       const { result } = await generateWithModelFallback(genAI, [
-        { inlineData: { data: pageBase64List[pageIndex], mimeType: "application/pdf" } },
+        { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage) },
       ], { maxOutputTokens: 16384, temperature: 0.2 });
 
-      const rawText = result.response.text().replace(/```json|```/g, "").trim();
+      const rawText = readModelResponse(result);
       const recovered = parseGeminiQuestionsResponse(rawText)
         .map((q: any) => ({ ...q, _source_page: pageNumber }))
         .filter((q: any) => {
@@ -1822,14 +2169,17 @@ async function extractQuestionsFromPdfPages(
         const fresh = recovered.filter((q: any) => !known.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
         if (fresh.length > 0) {
           const qNums = fresh.map((q: any) => String(q.question_number ?? "").trim()).filter(Boolean);
-          const detection = await detectPageVisualRegions(genAI, pageBase64List[pageIndex], pageNumber, pageBase64List.length, qNums);
+          const detection = await detectPageVisualRegions(genAI, pageBase64, pageNumber, pageBase64List.length, qNums);
           attachVisualsToPageQuestionsImpl(fresh, pageNumber, detection);
           log(`Page ${pageNumber} inventory recovery: added ${fresh.length} question(s): ${qNums.join(", ")}`);
-          allQuestions.push(...fresh);
+          appendQuestions(fresh);
         }
       }
     } catch (err) {
+      if (err instanceof PaperProcessingLimitError) throw err;
       log(`WARNING: page ${pageNumber} inventory check failed (non-fatal): ${(err as Error).message}`);
+    } finally {
+      pageBase64List[pageIndex] = null;
     }
   }
   mergedQuestions = mergeQuestionsByNumber(allQuestions);
@@ -1881,19 +2231,29 @@ async function markPaperFailed(
     session: context?.session ?? null,
   });
 
-  await supabase
-    .from("question_paper")
-    .update({
-      processing_status: "failed",
-      processing_error: userMessage.message,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", paperId);
+  let statusError: any = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { error } = await supabase
+      .from("question_paper")
+      .update({
+        processing_status: "failed",
+        processing_error: userMessage.message,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", paperId)
+      .eq("processing_status", "processing");
+    statusError = error;
+    if (!statusError) break;
+    if (attempt === 0) await delay(retryBackoffMs(attempt));
+  }
+  if (statusError) {
+    throw new Error("Could not persist failed processing status; retryable database failure");
+  }
 
   await supabase.from("ai_processing_log").insert({
     question_paper_id: paperId,
     status: "failed",
-    error_message: msg,
+    error_message: safeDiagnostic(msg),
   });
 
   await recordPaperIssue(supabase, userMessage);
@@ -1908,8 +2268,11 @@ async function processQuestionPaper(
 ): Promise<Response> {
   const paper_id: string | undefined = body.paper_id;
   if (!paper_id) throw new Error("paper_id is required");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paper_id)) {
+    throw new Error("paper_id must be a valid UUID");
+  }
 
-  // Prefer storage_path from the caller (handle-paper-upload) when present.
+  // Caller paths are fallbacks for legacy rows, never overrides of the row.
   const callerStoragePath: string | undefined = body.storage_path;
 
   log(`Starting for paper_id=${paper_id}`);
@@ -1969,9 +2332,9 @@ async function processQuestionPaper(
 
   // ── STEP 3: Download PDF from Storage ─────────────────────
   // storage_path is the full bucket-relative path (e.g.
-  // "VTU/BE/CSE/CN/cn-2022-aug.pdf"). Prefer caller-supplied path,
-  // then the row's storage_path, then file_name for pre-migration rows.
-  const downloadPath = callerStoragePath ?? (paper as any).storage_path ?? paper.file_name;
+  // "VTU/BE/CSE/CN/cn-2022-aug.pdf"). Trust the row first so an internal
+  // caller cannot accidentally parse another paper's object under this id.
+  const downloadPath = (paper as any).storage_path ?? callerStoragePath ?? paper.file_name;
   if (!downloadPath) {
     throw new Error("Neither storage_path nor file_name is set on paper row");
   }
@@ -1982,13 +2345,26 @@ async function processQuestionPaper(
 
   if (dlErr || !fileData) throw new Error(`Download failed: ${dlErr?.message}`);
 
-  const arrayBuffer = await fileData.arrayBuffer();
-  const pdfBytes = new Uint8Array(arrayBuffer);
+  if (!fileData.size) throw new Error("Downloaded PDF is empty");
+  if (fileData.size > MAX_PDF_BYTES) throw new Error("PDF exceeds the 50 MB size limit");
+  const mimeType = (fileData.type ?? "").trim().toLowerCase();
+  if (!mimeType) throw new Error("Downloaded PDF MIME type is missing");
+  if (!["application/pdf", "application/x-pdf", "application/octet-stream"].includes(mimeType)) {
+    throw new Error("Downloaded file MIME type is not a supported PDF type");
+  }
+  const pdfBytes = new Uint8Array(await fileData.arrayBuffer());
+  if (!pdfBytes.length) throw new Error("Downloaded PDF is empty");
+  if (pdfBytes.length > MAX_PDF_BYTES) throw new Error("PDF exceeds the 50 MB size limit");
+  const magic = "%PDF-";
+  if (pdfBytes.length < magic.length ||
+      !pdfBytes.subarray(0, magic.length).every((byte, index) => byte === magic.charCodeAt(index))) {
+    throw new Error("Invalid PDF: missing %PDF- magic bytes");
+  }
 
-  log(`PDF downloaded — ${arrayBuffer.byteLength} bytes from ${downloadPath}`);
+  log(`PDF downloaded — ${pdfBytes.length} bytes from ${downloadPath}`);
 
   // ── STEP 3b: Compute file hash, check for duplicate paper ──
-  const hashBuffer = await crypto.subtle.digest("SHA-256", arrayBuffer);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", pdfBytes);
   const fileHash = Array.from(new Uint8Array(hashBuffer))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -2001,15 +2377,16 @@ async function processQuestionPaper(
   // physical PDF legitimately needs its own question_paper row under
   // each branch's alias. Only flag as a duplicate if it's a re-upload
   // for the SAME subject_alias.
-  const { data: existingPaper } = await supabase
+  const { data: existingPaper, error: duplicateErr } = await supabase
     .from("question_paper")
     .select("id, year, session")
     .eq("file_hash", fileHash)
     .eq("subject_alias_id", alias.id)
     .neq("id", paper_id)
     .maybeSingle();
+  if (duplicateErr) throw new Error("Duplicate PDF check failed");
 
-  const issueContext = paperIssueContextFromRow(paper, callerStoragePath);
+  const issueContext = paperIssueContextFromRow(paper, downloadPath);
 
   if (existingPaper) {
     const msg = `Duplicate PDF detected — identical content already processed as question_paper id=${existingPaper.id} (${existingPaper.year} ${existingPaper.session}). Skipping re-processing to avoid duplicate question_appearance rows.`;
@@ -2022,17 +2399,23 @@ async function processQuestionPaper(
 
   // Store the hash now so this paper itself becomes the
   // reference point for any future duplicate check.
-  await supabase
+  const { error: hashUpdateError } = await supabase
     .from("question_paper")
     .update({ file_hash: fileHash })
     .eq("id", paper_id);
+  if (hashUpdateError) throw new Error("Could not save the PDF content hash");
 
   // ── STEP 4 + 5: Extract questions page-by-page via Gemini ─
-  const topicContext = topics.length > 0
-    ? topics
-        .map((t) => `  - "${t.name}" (unit: ${t.unit_number ?? "?"}, active: ${t.is_active})`)
-        .join("\n")
+  const topicLines = topics.slice(0, MAX_TOPICS).flatMap((t) => {
+    const name = limitedText(t.name, 150)?.replace(/[\r\n\t]+/g, " ");
+    return name ? [`  - "${name}" (unit: ${normalizeTopicUnitNumber(t.unit_number) ?? "?"}, active: ${t.is_active === true})`] : [];
+  });
+  let topicContext = topicLines.length > 0
+    ? topicLines.join("\n").slice(0, MAX_TOPIC_CONTEXT_CHARS)
     : "  (No topics defined yet — infer topics from paper content)";
+  if (topics.length > MAX_TOPICS || topicLines.join("\n").length > MAX_TOPIC_CONTEXT_CHARS) {
+    log("WARNING: topic context truncated to the bounded prompt budget");
+  }
 
   const { questions, modelUsed, failedPages, totalPages, missingQuestionNumbers } =
     await extractQuestionsFromPdfPages(genAI, pdfBytes, {
@@ -2050,8 +2433,18 @@ async function processQuestionPaper(
   }
   logMissingOrAlternates(questions);
 
-  const normalizedContents = questions.map((q: any) => normalizeContent(q));
-  await attachExtractedVisualImages(supabase, paper_id, pdfBytes, questions, normalizedContents);
+  const marksByQuestionNumber = new Map<string, number | null>();
+  for (const question of questions) {
+    const key = canonicalQuestionNumberKey(question.question_number);
+    const marks = normalizeMarks(question.marks);
+    if (marks === undefined) throw new Error("A question has invalid marks");
+    if (marksByQuestionNumber.has(key) && marksByQuestionNumber.get(key) !== marks) {
+      throw new Error(`Conflicting marks for repeated question ${question.question_number}; refusing ambiguous persistence`);
+    }
+    marksByQuestionNumber.set(key, marks);
+  }
+
+  const normalizedContents = questions.map((q: any) => normalizeContent(q, totalPages));
   const flattenedTexts = normalizedContents.map((c) => flattenContent(c));
 
   // ── STEP 6: Generate embeddings for semantic dedup ────────
@@ -2073,28 +2466,53 @@ async function processQuestionPaper(
   const embeddings: (number[] | null)[] = [];
   let subsetCursor = 0;
   for (let i = 0; i < questions.length; i++) {
-    embeddings.push(blankIndices.has(i) ? null : embeddedSubset[subsetCursor++]);
+    embeddings.push(blankIndices.has(i) ? null : embeddedSubset[subsetCursor++] ?? null);
   }
 
+  const missingEmbeddingIndices = questions.map((_, i) => i)
+    .filter((i) => !blankIndices.has(i) && embeddings[i] === null);
+  if (missingEmbeddingIndices.length > 0) {
+    const priorEmbeddings = await loadPriorQuestionEmbeddings(supabase, paper_id);
+    let reused = 0;
+    for (const i of missingEmbeddingIndices) {
+      const prior = priorEmbeddings.get(embeddingLookupKey(
+        questions[i].question_number, rawEmbeddingTexts[i], questions[i].marks,
+      ));
+      if (prior) {
+        embeddings[i] = prior;
+        reused += 1;
+      }
+    }
+    if (reused > 0) log(`Reused ${reused} prior embedding(s) to avoid duplicate question rows on reprocessing`);
+  }
+
+  await attachExtractedVisualImages(supabase, paper_id, pdfBytes, questions, normalizedContents);
   const embeddedCount = embeddings.filter((e) => e !== null).length;
   log(`Embeddings generated for ${embeddedCount}/${questions.length} questions`);
 
   // ── STEP 7: Build payload for RPC ─────────────────────────
-  const enrichedQuestions = questions.map((q: any, i: number) => ({
-    question_text: flattenedTexts[i],
-    content: normalizedContents[i],
-    marks: q.marks,
-    question_type: q.question_type ?? null,
-    topic_id: null,
-    topic_name: q.topic_name ?? null,
-    topic_unit_number: q.topic_unit_number ?? null,
-    concept: q.concept ?? null,
-    keywords: q.keywords ?? [],
-    difficulty: q.difficulty ?? null,
-    question_number: q.question_number ?? null,
-    solution_text: null,
-    embedding: embeddings[i],
-  }));
+  const enrichedQuestions = questions.map((q: any, i: number) => {
+    const marks = normalizeMarks(q.marks);
+    const questionNumber = normalizeQuestionNumber(q.question_number);
+    if (marks === undefined || !questionNumber || !flattenedTexts[i]?.trim()) {
+      throw new Error("Refusing to persist a question with invalid text, marks or number");
+    }
+    return {
+      question_text: flattenedTexts[i],
+      content: normalizedContents[i],
+      marks,
+      question_type: q.question_type ?? null,
+      topic_id: null,
+      topic_name: q.topic_name ?? null,
+      topic_unit_number: normalizeTopicUnitNumber(q.topic_unit_number),
+      concept: q.concept ?? null,
+      keywords: q.keywords ?? [],
+      difficulty: q.difficulty ?? null,
+      question_number: questionNumber,
+      solution_text: null,
+      embedding: embeddings[i],
+    };
+  });
 
   log(`Prepared ${enrichedQuestions.length} questions for insert (dedup-aware, structured content)`);
 
@@ -2163,7 +2581,7 @@ async function processQuestionPaper(
   return jsonResponse({
     success: true,
     partial_extraction: failedPages.length > 0 || missingQuestionNumbers.length > 0,
-    failed_pages: failedPages,
+    failed_pages: failedPages.map((page) => ({ page_number: page.pageNumber, reason: "Page could not be extracted" })),
     missing_question_numbers: missingQuestionNumbers,
     paper_id,
     summary: rpcResult,
@@ -2173,23 +2591,39 @@ async function processQuestionPaper(
 // ── main handler: retry once on error, 5s gap after each paper ──
 
 Deno.serve(async (req) => {
+  if (req.method !== "POST") return jsonResponse({ success: false, error: "Method not allowed" }, 405);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!supabaseUrl || !serviceKey || !geminiKey) {
+    log("FATAL: server configuration is incomplete");
+    return jsonResponse({ success: false, error: "Server configuration unavailable" }, 500);
+  }
+  if (!await isServiceAuthorized(req, serviceKey)) {
+    return jsonResponse({ success: false, error: "Service authorization required" }, 401);
+  }
+
   const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    supabaseUrl,
+    serviceKey
   );
 
-  const genAI = new GoogleGenerativeAI(Deno.env.get("GEMINI_API_KEY")!);
+  const genAI = new GoogleGenerativeAI(geminiKey);
 
   let body: any;
   try {
     body = await req.json();
-  } catch (err) {
-    const msg = (err as Error).message;
-    log(`FATAL: invalid JSON body: ${msg}`);
-    return jsonResponse({ success: false, error: `Invalid JSON body: ${msg}` }, 400);
+  } catch {
+    log("FATAL: invalid JSON body");
+    return jsonResponse({ success: false, error: "Invalid JSON request body" }, 400);
   }
 
-  const paper_id: string | null = body?.paper_id ?? null;
+  if (!isRecord(body) || typeof body.paper_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.paper_id)) {
+    return jsonResponse({ success: false, error: "A valid paper_id UUID is required" }, 400);
+  }
+  const paper_id: string = body.paper_id;
   let lastError: Error | null = null;
 
   // Parsing is memory-heavy; at most 2 papers run at once (see
@@ -2267,7 +2701,11 @@ Deno.serve(async (req) => {
 
   const msg = lastError?.message ?? "Unknown error";
   log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
-  return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
+  return jsonResponse({
+    success: false,
+    error: "Question paper processing failed after retries. Please retry or contact support.",
+    attempts: MAX_ATTEMPTS,
+  }, 500);
   } finally {
     try {
       await supabase.rpc("release_paper_parse_slot", { p_slot: slot, p_paper_id: paper_id });
