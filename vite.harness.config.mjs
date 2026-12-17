@@ -14,6 +14,7 @@ export default defineConfig({
     alias: [
       { find: /^(.*)\/context\/AuthContext(\.jsx)?$/, replacement: mocks + "?auth" },
       { find: /^(.*)\/context\/ToastContext(\.jsx)?$/, replacement: mocks + "?toast" },
+      { find: /^(.*)\/store\/contentApi(\.js)?$/, replacement: r("./src/__harness__/storeMock.jsx") },
       { find: /^(.*)\/hooks\/useStudentDetailsCatalog(\.js)?$/, replacement: mocks + "?catalog" },
     ],
   },

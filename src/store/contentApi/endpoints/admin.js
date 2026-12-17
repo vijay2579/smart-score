@@ -246,12 +246,26 @@ export function buildAdminEndpoints(builder) {
           }
         }
 
+        // Remaining search credits per user (admin-only RPC; the table's
+        // RLS only exposes a user's own row). Users without a credit row
+        // get 0.
+        let creditsByUserId = new Map();
+        if (userIds.length > 0) {
+          const { data: creditRows, error: creditError } = await supabase.rpc(
+            "admin_get_user_search_credits",
+            { p_user_ids: userIds },
+          );
+          if (creditError) return { error: creditError };
+          creditsByUserId = new Map((creditRows ?? []).map((row) => [row.user_id, row.balance ?? 0]));
+        }
+
         const rows = (data ?? []).map((user) => {
           const devices = devicesByUserId.get(user.id) ?? [];
           return {
             ...user,
             devices,
             deviceCount: devices.length,
+            credits: creditsByUserId.get(user.id) ?? 0,
           };
         });
 

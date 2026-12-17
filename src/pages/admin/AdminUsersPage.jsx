@@ -126,21 +126,23 @@ const HEADER_COLUMNS = [
   "Semester",
   "College",
   "Status",
+  "Credits",
   "Devices",
   "Joined",
 ];
 
 const TABLE_COLUMNS = (
   <colgroup>
-    <col className="w-[12%]" />
+    <col className="w-[10%]" />
+    <col className="w-[7%]" />
+    <col className="w-[9%]" />
     <col className="w-[8%]" />
-    <col className="w-[10%]" />
-    <col className="w-[9%]" />
-    <col className="w-[9%]" />
+    <col className="w-[8%]" />
     <col className="w-[6%]" />
-    <col className="w-[10%]" />
-    <col className="w-[10%]" />
-    <col className="w-[13%]" />
+    <col className="w-[9%]" />
+    <col className="w-[9%]" />
+    <col className="w-[9%]" />
+    <col className="w-[12%]" />
     <col className="w-[13%]" />
   </colgroup>
 );
@@ -164,6 +166,25 @@ function singleBooleanFromSelection(selected, trueValue, falseValue) {
 // one device is registered. Admins are exempt from the cap entirely
 // (register_device() never records a row for them), so there's nothing
 // to show or reset for an admin row.
+// Remaining search credits (admin_get_user_search_credits). Admins are
+// exempt from credits, so they show "Unlimited".
+function CreditsCell({ user }) {
+  if (user.is_admin) {
+    return <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.violet}`}>Unlimited</span>;
+  }
+  const credits = user.credits ?? 0;
+  return (
+    <span
+      className={`${BADGE} px-1.5 py-0.5 text-[10px] tabular-nums ${
+        credits > 0 ? BADGE_VARIANTS.green : BADGE_VARIANTS.neutral
+      }`}
+      title={`${credits} search credits left`}
+    >
+      {credits} {credits === 1 ? "credit" : "credits"}
+    </span>
+  );
+}
+
 function DevicesCell({ user, maxDevices }) {
   const [resetDevices, { isLoading, error }] = useResetUserDevicesMutation();
   const [justReset, setJustReset] = useState(false);
@@ -655,6 +676,9 @@ export default function AdminUsersPage() {
                           <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.violet}`}>Admin</span>
                         ) : null}
                       </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <CreditsCell user={user} />
                     </td>
                     <td className="min-w-0 px-3 py-2">
                       <DevicesCell user={user} maxDevices={maxDevices} />
