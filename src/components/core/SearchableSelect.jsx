@@ -117,22 +117,44 @@ export default function SearchableSelect({
   // scrollable ancestors; it still needs recomputing on window
   // scroll/resize so it doesn't visually detach from the input as the
   // page itself moves.
+  //
+  // iOS Safari: the software keyboard does NOT change window.innerHeight,
+  // so the menu used to open underneath the keyboard where it could not
+  // be tapped. window.visualViewport is the area actually visible above
+  // the keyboard (and pans when iOS scrolls to the focused input), so all
+  // positioning is done against it.
   useLayoutEffect(() => {
     if (!open) return undefined;
 
     function updatePosition() {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const maxHeight = Math.min(288, window.innerHeight * 0.45);
-      const spaceBelow = window.innerHeight - rect.bottom - 8;
-      const spaceAbove = rect.top - 8;
+      const vv = window.visualViewport;
+      const viewTop = vv ? vv.offsetTop : 0;
+      const viewLeft = vv ? vv.offsetLeft : 0;
+      const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const viewRight = vv ? vv.offsetLeft + vv.width : window.innerWidth;
+      const gap = 8;
+      const maxHeight = Math.min(288, (viewBottom - viewTop) * 0.5);
+      const spaceBelow = viewBottom - rect.bottom - gap;
+      const spaceAbove = rect.top - viewTop - gap;
       const openAbove = spaceBelow < Math.min(180, maxHeight) && spaceAbove > spaceBelow;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
-      const popupHeight = Math.max(96, Math.min(maxHeight, availableSpace));
+      const popupHeight = Math.max(48, Math.min(maxHeight, availableSpace));
+      const width = Math.min(rect.width, viewRight - viewLeft - 8);
+      // Never let the menu cross the keyboard edge, even when the field
+      // itself is partly hidden (e.g. the form is scrolled to its end).
+      const top = Math.max(
+        viewTop + 4,
+        Math.min(
+          openAbove ? rect.top - popupHeight - 4 : rect.bottom + 4,
+          viewBottom - popupHeight - 4,
+        ),
+      );
       setPopupPosition({
-        top: openAbove ? Math.max(4, rect.top - popupHeight - 4) : rect.bottom + 4,
-        left: rect.left,
-        width: rect.width,
+        top,
+        left: Math.max(viewLeft + 4, Math.min(rect.left, viewRight - width - 4)),
+        width,
         maxHeight: popupHeight,
       });
     }
@@ -140,9 +162,52 @@ export default function SearchableSelect({
     updatePosition();
     window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", updatePosition);
+    vv?.addEventListener("scroll", updatePosition);
     return () => {
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
+      vv?.removeEventListener("resize", updatePosition);
+      vv?.removeEventListener("scroll", updatePosition);
+    };
+  }, [open]);
+
+  // When the keyboard opens (iOS shrinks visualViewport) and the focused
+  // field ends up hidden under it, scroll the field back into view.
+  useEffect(() => {
+    if (!open) return undefined;
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    function keepFieldVisible() {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const viewTop = vv.offsetTop;
+      const viewBottom = vv.offsetTop + vv.height;
+      const margin = 16;
+      let delta = 0;
+      if (rect.bottom > viewBottom - margin) delta = rect.bottom - viewBottom + margin;
+      else if (rect.top < viewTop + margin) delta = rect.top - viewTop - margin;
+      if (!delta) return;
+      // Scroll the nearest scrollable ancestor by hand: scrollIntoView
+      // (especially with smooth behavior) is unreliable on iOS and in
+      // nested overflow containers.
+      let node = containerRef.current?.parentElement;
+      while (node && node !== document.body && node !== document.documentElement) {
+        const cs = window.getComputedStyle(node);
+        if (/(auto|scroll)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight) {
+          node.scrollTop += delta;
+          return;
+        }
+        node = node.parentElement;
+      }
+      window.scrollBy(0, delta);
+    }
+    const timer = window.setTimeout(keepFieldVisible, 300);
+    vv.addEventListener("resize", keepFieldVisible);
+    return () => {
+      window.clearTimeout(timer);
+      vv.removeEventListener("resize", keepFieldVisible);
     };
   }, [open]);
 
@@ -206,7 +271,6 @@ export default function SearchableSelect({
           autoComplete="off"
           disabled={disabled}
           required={required}
-          readOnly={showingSelection}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);

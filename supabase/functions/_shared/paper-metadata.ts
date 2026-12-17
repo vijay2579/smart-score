@@ -3,6 +3,13 @@
 // If you change one, change the other.
 // deno-lint-ignore-file no-explicit-any
 import { PDFDocument } from "npm:pdf-lib";
+// Semester and subject-code parsing live in one canonical module so the upload
+// function and this shared metadata parser can never drift apart.
+import {
+  normalizeSubjectCode,
+  parseSemesterNumber as parseSemester,
+} from "./vtu-normalize.ts";
+export { normalizeSubjectCode, parseSemester };
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
@@ -60,30 +67,6 @@ export function parseExamVariant(raw: string | null | undefined): string {
   if (cleaned.includes("summer")) return "SUMMER";
   return "REGULAR";
 }
-
-const ROMAN_MAP: Record<string, number> = {
-  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8,
-};
-
-const WORD_MAP: Record<string, number> = {
-  first: 1, second: 2, third: 3, fourth: 4, fifth: 5,
-  sixth: 6, seventh: 7, eighth: 8,
-};
-
-const SEMESTER_TYPO_MAP: Record<string, number> = {
-  thrid: 3,
-  tird: 3,
-  fivth: 5,
-  fith: 5,
-  frst: 1,
-  frist: 1,
-  seond: 2,
-  secnd: 2,
-  secound: 2,
-  forth: 4,
-  fouth: 4,
-  fouurth: 4,
-};
 
 function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> | null {
   const trimmed = fragment.trimEnd();
@@ -212,66 +195,10 @@ export function parseMetadataFallback(text: string): ExtractedMetadata | null {
   };
 }
 
-function tryParseSemesterToken(value: string): number | null {
-  if (WORD_MAP[value] !== undefined) return WORD_MAP[value];
-  if (ROMAN_MAP[value] !== undefined) return ROMAN_MAP[value];
-  if (SEMESTER_TYPO_MAP[value] !== undefined) return SEMESTER_TYPO_MAP[value];
-
-  const digitMatch = value.match(/^(\d+)(st|nd|rd|th)?$/);
-  if (digitMatch) return parseInt(digitMatch[1], 10);
-
-  return null;
-}
-
-function tryParseCombinedSemesterToken(value: string): number | null {
-  if (!value.includes("/")) return null;
-  const firstSegment = value.split("/")[0]?.trim() ?? "";
-  return firstSegment ? tryParseSemesterToken(firstSegment) : null;
-}
-
-export function parseSemester(raw: string | number): number | null {
-  if (typeof raw === "number") return raw;
-  const trimmed = raw.trim().toLowerCase();
-
-  // Check word/roman forms FIRST, on the untouched string. Several
-  // ordinal words ("fourth", "fifth", "eighth") end in "th", and
-  // "third" ends in "rd" — stripping ordinal suffixes before this
-  // check would mangle them (e.g. "fifth" → "fif" → no match).
-  const direct = tryParseSemesterToken(trimmed) ?? tryParseCombinedSemesterToken(trimmed);
-  if (direct !== null) return direct;
-
-  // Phrases like "First Semester", "1st Sem", "Semester II",
-  // "First/Second Semester".
-  const withoutSemesterSuffix = trimmed
-    .replace(/\s*(semester|sem\.?)\s*$/i, "")
-    .trim();
-  const fromPrefix =
-    tryParseSemesterToken(withoutSemesterSuffix) ?? tryParseCombinedSemesterToken(withoutSemesterSuffix);
-  if (fromPrefix !== null) return fromPrefix;
-
-  const firstWord = withoutSemesterSuffix.split(/\s+/)[0] ?? "";
-  const fromFirstWord = tryParseSemesterToken(firstWord) ?? tryParseCombinedSemesterToken(firstWord);
-  if (fromFirstWord !== null) return fromFirstWord;
-
-  const semesterPrefixMatch = trimmed.match(/(?:semester|sem\.?)\s+([a-z0-9]+)/i);
-  if (semesterPrefixMatch) {
-    const fromAfterPrefix = tryParseSemesterToken(semesterPrefixMatch[1]);
-    if (fromAfterPrefix !== null) return fromAfterPrefix;
-  }
-
-  return null;
-}
-
 export function clampVarchar(value: string, maxLength: number): string {
   const trimmed = value.trim();
   if (trimmed.length <= maxLength) return trimmed;
   return trimmed.slice(0, maxLength);
-}
-
-export function normalizeSubjectCode(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return c.length >= 4 && c.length <= 16 ? c : null;
 }
 
 export function uint8ArrayToBase64(bytes: Uint8Array): string {

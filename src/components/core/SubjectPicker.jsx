@@ -20,8 +20,15 @@ function subjectDescription(subject) {
   return code && name && code !== name ? code : "";
 }
 
+// Picking any semester shows both semesters of that academic year
+// (1&2, 3&4, 5&6, 7&8) — get_subject_options widens the list to the pair.
+function semesterYearLabel(value) {
+  const lo = Math.floor((Number(value) - 1) / 2) * 2 + 1;
+  return `Semester ${lo} & ${lo + 1}`;
+}
+
 function semesterOptionLabel(option) {
-  return `Semester ${option.value}`;
+  return semesterYearLabel(option.value);
 }
 
 function BookIcon(props) {
@@ -126,7 +133,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     onChange?.(nextSubject ?? null);
   }
 
-  const semesterDisplayValue = semester != null ? `Semester ${semester}` : "";
+  const semesterDisplayValue = semester != null ? semesterYearLabel(semester) : "";
   const semesterDisabled = !profile?.branch_id || semesterOptions.length === 0;
   const subjectDisabled = semester == null;
   const subjectPlaceholder = subjectDisabled ? "Pick a semester first" : "Search or pick a subject…";

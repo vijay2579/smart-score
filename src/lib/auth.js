@@ -98,9 +98,10 @@ async function ensureAppUserProfileUncached(user) {
 // then the student can open Top Questions, Key Topics, and other pages.
 export function isDetailsComplete(profile) {
   const hasCollege = Boolean(profile?.college_id || profile?.college_other_name?.trim());
+  // Only first_name is required: the profile form takes one "Name" field
+  // and stores the last word in last_name (a single-word name is fine).
   return Boolean(
     profile?.first_name?.trim() &&
-      profile?.last_name?.trim() &&
       hasCollege &&
       profile?.university_id &&
       profile?.program_id &&
@@ -136,8 +137,8 @@ export async function saveStudentDetails({
   const { data, error } = await supabase
     .from("app_user")
     .update({
-      first_name: firstName || null,
-      last_name: lastName || null,
+      first_name: firstName?.trim() || null,
+      last_name: lastName?.trim() || null,
       college_id: trimmedOtherCollege ? null : collegeId || null,
       college_other_name: trimmedOtherCollege,
       university_id: universityId,

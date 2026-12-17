@@ -9,6 +9,7 @@ import { clearTourCompleted, markTourPending } from "../lib/onboardingTour";
 import {
   isOtherCollegeOption,
   OTHER_COLLEGE_OPTION,
+  splitFullName,
 } from "../utils/collegeFormUtils";
 import Loader from "../components/core/Loader";
 import SearchableSelect from "../components/core/SearchableSelect";
@@ -25,26 +26,21 @@ export default function DetailsPage() {
     catalogError,
     setCatalogError,
     fetchColleges,
-    fetchUniversityOptions,
-    fetchProgramOptions,
     fetchBranchOptions,
     fetchSemesterOptions,
-    handleUniversityChange,
-    handleProgramChange,
     initCatalogFromProfile,
     universityId,
     programId,
   } = useStudentDetailsCatalog();
 
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  // One "Name" field. The last word is stored in last_name and the rest
+  // in first_name, so existing data and other screens keep working.
+  const [fullName, setFullName] = useState("");
   const [collegeId, setCollegeId] = useState("");
   const [collegeDisplay, setCollegeDisplay] = useState("");
   const [collegeIsOther, setCollegeIsOther] = useState(false);
   const [collegeOtherName, setCollegeOtherName] = useState("");
   const [collegeFocused, setCollegeFocused] = useState(false);
-  const [universityDisplay, setUniversityDisplay] = useState("");
-  const [programDisplay, setProgramDisplay] = useState("");
   const [branchId, setBranchId] = useState("");
   const [branchDisplay, setBranchDisplay] = useState("");
   const [currentSem, setCurrentSem] = useState("");
@@ -57,8 +53,9 @@ export default function DetailsPage() {
     if (initializedRef.current || !profile) return;
     initializedRef.current = true;
 
-    setFirstName(profile.first_name ?? "");
-    setLastName(profile.last_name ?? "");
+    setFullName(
+      [profile.first_name, profile.last_name].filter((p) => p?.trim()).join(" ").trim(),
+    );
     if (profile.college_other_name?.trim()) {
       setCollegeIsOther(true);
       setCollegeOtherName(profile.college_other_name.trim());
@@ -71,8 +68,6 @@ export default function DetailsPage() {
       setCollegeDisplay(collegeLabel(profile.college));
     }
     initCatalogFromProfile(profile);
-    setUniversityDisplay(profile.university?.name ?? "");
-    setProgramDisplay(profile.program?.name ?? "");
     setBranchId(profile.branch_id ?? "");
     setBranchDisplay(profile.branch?.name ?? "");
     setCurrentSem(profile.current_sem ? String(profile.current_sem) : "");
@@ -86,10 +81,10 @@ export default function DetailsPage() {
     setCatalogError("");
 
     const hasCollege = collegeIsOther ? collegeOtherName.trim() : collegeId;
+    const { firstName, lastName } = splitFullName(fullName);
 
     if (
-      !firstName.trim() ||
-      !lastName.trim() ||
+      !firstName ||
       !hasCollege ||
       !universityId ||
       !programId ||
@@ -104,8 +99,8 @@ export default function DetailsPage() {
     setSubmitting(true);
     try {
       const nextProfile = await saveStudentDetails({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        firstName,
+        lastName,
         collegeId: collegeIsOther ? null : collegeId || null,
         collegeOtherName: collegeIsOther ? collegeOtherName.trim() : null,
         universityId,
@@ -193,27 +188,14 @@ export default function DetailsPage() {
             {displayError && <div className={`${BANNER_ERROR} mb-3`}>{displayError}</div>}
 
             <div className="details-form__grid">
-              <label className={FORM_LABEL}>
-                First name <span className="text-red-500">*</span>
+              <label className={`${FORM_LABEL} details-form__field--full`}>
+                Name <span className="text-red-500">*</span>
                 <input
                   type="text"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Jane"
-                  autoComplete="given-name"
-                  required
-                  className={`${FORM_INPUT} mt-1`}
-                />
-              </label>
-
-              <label className={FORM_LABEL}>
-                Last name <span className="text-red-500">*</span>
-                <input
-                  type="text"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Doe"
-                  autoComplete="family-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Your full name"
+                  autoComplete="name"
                   required
                   className={`${FORM_INPUT} mt-1`}
                 />
@@ -286,56 +268,6 @@ export default function DetailsPage() {
                     />
                   </label>
                 )}
-              </div>
-
-              <div>
-                <label htmlFor="university-input" className={FORM_LABEL}>
-                  University <span className="text-red-500">*</span>
-                </label>
-                <SearchableSelect
-                  id="university-input"
-                  displayValue={universityDisplay}
-                  onChange={(university) => {
-                    const selected = handleUniversityChange(university);
-                    setUniversityDisplay(selected?.name ?? "");
-                    setProgramDisplay("");
-                    setBranchId("");
-                    setBranchDisplay("");
-                  }}
-                  fetchOptions={fetchUniversityOptions}
-                  getOptionKey={(u) => u.id}
-                  getOptionLabel={(u) => u.name}
-                  getOptionDescription={(u) => u.short_name}
-                  placeholder="Search universities"
-                  selectionAsPlaceholder
-                  required
-                  className="mt-1"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="program-input" className={FORM_LABEL}>
-                  Program <span className="text-red-500">*</span>
-                </label>
-                <SearchableSelect
-                  id="program-input"
-                  displayValue={programDisplay}
-                  onChange={(program) => {
-                    const selected = handleProgramChange(program);
-                    setProgramDisplay(selected?.name ?? "");
-                    setBranchId("");
-                    setBranchDisplay("");
-                  }}
-                  fetchOptions={fetchProgramOptions}
-                  getOptionKey={(p) => p.id}
-                  getOptionLabel={(p) => p.name}
-                  getOptionDescription={(p) => p.code}
-                  placeholder={universityId ? "Search programs" : "Select a university first"}
-                  selectionAsPlaceholder
-                  disabled={!universityId}
-                  required
-                  className="mt-1"
-                />
               </div>
 
               <div>
