@@ -21,6 +21,8 @@ const GEMINI_MODEL = Deno.env.get("GEMINI_SYLLABUS_REPORT_MODEL") || "gemini-4-c
 const MAX_TEXT_CHARS = 8_000;
 const MAX_EXTRACTED_TERMS = 40;
 const MAX_QUESTIONS = 40;
+/** Hard cap on questions picked from any single syllabus module (unit). */
+const MAX_QUESTIONS_PER_MODULE = 8;
 const MAX_DEDUP_CANDIDATES = 200;
 const REPORT_RETENTION_DAYS = 30;
 const MIN_TERM_LEN = 3;
@@ -491,6 +493,8 @@ function selectDistinctMatchedQuestions(
   candidates: MatchedQuestion[],
   searchTerms: string[],
   matchedTopicIds: Set<string>,
+  topicModuleById: Map<string, number> = new Map(),
+  questionsByModule: Map<number, MatchedQuestion[]> = new Map(),
 ) {
   if (candidates.length === 0) return [];
 
@@ -539,7 +543,7 @@ function selectDistinctMatchedQuestions(
     groups.set(root, group);
   }
 
-  return [...groups.values()]
+  const rankedEntries = [...groups.values()]
     .map((group) => {
       const representative = [...group].sort((a, b) =>
         (Number(b.marks) || 0) - (Number(a.marks) || 0) ||
@@ -566,8 +570,49 @@ function selectDistinctMatchedQuestions(
       (Number(b.question.marks) || 0) - (Number(a.question.marks) || 0) ||
       (Number(b.question.occurrence_count) || 0) - (Number(a.question.occurrence_count) || 0) ||
       (Number(b.question.ai_importance_score) || 0) - (Number(a.question.ai_importance_score) || 0),
-    )
-    .slice(0, MAX_QUESTIONS)
+    );
+
+  // Pick module by module: at most MAX_QUESTIONS_PER_MODULE questions
+    // per syllabus module (topic.unit_number), best-ranked first, until
+    // MAX_QUESTIONS in total. Leftover slots in a module never spill into
+    // another one, so every module gets the same fair share.
+  const { picked, perModule } = rankedEntries.reduce<{ picked: { question: MatchedQuestion; module: number }[]; perModule: Map<number, number> }>(
+      (acc, entry) => {
+        if (acc.picked.length >= MAX_QUESTIONS) return acc;
+        const module = (entry.question.topic_id && topicModuleById.get(entry.question.topic_id)) || 0;
+        const used = acc.perModule.get(module) ?? 0;
+        if (used >= MAX_QUESTIONS_PER_MODULE) return acc;
+        acc.perModule.set(module, used + 1);
+        acc.picked.push({ question: entry.question, module });
+        return acc;
+      },
+      { picked: [], perModule: new Map() },
+    );
+
+  // Fill each module that still has room with that module's most-asked
+  // questions (occurrence, then marks), so a module with few keyword
+  // matches is still represented. Never exceeds 8 per module or 40 total.
+  const pickedIds = new Set(picked.map((entry) => entry.question.id));
+  const normalizedPicked = new Set(
+    picked.map((entry) => normalize(String(entry.question.question_text ?? entry.question.content ?? ""))),
+  );
+  for (const [module, moduleQuestions] of questionsByModule) {
+    let used = perModule.get(module) ?? 0;
+    if (used >= MAX_QUESTIONS_PER_MODULE) continue;
+    for (const question of moduleQuestions) {
+      if (used >= MAX_QUESTIONS_PER_MODULE || picked.length >= MAX_QUESTIONS) break;
+      if (pickedIds.has(question.id)) continue;
+      const key = normalize(String(question.question_text ?? question.content ?? ""));
+      if (key && normalizedPicked.has(key)) continue;
+      pickedIds.add(question.id);
+      if (key) normalizedPicked.add(key);
+      perModule.set(module, (used += 1));
+      picked.push({ question, module });
+    }
+  }
+
+  return picked
+    .sort((a, b) => (a.module === 0 ? 1 : 0) - (b.module === 0 ? 1 : 0) || a.module - b.module)
     .map(({ question }) => question);
 }
 
@@ -876,7 +921,7 @@ Deno.serve(async (req) => {
     // ── Step 2: Query ONLY this subject's bank ──
     const { data: topics, error: topicError } = await db
       .from("topic")
-      .select("id, name, subject_id")
+      .select("id, name, subject_id, unit_number")
       .eq("subject_id", subject.id)
       .eq("is_active", true);
     if (topicError) throw httpError(500, topicError.message);
@@ -900,6 +945,9 @@ Deno.serve(async (req) => {
     const matchedTopicIds = matchedTopicRows.map((t) => t.id);
     const topicIds = topicRows.map((t) => t.id);
     const topicNameById = new Map(topicRows.map((t) => [t.id, t.name]));
+    const topicModuleById = new Map(
+      topicRows.map((t) => [t.id, Number((t as { unit_number?: number | null }).unit_number) || 0]),
+    );
 
     const { data: questions, error: questionError } = await db
       .from("question")
@@ -956,7 +1004,29 @@ Deno.serve(async (req) => {
       )
       .slice(0, MAX_DEDUP_CANDIDATES)
       .map(({ question }) => question);
-    const matchedQuestions = selectDistinctMatchedQuestions(rankedMatchedQuestions, searchTerms, topicIdSet);
+    // Every question of the subject grouped by module (most asked first),
+    // used to top up modules that got fewer than 8 keyword matches.
+    const questionsByModule = new Map<number, MatchedQuestion[]>();
+    for (const q of questions ?? []) {
+      const module = (q.topic_id && topicModuleById.get(q.topic_id)) || 0;
+      const list = questionsByModule.get(module) ?? [];
+      list.push({ ...q, topic_name: topicNameById.get(q.topic_id) ?? "" });
+      questionsByModule.set(module, list);
+    }
+    for (const list of questionsByModule.values()) {
+      list.sort((a, b) =>
+        (Number(b.occurrence_count) || 0) - (Number(a.occurrence_count) || 0) ||
+        (Number(b.marks) || 0) - (Number(a.marks) || 0),
+      );
+    }
+
+    const matchedQuestions = selectDistinctMatchedQuestions(
+      rankedMatchedQuestions,
+      searchTerms,
+      topicIdSet,
+      topicModuleById,
+      questionsByModule,
+    );
 
     // Collect keywords that actually appeared on matched questions.
     for (const q of matchedQuestions) {
