@@ -1,0 +1,92 @@
+{
+  "routes": [
+    {
+      "path": "/",
+      "title": "Home"
+    },
+    {
+      "path": "/signin",
+      "title": "Sign in"
+    },
+    {
+      "path": "/details",
+      "title": "Details"
+    },
+    {
+      "path": "/dashboard",
+      "title": "Dashboard"
+    },
+    {
+      "path": "/subscriptions",
+      "title": "Subscriptions"
+    },
+    {
+      "path": "/questions/most-appeared",
+      "title": "Most appeared"
+    },
+    {
+      "path": "/questions/prediction-analysis",
+      "title": "Prediction analysis"
+    },
+    {
+      "path": "/questions/most-asked-topics",
+      "title": "Most asked topics"
+    },
+    {
+      "path": "/questions/most-asked-keywords",
+      "title": "Most asked keywords"
+    },
+    {
+      "path": "/questions/predicted",
+      "title": "Predicted questions"
+    },
+    {
+      "path": "/questions/browse-paper",
+      "title": "Browse paper"
+    },
+    {
+      "path": "/bookmarks",
+      "title": "Bookmarks"
+    },
+    {
+      "path": "/search/syllabus",
+      "title": "Syllabus search"
+    },
+    {
+      "path": "/insights",
+      "title": "Insights"
+    },
+    {
+      "path": "/share/:token",
+      "title": "Shared predicted questions"
+    },
+    {
+      "path": "/insights/:reportId",
+      "title": "Insight report"
+    },
+    {
+      "path": "/compare-question-paper",
+      "title": "Compare question paper"
+    },
+    {
+      "path": "/results",
+      "title": "Results"
+    },
+    {
+      "path": "/feedback",
+      "title": "Feedback"
+    },
+    {
+      "path": "/privacy-policy",
+      "title": "Privacy policy"
+    },
+    {
+      "path": "/terms",
+      "title": "Terms"
+    },
+    {
+      "path": "/refund-policy",
+      "title": "Refund policy"
+    }
+  ]
+}

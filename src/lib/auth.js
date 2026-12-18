@@ -8,11 +8,14 @@ const PROFILE_SELECT = `
   college:college_id ( id, canonical_name, short_name, city, kea_code )
 `;
 
-export async function signInWithGoogle() {
+// eslint-disable-next-line no-unused-vars
+export async function signInWithGoogle(_nextPath) {
+  // OAuth always lands back on /signin (an allow-listed URL); GuestRoute
+  // then forwards to `next` (kept in sessionStorage) once the session exists.
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${window.location.origin}/dashboard`,
+      redirectTo: `${window.location.origin}/signin`,
     },
   });
 

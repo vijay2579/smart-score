@@ -42,6 +42,7 @@ const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
 const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
+const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
 const CompareQuestionPaperPage = lazy(() => import("./pages/CompareQuestionPaperPage"));
 const VtuResultsPage = lazy(() => import("./pages/VtuResultsPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
@@ -108,6 +109,15 @@ function AppRoutes() {
           }
         />
       </Route>
+
+      <Route
+        path={ROUTES.shareReport}
+        element={
+          <Suspense fallback={<LoadingScreen />}>
+            <SharedReportPage />
+          </Suspense>
+        }
+      />
 
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>

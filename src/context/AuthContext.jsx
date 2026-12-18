@@ -182,9 +182,9 @@ export function AuthProvider({ children }) {
       loading,
       error,
       clearError: () => setError(null),
-      signInWithGoogle: async () => {
+      signInWithGoogle: async (nextPath) => {
         setError(null);
-        await signInWithGoogle();
+        await signInWithGoogle(nextPath);
       },
       signInWithPassword: async (email, password) => {
         setError(null);

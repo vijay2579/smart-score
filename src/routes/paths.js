@@ -1,6 +1,7 @@
 export const ROUTES = {
   home: "/",
   signIn: "/signin",
+  shareReport: "/share/:token",
   details: "/details",
   dashboard: "/dashboard",
   subscriptions: "/subscriptions",

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { safeNextPath, setPostLoginPath } from "../utils/postLoginPath";
 import Banner from "../components/core/Banner";
 import "../styles/component/LoginForm.scss";
 
@@ -33,6 +35,14 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const next = safeNextPath(searchParams.get("next"));
+
+  useEffect(() => {
+    // Keep ?next= across the Google OAuth redirect.
+    if (next) setPostLoginPath(next);
+  }, [next]);
 
   async function handleGoogleSignIn() {
     clearError();
@@ -40,7 +50,7 @@ export default function SignInPage() {
     setSubmitting(true);
 
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(next);
     } catch (err) {
       setLocalError(err.message);
       setSubmitting(false);
@@ -54,6 +64,7 @@ export default function SignInPage() {
     setSubmitting(true);
     try {
       await signInWithPassword(email.trim(), password);
+      if (next) navigate(next, { replace: true });
     } catch (err) {
       setLocalError(err.message);
       setSubmitting(false);
