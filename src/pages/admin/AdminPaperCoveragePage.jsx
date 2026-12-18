@@ -144,18 +144,6 @@ export default function AdminPaperCoveragePage() {
     };
   }, []);
 
-  const schemes = useMemo(() => {
-    const counts = new Map();
-    for (const r of rows ?? []) {
-      const k = `${r.scheme_year}|${r.code}|${r.semester}`;
-      if (!counts.has(r.scheme_year)) counts.set(r.scheme_year, new Set());
-      counts.get(r.scheme_year).add(k);
-    }
-    return [...counts.keys()].sort().map((year) => ({ year, count: counts.get(year).size }));
-  }, [rows]);
-
-  const activeScheme = scheme ?? schemes[0]?.year ?? null;
-
   // Scheme overview across all schemes (2022, 2025, ...): papers covered vs expected
   const overview = useMemo(() => {
     const byScheme = new Map();
@@ -184,6 +172,20 @@ export default function AdminPaperCoveragePage() {
       .sort((a, b) => b.year - a.year)
       .map((o) => ({ ...o, pct: o.applicable ? Math.round(((o.parsed + o.corpusOnly) / o.applicable) * 100) : 0 }));
   }, [rows]);
+
+  const schemes = useMemo(() => {
+    const counts = new Map();
+    for (const r of rows ?? []) {
+      const k = `${r.scheme_year}|${r.code}|${r.semester}`;
+      if (!counts.has(r.scheme_year)) counts.set(r.scheme_year, new Set());
+      counts.get(r.scheme_year).add(k);
+    }
+    // Same count as the overview cards: subjects examined within the last 3 years
+    const applicable = new Map(overview.map((o) => [o.year, o.subjects]));
+    return [...counts.keys()].sort().map((year) => ({ year, count: applicable.get(year) ?? counts.get(year).size }));
+  }, [rows, overview]);
+
+  const activeScheme = scheme ?? schemes[0]?.year ?? null;
 
   // Group rows into branch -> semester -> subjects for the active scheme
   const grouped = useMemo(() => {
