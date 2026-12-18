@@ -273,7 +273,9 @@ export default function AdminPaperCoveragePage() {
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-4 py-2.5">
             <p className="text-sm font-semibold text-slate-900">Papers covered by scheme</p>
-            <p className="text-[11px] text-slate-500">Last 3 years of exam papers (Jan 2024 – Jul 2026) for subjects currently in each scheme.</p>
+            <p className="text-[11px] text-slate-500">
+              Percentages count only the last 3 years ({examLabel(EXAMS[0])} – {examLabel(EXAMS[EXAMS.length - 1])}); older papers are ignored.
+            </p>
           </div>
           <div className="grid gap-0 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             {overview.map((o) => (
@@ -342,7 +344,7 @@ export default function AdminPaperCoveragePage() {
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
-          { label: "Coverage", value: `${stats.pct}%`, sub: `${stats.applicable - stats.missing}/${stats.applicable} exams`, tone: "text-blue-700" },
+          { label: "Coverage (3 yrs)", value: `${stats.pct}%`, sub: `${stats.applicable - stats.missing}/${stats.applicable} exams`, tone: "text-blue-700" },
           { label: "Subjects", value: stats.subjects, sub: `${stats.full} fully covered`, tone: "text-slate-900" },
           { label: "Parsed", value: stats.parsed, sub: "ready in app", tone: "text-emerald-700" },
           { label: "Available", value: stats.corpusOnly, sub: "not imported yet", tone: "text-amber-700" },
