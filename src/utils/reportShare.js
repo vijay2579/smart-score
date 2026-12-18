@@ -55,16 +55,13 @@ export function reportSharePath(token) {
 }
 
 /**
- * Link people share. Points at the share-preview edge function, which serves
- * per-report Open Graph tags (WhatsApp/Telegram previews don't run JS) and then
- * forwards visitors to the in-app /share/:token page.
- * Set VITE_SHARE_PREVIEW_URL to switch it off (returns the plain app link).
+ * Link people share: the clean app link. Previews come from the Open Graph tags
+ * in index.html (site-wide card). VITE_SHARE_PREVIEW_URL (optional) points it at
+ * the share-preview function for per-subject previews when a proper HTML host exists.
  */
 export function reportShareUrl(token) {
   const appLink = `${window.location.origin}${reportSharePath(token)}`;
-  const base =
-    import.meta.env.VITE_SHARE_PREVIEW_URL ??
-    `${import.meta.env.VITE_SUPABASE_URL || "https://oxzejyvnegziudlolxow.supabase.co"}/functions/v1/share-preview`;
+  const base = import.meta.env.VITE_SHARE_PREVIEW_URL;
   if (!base) return appLink;
   return `${String(base).replace(/\/+$/, "")}?t=${encodeURIComponent(token)}`;
 }
