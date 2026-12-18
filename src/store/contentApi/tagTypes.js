@@ -22,6 +22,7 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminPaperIssues",
   "AdminSecurityEvents",
   "AdminShareLinks",
+  "ReportShareSettings",
   "VtuResults",
   "PaperContribution",
   "UserActivity",

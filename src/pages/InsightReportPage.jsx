@@ -13,7 +13,8 @@ import { useAuth } from "../context/AuthContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
-import { useDeleteMySearchInsightMutation, useGetSearchInsightByIdQuery } from "../store/contentApi";
+import { useDeleteMySearchInsightMutation, useGetReportShareSettingsQuery, useGetSearchInsightByIdQuery } from "../store/contentApi";
+import { useToast } from "../context/ToastContext";
 import { daysUntil, formatDate } from "../utils/date";
 import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { subjectDisplayName } from "../utils/subjectDisplay";
@@ -47,6 +48,8 @@ export default function InsightReportPage() {
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
+  const { showToast } = useToast();
+  const { data: reportShareSettings } = useGetReportShareSettingsQuery();
   const [deleteError, setDeleteError] = useState("");
   const { data: report, isLoading, error } = useGetSearchInsightByIdQuery(
     { userId: user?.id, reportId },
@@ -101,7 +104,13 @@ export default function InsightReportPage() {
           </Link>
           {report && (
             <div className="insights-page__detail-action-row">
-              <AppButton type="button" variant="primary" size="sm" onClick={() => setShowShareDialog(true)}>
+              <AppButton type="button" variant="primary" size="sm" onClick={() => {
+                  if (!isAdmin && reportShareSettings && !reportShareSettings.enabled) {
+                    showToast("Sharing report links is turned off right now. Please try again later.", { type: "error" });
+                    return;
+                  }
+                  setShowShareDialog(true);
+                }}>
                 Share questions
               </AppButton>
               <AppButton type="button" variant="danger" size="sm" onClick={() => setShowDeleteDialog(true)}>

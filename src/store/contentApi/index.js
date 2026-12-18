@@ -149,5 +149,7 @@ export const {
   useDeletePaperContributionMutation,
   useGetAdminPaperContributionsQuery,
   useGetPaperContributionSettingsQuery,
+  useGetReportShareSettingsQuery,
+  useSaveReportShareSettingsMutation,
   useSavePaperContributionSettingsMutation,
 } = contentApi;
