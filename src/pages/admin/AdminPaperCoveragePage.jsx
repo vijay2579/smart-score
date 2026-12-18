@@ -5,11 +5,11 @@ import { supabase } from "../../utils/supabase";
 
 /**
  * Paper coverage: for each scheme -> branch -> semester -> subject, which of the
- * expected exams (JAN-2024 ... JUL-2026) are parsed, only available in the corpus,
+ * expected exams (JAN-2023 ... JUL-2026) are parsed, only available in the corpus,
  * or missing. Data comes from the paper_subject_coverage view + paper_corpus table.
  */
 
-const EXAMS = ["JAN-2024", "JUL-2024", "JAN-2025", "JUL-2025", "JAN-2026", "JUL-2026"];
+const EXAMS = ["JAN-2023", "JUL-2023", "JAN-2024", "JUL-2024", "JAN-2025", "JUL-2025", "JAN-2026", "JUL-2026"];
 const MONTH = { JAN: "Jan", JUL: "Jul" };
 
 const STATUS = {
@@ -21,10 +21,10 @@ const STATUS = {
   after: { label: "Not examined", dot: "bg-slate-100", chip: "border-dashed border-slate-200 bg-white text-slate-300" },
 };
 
-// Last 3 years = the coverage window. A paper is only "missing" inside a subject's
+// Last 4 years = the coverage window. A paper is only "missing" inside a subject's
 // active range: from its first exam (scheme start + semester) to its last exam
 // (latest exam seen for it; still-active subjects are expected through JUL-2026).
-const STILL_ACTIVE_FROM = 4; // JAN-2026
+const STILL_ACTIVE_FROM = 6; // JAN-2026 (index in EXAMS)
 
 const BRANCH_ORDER = [
   "COMMON", "CSE", "ISE", "AI & ML", "AI & DS", "DS", "EC", "EEE", "MECH", "CIVIL", "TE", "__other__",
@@ -32,12 +32,12 @@ const BRANCH_ORDER = [
 const BRANCH_LABELS = { COMMON: "Common (1st year)", __other__: "Other / unmapped" };
 
 // First exam of a subject = scheme start year + ceil(semester/2); odd semesters sit in
-// the JAN exam of that year, even semesters in JUL. Exams before JAN-2024 are outside
+// the JAN exam of that year, even semesters in JUL. Exams before JAN-2023 are outside
 // the window, so a subject is only "applicable" once its first exam falls inside it.
 function firstApplicableIdx(schemeYear, semester, corpusFirst) {
   const year = schemeYear + Math.ceil(semester / 2);
   const month = semester % 2 === 1 ? "JAN" : "JUL";
-  const rule = (year - 2024) * 2 + (month === "JUL" ? 1 : 0);
+  const rule = (year - 2023) * 2 + (month === "JUL" ? 1 : 0);
   if (rule >= 0) return corpusFirst == null ? rule : Math.min(rule, corpusFirst);
   return corpusFirst == null ? EXAMS.length : Math.min(corpusFirst, EXAMS.length);
 }
@@ -92,7 +92,7 @@ function hasMissingInWindow(r) {
 
 function ExamCells({ exams, notHeldBefore, win, dense }) {
   return (
-    <div className={`grid grid-cols-6 gap-1 ${dense ? "" : "sm:gap-1.5"}`}>
+    <div className={`grid grid-cols-8 gap-1 ${dense ? "" : "sm:gap-1.5"}`}>
       {EXAMS.map((e, i) => {
         const st = i < notHeldBefore ? "none" : win && i > win.end ? "after" : exams[e];
         const s = STATUS[st];
@@ -180,7 +180,7 @@ export default function AdminPaperCoveragePage() {
       if (!counts.has(r.scheme_year)) counts.set(r.scheme_year, new Set());
       counts.get(r.scheme_year).add(k);
     }
-    // Same count as the overview cards: subjects examined within the last 3 years
+    // Same count as the overview cards: subjects examined within the last 4 years
     const applicable = new Map(overview.map((o) => [o.year, o.subjects]));
     return [...counts.keys()].sort().map((year) => ({ year, count: applicable.get(year) ?? counts.get(year).size }));
   }, [rows, overview]);
@@ -274,7 +274,7 @@ export default function AdminPaperCoveragePage() {
           <div className="border-b border-slate-100 px-4 py-2.5">
             <p className="text-sm font-semibold text-slate-900">Papers covered by scheme</p>
             <p className="text-[11px] text-slate-500">
-              Percentages count only the last 3 years ({examLabel(EXAMS[0])} – {examLabel(EXAMS[EXAMS.length - 1])}); older papers are ignored.
+              Percentages count only the last 4 years ({examLabel(EXAMS[0])} – {examLabel(EXAMS[EXAMS.length - 1])}); older papers are ignored.
             </p>
           </div>
           <div className="grid gap-0 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -344,7 +344,7 @@ export default function AdminPaperCoveragePage() {
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
-          { label: "Coverage (3 yrs)", value: `${stats.pct}%`, sub: `${stats.applicable - stats.missing}/${stats.applicable} exams`, tone: "text-blue-700" },
+          { label: "Coverage (4 yrs)", value: `${stats.pct}%`, sub: `${stats.applicable - stats.missing}/${stats.applicable} exams`, tone: "text-blue-700" },
           { label: "Subjects", value: stats.subjects, sub: `${stats.full} fully covered`, tone: "text-slate-900" },
           { label: "Parsed", value: stats.parsed, sub: "ready in app", tone: "text-emerald-700" },
           { label: "Available", value: stats.corpusOnly, sub: "not imported yet", tone: "text-amber-700" },
@@ -371,7 +371,7 @@ export default function AdminPaperCoveragePage() {
             Only subjects with missing papers
           </Pill>
           <Pill active={showInactive} onClick={() => setShowInactive((v) => !v)}>
-            Show subjects not examined in last 3 years
+            Show subjects not examined in last 4 years
           </Pill>
           <div className="ml-auto flex items-center gap-2 text-[10px] text-slate-600">
             {["parsed", "corpus", "missing"].map((s) => (
