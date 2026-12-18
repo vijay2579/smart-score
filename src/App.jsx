@@ -59,6 +59,7 @@ const AdminUserActivityPage = lazy(() => import("./pages/admin/AdminUserActivity
 const AdminPaperContributionsPage = lazy(() => import("./pages/admin/AdminPaperContributionsPage"));
 const AdminImportPapersPage = lazy(() => import("./pages/admin/AdminImportPapersPage"));
 const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
+const AdminShareLinksPage = lazy(() => import("./pages/admin/AdminShareLinksPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -328,6 +329,14 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminPaperContributionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminShareLinks}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminShareLinksPage />
                 </Suspense>
               }
             />

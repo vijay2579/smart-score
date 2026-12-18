@@ -83,6 +83,8 @@ export const {
   useResetUserDevicesMutation,
   useGrantAdminSearchCreditsMutation,
   useGetAdminSecurityEventsQuery,
+  useGetAdminReportShareLinksQuery,
+  useRevokeAdminReportShareLinkMutation,
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
   useGetAdminCreditPaymentsQuery,

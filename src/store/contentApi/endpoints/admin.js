@@ -310,6 +310,35 @@ export function buildAdminEndpoints(builder) {
       ],
     }),
 
+    // ── Admin: shared Predicted Questions links ──────────────────
+    // RPC-based (security definer + is_admin_user) because
+    // syllabus_search_report is only readable by its owner via RLS.
+    getAdminReportShareLinks: builder.query({
+      async queryFn({ page = 1, pageSize = 15, search, status = "shared" } = {}) {
+        const { data, error } = await supabase.rpc("admin_list_report_share_links", {
+          p_search: search?.trim() || null,
+          p_status: status || "all",
+          p_limit: pageSize,
+          p_offset: (page - 1) * pageSize,
+        });
+        if (error) return { error };
+        const rows = data ?? [];
+        return { data: { rows, totalCount: Number(rows[0]?.total_count ?? 0) } };
+      },
+      providesTags: [{ type: "AdminShareLinks", id: "LIST" }],
+    }),
+
+    revokeAdminReportShareLink: builder.mutation({
+      async queryFn(reportId) {
+        const { data, error } = await supabase.rpc("admin_revoke_report_share_link", {
+          p_report_id: reportId,
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminShareLinks", id: "LIST" }],
+    }),
+
     // ── Admin: Payments console ───────────────────────────────────
     // Paginated + filterable read of every payment_order, reachable
     // via the "admin_read_all_orders"/"admin_read_all_order_items" RLS

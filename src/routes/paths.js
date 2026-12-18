@@ -29,6 +29,7 @@ export const ROUTES = {
   adminImportPapers: "/admin/import-papers",
   adminPaperContributions: "/admin/paper-contributions",
   adminSecurityEvents: "/admin/security-events",
+  adminShareLinks: "/admin/share-links",
   adminUserActivity: "/admin/user-activity",
   feedback: "/feedback",
   privacyPolicy: "/privacy-policy",
