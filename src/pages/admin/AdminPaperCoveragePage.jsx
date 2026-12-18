@@ -156,6 +156,35 @@ export default function AdminPaperCoveragePage() {
 
   const activeScheme = scheme ?? schemes[0]?.year ?? null;
 
+  // Scheme overview across all schemes (2022, 2025, ...): papers covered vs expected
+  const overview = useMemo(() => {
+    const byScheme = new Map();
+    const seen = new Set();
+    for (const r of rows ?? []) {
+      const k = `${r.scheme_year}|${r.code}|${r.semester}`;
+      if (seen.has(k)) continue;
+      const win = windowOf(r);
+      if (win.start >= EXAMS.length || win.end < win.start) continue;
+      seen.add(k);
+      const o = byScheme.get(r.scheme_year) ?? { year: r.scheme_year, subjects: 0, full: 0, applicable: 0, parsed: 0, corpusOnly: 0, missing: 0 };
+      o.subjects += 1;
+      const { exams } = coverageOf(r);
+      let hasMissing = false;
+      for (let i = win.start; i <= win.end; i += 1) {
+        const st = exams[EXAMS[i]];
+        o.applicable += 1;
+        if (st === "parsed") o.parsed += 1;
+        else if (st === "corpus") o.corpusOnly += 1;
+        else { o.missing += 1; hasMissing = true; }
+      }
+      if (!hasMissing) o.full += 1;
+      byScheme.set(r.scheme_year, o);
+    }
+    return [...byScheme.values()]
+      .sort((a, b) => b.year - a.year)
+      .map((o) => ({ ...o, pct: o.applicable ? Math.round(((o.parsed + o.corpusOnly) / o.applicable) * 100) : 0 }));
+  }, [rows]);
+
   // Group rows into branch -> semester -> subjects for the active scheme
   const grouped = useMemo(() => {
     const out = {};
@@ -236,6 +265,58 @@ export default function AdminPaperCoveragePage() {
       </div>
 
       {error && <Banner variant="error">{error}</Banner>}
+
+      {/* Scheme overview: papers covered per scheme */}
+      {overview.length > 0 && (
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-4 py-2.5">
+            <p className="text-sm font-semibold text-slate-900">Papers covered by scheme</p>
+            <p className="text-[11px] text-slate-500">Last 3 years of exam papers (Jan 2024 – Jul 2026) for subjects currently in each scheme.</p>
+          </div>
+          <div className="grid gap-0 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            {overview.map((o) => (
+              <button
+                key={o.year}
+                type="button"
+                onClick={() => setScheme(o.year)}
+                className={`flex flex-col gap-2 px-4 py-3 text-left hover:bg-slate-50 ${o.year === activeScheme ? "bg-blue-50/50" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                    <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">{o.year}</span>
+                    Scheme
+                  </span>
+                  <span className="text-lg font-bold text-blue-700">{o.pct}%</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-rose-100">
+                  <div className="h-full rounded-full bg-emerald-500" style={{ width: `${o.pct}%` }} />
+                </div>
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{o.parsed + o.corpusOnly}</p>
+                    <p className="text-[10px] text-slate-500">of {o.applicable} papers</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-emerald-700">{o.parsed}</p>
+                    <p className="text-[10px] text-slate-500">parsed</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-amber-700">{o.corpusOnly}</p>
+                    <p className="text-[10px] text-slate-500">available</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-rose-700">{o.missing}</p>
+                    <p className="text-[10px] text-slate-500">missing</p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {o.subjects} subjects · {o.full} fully covered
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Scheme tabs */}
       <div className="flex flex-wrap gap-2">
