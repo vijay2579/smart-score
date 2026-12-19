@@ -1,0 +1,4 @@
+-- Paper coverage is now live: the view folds the app's question_paper rows
+-- into the corpus (not only the static zip inventory), so new imports and
+-- uploads show up immediately. Exam labels are de-duplicated and legacy
+-- year-suffixed alias codes (BCHES102202) roll up onto the catalog code.
