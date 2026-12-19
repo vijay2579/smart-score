@@ -2086,10 +2086,16 @@ const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 // Typical words-per-question for this subject from papers that were already
 // processed (by the stronger model). Null when there is not enough history.
+// Cheap page estimate for the Auto plan: counting "/Type /Page" entries in the
+// raw bytes costs no memory. Parsing the PDF with pdf-lib here would load it a
+// second time (~30MB, ~1s CPU for 4MB scans) and hit the Edge CPU limit.
+// Returns 0 when unknown (object streams), which callers treat as "no signal".
 async function countPdfPages(pdfBytes: Uint8Array): Promise<number> {
   try {
-    const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false, ignoreEncryption: true });
-    return doc.getPageCount();
+    const text = new TextDecoder("latin1").decode(pdfBytes);
+    const n = text.match(/\/Type\s*\/Pages?(?![a-zA-Z])/g) ?? [];
+    const pages = n.filter((m) => !/\/Pages/.test(m)).length;
+    return pages > 0 && pages <= 200 ? pages : 0;
   } catch {
     return 0;
   }

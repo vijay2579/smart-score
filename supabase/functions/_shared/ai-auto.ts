@@ -107,7 +107,9 @@ export function decideExtractionPlan(input: {
     cheapFirst: true,
     reason: h.cheapRuns > 0
       ? `cheap model accepted on ${h.cheapAccepted}/${h.cheapRuns} recent papers of this subject`
-      : `${input.pageCount}-page paper, no history yet — try cheap first and check the result`,
+      : input.pageCount > 0
+        ? `${input.pageCount}-page paper, no history yet — try cheap first and check the result`
+        : `page count unknown, no history yet — try cheap first and check the result`,
   };
 }
 
