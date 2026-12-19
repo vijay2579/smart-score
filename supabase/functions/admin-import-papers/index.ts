@@ -571,11 +571,17 @@ async function handleImport(service: any, supabaseUrl: string, serviceKey: strin
         ok: outcome === "IMPORTED",
         status: outcome,
         paper_id: paperId ?? null,
-        reason: safeOptionalMessage(parsed?.title) ?? safeOptionalMessage(parsed?.reason),
+        reason: safeOptionalMessage(parsed?.title)
+          ?? safeOptionalMessage(parsed?.reason)
+          ?? safeOptionalMessage(parsed?.error)
+          ?? (parsed ? null : "The upload pipeline returned no response (likely hit the Edge CPU/time limit); reprocess when on Pro"),
       };
     } catch (err) {
       log(`import failed for ${path}: ${safeMessage((err as Error).message)}`);
-      return { path, dest, ok: false, status: "FAILED", paper_id: paperId ?? null, reason: safeMessage((err as Error).message) };
+      const raw = safeMessage((err as Error).message);
+      const timedOut = /abort/i.test(raw);
+      return { path, dest, ok: false, status: "FAILED", paper_id: paperId ?? null,
+        reason: timedOut ? "The upload pipeline timed out (needs more CPU/time than the Edge plan allows); reprocess when on Pro" : raw };
     } finally {
       resolveHashClaim?.(paperId ?? null);
       if (paperId) importedHashes.set(hash, paperId);
