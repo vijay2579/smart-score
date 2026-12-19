@@ -44,23 +44,29 @@ export default function AdminReprocessQueuePage() {
   const [runningIds, setRunningIds] = useState(() => new Set());
   const [batch, setBatch] = useState(null);
 
-  const { data = [], isLoading, isFetching, isError, refetch } = useGetAdminReprocessQueueQuery();
+  const { data, isLoading, isFetching, isError, refetch } = useGetAdminReprocessQueueQuery(undefined, {
+    // Poll while a paper is being parsed so the next one starts the moment
+    // it finishes (one paper at a time, nothing waits in a server queue).
+    pollingInterval: 5000,
+  });
+  const data_rows = useMemo(() => data?.rows ?? [], [data]);
+  const active = useMemo(() => data?.active ?? [], [data]);
   const [retryPaper] = useRetryPaperProcessingMutation();
 
   const schemeOptions = useMemo(() => {
-    const years = [...new Set(data.map((row) => row.schemeYear).filter(Boolean))].sort((a, b) => b - a);
+    const years = [...new Set(data_rows.map((row) => row.schemeYear).filter(Boolean))].sort((a, b) => b - a);
     return years.map((year) => ({ value: String(year), label: `${year}` }));
-  }, [data]);
+  }, [data_rows]);
 
   const counts = useMemo(() => {
-    const map = { all: data.length };
-    for (const row of data) map[row.reason] = (map[row.reason] ?? 0) + 1;
+    const map = { all: data_rows.length };
+    for (const row of data_rows) map[row.reason] = (map[row.reason] ?? 0) + 1;
     return map;
-  }, [data]);
+  }, [data_rows]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return data.filter((row) => {
+    return data_rows.filter((row) => {
       if (reason !== "all" && row.reason !== reason) return false;
       if (schemeYear && String(row.schemeYear) !== schemeYear) return false;
       if (!q) return true;
@@ -70,7 +76,21 @@ export default function AdminReprocessQueuePage() {
         .toLowerCase()
         .includes(q);
     });
-  }, [data, reason, schemeYear, search]);
+  }, [data_rows, reason, schemeYear, search]);
+
+  const activeLabel = active[0]?.label ?? "";
+  const processingNow = active.length > 0;
+  const blocked = processingNow || Boolean(batch);
+
+  /** Resolves once no paper is being parsed anymore (re-checks every few seconds). */
+  async function waitForIdle() {
+    for (let i = 0; i < 180; i += 1) {
+      const result = await refetch();
+      const stillActive = (result.data?.active ?? []).length > 0;
+      if (!stillActive) return;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
 
   function markRunning(ids, on) {
     setRunningIds((current) => {
@@ -81,7 +101,7 @@ export default function AdminReprocessQueuePage() {
   }
 
   async function reprocessOne(row) {
-    if (runningIds.has(row.id)) return false;
+    if (runningIds.has(row.id) || blocked) return false;
     markRunning([row.id], true);
     try {
       await retryPaper({ paperId: row.id }).unwrap();
@@ -103,11 +123,15 @@ export default function AdminReprocessQueuePage() {
     let done = 0;
     let failed = 0;
     for (const row of rows) {
+      // One at a time: never start a paper while another is still parsing.
+      await waitForIdle();
+      markRunning([row.id], true);
       try {
         await retryPaper({ paperId: row.id }).unwrap();
       } catch {
         failed += 1;
       }
+      markRunning([row.id], false);
       done += 1;
       setBatch({ done, total: ids.length, failed });
     }
@@ -122,7 +146,6 @@ export default function AdminReprocessQueuePage() {
     refetch();
   }
 
-  const busy = Boolean(batch);
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
@@ -134,8 +157,16 @@ export default function AdminReprocessQueuePage() {
 
           <p className="text-[11px] text-slate-500">
             Papers that stopped before question extraction finished. Hit <strong>Reprocess</strong> to run
-            them again — they stay here until questions are saved.
+            them again — one paper at a time, in this order. They stay here until questions are saved.
           </p>
+          {processingNow ? (
+            <div className="space-y-0.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px]">
+              <Loader size="sm" label={<span className="line-clamp-1">Processing {activeLabel}</span>} />
+              <p className="pl-6 text-[10px] text-blue-700">
+                One at a time — the next paper starts automatically when this one finishes.
+              </p>
+            </div>
+          ) : null}
 
           <div className="flex items-center gap-1.5">
             <AdminSearchInput
@@ -148,11 +179,15 @@ export default function AdminReprocessQueuePage() {
             <AppButton
               type="button"
               size="xs"
-              disabled={busy || rows.length === 0}
+              disabled={blocked || rows.length === 0}
               onClick={reprocessAll}
               className="h-8 shrink-0 whitespace-nowrap px-3"
             >
-              {busy ? `Reprocessing ${batch.done}/${batch.total}…` : `Reprocess all (${rows.length})`}
+              {batch
+                ? `Reprocessing ${batch.done}/${batch.total}…`
+                : processingNow
+                  ? "One paper in progress…"
+                  : `Reprocess all (${rows.length})`}
             </AppButton>
           </div>
 
@@ -214,11 +249,11 @@ export default function AdminReprocessQueuePage() {
                       <AppButton
                         type="button"
                         size="xs"
-                        disabled={running || busy}
+                        disabled={running || blocked}
                         onClick={() => reprocessOne(row)}
                         className="h-7 shrink-0 px-3"
                       >
-                        {running ? "Reprocessing…" : "Reprocess"}
+                        {running ? "Reprocessing…" : blocked ? "Waiting…" : "Reprocess"}
                       </AppButton>
                     </div>
                   </li>
@@ -274,11 +309,11 @@ export default function AdminReprocessQueuePage() {
                           type="button"
                           variant="secondary"
                           size="xs"
-                          disabled={running || busy}
+                          disabled={running || blocked}
                           onClick={() => reprocessOne(row)}
                           className="h-6 w-auto px-2 text-[10px]"
                         >
-                          {running ? "Reprocessing…" : "Reprocess"}
+                          {running ? "Reprocessing…" : blocked ? "Waiting…" : "Reprocess"}
                         </AppButton>
                       </td>
                     </tr>

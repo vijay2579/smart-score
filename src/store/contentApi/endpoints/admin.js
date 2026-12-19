@@ -813,7 +813,24 @@ export function buildAdminEndpoints(builder) {
           };
         });
 
-        return { data: rows };
+        // Papers currently being parsed. The Reprocess queue runs one paper
+        // at a time: nothing new is started until this list is empty.
+        const { data: activeRows, error: activeError } = await supabase
+          .from("question_paper")
+          .select("id, file_name, updated_at, subject_alias:subject_alias_id ( subject:subject_id ( full_name ) )")
+          .in("processing_status", ["pending", "processing"])
+          .gte("updated_at", staleBefore)
+          .order("updated_at", { ascending: true })
+          .limit(5);
+        if (activeError) return { error: activeError };
+
+        const active = (activeRows ?? []).map((paper) => ({
+          id: paper.id,
+          label: paper.subject_alias?.subject?.full_name ?? paper.file_name,
+          updatedAt: paper.updated_at,
+        }));
+
+        return { data: { rows, active } };
       },
       providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
