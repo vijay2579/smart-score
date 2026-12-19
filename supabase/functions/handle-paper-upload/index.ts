@@ -1690,12 +1690,35 @@ async function ensureSubjectAlias(
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
-    if (readError || !existingAlias) {
-      throw new Error(`Auto-create subject_alias failed: ${error.message}`);
+    if (!readError && existingAlias) {
+      log(`subject_alias already exists for "${subject.full_name}" (scheme_id=${schemeId}); reusing id=${existingAlias.id}`);
+      actions.push(`Reused existing subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`);
+      return { alias: existingAlias, actions, wasCreated: false };
     }
-    log(`subject_alias already exists for "${subject.full_name}" (scheme_id=${schemeId}); reusing id=${existingAlias.id}`);
-    actions.push(`Reused existing subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`);
-    return { alias: existingAlias, actions, wasCreated: false };
+    // The unique index uq_subject_alias_scheme_code is (scheme_id, code)
+    // GLOBALLY — not per subject. Another subject row (e.g. a different
+    // branch's copy of a common subject) may already own this code for
+    // this scheme. Subject codes are shared by code across branches, so
+    // reuse that alias instead of failing the paper.
+    if (code) {
+      const { data: byCode } = await supabase
+        .from("subject_alias")
+        .select("id, full_name, semester, code, subject_id")
+        .eq("scheme_id", schemeId)
+        .ilike("code", code)
+        .limit(1)
+        .maybeSingle();
+      if (byCode) {
+        log(
+          `WARNING: subject code ${code} already linked to subject_alias id=${byCode.id} ` +
+          `("${byCode.full_name}", subject_id=${byCode.subject_id}) for scheme_id=${schemeId}; ` +
+          `reusing it for "${subject.full_name}" (subject_id=${subject.id}).`
+        );
+        actions.push(`Reused subject_alias ${code} from another subject row ("${byCode.full_name}")`);
+        return { alias: byCode, actions, wasCreated: false };
+      }
+    }
+    throw new Error(`Auto-create subject_alias failed: ${error.message}`);
   }
 
   const note = `Auto-created subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`;
@@ -2412,6 +2435,28 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         extractedMetadata: metadata,
       }),
     );
+    // scheme_conflict blocks a safe parse, so don't leave the row stuck in
+    // "processing": mark it failed with a clear message so it shows up in
+    // the admin Reprocess queue until the scheme link is fixed.
+    await supabase
+      .from("question_paper")
+      .update({
+        processing_status: "failed",
+        processing_error:
+          "Scheme conflict: the printed subject doesn't match the papers on file for this scheme. " +
+          "Fix the scheme/subject link, then reprocess.",
+      })
+      .eq("id", newPaper.id)
+      .eq("processing_status", "processing");
+    return finishUpload({
+      success: false,
+      paper_id: newPaper.id,
+      rejected: true,
+      issue_code: "scheme_conflict",
+      reason:
+        `The printed subject "${metadata.subject_name}" doesn't match "${conflictExpectedName}" ` +
+        `already on file for ${schemeName ?? "this scheme"}. Fix the scheme link, then reprocess.`,
+    }, 422);
   }
 
   // ── STEP 11: Trigger parse-question-paper ─────────────────
