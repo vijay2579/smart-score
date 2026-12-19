@@ -506,11 +506,27 @@ async function handleImport(service: any, supabaseUrl: string, serviceKey: strin
         .from(PAPERS_BUCKET)
         .upload(dest, bytes, { contentType: "application/pdf", upsert: false });
       if (upErr) {
-        if (`${upErr.message}`.toLowerCase().includes("exists") || (upErr as any).statusCode === "409") {
-          await service.storage.from(INBOX_BUCKET).remove([path]);
-          return { path, dest, ok: false, status: "DUPLICATE", reason: "A file already exists at the destination path" };
+        if (`${upErr.message}`.toLowerCase().includes("exists") || (upErr as any).statusCode === 409) {
+          // A file at the destination with no question_paper row is an orphan
+          // (an earlier upload that never got processed). Replace it so the
+          // paper can be processed. A destination that belongs to a paper
+          // stays protected.
+          const { data: destPaper, error: destErr } = await service
+            .from("question_paper").select("id").eq("storage_path", dest).limit(1);
+          if (destErr) throw httpError(500, "Could not check the destination file");
+          if (destPaper?.length) {
+            await service.storage.from(INBOX_BUCKET).remove([path]);
+            return { path, dest, ok: false, status: "DUPLICATE", paper_id: destPaper[0].id, reason: "A file already exists at the destination path" };
+          }
+          const { error: replaceErr } = await service.storage
+            .from(PAPERS_BUCKET)
+            .upload(dest, bytes, { contentType: "application/pdf", upsert: true });
+          if (replaceErr) {
+            await service.storage.from(INBOX_BUCKET).remove([path]);
+            throw httpError(500, "Could not replace the unprocessed file at the destination path");
+          }
         }
-        throw httpError(500, "Could not copy the PDF to the paper bucket");
+        else throw httpError(500, "Could not copy the PDF to the paper bucket");
       }
 
       // Hand off to the normal pipeline. handle-paper-upload re-reads the
