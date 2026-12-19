@@ -27,7 +27,8 @@ const STATUS = {
 const STILL_ACTIVE_FROM = 6; // JAN-2026 (index in EXAMS)
 
 const BRANCH_ORDER = [
-  "COMMON", "CSE", "ISE", "AI & ML", "AI & DS", "DS", "EC", "EEE", "MECH", "CIVIL", "TE", "__other__",
+  "COMMON", "CSE", "ISE", "AI & ML", "AI & DS", "DS", "EC", "EEE", "MECH", "CIVIL", "TE",
+  "EIE", "RAI", "CSBS", "CSD", "BT", "CHEM", "TXT", "__other__",
 ];
 const BRANCH_LABELS = { COMMON: "Common (1st year)", __other__: "Other / unmapped" };
 
