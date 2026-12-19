@@ -669,6 +669,8 @@ export function buildAdminEndpoints(builder) {
         outcomes,
         subjectIds,
         schemeIds,
+        semesters,
+        resolution,
         dateFrom,
         dateTo,
       } = {}) {
@@ -725,7 +727,7 @@ export function buildAdminEndpoints(builder) {
 
         const trimmed = search.trim().toLowerCase();
         const filtered = merged.filter((row) => {
-          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes })) return false;
+          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes, semesters, resolution })) return false;
           if (!paperProcessingRowMatchesSubject(row, subjectFilter, subjectCanonicalNames)) return false;
           if (!paperProcessingRowMatchesScheme(row, schemeFilter)) return false;
           if (!paperProcessingRowMatchesDateRange(row, dateFrom, dateTo)) return false;
@@ -768,12 +770,15 @@ export function buildAdminEndpoints(builder) {
           .select(
             `id, name, year_start, year_end,
              university:university_id ( id, short_name ),
-             program:program_id ( id, code )`,
+             program:program_id ( id, code ),
+             aliases:subject_alias ( count )`,
           )
           .order("year_start", { ascending: false });
 
         if (error) return { error };
-        return { data: data ?? [] };
+        // How many subjects each scheme has, so pickers can hide schemes
+        // that were never seeded (e.g. 2014/2017) and nothing can match.
+        return { data: (data ?? []).map((scheme) => ({ ...scheme, subjectCount: scheme.aliases?.[0]?.count ?? 0 })) };
       },
     }),
 

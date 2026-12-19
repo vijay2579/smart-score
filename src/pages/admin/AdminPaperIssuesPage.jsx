@@ -23,12 +23,15 @@ import {
 import {
   PAPER_ISSUE_CODE_LABELS,
   PAPER_ISSUE_OUTCOME_LABELS,
+  PAPER_ISSUE_RESOLUTION_OPTIONS,
   PAPER_ISSUE_STAGE_FILTER_OPTIONS,
   PAPER_ISSUE_STAGE_LABELS,
   paperIssueMetadataSummary,
   paperProcessingOutcomeFilterOptions,
   paperRowIsProcessing,
+  paperRowSemester,
   SCHEME_REVIEW_ISSUE_CODES,
+  SEMESTER_FILTER_OPTIONS,
 } from "../../utils/paperProcessingIssues";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
@@ -400,8 +403,11 @@ export default function AdminPaperIssuesPage() {
   const [selectedOutcomes, setSelectedOutcomes] = useState([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState([]);
   const [selectedSchemeIds, setSelectedSchemeIds] = useState([]);
+  const [selectedSemesters, setSelectedSemesters] = useState([]);
+  const [selectedResolution, setSelectedResolution] = useState([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [pdfPreview, setPdfPreview] = useState(null);
 
   const resetToFirstPage = useAdminPageReset(setPage);
@@ -410,7 +416,7 @@ export default function AdminPaperIssuesPage() {
   // Not skipped here (unlike FixSchemeAction's per-row use of this same
   // query) — loading it eagerly for the filter also means it's already
   // warm in cache by the time any row's Fix scheme dropdown opens.
-  const { data: schemes = [], isLoading: schemesLoading } = useGetAdminSchemeOptionsQuery();
+  const { data: schemes = [] } = useGetAdminSchemeOptionsQuery();
 
   const subjectFilterOptions = useMemo(
     () =>
@@ -424,15 +430,17 @@ export default function AdminPaperIssuesPage() {
     [subjects],
   );
 
-  const schemeFilterOptions = useMemo(
-    () => schemes.map((scheme) => ({ value: scheme.id, label: schemeOptionLabel(scheme) })),
-    [schemes],
+  // Only schemes that actually have subjects seeded — 2014/2017-style
+  // schemes with nothing in them can never match a paper.
+  const usableSchemes = useMemo(
+    () => schemes.filter((scheme) => (scheme.subjectCount ?? 0) > 0 || selectedSchemeIds.includes(scheme.id)),
+    [schemes, selectedSchemeIds],
   );
-
   const outcomeFilterOptions = useMemo(
     () => paperProcessingOutcomeFilterOptions(selectedStages),
     [selectedStages],
   );
+
 
   useEffect(() => {
     const allowed = new Set(outcomeFilterOptions.map((option) => option.value));
@@ -445,8 +453,8 @@ export default function AdminPaperIssuesPage() {
   );
 
   const schemeLabelById = useMemo(
-    () => new Map(schemeFilterOptions.map((option) => [option.value, option.label])),
-    [schemeFilterOptions],
+    () => new Map(usableSchemes.map((scheme) => [scheme.id, schemeOptionLabel(scheme)])),
+    [usableSchemes],
   );
 
   const activeFilterChips = useMemo(() => {
@@ -481,6 +489,22 @@ export default function AdminPaperIssuesPage() {
         key: `scheme-${value}`,
         label: `Scheme: ${schemeLabelById.get(value) ?? value}`,
         onRemove: () => resetToFirstPage(setSelectedSchemeIds)(selectedSchemeIds.filter((item) => item !== value)),
+      });
+    }
+
+    for (const value of selectedSemesters) {
+      chips.push({
+        key: `sem-${value}`,
+        label: `Semester: ${value}`,
+        onRemove: () => resetToFirstPage(setSelectedSemesters)(selectedSemesters.filter((item) => item !== value)),
+      });
+    }
+
+    for (const value of selectedResolution) {
+      chips.push({
+        key: `res-${value}`,
+        label: `Issues: ${PAPER_ISSUE_RESOLUTION_OPTIONS.find((o) => o.value === value)?.label ?? value}`,
+        onRemove: () => resetToFirstPage(setSelectedResolution)(selectedResolution.filter((item) => item !== value)),
       });
     }
 
@@ -519,6 +543,8 @@ export default function AdminPaperIssuesPage() {
     selectedSchemeIds,
     selectedStages,
     selectedSubjectIds,
+    selectedSemesters,
+    selectedResolution,
     subjectLabelById,
   ]);
 
@@ -530,6 +556,8 @@ export default function AdminPaperIssuesPage() {
     outcomes: selectedOutcomes.length > 0 ? selectedOutcomes : undefined,
     subjectIds: selectedSubjectIds.length > 0 ? selectedSubjectIds : undefined,
     schemeIds: selectedSchemeIds.length > 0 ? selectedSchemeIds : undefined,
+    semesters: selectedSemesters.length > 0 ? selectedSemesters : undefined,
+    resolution: selectedResolution.length > 0 ? selectedResolution : undefined,
     dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
     dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
   };
@@ -562,11 +590,22 @@ export default function AdminPaperIssuesPage() {
     setSelectedOutcomes([]);
     setSelectedSubjectIds([]);
     setSelectedSchemeIds([]);
+    setSelectedSemesters([]);
+    setSelectedResolution([]);
     setDateFrom("");
     setDateTo("");
   }
 
   const showTable = !isLoading && rows.length > 0;
+  const activeFilterCount =
+    selectedStages.length +
+    selectedOutcomes.length +
+    selectedSubjectIds.length +
+    selectedSchemeIds.length +
+    selectedSemesters.length +
+    selectedResolution.length +
+    (dateFrom ? 1 : 0) +
+    (dateTo ? 1 : 0);
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
@@ -580,40 +619,88 @@ export default function AdminPaperIssuesPage() {
                 : null}
           </Banner>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <AdminSearchInput
               value={search}
               onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
               placeholder="File, subject…"
-              className="w-44"
+              className="min-w-0 flex-1 md:w-44 md:flex-none"
               compact
             />
 
-            <MultiSelectFilter
-              label="Stage"
-              options={PAPER_ISSUE_STAGE_FILTER_OPTIONS}
-              selected={selectedStages}
-              onChange={resetToFirstPage(setSelectedStages)}
-              compact
-            />
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium md:hidden ${
+                filtersOpen || activeFilterCount > 0
+                  ? "border-blue-600 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-white text-slate-700"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                <path d="M4 6h16M7 12h10M10 18h4" />
+              </svg>
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
 
-            <MultiSelectFilter
-              label="Outcome"
-              options={outcomeFilterOptions}
-              selected={selectedOutcomes}
-              onChange={resetToFirstPage(setSelectedOutcomes)}
-              compact
-            />
+          <div
+            className={`${
+              filtersOpen ? "flex" : "hidden"
+            } flex-col gap-2 pt-2 md:flex md:flex-row md:flex-wrap md:items-center md:gap-1.5 md:pt-1.5`}
+          >
+            <div className="grid grid-cols-2 gap-1.5">
+              <MultiSelectFilter
+                label="Stage"
+                options={PAPER_ISSUE_STAGE_FILTER_OPTIONS}
+                selected={selectedStages}
+                onChange={resetToFirstPage(setSelectedStages)}
+                compact
+              />
 
-            <MultiSelectFilter
-              label="Subjects"
-              options={subjectFilterOptions}
-              selected={selectedSubjectIds}
-              onChange={resetToFirstPage(setSelectedSubjectIds)}
-              disabled={subjectsLoading}
-              compact
-              alwaysSearchable
-            />
+              <MultiSelectFilter
+                label="Outcome"
+                options={outcomeFilterOptions}
+                selected={selectedOutcomes}
+                onChange={resetToFirstPage(setSelectedOutcomes)}
+                compact
+              />
+
+              <MultiSelectFilter
+                label="Subjects"
+                options={subjectFilterOptions}
+                selected={selectedSubjectIds}
+                onChange={resetToFirstPage(setSelectedSubjectIds)}
+                disabled={subjectsLoading}
+                compact
+                alwaysSearchable
+              />
+
+              <MultiSelectFilter
+                label="Semester"
+                options={SEMESTER_FILTER_OPTIONS}
+                selected={selectedSemesters}
+                onChange={resetToFirstPage(setSelectedSemesters)}
+                compact
+              />
+
+              <MultiSelectFilter
+                label="Issues"
+                options={PAPER_ISSUE_RESOLUTION_OPTIONS}
+                selected={selectedResolution}
+                onChange={resetToFirstPage(setSelectedResolution)}
+                compact
+              />
+
+              <AdminDateFilter label="From" value={dateFrom} onChange={resetToFirstPage(setDateFrom)} />
+              <AdminDateFilter label="To" value={dateTo} onChange={resetToFirstPage(setDateTo)} />
+            </div>
 
             {selectedSubjectIds.length === 1 ? (
               <DeleteSubjectAction
@@ -625,25 +712,14 @@ export default function AdminPaperIssuesPage() {
               />
             ) : null}
 
-            <SchemeChips
-              label="Scheme"
-              value={selectedSchemeIds.length === 1 ? String(schemes.find((sc) => sc.id === selectedSchemeIds[0])?.year_start ?? "") : ""}
-              onChange={(year) => resetToFirstPage(setSelectedSchemeIds)(year ? schemes.filter((sc) => String(sc.year_start) === year).map((sc) => sc.id) : [])}
-              options={[...new Set(schemes.map((sc) => sc.year_start))].sort((a, b) => b - a).map((y) => ({ value: String(y), label: `${y}` }))}
-            />
-
-            <MultiSelectFilter
-              label="Scheme"
-              options={schemeFilterOptions}
-              selected={selectedSchemeIds}
-              onChange={resetToFirstPage(setSelectedSchemeIds)}
-              disabled={schemesLoading}
-              compact
-              alwaysSearchable
-            />
-
-            <AdminDateFilter label="From" value={dateFrom} onChange={resetToFirstPage(setDateFrom)} />
-            <AdminDateFilter label="To" value={dateTo} onChange={resetToFirstPage(setDateTo)} />
+            <div className="min-w-0 md:flex-1">
+              <SchemeChips
+                label="Scheme"
+                value={selectedSchemeIds.length === 1 ? String(schemes.find((sc) => sc.id === selectedSchemeIds[0])?.year_start ?? "") : ""}
+                onChange={(year) => resetToFirstPage(setSelectedSchemeIds)(year ? usableSchemes.filter((sc) => String(sc.year_start) === year).map((sc) => sc.id) : [])}
+                options={[...new Set(usableSchemes.map((sc) => sc.year_start))].sort((a, b) => b - a).map((y) => ({ value: String(y), label: `${y}` }))}
+              />
+            </div>
           </div>
 
           {activeFilterChips.length > 0 ? (
@@ -678,7 +754,95 @@ export default function AdminPaperIssuesPage() {
               isFetching ? "opacity-60" : ""
             }`}
           >
-            <table className="w-full table-fixed text-left text-[12px]">
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {rows.map((row) => {
+                const pdfUrl =
+                  row.storagePath && row.storagePath !== "—"
+                    ? resolveQuestionPaperPdfUrl({ storage_path: row.storagePath, id: row.questionPaperId })
+                    : null;
+                const semester = paperRowSemester(row);
+                return (
+                  <li key={row.id} className="space-y-2 px-3 py-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-all text-[12px] font-semibold leading-snug text-slate-900">{row.fileName}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">{folderLabel(row)}</p>
+                      </div>
+                      {pdfUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setPdfPreview({ url: pdfUrl, title: row.fileName })}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 active:bg-slate-50"
+                        >
+                          <DocumentIcon className="h-3.5 w-3.5" />
+                          PDF
+                        </button>
+                      ) : null}
+                      <DeletePaperAction row={row} />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                      <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.blue}`}>
+                        {PAPER_ISSUE_STAGE_LABELS[row.stage] ?? row.stage}
+                      </span>
+                      <span
+                        className={`${BADGE} px-1.5 py-0.5 text-[10px] ${
+                          OUTCOME_BADGE_VARIANTS[row.outcome] ?? BADGE_VARIANTS.neutral
+                        }`}
+                      >
+                        {PAPER_ISSUE_OUTCOME_LABELS[row.outcome] ?? row.outcome}
+                      </span>
+                      {semester ? (
+                        <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.neutral}`}>
+                          Sem {semester}
+                        </span>
+                      ) : null}
+                      <span className={`${BADGE} px-1.5 py-0.5 text-[10px] ${BADGE_VARIANTS.neutral}`}>
+                        {examLabel(row)}
+                      </span>
+                    </div>
+
+                    <div className="rounded-md bg-slate-50 px-2.5 py-2">
+                      {paperRowIsProcessing(row) ? (
+                        <Loader
+                          size="sm"
+                          label={row.processingStatus === "pending" ? "Queued for extraction…" : "Extracting questions…"}
+                        />
+                      ) : (
+                        <>
+                          <p className="text-[12px] font-medium text-slate-900">
+                            {PAPER_ISSUE_CODE_LABELS[row.issueCode] ?? row.issueCode ?? row.title}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">{row.message}</p>
+                          {row.technicalDetail && row.technicalDetail !== row.message ? (
+                            <details className="mt-1">
+                              <summary className="cursor-pointer text-[10px] font-medium text-blue-600">Details</summary>
+                              <p className="mt-1 break-words text-[10px] text-slate-500">{row.technicalDetail}</p>
+                            </details>
+                          ) : null}
+                        </>
+                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {!paperRowIsProcessing(row) && canRetryProcessing(row) && <RetryProcessingAction row={row} />}
+                        {!paperRowIsProcessing(row) &&
+                          row.actionableIssues.map((issue) => (
+                            <span key={issue.id} className="flex flex-wrap gap-1.5">
+                              <FixSchemeAction row={issue} />
+                              <DismissIssueAction row={issue} />
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                      <span>{formatDateTimeOrDash(row.createdAt)}</span>
+                      <span>{row.totalQuestions != null ? `${row.totalQuestions} questions` : "No questions yet"}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <table className="hidden w-full md:table table-fixed text-left text-[12px]">
               <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-3 py-1.5">Date</th>

@@ -34,6 +34,30 @@ export const PAPER_ISSUE_CODE_LABELS = {
   processing_in_progress: "Processing in progress",
 };
 
+export const PAPER_ISSUE_RESOLUTION_OPTIONS = [
+  { value: "open", label: "Needs action" },
+  { value: "resolved", label: "Reviewed" },
+];
+
+export const SEMESTER_FILTER_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  value: String(n),
+  label: `Sem ${n}`,
+}));
+
+// Semester of a paper, from the stored folder canonical name
+// (BE-COMMON-SEM1-1BCS101), the storage path (1th_SEM / 3rd_SEM) or the
+// semester Gemini read off the header.
+export function paperRowSemester(row) {
+  const sources = [row?.folderCanonicalName, row?.storagePath];
+  for (const text of sources) {
+    if (!text) continue;
+    const m = String(text).match(/-SEM(\d)-|\/(\d)(?:st|nd|rd|th)_SEM\//i);
+    if (m) return Number(m[1] ?? m[2]);
+  }
+  const meta = Number(row?.extractedMetadata?.semester);
+  return Number.isInteger(meta) && meta >= 1 && meta <= 8 ? meta : null;
+}
+
 export const PAPER_ISSUE_STAGE_FILTER_OPTIONS = [
   { value: "upload", label: PAPER_ISSUE_STAGE_LABELS.upload },
   { value: "extraction", label: PAPER_ISSUE_STAGE_LABELS.extraction },
@@ -388,13 +412,21 @@ export function buildAdminPaperRows(paperRows, issueRows) {
   return rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export function paperProcessingRowMatchesFilters(row, { stages, outcomes } = {}) {
+export function paperProcessingRowMatchesFilters(row, { stages, outcomes, semesters, resolution } = {}) {
   const stageFilter = Array.isArray(stages) && stages.length > 0 ? stages : null;
   const outcomeFilter = Array.isArray(outcomes) && outcomes.length > 0 ? outcomes : null;
-  if (!stageFilter && !outcomeFilter) return true;
+  const semesterFilter = Array.isArray(semesters) && semesters.length > 0 ? new Set(semesters.map(String)) : null;
+  const resolutionFilter = Array.isArray(resolution) && resolution.length > 0 ? new Set(resolution) : null;
+  if (!stageFilter && !outcomeFilter && !semesterFilter && !resolutionFilter) return true;
   const stageOk = !stageFilter || stageFilter.includes(row.stage);
   const outcomeOk = !outcomeFilter || outcomeFilter.includes(row.outcome);
-  return stageOk && outcomeOk;
+  const semesterOk = !semesterFilter || semesterFilter.has(String(paperRowSemester(row)));
+  // "Needs action" = an open flagged/failed/rejected issue on the row;
+  // "Reviewed" = it had such an issue but an admin resolved it.
+  const needsAction = (row.actionableIssues ?? []).length > 0;
+  const reviewed = !needsAction && (row.history ?? []).some((event) => event.resolvedAt);
+  const resolutionOk = !resolutionFilter || (resolutionFilter.has("open") && needsAction) || (resolutionFilter.has("resolved") && reviewed);
+  return stageOk && outcomeOk && semesterOk && resolutionOk;
 }
 
 export function paperProcessingRowMatchesSubject(row, subjectIds, subjectCanonicalNames = null) {
