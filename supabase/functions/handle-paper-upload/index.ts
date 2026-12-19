@@ -57,6 +57,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 
 // Structured log line for Supabase function logs.
 function log(msg: unknown) {
@@ -477,7 +478,8 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 // GA/stable model (released May 19, 2026). Match whichever model your
 // parse-question-paper function uses, so behavior/cost stays consistent
 // across both functions.
-const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+// Default only; Admin > AI models (headerRead) overrides it per request.
+let GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
 
 // Opt-in auto-bootstrap toggle — see risk notes above.
 const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true";
@@ -1894,7 +1896,7 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
           temperature: 0,
           // Gemini 4 defaults to high thinking, which is slow and billed as
           // output; header reading is a simple visual read, so "low" is plenty.
-          thinkingConfig: { thinkingLevel: "low" },
+          ...thinkingConfigFor(GEMINI_MODEL, "low"),
           maxOutputTokens: 4096,
         },
       }),
@@ -2573,6 +2575,11 @@ Deno.serve(async (req) => {
     serviceKey,
     { global: { fetch: supabaseFetch } }
   );
+  try {
+    GEMINI_MODEL = (await loadAiSettings(supabase)).headerRead.model;
+  } catch (err) {
+    console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
+  }
 
   let body: any;
   try {

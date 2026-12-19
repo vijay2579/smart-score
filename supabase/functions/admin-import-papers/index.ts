@@ -28,6 +28,8 @@ import {
   parseSessionToken,
   resolveSessionYear,
 } from "../_shared/paper-metadata.ts";
+import * as paperMetadata from "../_shared/paper-metadata.ts";
+import { loadAiSettings } from "../_shared/ai-settings.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -602,6 +604,11 @@ Deno.serve(async (req) => {
     if (!supabaseUrl || !anonKey || !serviceKey) throw httpError(500, "Server misconfigured");
     const service = createClient(supabaseUrl, serviceKey);
     await requireAdmin(supabaseUrl, anonKey, req, service);
+    try {
+      paperMetadata.setPaperMetadataModel((await loadAiSettings(service)).headerRead.model);
+    } catch (err) {
+      console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
+    }
 
     let body: any;
     body = await readJsonBody(req);

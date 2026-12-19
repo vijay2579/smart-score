@@ -100,6 +100,8 @@ export const {
   useFixQuestionPaperSchemeMutation,
   useResolvePaperIssueMutation,
   useRetryPaperProcessingMutation,
+  useGetAdminAiSettingsQuery,
+  useSaveAdminAiSettingsMutation,
   useDeleteQuestionPaperMutation,
   useDeleteSubjectMutation,
   useSearchBySyllabusMutation,

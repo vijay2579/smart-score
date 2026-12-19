@@ -826,13 +826,19 @@ export function buildAdminEndpoints(builder) {
         // blocked page) — reprocessing re-reads the PDF.
         const { data: gapIssues, error: gapError } = await supabase
           .from("paper_processing_issue")
-          .select("question_paper_id")
+          .select("question_paper_id, issue_code")
           .is("resolved_at", null)
-          .in("issue_code", ["question_numbers_missing", "page_extraction_blocked"])
+          .in("issue_code", ["question_numbers_missing", "page_extraction_blocked", "low_quality_extraction"])
           .not("question_paper_id", "is", null)
           .limit(500);
         if (gapError) return { error: gapError };
-        const gapPaperIds = [...new Set((gapIssues ?? []).map((issue) => issue.question_paper_id))];
+        const issueCodesByPaper = new Map();
+        for (const issue of gapIssues ?? []) {
+          const list = issueCodesByPaper.get(issue.question_paper_id) ?? [];
+          if (issue.issue_code && !list.includes(issue.issue_code)) list.push(issue.issue_code);
+          issueCodesByPaper.set(issue.question_paper_id, list);
+        }
+        const gapPaperIds = [...issueCodesByPaper.keys()];
         let gapPapers = [];
         if (gapPaperIds.length > 0) {
           const { data: gapRows, error: gapRowsError } = await supabase
@@ -867,16 +873,15 @@ export function buildAdminEndpoints(builder) {
             year: paper.year,
             session: paper.session,
             totalQuestions: paper.total_questions,
+            issueCodes: issueCodesByPaper.get(paper.id) ?? [],
             processingStatus: paper.processing_status,
             processingError: paper.processing_error ?? null,
-            reason:
-              paper.processing_status === "completed"
-                ? "missing_questions"
-                : classifyReprocessReason({
-                    processingStatus: paper.processing_status,
-                    processingError: paper.processing_error,
-                    totalQuestions: paper.total_questions,
-                  }),
+            reason: classifyReprocessReason({
+              processingStatus: paper.processing_status,
+              processingError: paper.processing_error,
+              totalQuestions: paper.total_questions,
+              issueCodes: issueCodesByPaper.get(paper.id) ?? [],
+            }),
             createdAt: paper.created_at,
             updatedAt: paper.updated_at,
             aiCost: costs.get(paper.id) ?? null,
@@ -1079,6 +1084,35 @@ export function buildAdminEndpoints(builder) {
         return { data };
       },
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    getAdminAiSettings: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.functions.invoke("admin-ai-settings", { method: "GET" });
+        if (error) {
+          let message = error.message || "Could not load AI settings.";
+          try {
+            const body = await error.context?.json?.();
+            if (body?.error) message = body.error;
+          } catch {
+            // keep the generic message
+          }
+          return { error: { message } };
+        }
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+      providesTags: [{ type: "AdminAiSettings", id: "CURRENT" }],
+    }),
+
+    saveAdminAiSettings: builder.mutation({
+      async queryFn(settings) {
+        const { data, error } = await supabase.functions.invoke("admin-ai-settings", { method: "PUT", body: { settings } });
+        if (error) return { error: { message: error.message || "Could not save AI settings." } };
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminAiSettings", id: "CURRENT" }],
     }),
 
     getAdminPredictionReportCandidates: builder.query({

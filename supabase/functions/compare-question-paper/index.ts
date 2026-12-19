@@ -1,3 +1,4 @@
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 // Deploy: supabase functions deploy compare-question-paper
 // Secrets: GEMINI_API_KEY (shared with other AI Edge Functions), optional GEMINI_COMPARISON_MODEL
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
@@ -9,7 +10,14 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = Deno.env.get("GEMINI_COMPARISON_MODEL") || "gemini-4-carbon";
+let GEMINI_MODEL = Deno.env.get("GEMINI_COMPARISON_MODEL") || "gemini-4-carbon";
+let GEMINI_THINKING_LEVEL = "";
+const loadAiFeatureSetting = async (db: any) => {
+  const ai = await loadAiSettings(db);
+  const chosen = ai.questionComparison;
+  GEMINI_MODEL = chosen.model;
+  GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+};
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_PAGES = 8;
 const COMPARISON_PIPELINE_VERSION = "v3";
@@ -247,6 +255,7 @@ async function callGemini(apiKey: string, prompt: string, responseSchema: Record
 		],
 	  }],
 	  generationConfig: {
+		...thinkingConfigFor(GEMINI_MODEL, GEMINI_THINKING_LEVEL),
 		temperature: 0.1,
 		maxOutputTokens: 8192,
 		responseMimeType: "application/json",
@@ -495,6 +504,7 @@ Deno.serve(async (req) => {
 	const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
 		auth: { autoRefreshToken: false, persistSession: false },
 	});
+	try { await loadAiFeatureSetting(serviceClient); } catch (err) { console.warn(`[ai-settings] defaults kept: ${(err as Error).message}`); }
 	const { data: userData, error: userError } = await userClient.auth.getUser();
 	if (userError || !userData?.user) throw httpError(401, "Sign in required");
 

@@ -1,3 +1,4 @@
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 // Three-step syllabus search:
 //   1. Gemini extracts topics + keywords from the student's paste
 //      (open-ended — no catalog in the prompt).
@@ -17,7 +18,14 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = Deno.env.get("GEMINI_SYLLABUS_REPORT_MODEL") || "gemini-4-carbon";
+let GEMINI_MODEL = Deno.env.get("GEMINI_SYLLABUS_REPORT_MODEL") || "gemini-4-carbon";
+let GEMINI_THINKING_LEVEL = "";
+const loadAiFeatureSetting = async (db: any) => {
+  const ai = await loadAiSettings(db);
+  const chosen = ai.syllabusReport;
+  GEMINI_MODEL = chosen.model;
+  GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+};
 const MAX_TEXT_CHARS = 8_000;
 const MAX_EXTRACTED_TERMS = 40;
 const MAX_QUESTIONS = 40;
@@ -277,6 +285,7 @@ async function callGemini(
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
+		...thinkingConfigFor(GEMINI_MODEL, GEMINI_THINKING_LEVEL),
         temperature: 0.2,
         responseMimeType: "application/json",
         responseSchema: schema,
@@ -833,6 +842,7 @@ Deno.serve(async (req) => {
     }
 
     const db = createClient(supabaseUrl, serviceRoleKey);
+    try { await loadAiFeatureSetting(db); } catch (err) { console.warn(`[ai-settings] defaults kept: ${(err as Error).message}`); }
 
     // Scope every lookup to this student's university + branch + the
     // subject they selected — never search other subjects or orgs.

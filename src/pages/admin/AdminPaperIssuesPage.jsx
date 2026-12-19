@@ -181,6 +181,7 @@ function isTrackedIssueRow(issue) {
 const RETRYABLE_FLAGGED_ISSUE_CODES = new Set([
   "question_numbers_missing",
   "page_extraction_blocked",
+  "low_quality_extraction",
 ]);
 
 // Retrying won't help — wrong folder, duplicate, or path structure issue.

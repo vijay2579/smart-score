@@ -17,6 +17,7 @@
 import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
+import { AI_SETTINGS_DEFAULTS, loadAiSettings, type AiSettings, type QuestionExtractionSettings } from "../_shared/ai-settings.ts";
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
@@ -25,6 +26,7 @@ type PaperIssueStage = "upload" | "extraction";
 type PaperIssueOutcome = "rejected" | "failed" | "skipped" | "flagged";
 
 type PaperIssueCode =
+  | "low_quality_extraction"
   | "subject_mismatch"
   | "header_unreadable"
   | "invalid_storage_path"
@@ -219,6 +221,44 @@ function buildQuestionNumbersMissingIssue(params: {
   };
 }
 
+// NON-blocking: the cheap-first pass failed a quality check but there was
+// not enough wall-clock budget left to re-extract the paper with the
+// stronger model before the 150s edge limit. The cheap text is stored so
+// the paper isn't lost; flag it so an admin reprocesses it (ideally after
+// the Pro plan raises the limit).
+function buildLowQualityEscalationSkippedIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  reason: string;
+  cheapModel: string;
+  escalateModel: string;
+  extractedCount: number;
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "low_quality_extraction",
+    title: "Extracted with the cheap model only",
+    message:
+      `Extraction with ${params.cheapModel} passed a warning check (${params.reason}), but re-reading with ` +
+      `${params.escalateModel} would have exceeded the 150s limit. ${params.extractedCount} question(s) were ` +
+      "saved with cheaper wording. Use \"Retry extraction\" to re-run this paper.",
+    technicalDetail: params.reason,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
 async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<void> {
   const { error } = await supabase.from("paper_processing_issue").insert({
     question_paper_id: issue.questionPaperId ?? null,
@@ -252,6 +292,23 @@ async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<
 // Both are overridable via env without a redeploy.
 const PRIMARY_MODEL = Deno.env.get("GEMINI_PARSE_MODEL") ?? "gemini-4-hydrogen";
 const FALLBACK_MODEL = Deno.env.get("GEMINI_PARSE_FALLBACK_MODEL") ?? "gemini-4-neon";
+// ── cheap-first tier ─────────────────────────────────────────
+// Cost saving: short/calculation-heavy papers come out the same on
+// gemini-3.1-flash-lite (~$0.25/$1.50 per 1M, ~7x cheaper). Each paper
+// is first extracted with this model, then a free quality gate checks
+// the result; any paper that fails (missing question numbers, failed
+// pages, mostly empty/short question text) is re-extracted with the
+// PRIMARY model. Text-heavy subjects (writing/English/humanities) are
+// always extracted with PRIMARY directly, because flash-lite paraphrases
+// long instructions. Set GEMINI_CHEAP_FIRST=false to disable.
+const CHEAP_MODEL = Deno.env.get("GEMINI_PARSE_CHEAP_MODEL") ?? "gemini-3.1-flash-lite";
+const CHEAP_FIRST_ENABLED = (Deno.env.get("GEMINI_CHEAP_FIRST") ?? "true").toLowerCase() !== "false";
+const TEXT_HEAVY_SUBJECT_RE = /(writing|english|communicat|kannada|hindi|sanskrit|constitution|environmental|management|entrepreneur|economics|ethics|humanit)/i;
+const GATE_SHORT_TEXT_CHARS = 20;
+const GATE_MAX_SHORT_TEXT_SHARE = 0.15;
+// A cheap extraction whose typical question is far shorter (words) than the
+// same subject's already-processed papers has most likely been paraphrased.
+const GATE_BASELINE_WORDS_RATIO = 0.75;
 // Cheap helper passes (visual-region detection, question-number inventory).
 const HELPER_MODEL = Deno.env.get("GEMINI_PARSE_HELPER_MODEL") ?? PRIMARY_MODEL;
 // Last-resort model + prompt for pages that hit RECITATION on both models
@@ -287,14 +344,21 @@ function priceFor(modelName: string) {
 }
 // Per-paper usage collectors, so a failed run can still log its spend.
 const globalUsageByPaper = new Map<string, UsageCollector>();
-function createModel(genAI: GoogleGenerativeAI, modelName: string): any {
+function createModel(genAI: GoogleGenerativeAI, modelName: string, thinkingLevel = GEMINI4_THINKING_LEVEL): any {
   if (modelName.startsWith("gemini-4")) {
     return genAI.getGenerativeModel({
       model: modelName,
-      generationConfig: { thinkingConfig: { thinkingLevel: GEMINI4_THINKING_LEVEL } } as any,
+      generationConfig: { thinkingConfig: { thinkingLevel } } as any,
     } as any);
   }
   return genAI.getGenerativeModel({ model: modelName });
+}
+
+// Model choices for one paper run, resolved from Admin > AI models settings.
+type ExtractionModels = { primary: string; fallback: string; thinking: string; helper: string; recitation: string };
+function extractionModelsFrom(ai: AiSettings): ExtractionModels {
+  const q = ai.questionExtraction;
+  return { primary: q.primaryModel, fallback: q.fallbackModel, thinking: q.primaryThinkingLevel, helper: q.helperModel, recitation: q.recitationRecoveryModel };
 }
 function recordUsage(usage: UsageCollector, modelName: string, result: any): void {
   const meta = result?.response?.usageMetadata;
@@ -358,6 +422,9 @@ const MAX_TOPICS = 200;
 const MAX_TOPIC_CONTEXT_CHARS = 16_000;
 const MAX_GENERATION_ATTEMPTS = 3;
 const MAX_LLM_REQUEST_MS = 90_000;
+// Wall-clock budget for the cheap-first pass + a possible strong re-read.
+// Free plan allows 150s per request; leave headroom for saving results.
+const ESCALATION_WALL_BUDGET_MS = 135_000;
 const MAX_LLM_OUTPUT_TOKENS = 32_768;
 const MAX_RETRY_BACKOFF_MS = 30_000;
 const MAX_MODEL_RESPONSE_CHARS = 512 * 1024;
@@ -477,7 +544,8 @@ async function generateWithRetry(
   modelName: string,
   content: any[],
   maxRetries = 3,
-  generationConfig: Record<string, any> = {}
+  generationConfig: Record<string, any> = {},
+  thinkingLevel: string = GEMINI4_THINKING_LEVEL,
 ): Promise<any> {
   const attempts = Math.min(Math.max(1, Math.floor(maxRetries)), MAX_GENERATION_ATTEMPTS);
   const config = {
@@ -489,7 +557,7 @@ async function generateWithRetry(
     Math.max(256, Math.floor(Number(config.maxOutputTokens) || MAX_LLM_OUTPUT_TOKENS)),
   );
 
-  const model = createModel(genAI, modelName);
+  const model = createModel(genAI, modelName, thinkingLevel);
   for (let i = 0; i < attempts; i++) {
     try {
       const result = await withLlmTimeout((signal) => model.generateContent({
@@ -531,24 +599,29 @@ async function generateWithRetry(
   }
 }
 
+type ModelPair = { primary: string; fallback: string; thinking: string };
+const DEFAULT_MODELS: ExtractionModels = { primary: PRIMARY_MODEL, fallback: FALLBACK_MODEL, thinking: GEMINI4_THINKING_LEVEL, helper: HELPER_MODEL, recitation: RECITATION_RECOVERY_MODEL };
+const strongPair = (m: ExtractionModels): ModelPair => ({ primary: m.primary, fallback: m.fallback, thinking: m.thinking });
+
 async function generateWithModelFallback(
   usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   content: any[],
-  generationConfig: Record<string, any> = {}
+  generationConfig: Record<string, any> = {},
+  models: ModelPair = strongPair(DEFAULT_MODELS),
 ): Promise<{ result: any; modelUsed: string }> {
   const config = { temperature: 0.3, ...generationConfig };
   try {
-    const result = await generateWithRetry(usage, genAI, PRIMARY_MODEL, content, 3, config);
-    return { result, modelUsed: PRIMARY_MODEL };
+    const result = await generateWithRetry(usage, genAI, models.primary, content, 3, config, models.thinking);
+    return { result, modelUsed: models.primary };
   } catch (err: any) {
     if (isModelRetiredError(err) || isRecitationError(err)) {
       const reason = isRecitationError(err) ? "RECITATION block" : err.message;
       log(
-        `WARNING: primary model "${PRIMARY_MODEL}" failed (${reason}). Falling back to "${FALLBACK_MODEL}"...`,
+        `WARNING: primary model "${models.primary}" failed (${reason}). Falling back to "${models.fallback}"...`,
       );
-      const result = await generateWithRetry(usage, genAI, FALLBACK_MODEL, content, 3, config);
-      return { result, modelUsed: FALLBACK_MODEL };
+      const result = await generateWithRetry(usage, genAI, models.fallback, content, 3, config, models.thinking);
+      return { result, modelUsed: models.fallback };
     }
     throw err;
   }
@@ -1553,19 +1626,22 @@ async function detectPageVisualRegions(
   pageNumber: number,
   totalPages: number,
   questionNumbers: string[],
+  helperModel: string = DEFAULT_MODELS.helper,
+  thinking: string = DEFAULT_MODELS.thinking,
 ): Promise<{ visuals: any[]; question_blocks: any[] }> {
   try {
     const prompt = buildVisualDetectionPrompt(pageNumber, totalPages, questionNumbers);
     const result = await generateWithRetry(
       usage,
       genAI,
-      HELPER_MODEL,
+      helperModel,
       [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: prompt },
       ],
       2,
       { temperature: 0.1, maxOutputTokens: 8192 },
+      thinking,
     );
 
     const rawText = readModelResponse(result);
@@ -1954,6 +2030,8 @@ async function listPageQuestionNumbers(
   pageBase64: string,
   pageNumber: number,
   totalPages: number,
+  helperModel: string = DEFAULT_MODELS.helper,
+  thinking: string = DEFAULT_MODELS.thinking,
 ): Promise<number[]> {
   const prompt = `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper.
 List the main question numbers (the large numbers 1-10 before each a/b/c sub-part) that are PRINTED on this page.
@@ -1961,10 +2039,11 @@ Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually
   const result = await generateWithRetry(
     usage,
     genAI,
-    HELPER_MODEL,
+    helperModel,
     [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
     2,
     { temperature: 0.1, maxOutputTokens: 1024 },
+    thinking,
   );
   const rawText = readModelResponse(result);
   const parsed = parseGeminiJsonObject<{ numbers?: unknown }>(rawText);
@@ -1980,6 +2059,117 @@ Return JSON only: {"questions":[{"question_number":"Q5a","stem":"...","marks":nu
 - "question_number" = printed main number + sub-part letter, e.g. "Q.5 a.".
 - Put the full question text in "stem" (keep normal English words separated by single spaces even when printed in italics/math; e.g. "at t = 0 after the network has attained a steady state").
 - Do not skip questions that have circuit figures.`;
+
+function questionVisibleText(q: any): string {
+  const parts = [q?.stem, q?.instruction, q?.context, q?.question_text];
+  for (const sp of Array.isArray(q?.sub_parts) ? q.sub_parts : []) parts.push(sp?.text, sp?.label);
+  for (const t of Array.isArray(q?.tables) ? q.tables : []) parts.push(typeof t === "string" ? t : JSON.stringify(t));
+  return parts.filter((p) => typeof p === "string" && p.trim()).join(" ").replace(/\s+/g, " ").trim();
+}
+
+// Free, deterministic quality check on a cheap-model extraction. Any hit
+// means the paper is re-extracted with the PRIMARY model.
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+// Typical words-per-question for this subject from papers that were already
+// processed (by the stronger model). Null when there is not enough history.
+async function loadSubjectTextBaseline(supabase: any, aliasId: string, currentPaperId: string): Promise<number | null> {
+  try {
+    const { data: papers } = await supabase
+      .from("question_paper")
+      .select("id")
+      .eq("subject_alias_id", aliasId)
+      .neq("id", currentPaperId)
+      .limit(8);
+    const ids = (papers ?? []).map((p: any) => p.id);
+    if (ids.length < 2) return null;
+    const { data: rows } = await supabase
+      .from("question_appearance")
+      .select("question_text")
+      .in("question_paper_id", ids)
+      .limit(2000);
+    const counts = (rows ?? []).map((r: any) => wordCount(String(r.question_text ?? ""))).filter((n: number) => n > 0);
+    if (counts.length < 20) return null;
+    return median(counts);
+  } catch (err) {
+    log(`WARNING: could not load subject text baseline: ${(err as Error).message}`);
+    return null;
+  }
+}
+
+function assessExtractionQuality(extraction: {
+  questions: any[];
+  failedPages: { pageNumber: number; reason: string }[];
+  missingQuestionNumbers: number[];
+}, baselineWordsPerQuestion: number | null = null, gate: QuestionExtractionSettings = AI_SETTINGS_DEFAULTS.questionExtraction): { escalate: boolean; reason: string } {
+  const { questions, failedPages, missingQuestionNumbers } = extraction;
+  if (gate.escalateOnFailedPages && failedPages.length > 0) return { escalate: true, reason: `${failedPages.length} page(s) failed` };
+  if (questions.length === 0) return { escalate: true, reason: "no questions extracted" };
+  if (gate.escalateOnMissingSubParts) {
+    const missingSubParts = findMissingSubParts(questions);
+    if (missingSubParts.length > 0) return { escalate: true, reason: `sub-question(s) ${missingSubParts.slice(0, 12).join(", ")} missing` };
+  }
+  if (gate.escalateOnMissingWholeNumbers && missingQuestionNumbers.length > 0) {
+    return { escalate: true, reason: `question number(s) ${missingQuestionNumbers.join(", ")} missing after recovery` };
+  }
+  const short = gate.escalateOnShortText
+    ? questions.filter((q) => questionVisibleText(q).length < GATE_SHORT_TEXT_CHARS).length
+    : 0;
+  const share = questions.length ? short / questions.length : 0;
+  if (share > gate.maxShortTextShare) {
+    return { escalate: true, reason: `${short}/${questions.length} question(s) have almost no readable text` };
+  }
+  if (gate.escalateOnShortVsHistory && baselineWordsPerQuestion && baselineWordsPerQuestion >= 8) {
+    const cheapMedian = median(questions.map((q) => wordCount(questionVisibleText(q))));
+    if (cheapMedian < baselineWordsPerQuestion * gate.minWordsRatioVsHistory) {
+      return {
+        escalate: true,
+        reason: `question wording much shorter than this subject's papers (${Math.round(cheapMedian)} vs ~${Math.round(baselineWordsPerQuestion)} words)`,
+      };
+    }
+  }
+  return { escalate: false, reason: "" };
+}
+
+// Sub-part holes the cheap model can leave, e.g. 4a present but 4b/4c gone,
+// or 4a/4b/4c next to an OR-alternate 5a/5c. Returns labels like "4b", "5b".
+function findMissingSubParts(questions: any[]): string[] {
+  const lettersByMain = new Map<number, Set<string>>();
+  for (const q of questions) {
+    const m = String(q?.question_number ?? "").trim().match(/^(\d+)\s*\.?\s*([a-z])\b/i);
+    if (!m) continue;
+    const main = parseInt(m[1], 10);
+    const set = lettersByMain.get(main) ?? new Set<string>();
+    set.add(m[2].toLowerCase());
+    lettersByMain.set(main, set);
+  }
+  const missing: string[] = [];
+  const mains = Array.from(lettersByMain.keys()).sort((a, b) => a - b);
+  for (const main of mains) {
+    const letters = Array.from(lettersByMain.get(main)!).sort();
+    // 1) letters must run a, b, c… without holes
+    const maxCode = letters[letters.length - 1].charCodeAt(0);
+    for (let code = 97; code <= maxCode; code++) {
+      const l = String.fromCharCode(code);
+      if (!letters.includes(l)) missing.push(`${main}${l}`);
+    }
+    // 2) odd/even OR-alternate pairs should list the same letters
+    const other = lettersByMain.get(main + 1);
+    if (main % 2 === 1 && other) {
+      const otherLetters = Array.from(other);
+      for (const l of letters) if (!otherLetters.includes(l)) missing.push(`${main + 1}${l}`);
+      for (const l of otherLetters) if (!letters.includes(l)) missing.push(`${main}${l}`);
+    }
+  }
+  return Array.from(new Set(missing));
+}
 
 function findMissingWholeNumbers(questions: any[]): number[] {
   const present = new Set<number>();
@@ -2007,7 +2197,8 @@ async function extractQuestionsFromPdfPages(
     paper: any;
     alias: any;
     topicContext: string;
-  }
+  },
+  models: ExtractionModels = DEFAULT_MODELS,
 ): Promise<{
   questions: any[];
   modelUsed: string;
@@ -2031,7 +2222,8 @@ async function extractQuestionsFromPdfPages(
   const allQuestions: any[] = [];
   const failedPages: { pageNumber: number; reason: string }[] = [];
   const succeededPageIndices: number[] = [];
-  let modelUsed = PRIMARY_MODEL;
+  const strong = strongPair(models);
+  let modelUsed = models.primary;
   let extractedContentChars = 0;
 
   function appendQuestions(batch: any[]): void {
@@ -2071,13 +2263,15 @@ async function extractQuestionsFromPdfPages(
         .map((question) => String(question.question_number ?? "").trim())
         .filter(Boolean);
 
-      log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
+      log(`Calling Gemini for page ${pageNumber} visual regions (model: ${models.helper})...`);
       const detection = await detectPageVisualRegions(usage, 
         genAI,
         pageBase64,
         pageNumber,
         pageBase64List.length,
         questionNumbers,
+        models.helper,
+        models.thinking,
       );
       attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
       log(
@@ -2092,13 +2286,13 @@ async function extractQuestionsFromPdfPages(
     // often a RECITATION block) should not cost every other page's questions.
     try {
       log(
-        `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`,
+        `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${models.primary})...`,
       );
 
       const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(usage, genAI, [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: prompt },
-      ], { maxOutputTokens: 32768 });
+      ], { maxOutputTokens: 32768 }, models);
 
       await finishPageFromGeminiResult(result, pageModelUsed);
     } catch (err) {
@@ -2108,12 +2302,12 @@ async function extractQuestionsFromPdfPages(
       if (isRecitationError(err)) {
         try {
           log(
-            `Page ${pageNumber} — RECITATION recovery pass (model: ${RECITATION_RECOVERY_MODEL})...`,
+            `Page ${pageNumber} — RECITATION recovery pass (model: ${models.recitation})...`,
           );
           const result = await generateWithRetry(
             usage,
             genAI,
-            RECITATION_RECOVERY_MODEL,
+            models.recitation,
             [
               { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
               { text: buildRecitationRecoveryPrompt(prompt) },
@@ -2121,7 +2315,7 @@ async function extractQuestionsFromPdfPages(
             3,
             { maxOutputTokens: 32768, temperature: 0.8 },
           );
-          await finishPageFromGeminiResult(result, RECITATION_RECOVERY_MODEL);
+          await finishPageFromGeminiResult(result, models.recitation);
           continue;
         } catch (recoveryErr) {
           if (recoveryErr instanceof PaperProcessingLimitError) throw recoveryErr;
@@ -2195,7 +2389,7 @@ async function extractQuestionsFromPdfPages(
         const { result } = await generateWithModelFallback(usage, genAI, [
           { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
           { text: recoveryPrompt },
-        ], { maxOutputTokens: 32768 });
+        ], { maxOutputTokens: 32768 }, strong);
 
         const rawText = readModelResponse(result);
         const recovered = parseGeminiQuestionsResponse(rawText)
@@ -2239,7 +2433,7 @@ async function extractQuestionsFromPdfPages(
     const pageNumber = pageIndex + 1;
     try {
       const pageBase64 = await getPageBase64(pageIndex);
-      const inventory = await listPageQuestionNumbers(usage, genAI, pageBase64, pageNumber, pageBase64List.length);
+      const inventory = await listPageQuestionNumbers(usage, genAI, pageBase64, pageNumber, pageBase64List.length, models.helper, models.thinking);
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
         if (Number(q._source_page) !== pageNumber) continue;
@@ -2253,7 +2447,7 @@ async function extractQuestionsFromPdfPages(
       const { result } = await generateWithModelFallback(usage, genAI, [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage) },
-      ], { maxOutputTokens: 16384, temperature: 0.2 });
+      ], { maxOutputTokens: 16384, temperature: 0.2 }, strong);
 
       const rawText = readModelResponse(result);
       const recovered = parseGeminiQuestionsResponse(rawText)
@@ -2267,7 +2461,7 @@ async function extractQuestionsFromPdfPages(
         const fresh = recovered.filter((q: any) => !known.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
         if (fresh.length > 0) {
           const qNums = fresh.map((q: any) => String(q.question_number ?? "").trim()).filter(Boolean);
-          const detection = await detectPageVisualRegions(usage, genAI, pageBase64, pageNumber, pageBase64List.length, qNums);
+          const detection = await detectPageVisualRegions(usage, genAI, pageBase64, pageNumber, pageBase64List.length, qNums, models.helper, models.thinking);
           attachVisualsToPageQuestionsImpl(fresh, pageNumber, detection);
           log(`Page ${pageNumber} inventory recovery: added ${fresh.length} question(s): ${qNums.join(", ")}`);
           appendQuestions(fresh);
@@ -2527,14 +2721,52 @@ async function processQuestionPaper(
     log("WARNING: topic context truncated to the bounded prompt budget");
   }
 
-  const { questions, modelUsed, failedPages, totalPages, missingQuestionNumbers } =
-    await extractQuestionsFromPdfPages(usage, genAI, pdfBytes, {
-      univ,
-      subject,
-      paper,
-      alias,
-      topicContext,
-    });
+  const ai = await loadAiSettings(supabase);
+  const qcfg = ai.questionExtraction;
+  const models = extractionModelsFrom(ai);
+  const escalateModels: ExtractionModels = { ...models, primary: qcfg.escalateModel, fallback: models.fallback };
+  const subjectKeywords = qcfg.alwaysPrimarySubjects.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
+  const subjectText = `${subject?.full_name ?? ""} ${subject?.canonical_name ?? ""}`.toLowerCase();
+  const useCheapFirst = qcfg.cheapFirstEnabled && !subjectKeywords.some((k) => subjectText.includes(k));
+  log(`AI settings: primary=${models.primary} fallback=${models.fallback} helper=${models.helper} cheapFirst=${useCheapFirst} cheap=${qcfg.cheapModel} escalate=${qcfg.escalateModel}`);
+  const promptParams = { univ, subject, paper, alias, topicContext };
+  let escalated = false;
+  let escalationSkippedReason = "";
+  let extraction = await extractQuestionsFromPdfPages(
+    usage,
+    genAI,
+    pdfBytes,
+    promptParams,
+    useCheapFirst ? { ...models, primary: qcfg.cheapModel, fallback: models.primary } : models,
+  );
+  if (useCheapFirst) {
+    const baseline = qcfg.escalateOnShortVsHistory ? await loadSubjectTextBaseline(supabase, alias.id, paper_id) : null;
+    if (baseline) log(`Cheap-first: subject baseline ~${Math.round(baseline)} words/question`);
+    const gate = assessExtractionQuality(extraction, baseline, qcfg);
+    if (gate.escalate) {
+      // Free-plan wall clock is 150s per request; the strong model runs ~2.5x
+      // slower than the cheap one. Skip the re-read (and flag the paper)
+      // when it would not finish in time — a timeout would lose everything.
+      const elapsedCheap = Date.now() - processingStartedAt;
+      const estimatedStrongMs = elapsedCheap * 2.5;
+      const remainingMs = ESCALATION_WALL_BUDGET_MS - elapsedCheap;
+      if (estimatedStrongMs > remainingMs) {
+        log(`Cheap-first: ${qcfg.cheapModel} result has warnings (${gate.reason}) but skipping ${qcfg.escalateModel} re-read — ` +
+          `estimated ${Math.round(estimatedStrongMs / 1000)}s vs ${Math.round(remainingMs / 1000)}s left`);
+        escalationSkippedReason = gate.reason;
+      } else {
+        log(`Cheap-first: ${qcfg.cheapModel} result rejected (${gate.reason}) — re-extracting with ${qcfg.escalateModel}`);
+        escalated = true;
+        extraction = await extractQuestionsFromPdfPages(usage, genAI, pdfBytes, promptParams, escalateModels);
+      }
+    } else {
+      log(`Cheap-first: ${qcfg.cheapModel} result accepted (${extraction.questions.length} questions)`);
+    }
+  } else if (qcfg.cheapFirstEnabled) {
+    log(`Cheap-first skipped for text-heavy subject — using ${models.primary}`);
+  }
+  const { questions, failedPages, totalPages, missingQuestionNumbers } = extraction;
+  const modelUsed = `${extraction.modelUsed}${escalated ? "+escalated" : ""}${escalationSkippedReason ? "+low-quality" : ""}`;
 
   log(`Extraction served by model: ${modelUsed}`);
   log(`Parsed ${questions.length} questions total`);
@@ -2689,6 +2921,25 @@ async function processQuestionPaper(
         storagePath: issueContext.storagePath,
         fileName: issueContext.fileName,
         missingNumbers: missingQuestionNumbers,
+        extractedCount: questions.length,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
+  if (escalationSkippedReason) {
+    await recordPaperIssue(
+      supabase,
+      buildLowQualityEscalationSkippedIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        reason: escalationSkippedReason,
+        cheapModel: qcfg.cheapModel,
+        escalateModel: qcfg.escalateModel,
         extractedCount: questions.length,
         folderSubjectName: issueContext.folderSubjectName,
         folderCanonicalName: issueContext.folderCanonicalName,

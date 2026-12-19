@@ -1,3 +1,4 @@
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 // AI-enhanced Prediction Analysis: runs Gemini once per subject +
 // scheme filter + latest paper to judge how much of the latest exam
 // a student could have prepared for using only pre-exam Smart Score data.
@@ -13,7 +14,14 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+let GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+let GEMINI_THINKING_LEVEL = "";
+const loadAiFeatureSetting = async (db: any) => {
+  const ai = await loadAiSettings(db);
+  const chosen = ai.predictionReport;
+  GEMINI_MODEL = chosen.model;
+  GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+};
 const GENERATING_STALE_MS = 3 * 60 * 1000;
 
 const CLASSIFY_SCHEMA = {
@@ -308,6 +316,7 @@ async function callGemini(apiKey: string, prompt: string) {
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
+		...thinkingConfigFor(GEMINI_MODEL, GEMINI_THINKING_LEVEL),
         temperature: 0.35,
         responseMimeType: "application/json",
         responseSchema: CLASSIFY_SCHEMA,
@@ -464,6 +473,7 @@ Deno.serve(async (req) => {
     if (mode !== "stats" && mode !== "generate") throw httpError(400, "mode must be stats or generate");
 
     const db = createClient(supabaseUrl, serviceRoleKey);
+    try { await loadAiFeatureSetting(db); } catch (err) { console.warn(`[ai-settings] defaults kept: ${(err as Error).message}`); }
 
     const { data: profile, error: profileError } = await db
       .from("app_user")

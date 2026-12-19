@@ -75,6 +75,7 @@ export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminImportPapers, label: "Import papers", icon: PaperIcon },
   { to: ROUTES.adminPaperIssues, label: "Paper processing", icon: PaperIcon },
   { to: ROUTES.adminReprocessQueue, label: "Reprocess queue", icon: RepeatIcon },
+  { to: ROUTES.adminAiModels, label: "AI models", icon: SettingsIcon },
   { to: ROUTES.adminPaperCoverage, label: "Paper coverage", icon: TargetIcon },
   { to: ROUTES.adminPaperContributions, label: "Student uploads", icon: PaperIcon },
   { to: ROUTES.adminShareLinks, label: "Shared links", icon: RepeatIcon },

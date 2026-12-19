@@ -3,6 +3,7 @@
 // If you change one, change the other.
 // deno-lint-ignore-file no-explicit-any
 import { PDFDocument } from "npm:pdf-lib";
+import { thinkingConfigFor } from "./ai-settings.ts";
 // Semester and subject-code parsing live in one canonical module so the upload
 // function and this shared metadata parser can never drift apart.
 import {
@@ -12,7 +13,10 @@ import {
 export { normalizeSubjectCode, parseSemester };
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
-const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+let GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+export function setPaperMetadataModel(model: string): void {
+  if (model) GEMINI_MODEL = model;
+}
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -369,7 +373,7 @@ async function extractMetadataAttempt(pdfBase64: string, attempt: number, deadli
           temperature: 0,
           // Gemini 4 defaults to high thinking, which is slow and billed as
           // output; header reading is a simple visual read, so "low" is plenty.
-          thinkingConfig: { thinkingLevel: "low" },
+          ...thinkingConfigFor(GEMINI_MODEL, "low"),
           maxOutputTokens: 4096,
         },
       }),

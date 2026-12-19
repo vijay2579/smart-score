@@ -1,3 +1,4 @@
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 // Builds one cached "Predicted Exam Paper" per subject: the top 40
 // unique repeat questions (same ranking as Top Questions), optionally
 // curated by Gemini for semantic diversity. Stored in
@@ -14,7 +15,14 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+let GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+let GEMINI_THINKING_LEVEL = "";
+const loadAiFeatureSetting = async (db: any) => {
+  const ai = await loadAiSettings(db);
+  const chosen = ai.modelQuestionPaper;
+  GEMINI_MODEL = chosen.model;
+  GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+};
 const PAPER_NUMBERS = [1];
 const GENERATING_STALE_MS = 3 * 60 * 1000;
 const TOP_QUESTIONS_LIMIT = 40;
@@ -234,6 +242,7 @@ async function callGemini(apiKey, prompt) {
   const requestBody = JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
+		...thinkingConfigFor(GEMINI_MODEL, GEMINI_THINKING_LEVEL),
         temperature: 0.2,
         maxOutputTokens: 4096,
         responseMimeType: "application/json",
@@ -398,6 +407,7 @@ Deno.serve(async (req) => {
     if (typeof forceRegenerate !== "boolean") throw httpError(400, "forceRegenerate must be a boolean");
 
     const db = createClient(supabaseUrl, serviceRoleKey);
+    try { await loadAiFeatureSetting(db); } catch (err) { console.warn(`[ai-settings] defaults kept: ${(err as Error).message}`); }
 
     const existing = await fetchCachedPapers(db, subjectId);
     const cached = existing[0];

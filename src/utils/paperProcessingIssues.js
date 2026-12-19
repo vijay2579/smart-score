@@ -26,6 +26,7 @@ export const PAPER_ISSUE_CODE_LABELS = {
   extraction_failed: "Extraction failed",
   page_extraction_blocked: "Some pages missing questions",
   question_numbers_missing: "Some questions missing",
+  low_quality_extraction: "Cheap-model wording",
   scheme_unresolved: "Scheme could not be confirmed",
   scheme_alias_unconfirmed: "First paper under this scheme",
   scheme_conflict: "Subject name doesn't match scheme",
@@ -456,6 +457,7 @@ export function paperProcessingRowMatchesDateRange(row, dateFrom, dateTo) {
 
 export const REPROCESS_REASON_OPTIONS = [
   { value: "missing_questions", label: "Questions missing" },
+  { value: "low_quality", label: "Cheap-model wording" },
   { value: "timeout", label: "Took too long" },
   { value: "stuck", label: "Stopped midway" },
   { value: "subject_missing", label: "Subject missing" },
@@ -469,7 +471,8 @@ export const REPROCESS_REASON_LABELS = Object.fromEntries(
 /** A paper counts as "not progressing" once it has sat pending/processing this long. */
 export const REPROCESS_STALE_MINUTES = 15;
 
-export function classifyReprocessReason({ processingStatus, processingError, totalQuestions } = {}) {
+export function classifyReprocessReason({ processingStatus, processingError, totalQuestions, issueCodes } = {}) {
+  if (Array.isArray(issueCodes) && issueCodes.includes("low_quality_extraction")) return "low_quality";
   const text = String(processingError ?? "").toLowerCase();
   if (/wall[- ]?clock|timeout|timed out|idle_timeout|resource|stopped before finishing|took too long/.test(text)) {
     return "timeout";
@@ -478,6 +481,8 @@ export function classifyReprocessReason({ processingStatus, processingError, tot
   if (/requeued|staging requeue/.test(text)) return "stuck";
   if (processingStatus === "pending" || processingStatus === "processing") return "stuck";
   if (totalQuestions === 0 && /partial/.test(text)) return "failed";
+  // Completed paper flagged by the extractor (missing numbers/sub-parts or a blocked page).
+  if (processingStatus === "completed") return "missing_questions";
   return "failed";
 }
 

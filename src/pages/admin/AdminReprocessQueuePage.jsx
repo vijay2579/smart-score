@@ -22,6 +22,7 @@ import {
 
 const REASON_BADGE = {
   missing_questions: BADGE_VARIANTS.amber,
+  low_quality: BADGE_VARIANTS.violet,
   timeout: BADGE_VARIANTS.amber,
   stuck: BADGE_VARIANTS.blue,
   subject_missing: BADGE_VARIANTS.red,
@@ -30,6 +31,7 @@ const REASON_BADGE = {
 
 const REASON_HINT = {
   missing_questions: "Extraction finished but skipped some question numbers. Reprocess re-reads the PDF.",
+  low_quality: "Only the cheap model had time to read this paper, so wording may be shortened. Reprocess re-reads it with the stronger model.",
   timeout: "Took too long — heavy paper. Retry now, or after the staging plan is upgraded.",
   stuck: `No progress for ${REPROCESS_STALE_MINUTES}+ minutes — the worker stopped halfway.`,
   subject_missing: "The subject wasn't in the database. It is now created automatically; reprocess.",

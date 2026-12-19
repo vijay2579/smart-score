@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 
 const BUCKET = "student-paper-contributions";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_PDF_PAGES = 40;
 const MODEL_TIMEOUT_MS = 45_000;
 const MAX_MODEL_RESPONSE_BYTES = 64 * 1024;
-const MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+let MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -185,7 +186,7 @@ async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
 		{ text: `Visually inspect the first page of the attached question-paper PDF and read only its exam header, including scanned or image-based text. Return one JSON object only with these keys: subject_name, subject_code, program, semester, scheme_name, exam_year, exam_session, exam_variant. Copy visible values as printed; normalize semester and year only when unambiguous. Use null only for an individual field that is missing or unreadable; do not make every field null just because some fields are unclear. Do not infer missing values, decide whether the paper is unique, or extract/return question contents. For exam_variant, return the printed label or "REGULAR" only when the header clearly indicates a regular exam.` },
 		{ inline_data: { mime_type: "application/pdf", data: btoa(chunks.join("")) } },
 	  ] }],
-	  generationConfig: { responseMimeType: "application/json", temperature: 0, thinkingConfig: { thinkingLevel: "low" }, maxOutputTokens: 4096 },
+	  generationConfig: { responseMimeType: "application/json", temperature: 0, ...thinkingConfigFor(MODEL, "low"), maxOutputTokens: 4096 },
   });
   let responseData: Uint8Array | undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -319,6 +320,11 @@ Deno.serve(async (req) => {
   if (userError || !userData.user) return jsonResponse({ error: "Sign in required." }, 401);
   const uploaderId = userData.user.id;
   const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  try {
+    MODEL = (await loadAiSettings(db)).headerRead.model;
+  } catch (err) {
+    console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
+  }
 
   let requestId = "";
   let aliasId = "";
