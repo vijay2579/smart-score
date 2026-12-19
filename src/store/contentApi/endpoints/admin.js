@@ -787,7 +787,37 @@ export function buildAdminEndpoints(builder) {
 
         if (error) return { error };
 
-        const rows = (data ?? []).map((paper) => {
+        // Completed papers whose extraction skipped question numbers (or a
+        // blocked page) — reprocessing re-reads the PDF.
+        const { data: gapIssues, error: gapError } = await supabase
+          .from("paper_processing_issue")
+          .select("question_paper_id")
+          .is("resolved_at", null)
+          .in("issue_code", ["question_numbers_missing", "page_extraction_blocked"])
+          .not("question_paper_id", "is", null)
+          .limit(500);
+        if (gapError) return { error: gapError };
+        const gapPaperIds = [...new Set((gapIssues ?? []).map((issue) => issue.question_paper_id))];
+        let gapPapers = [];
+        if (gapPaperIds.length > 0) {
+          const { data: gapRows, error: gapRowsError } = await supabase
+            .from("question_paper")
+            .select(`
+              id, year, session, file_name, storage_path, processing_status, processing_error,
+              total_questions, printed_subject_code, created_at, updated_at,
+              subject_alias:subject_alias_id (
+                full_name, code,
+                subject:subject_id ( id, canonical_name, full_name )
+              )
+            `)
+            .in("id", gapPaperIds)
+            .eq("processing_status", "completed")
+            .limit(500);
+          if (gapRowsError) return { error: gapRowsError };
+          gapPapers = gapRows ?? [];
+        }
+
+        const rows = [...gapPapers, ...(data ?? [])].map((paper) => {
           const schemeMatch = String(paper.storage_path ?? "").match(/\/(\d{4}) Scheme\//);
           const subject = paper.subject_alias?.subject;
           return {
@@ -803,11 +833,14 @@ export function buildAdminEndpoints(builder) {
             totalQuestions: paper.total_questions,
             processingStatus: paper.processing_status,
             processingError: paper.processing_error ?? null,
-            reason: classifyReprocessReason({
-              processingStatus: paper.processing_status,
-              processingError: paper.processing_error,
-              totalQuestions: paper.total_questions,
-            }),
+            reason:
+              paper.processing_status === "completed"
+                ? "missing_questions"
+                : classifyReprocessReason({
+                    processingStatus: paper.processing_status,
+                    processingError: paper.processing_error,
+                    totalQuestions: paper.total_questions,
+                  }),
             createdAt: paper.created_at,
             updatedAt: paper.updated_at,
           };
@@ -974,6 +1007,22 @@ export function buildAdminEndpoints(builder) {
     // failure happened before that row was ever created, e.g.
     // "upload_failed") re-running the whole upload pipeline against the
     // same file still sitting in storage. See retry-paper-processing.
+    // Admin "Reprocess" on a completed paper (missing questions):
+    // retry-paper-processing only accepts failed papers, so move it back to
+    // failed first via admin_reset_paper_for_reprocess(), then call retry.
+    resetPaperForReprocess: builder.mutation({
+      async queryFn(paperId) {
+        if (!paperId) return { error: { message: "Paper id is required." } };
+        const { data, error } = await supabase.rpc("admin_reset_paper_for_reprocess", {
+          p_paper_id: paperId,
+        });
+        if (error) return { error };
+        if (!data) return { error: { message: "This paper can't be reprocessed right now." } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
     retryPaperProcessing: builder.mutation({
       async queryFn({ paperId, storagePath, issueId }) {
         if (!paperId && !storagePath) {

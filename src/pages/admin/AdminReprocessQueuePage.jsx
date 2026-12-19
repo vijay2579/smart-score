@@ -4,7 +4,11 @@ import AppButton from "../../components/core/AppButton";
 import Loader from "../../components/core/Loader";
 import SchemeChips from "../../components/core/SchemeChips";
 import AdminSearchInput from "../../components/admin/adminTableUtils";
-import { useGetAdminReprocessQueueQuery, useRetryPaperProcessingMutation } from "../../store/contentApi";
+import {
+  useGetAdminReprocessQueueQuery,
+  useResetPaperForReprocessMutation,
+  useRetryPaperProcessingMutation,
+} from "../../store/contentApi";
 import { useToast } from "../../context/ToastContext";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatDateTimeOrDash } from "../../utils/date";
@@ -15,6 +19,7 @@ import {
 } from "../../utils/paperProcessingIssues";
 
 const REASON_BADGE = {
+  missing_questions: BADGE_VARIANTS.amber,
   timeout: BADGE_VARIANTS.amber,
   stuck: BADGE_VARIANTS.blue,
   subject_missing: BADGE_VARIANTS.red,
@@ -22,6 +27,7 @@ const REASON_BADGE = {
 };
 
 const REASON_HINT = {
+  missing_questions: "Extraction finished but skipped some question numbers. Reprocess re-reads the PDF.",
   timeout: "Took too long — heavy paper. Retry now, or after the staging plan is upgraded.",
   stuck: `No progress for ${REPROCESS_STALE_MINUTES}+ minutes — the worker stopped halfway.`,
   subject_missing: "The subject wasn't in the database. It is now created automatically; reprocess.",
@@ -52,6 +58,15 @@ export default function AdminReprocessQueuePage() {
   const data_rows = useMemo(() => data?.rows ?? [], [data]);
   const active = useMemo(() => data?.active ?? [], [data]);
   const [retryPaper] = useRetryPaperProcessingMutation();
+  const [resetPaper] = useResetPaperForReprocessMutation();
+
+  /** Anything not already failed (completed/pending/stale): move back to failed, then retry. */
+  async function startReprocess(row) {
+    if (row.processingStatus !== "failed") {
+      await resetPaper(row.id).unwrap();
+    }
+    await retryPaper({ paperId: row.id }).unwrap();
+  }
 
   const schemeOptions = useMemo(() => {
     const years = [...new Set(data_rows.map((row) => row.schemeYear).filter(Boolean))].sort((a, b) => b - a);
@@ -104,7 +119,7 @@ export default function AdminReprocessQueuePage() {
     if (runningIds.has(row.id) || blocked) return false;
     markRunning([row.id], true);
     try {
-      await retryPaper({ paperId: row.id }).unwrap();
+      await startReprocess(row);
       showToast(`Reprocessing started — ${row.subjectName || row.fileName}`);
       return true;
     } catch (error) {
@@ -127,7 +142,7 @@ export default function AdminReprocessQueuePage() {
       await waitForIdle();
       markRunning([row.id], true);
       try {
-        await retryPaper({ paperId: row.id }).unwrap();
+        await startReprocess(row);
       } catch {
         failed += 1;
       }

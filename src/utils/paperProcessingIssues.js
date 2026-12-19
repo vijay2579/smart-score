@@ -455,6 +455,7 @@ export function paperProcessingRowMatchesDateRange(row, dateFrom, dateTo) {
 // question extraction again from the admin "Reprocess queue" page.
 
 export const REPROCESS_REASON_OPTIONS = [
+  { value: "missing_questions", label: "Questions missing" },
   { value: "timeout", label: "Took too long" },
   { value: "stuck", label: "Stopped midway" },
   { value: "subject_missing", label: "Subject missing" },

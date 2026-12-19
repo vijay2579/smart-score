@@ -17,6 +17,7 @@ import {
   useGetAdminPaperIssuesQuery,
   useGetAdminSchemeOptionsQuery,
   useGetAdminSubjectOptionsQuery,
+  useResetPaperForReprocessMutation,
   useResolvePaperIssueMutation,
   useRetryPaperProcessingMutation,
 } from "../../store/contentApi";
@@ -214,9 +215,11 @@ function canRetryProcessing(row) {
 }
 
 function RetryProcessingAction({ row }) {
-  const [retry, { isLoading }] = useRetryPaperProcessingMutation();
+  const [retry, { isLoading: retrying }] = useRetryPaperProcessingMutation();
+  const [resetPaper, { isLoading: resetting }] = useResetPaperForReprocessMutation();
   const [errorMsg, setErrorMsg] = useState(null);
   const hasPaper = Boolean(row.questionPaperId);
+  const isLoading = retrying || resetting;
 
   if (!canRetryProcessing(row)) return null;
 
@@ -231,6 +234,15 @@ function RetryProcessingAction({ row }) {
 
   async function handleRetry() {
     setErrorMsg(null);
+    // Completed paper with missing questions: retry only accepts failed
+    // papers, so move it back to failed first.
+    if (hasPaper && row.processingStatus && row.processingStatus !== "failed") {
+      const reset = await resetPaper(row.questionPaperId);
+      if (reset.error) {
+        setErrorMsg(reset.error.message ?? "Could not reprocess this paper.");
+        return;
+      }
+    }
     const { error } = await retry({
       paperId: row.questionPaperId ?? null,
       storagePath: hasPaper ? null : row.storagePath,
