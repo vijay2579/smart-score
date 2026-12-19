@@ -86,6 +86,14 @@ export default function StudentPaperContributionWidget() {
   const availablePapers = availablePaperData ?? [];
 
   useEffect(() => {
+	function onOpenRequest() {
+	  setOpen(true);
+	}
+	window.addEventListener("smartscore:open-paper-upload", onOpenRequest);
+	return () => window.removeEventListener("smartscore:open-paper-upload", onOpenRequest);
+  }, []);
+
+  useEffect(() => {
 	if (!open) return;
 	setSelection((current) => ({
 	  ...current,

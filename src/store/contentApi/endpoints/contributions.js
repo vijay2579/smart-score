@@ -174,15 +174,14 @@ export function buildContributionEndpoints(builder) {
 		if (data?.error) return { error: { message: data.error } };
 		return { data };
 	  },
-	  invalidatesTags: (result) => result?.status === "accepted" || result?.status === "pending"
+	  invalidatesTags: (result) => result?.status
 		? [
 			{ type: "PaperContribution", id: "ADMIN_LIST" },
 			{ type: "PaperContribution", id: "AVAILABLE" },
+			{ type: "PaperContribution", id: "MY_EARNINGS" },
 			...(result.status === "accepted" ? [{ type: "SearchCredits", id: "ME" }] : []),
 		  ]
-		: result?.status === "duplicate"
-		  ? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }]
-		  : [],
+		: [],
 	}),
 
 	moderatePaperContribution: builder.mutation({
@@ -195,7 +194,7 @@ export function buildContributionEndpoints(builder) {
 		return { data };
 	  },
 	  invalidatesTags: (result) => result
-		? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }, { type: "SearchCredits", id: "ME" }]
+		? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }, { type: "PaperContribution", id: "MY_EARNINGS" }, { type: "SearchCredits", id: "ME" }]
 		: [],
 	}),
 
@@ -263,6 +262,23 @@ if (scheme && scheme !== "all") request = request.eq("scheme_id", scheme);
 		return { data: { rows: filtered.slice(start, start + pageSize), totalCount: filtered.length } };
 	  },
 	  providesTags: [{ type: "PaperContribution", id: "ADMIN_LIST" }],
+	}),
+
+	getMyContributionEarnings: builder.query({
+	  async queryFn() {
+		const { data, error } = await supabase.rpc("get_my_paper_contribution_earnings");
+		if (error) return { error };
+		let row = data;
+		if (typeof row === "string") {
+		  try {
+			row = JSON.parse(row);
+		  } catch {
+			row = null;
+		  }
+		}
+		return { data: row ?? null };
+	  },
+	  providesTags: [{ type: "PaperContribution", id: "MY_EARNINGS" }],
 	}),
   };
 }

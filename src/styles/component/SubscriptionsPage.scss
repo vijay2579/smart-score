@@ -127,8 +127,12 @@ $subs-bp-mobile: 639px;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 
     @media (min-width: 640px) {
-      flex: 1 1 calc(33.333% - 0.334rem);
+      flex: 1 1 calc(50% - 0.25rem);
       min-width: 0;
+    }
+
+    @media (min-width: 1024px) {
+      flex: 1 1 calc(25% - 0.375rem);
     }
 
     &--blue {
@@ -170,6 +174,20 @@ $subs-bp-mobile: 639px;
 
       .subs-hub__stat-value {
         color: #b45309;
+      }
+    }
+
+    &--emerald {
+      border-color: rgba(#10b981, 0.28);
+      background: linear-gradient(135deg, rgba(#ecfdf5, 0.95) 0%, #fff 100%);
+
+      .subs-hub__stat-icon {
+        color: #047857;
+        background: rgba(#d1fae5, 0.85);
+      }
+
+      .subs-hub__stat-value {
+        color: #047857;
       }
     }
   }
@@ -219,6 +237,216 @@ $subs-bp-mobile: 639px;
     &--billing {
       background: #fff;
     }
+
+    &--earnings {
+      background: linear-gradient(180deg, rgba(#ecfdf5, 0.4) 0%, #fff 70%);
+    }
+  }
+}
+
+.subs-earn {
+  &__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.625rem;
+    margin-bottom: 0.75rem;
+  }
+
+  &__total {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 9rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(#10b981, 0.3);
+    background: #fff;
+    padding: 0.625rem 0.875rem;
+  }
+
+  &__total-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: #047857;
+  }
+
+  &__total-label {
+    margin-top: 0.15rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  &__counts {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 1.125rem;
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    list-style: none;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(v.$slate-200, 0.9);
+    background: #fff;
+    font-size: 0.75rem;
+    color: #475569;
+
+    strong {
+      font-weight: 800;
+      color: #0f172a;
+    }
+  }
+
+  &__hint {
+    margin-left: 0.3rem;
+    font-weight: 600;
+    color: #b45309;
+  }
+
+  &__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(v.$slate-200, 0.9);
+    background: #fff;
+    max-height: 22rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid #f1f5f9;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  &__row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    flex: 1 1 12rem;
+  }
+
+  &__subject {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__tag {
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: v.$blue-50;
+    padding: 0.05rem 0.4rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: v.$blue-700;
+  }
+
+  &__meta {
+    font-size: 0.6875rem;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__row-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  &__status {
+    border-radius: 9999px;
+    padding: 0.12rem 0.5rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+
+    &--green {
+      background: #ecfdf5;
+      color: #047857;
+    }
+
+    &--amber {
+      background: #fffbeb;
+      color: #b45309;
+    }
+
+    &--red {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+
+    &--neutral {
+      background: #f1f5f9;
+      color: #475569;
+    }
+  }
+
+  &__credits {
+    font-size: 0.75rem;
+    font-weight: 800;
+    white-space: nowrap;
+
+    &--green {
+      color: #047857;
+    }
+
+    &--amber {
+      color: #b45309;
+      font-weight: 600;
+    }
+
+    &--red,
+    &--neutral {
+      color: #94a3b8;
+      font-weight: 600;
+    }
+  }
+
+  &__date {
+    min-width: 5.5rem;
+    text-align: right;
+    font-size: 0.6875rem;
+    color: #94a3b8;
+  }
+
+  &__footnote {
+    margin: 0.5rem 0 0;
+    font-size: 0.6875rem;
+    line-height: 1.45;
+    color: #64748b;
+  }
+
+  &__cta {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.75rem;
   }
 }
 

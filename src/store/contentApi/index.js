@@ -151,6 +151,7 @@ export const {
   useDeletePaperContributionMutation,
   usePublishPaperContributionMutation,
   useGetAdminPaperContributionsQuery,
+  useGetMyContributionEarningsQuery,
   useGetPaperContributionSettingsQuery,
   useGetReportShareSettingsQuery,
   useSaveReportShareSettingsMutation,
