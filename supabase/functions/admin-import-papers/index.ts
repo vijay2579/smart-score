@@ -458,7 +458,7 @@ async function handleImport(service: any, supabaseUrl: string, serviceKey: strin
     const session = parseSessionToken(rawSession);
     const variant = parseExamVariant(it.variant == null ? "REGULAR" : typeof it.variant === "string" ? it.variant : "");
     const schemeYear = it.scheme_year;
-    if (!/^[A-Z][A-Z0-9_-]{0,49}$/.test(branch) || !code ||
+    if (!/^[A-Z][A-Z0-9 _&.-]{0,49}$/.test(branch) || !code ||
         !Number.isInteger(semester) || semester < 1 || semester > 8 ||
         !Number.isInteger(year) || year < 1900 || year > 2100 ||
         !rawSession.trim() || rawSession.length > 100 || !session ||
