@@ -154,15 +154,16 @@ export function summarizeHistory(rows: any[]): SubjectHistory {
     const paperId = String(row.question_paper_id ?? "");
     if (seen.has(paperId)) continue; // one outcome per paper (latest run first)
     seen.add(paperId);
-    const outcome = row.raw_response?.decision?.outcome as string | undefined;
-    const usedCheap = row.raw_response?.decision?.usedCheap === true;
+    const dec = row?.decision ?? row?.raw_response?.decision;
+    const outcome = dec?.outcome as string | undefined;
+    const usedCheap = dec?.usedCheap === true;
     if (usedCheap) {
       h.cheapRuns += 1;
       if (outcome === "cheap-accepted") h.cheapAccepted += 1;
       if (outcome === "low-quality-skipped") h.lowQualityFlags += 1;
       if (outcome === "escalated") h.escalations += 1;
     }
-    const p = Number(row.raw_response?.decision?.pageCount ?? 0);
+    const p = Number(dec?.pageCount ?? 0);
     if (p > 0) pages.push(p);
     if (seen.size >= AUTO_HISTORY_WINDOW) break;
   }

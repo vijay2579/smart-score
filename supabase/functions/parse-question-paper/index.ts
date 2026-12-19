@@ -2115,7 +2115,8 @@ async function loadSubjectHistory(supabase: any, aliasId: string, currentPaperId
     if (ids.length === 0) return summarizeHistory([]);
     const { data: rows } = await supabase
       .from("ai_extraction_result")
-      .select("question_paper_id, raw_response, created_at")
+      // Only the small decision object: full raw_response rows can be megabytes.
+      .select("question_paper_id, decision:raw_response->decision, created_at")
       .in("question_paper_id", ids)
       .order("created_at", { ascending: false })
       .limit(80);
