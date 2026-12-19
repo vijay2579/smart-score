@@ -467,7 +467,19 @@ async function handleImport(service: any, supabaseUrl: string, serviceKey: strin
     }
     return { path, branch, code, semester, year, session, variant, schemeYear };
   });
-  const destinations = prepared.map(finalPath);
+  // A regular paper can collide with an earlier upload that used the same
+  // month for a different sitting (e.g. a Summer-semester paper saved as
+  // scheme-2025-JUN.pdf). If the row at that path is a DIFFERENT variant,
+  // give the regular paper its own "-REGULAR" file instead of skipping it.
+  const destinations = await Promise.all(prepared.map(async (p) => {
+    const dest = finalPath(p);
+    const { data: atDest } = await service.from("question_paper").select("id, exam_variant").eq("storage_path", dest).limit(1);
+    const row = atDest?.[0];
+    if (row && row.exam_variant !== p.variant) {
+      return dest.replace(/\.pdf$/i, `-${p.variant}.pdf`);
+    }
+    return dest;
+  }));
   if (new Set(destinations).size !== destinations.length || new Set(prepared.map((p) => p.path)).size !== prepared.length) {
     throw httpError(409, "Import items must not repeat the same source or destination");
   }
