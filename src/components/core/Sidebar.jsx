@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
+import { useGetPaperContributionSettingsQuery } from "../../store/contentApi";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 import {
@@ -238,7 +239,10 @@ function SidebarPanel({
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const { paymentsEnabled } = usePaywallSettings();
-  const showSubscriptions = !profile?.is_admin && Boolean(paymentsEnabled);
+  const { data: contributionSettings } = useGetPaperContributionSettingsQuery(undefined, { skip: !profile || Boolean(profile.is_admin) });
+  // Students who can earn credits from uploads also need this page, even
+  // when payments are switched off.
+  const showSubscriptions = !profile?.is_admin && (Boolean(paymentsEnabled) || Boolean(contributionSettings?.enabled));
   const [openSections, setOpenSections] = useState({
     "ai-insights": true,
     "past-papers": true,
@@ -321,6 +325,17 @@ function SidebarPanel({
               dataTour="sidebar-vtu-results"
             />
           </>
+        ) : null}
+
+        {!isMobile && showSubscriptions ? (
+          <SidebarNavLink
+            to={SUBSCRIPTIONS_NAV_ITEM.to}
+            icon={SUBSCRIPTIONS_NAV_ITEM.icon}
+            label={SUBSCRIPTIONS_NAV_ITEM.label}
+            onClose={onClose}
+            collapsed={collapsed}
+            dataTour="sidebar-subscriptions"
+          />
         ) : null}
 
         <NavSection
