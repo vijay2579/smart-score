@@ -2193,14 +2193,25 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   const canonicalName = perBranch.canonicalName;
   let existingSubject: any = perBranch.subject;
   // v2: fall back to the shared (scheme, code) subject taught in other branches.
+  // Folder names often glue the scheme year onto the code ("BCHES102-2022"
+  // → "BCHES102202"); such a spelling must reuse the catalog subject instead
+  // of creating a duplicate subject. Try the exact code, then the shorter
+  // catalog-shaped code.
+  let resolvedCode = codeForLookup;
   if (!existingSubject && codeForLookup) {
-    const common = await lookupCommonSubjectByCode(supabase, schemeId, codeForLookup);
-    if (common) {
-      existingSubject = common;
-      bootstrapActions.push(
-        `Using common subject_id=${common.id} (${common.full_name}) for branch ${branch_code} via code ${codeForLookup}`
-      );
-      log(`Resolved COMMON subject_id=${common.id} (${common.full_name}) by code ${codeForLookup}`);
+    const candidates = [codeForLookup, ...trimmedCodeCandidates(codeForLookup)];
+    for (const cand of candidates) {
+      const common = await lookupCommonSubjectByCode(supabase, schemeId, cand);
+      if (common) {
+        existingSubject = common;
+        resolvedCode = cand;
+        bootstrapActions.push(
+          `Using common subject_id=${common.id} (${common.full_name}) for branch ${branch_code} via code ${cand}`
+        );
+        log(`Resolved COMMON subject_id=${common.id} (${common.full_name}) by code ${cand}` +
+          (cand !== codeForLookup ? ` (canonicalized from "${codeForLookup}")` : ""));
+        break;
+      }
     }
   }
 
@@ -2233,8 +2244,23 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
 
   let subject = existingSubject;
   if (!subject) {
+    // Last guard before creating a subject: never bootstrap from a code that
+    // is only an existing catalog code plus a trailing scheme year.
+    for (const cand of trimmedCodeCandidates(subject_code)) {
+      const clash = await lookupCommonSubjectByCode(supabase, schemeId, cand);
+      if (clash) {
+        subject = clash;
+        bootstrapActions.push(
+          `Folder code "${subject_code}" matches catalog code ${cand}; using subject_id=${clash.id} (${clash.full_name})`
+        );
+        log(`Folder code "${subject_code}" canonicalized to ${cand} — subject_id=${clash.id}`);
+        break;
+      }
+    }
+  }
+  if (!subject) {
     const { subject: createdSubject, actions: subjectActions } = await createSubjectByCode(
-      supabase, universityId, programId, branchId, program_code, branch_code, semester, subject_code, metadata.subject_name
+      supabase, universityId, programId, branchId, program_code, branch_code, semester, resolvedCode ?? subject_code, metadata.subject_name
     );
     subject = createdSubject;
     bootstrapActions.push(...subjectActions);
@@ -2918,5 +2944,23 @@ function parseSemesterNumber(raw: string | number | null | undefined): number | 
 
 function wasCombinedSemester(raw: string | number | null | undefined): boolean {
   return parseSemester(raw) === "combined";
+}
+
+/**
+ * Folder/zip names often glue the scheme year onto the code, e.g.
+ * "BCHES102-2022" → "BCHES102202". Such a code must never create a new
+ * subject when the real catalog code (BCHES102) already exists. Returns
+ * the shorter, catalog-shaped codes to try, longest first.
+ */
+function trimmedCodeCandidates(raw: string | null | undefined): string[] {
+  const c = normalizeSubjectCode(raw);
+  if (!c) return [];
+  const out: string[] = [];
+  for (const n of [2, 3, 4]) {
+    if (c.length - n < 6) continue;
+    const t = c.slice(0, c.length - n);
+    if (/^1?B[A-Z]{2,6}\d{3}[A-Z]?$/.test(t)) out.push(t);
+  }
+  return out;
 }
 // <<< vtu-normalize <<<

@@ -8,7 +8,7 @@ const root = new URL("../", import.meta.url).pathname;
 const src = root + "supabase/functions/_shared/vtu-normalize.ts";
 execSync(`npx --yes esbuild ${src} --outfile=/tmp/vtu-normalize.mjs --format=esm`, { stdio: "inherit" });
 const m = await import(pathToFileURL("/tmp/vtu-normalize.mjs").href + `?t=${Date.now()}`);
-const { parseSemester, parseSemesterNumber, normalizeSubjectCode, codeVariants, codeFamily, inferSchemeYearFromSubjectCode, normalizeTitle } = m;
+const { parseSemester, parseSemesterNumber, normalizeSubjectCode, codeVariants, codeFamily, inferSchemeYearFromSubjectCode, normalizeTitle, trimmedCodeCandidates } = m;
 
 let fail = 0;
 const eq = (name, got, want) => {
@@ -72,6 +72,14 @@ for (const [i, o] of [["BCS402",2022],["BESCK104B",2022],["1BCS302",2025],["1BCP
 // ── Titles ──
 eq("title &/and", normalizeTitle("Software Engineering & Project Management"), normalizeTitle("software engineering and project management"));
 eq("title punct", normalizeTitle("  DBMS: Database Mgmt.  Systems! "), normalizeTitle("DBMS Database Mgmt Systems"));
+
+// ── Year-suffixed folder codes ──
+eq("trim BCHES102202", trimmedCodeCandidates("BCHES102202"), ["BCHES102"]);
+eq("trim BPHYC102202", trimmedCodeCandidates("BPHYC102202"), ["BPHYC102"]);
+eq("trim 1BAIA103203", trimmedCodeCandidates("1BAIA103203"), ["1BAIA103"]);
+eq("trim BIDTK158258", trimmedCodeCandidates("BIDTK158258"), ["BIDTK158"]);
+eq("trim clean BCHES102", trimmedCodeCandidates("BCHES102"), []);
+eq("trim BCS402", trimmedCodeCandidates("BCS402"), []);
 
 // ── Embedded copy identical ──
 const upload = fs.readFileSync(root + "supabase/functions/handle-paper-upload/index.ts", "utf8");

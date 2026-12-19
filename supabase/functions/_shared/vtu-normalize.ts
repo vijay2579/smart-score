@@ -221,3 +221,21 @@ export function parseSemesterNumber(raw: string | number | null | undefined): nu
 export function wasCombinedSemester(raw: string | number | null | undefined): boolean {
   return parseSemester(raw) === "combined";
 }
+
+/**
+ * Folder/zip names often glue the scheme year onto the code, e.g.
+ * "BCHES102-2022" → "BCHES102202". Such a code must never create a new
+ * subject when the real catalog code (BCHES102) already exists. Returns
+ * the shorter, catalog-shaped codes to try, longest first.
+ */
+export function trimmedCodeCandidates(raw: string | null | undefined): string[] {
+  const c = normalizeSubjectCode(raw);
+  if (!c) return [];
+  const out: string[] = [];
+  for (const n of [2, 3, 4]) {
+    if (c.length - n < 6) continue;
+    const t = c.slice(0, c.length - n);
+    if (/^1?B[A-Z]{2,6}\d{3}[A-Z]?$/.test(t)) out.push(t);
+  }
+  return out;
+}
