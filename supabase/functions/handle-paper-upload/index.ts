@@ -1669,7 +1669,26 @@ async function ensureSubjectAlias(
     })
     .select("id, full_name, semester, code")
     .single();
-  if (error) throw new Error(`Auto-create subject_alias failed: ${error.message}`);
+  if (error) {
+    // Race with a concurrent upload of the same subject+scheme (unique
+    // uq_subject_alias_scheme_code) or any transient write error: re-read
+    // the alias instead of failing the paper. Auto-created subjects are
+    // shared by code, so another paper may have created it moments ago.
+    const { data: existingAlias, error: readError } = await supabase
+      .from("subject_alias")
+      .select("id, full_name, semester, code")
+      .eq("subject_id", subject.id)
+      .eq("scheme_id", schemeId)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (readError || !existingAlias) {
+      throw new Error(`Auto-create subject_alias failed: ${error.message}`);
+    }
+    log(`subject_alias already exists for "${subject.full_name}" (scheme_id=${schemeId}); reusing id=${existingAlias.id}`);
+    actions.push(`Reused existing subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`);
+    return { alias: existingAlias, actions, wasCreated: false };
+  }
 
   const note = `Auto-created subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`;
   log(note);
