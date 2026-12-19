@@ -135,6 +135,26 @@ function parseMetadata(value: unknown): HeaderMetadata {
   };
 }
 
+// Same rule as admin-import-papers / publish-contribution: 1B.. -> 2025,
+// B.. -> 2022, two-digit prefixes (14/17/18/21..) -> 20XX.
+function schemeYearFromCode(code: string | null | undefined): number | null {
+  const raw = String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!raw) return null;
+  const c = /^[IL]B[A-Z]/.test(raw) ? "1" + raw.slice(1) : raw;
+  if (/^1B[A-Z]{2}\d/.test(c)) return 2025;
+  if (/^B[A-Z]{2,3}\d/.test(c)) return 2022;
+  const m = c.match(/^(\d{2})/);
+  if (m) {
+	const n = parseInt(m[1], 10);
+	return n >= 10 && n <= 30 ? 2000 + n : null;
+  }
+  return null;
+}
+
+function schemeYearFromSchemeRow(row: any): number {
+  return Number(String(row?.year_start ?? row?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
+}
+
 async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!geminiKey) throw new HttpError(500, "Paper header analysis is not configured.");
@@ -330,7 +350,7 @@ Deno.serve(async (req) => {
 	aliasId = isCustomSubject ? "" : aliasId;
 	if ((!isCustomSubject && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(aliasId))
 	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)
-	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schemeId)
+	  || (schemeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schemeId))
 	  || !Number.isInteger(selectedSemester) || selectedSemester < 1 || selectedSemester > 10) {
 	  throw new HttpError(400, "Select a valid subject and academic context.");
 	}
@@ -346,7 +366,7 @@ Deno.serve(async (req) => {
 	  .maybeSingle();
 	if (previousError) throw new HttpError(500, "Could not verify this upload request.");
 	if (previous && (previous.subject_alias_id !== (aliasId || null) || previous.branch_id !== branchId
-	  || previous.scheme_id !== schemeId || Number(previous.semester) !== selectedSemester
+	  || (schemeId && previous.scheme_id !== schemeId) || Number(previous.semester) !== selectedSemester
 	  || (customSubjectName && String(previous.custom_subject_name ?? "").toLowerCase() !== customSubjectName.toLowerCase()))) {
 	  throw new HttpError(409, "This upload request was already used for another subject.");
 	}
@@ -363,15 +383,18 @@ Deno.serve(async (req) => {
 	  .maybeSingle();
 	if (branchError) throw new HttpError(500, "Could not verify the selected branch.");
 	if (!branch?.is_active) throw new HttpError(400, "The selected branch is no longer available.");
-	const { data: scheme, error: schemeError } = await db.from("scheme")
-	  .select("id,name,year_start,university_id,program_id,is_active")
-	  .eq("id", schemeId)
-	  .maybeSingle();
-	if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
-	// Papers are still uploaded for older schemes (2021, 2022, 2025); only
-	// retired pre-2021 schemes are refused. is_active marks the newest scheme.
-	const schemeStartYear = Number(String(scheme?.year_start ?? scheme?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
-	if (!scheme || schemeStartYear < 2021 || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
+	// The scheme is no longer chosen by the student. A scheme id may still be
+	// sent (older clients) and is used only as a fallback when the printed
+	// subject code cannot be read; the header decides otherwise.
+	let scheme: { id: string; name: string; year_start: number | string | null; university_id: string } | null = null;
+	if (schemeId) {
+	  const { data: schemeRow, error: schemeError } = await db.from("scheme")
+		.select("id,name,year_start,university_id,program_id,is_active")
+		.eq("id", schemeId)
+		.maybeSingle();
+	  if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
+	  if (schemeRow && schemeYearFromSchemeRow(schemeRow) >= 2021) scheme = schemeRow;
+	}
 	let alias = null;
 	if (aliasId) {
 	  const { data: aliasData, error: aliasError } = await db.from("subject_alias")
@@ -379,12 +402,16 @@ Deno.serve(async (req) => {
 		.eq("id", aliasId)
 		.maybeSingle();
 	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
-	  // is_active only marks the newest scheme; 2021/2022 subjects are still
-  // taught. Scheme eligibility is enforced by the year_start >= 2021 check above.
-  const aliasSchemeYear = Number(String(aliasData?.scheme?.year_start ?? aliasData?.scheme?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
-  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme || aliasSchemeYear < 2021) throw new HttpError(400, "The selected subject is no longer available.");
+	  // is_active on the subject only marks whether the subject itself is
+	  // offered; the alias' scheme must simply be a current one (2021+).
+	  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme || schemeYearFromSchemeRow(aliasData.scheme) < 2021) {
+		throw new HttpError(400, "The selected subject is no longer available.");
+	  }
 	  alias = aliasData;
-	  if (alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
+	  // The alias already identifies the scheme; use it until the printed
+	  // subject code (if readable) resolves the scheme from the paper.
+	  if (!schemeId && alias.scheme?.id) schemeId = alias.scheme.id;
+	  if (Number(alias.semester) !== selectedSemester) {
 		throw new HttpError(400, "The selected subject does not match your academic context.");
 	  }
 	}
@@ -393,20 +420,8 @@ Deno.serve(async (req) => {
 	  .eq("id", branch.program_id)
 	  .maybeSingle();
 	if (programError) throw new HttpError(500, "Could not verify the selected program.");
-	if (!program?.is_active || program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
-	// Common subjects may be taught in several branches; any branch linked through
-	// subject_branch (or the subject's primary branch) may contribute against it.
-	if (alias) {
-	  const { data: membership, error: membershipError } = await db.from("subject_branch")
-		.select("subject_id")
-		.eq("subject_id", alias.subject.id)
-		.eq("branch_id", branchId)
-		.limit(1);
-	  if (membershipError) throw new HttpError(500, "Could not verify the selected subject.");
-	  if (!membership?.length && alias.subject.branch_id !== branchId) {
-		throw new HttpError(400, "The selected subject is not taught in this branch.");
-	  }
-	}
+	if (!program?.is_active) throw new HttpError(400, "The selected academic details do not match.");
+	if (scheme && scheme.university_id !== program.university_id) throw new HttpError(400, "The selected academic details do not match.");
 	const subjectNameExpected = alias?.subject.full_name ?? customSubjectName;
 
 	const bytes = new Uint8Array(await file.arrayBuffer());
@@ -425,8 +440,10 @@ Deno.serve(async (req) => {
 
 	let exactContribution = null;
 	if (aliasId) {
-	  const { data, error: hashError } = await db.from("student_paper_contribution").select("id")
-		.eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+	  let hashQuery = db.from("student_paper_contribution").select("id")
+		.eq("branch_id", branchId).eq("semester", selectedSemester);
+	  if (schemeId) hashQuery = hashQuery.eq("scheme_id", schemeId);
+	  const { data, error: hashError } = await hashQuery
 		.eq("subject_alias_id", aliasId).eq("file_hash", fileHash).in("status", ["accepted", "pending"]).maybeSingle();
 	  if (hashError) throw new HttpError(500, "Could not check for duplicate papers.");
 	  exactContribution = data;
@@ -468,6 +485,54 @@ Deno.serve(async (req) => {
 	}
 	if (semester == null || semester !== selectedSemester) {
 	  throw new HttpError(422, "The semester in the paper header does not match your selected semester.");
+	}
+	// ── Scheme comes from the subject code printed on the paper ──────────
+	const printedSchemeYear = schemeYearFromCode(metadata.subject_code);
+	if (printedSchemeYear && printedSchemeYear < 2022) {
+	  throw new HttpError(422, `This paper is from the ${printedSchemeYear} scheme. We accept uploads only for the 2022 and 2025 schemes.`);
+	}
+	const targetSchemeYear = printedSchemeYear ?? schemeYearFromSchemeRow(scheme);
+	if (!targetSchemeYear) {
+	  throw new HttpError(422, "The subject code could not be read from the paper, so its scheme is unknown. Upload a clearer first page.");
+	}
+	const { data: schemeRows, error: schemeLookupError } = await db.from("scheme")
+	  .select("id,name,year_start,university_id,program_id,is_active")
+	  .eq("program_id", branch.program_id)
+	  .eq("year_start", targetSchemeYear)
+	  .limit(2);
+	if (schemeLookupError) throw new HttpError(500, "Could not verify the paper's scheme.");
+	if (!schemeRows?.length) throw new HttpError(422, `We don't have the ${targetSchemeYear} scheme for your program yet, so this paper can't be matched to it.`);
+	if (schemeRows.length > 1) throw new HttpError(500, "Several schemes match this year; please contact support.");
+	scheme = schemeRows[0];
+	if (program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
+	schemeId = scheme.id;
+	if (alias && alias.scheme?.id !== scheme.id) {
+	  // Same subject + semester under the paper's scheme? Otherwise the
+	  // paper is reviewed as a custom submission for that subject.
+	  const { data: altAlias, error: altError } = await db.from("subject_alias")
+		.select("id")
+		.eq("subject_id", alias.subject.id).eq("scheme_id", scheme.id).eq("semester", selectedSemester)
+		.maybeSingle();
+	  if (altError) throw new HttpError(500, "Could not match the paper's scheme to the subject.");
+	  if (altAlias) alias = { ...alias, id: altAlias.id, scheme };
+	  else {
+		customSubjectName = customSubjectName ?? alias.subject.full_name ?? alias.subject.canonical_name;
+		aliasId = "";
+		alias = null;
+	  }
+	}
+	// Common subjects may be taught in several branches; any branch linked
+	// through subject_branch (or the subject's primary branch) may contribute.
+	if (alias) {
+	  const { data: membership, error: membershipError } = await db.from("subject_branch")
+		.select("subject_id")
+		.eq("subject_id", alias.subject.id)
+		.eq("branch_id", branchId)
+		.limit(1);
+	  if (membershipError) throw new HttpError(500, "Could not verify the selected subject.");
+	  if (!membership?.length && alias.subject.branch_id !== branchId) {
+		throw new HttpError(400, "The selected subject is not taught in this branch.");
+	  }
 	}
 	const selectedSchemeYear = String(scheme.year_start ?? "").match(/\b(19|20|21)\d{2}\b/)?.[0]
 	  ?? scheme.name.match(/\b(19|20|21)\d{2}\b/)?.[0];
@@ -515,7 +580,9 @@ Deno.serve(async (req) => {
 	}
 	if (duplicateMetadataError) throw new HttpError(500, "Could not check for duplicate papers.");
 	let duplicateSubmissionRequest = db.from("student_paper_contribution").select("id")
-	  .eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+	  .eq("branch_id", branchId).eq("semester", selectedSemester);
+	if (schemeId) duplicateSubmissionRequest = duplicateSubmissionRequest.eq("scheme_id", schemeId);
+	duplicateSubmissionRequest = duplicateSubmissionRequest
 	  .eq("year", examYear).ilike("session", normalizedSession).ilike("exam_variant", examVariant).in("status", ["accepted", "pending"]);
 	duplicateSubmissionRequest = aliasId
 	  ? duplicateSubmissionRequest.eq("subject_alias_id", aliasId)

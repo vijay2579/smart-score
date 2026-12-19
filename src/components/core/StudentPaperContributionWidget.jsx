@@ -7,7 +7,6 @@ import {
   useGetContributionProgramsQuery,
   useGetContributionSemestersQuery,
   useGetContributionSubjectsQuery,
-  useGetContributionSchemesQuery,
   useGetContributionUniversitiesQuery,
   useGetPaperContributionSettingsQuery,
 } from "../../store/contentApi";
@@ -16,7 +15,7 @@ import SearchableSelect from "./SearchableSelect";
 import "../../styles/core/StudentPaperContribution.scss";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const EMPTY_SELECTION = { universityId: "", programId: "", branchId: "", semester: "", subjectId: "", schemeId: "" };
+const EMPTY_SELECTION = { universityId: "", programId: "", branchId: "", semester: "", subjectId: "" };
 
 function UploadIcon({ className = "" }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" /></svg>;
@@ -49,25 +48,29 @@ export default function StudentPaperContributionWidget() {
 	{ branchId: selection.branchId, programId: selection.programId, semesterYear: selection.semester },
 	{ skip: !open || !selection.branchId || !selection.programId || !selection.semester },
   );
-  const { currentData: schemeData, isError: schemesError } = useGetContributionSchemesQuery(selection.programId, { skip: !open || !selection.programId });
   const programs = useMemo(() => programData ?? [], [programData]);
   const branches = useMemo(() => branchData ?? [], [branchData]);
   const semesters = useMemo(() => semesterData ?? [], [semesterData]);
   const subjects = useMemo(() => subjectData ?? [], [subjectData]);
-  const schemes = useMemo(() => schemeData ?? [], [schemeData]);
   const isCustomSubject = selection.subjectId === "__custom__";
   const selectedSubject = useMemo(() => subjects.find((subject) => subject.id === selection.subjectId), [subjects, selection.subjectId]);
   const yearSemesters = [Number(selection.semester) * 2 - 1, Number(selection.semester) * 2].filter((semester) => semester <= 10);
   const profileSemester = Number(profile?.current_sem);
-  const matchingAliases = selectedSubject?.subject_alias?.filter((alias) =>
-    alias.scheme?.id === selection.schemeId && yearSemesters.includes(Number(alias.semester))) ?? [];
+  // The scheme is no longer chosen here: the server reads it from the
+  // subject code printed on the paper. Prefer the newest active scheme
+  // (2025, then 2022) when listing papers and picking the alias.
+  const schemeYear = (alias) => Number(String(alias?.scheme?.year_start ?? alias?.scheme?.name ?? "").match(/\d{4}/)?.[0] ?? 0);
+  const matchingAliases = (selectedSubject?.subject_alias ?? [])
+    .filter((alias) => alias.scheme && schemeYear(alias) >= 2021 && yearSemesters.includes(Number(alias.semester)))
+    .sort((a, b) => Number(Boolean(b.scheme?.is_active)) - Number(Boolean(a.scheme?.is_active)) || schemeYear(b) - schemeYear(a));
   const selectedSemester = matchingAliases.some((alias) => Number(alias.semester) === profileSemester)
     ? profileSemester
     : Number(matchingAliases[0]?.semester) || (yearSemesters.includes(profileSemester) ? profileSemester : yearSemesters[0]);
   const selectedAlias = matchingAliases.find((alias) => Number(alias.semester) === selectedSemester);
   const selectedSubjectName = isCustomSubject ? "" : selectedSubject?.full_name || selectedSubject?.canonical_name || "";
-  const customPaperContext = selection.subjectId && selection.schemeId && selectedSemester && selectedSubjectName && !selectedAlias
-    ? { branchId: selection.branchId, schemeId: selection.schemeId, semester: selectedSemester, customSubjectName: selectedSubjectName }
+  const fallbackSchemeId = matchingAliases[0]?.scheme?.id ?? "";
+  const customPaperContext = selection.subjectId && fallbackSchemeId && selectedSemester && selectedSubjectName && !selectedAlias
+    ? { branchId: selection.branchId, schemeId: fallbackSchemeId, semester: selectedSemester, customSubjectName: selectedSubjectName }
     : null;
   const hasAvailablePaperContext = Boolean(selectedAlias?.id || customPaperContext);
   const subjectDisplayValue = isCustomSubject ? "Other (not listed)" : selectedSubject?.full_name || selectedSubject?.canonical_name || "";
@@ -106,7 +109,7 @@ export default function StudentPaperContributionWidget() {
 	  const preferred = programs.find((program) => /\bBE\b|B\.E\./i.test(`${program.code ?? ""} ${program.name ?? ""}`));
 	  const desired = own ?? preferred ?? programs[0];
 	  if (current.programId === desired.id) return current;
-	  return { ...current, programId: desired.id, branchId: "", semester: "", subjectId: "", schemeId: "" };
+    return { ...current, programId: desired.id, branchId: "", semester: "", subjectId: "" };
 	});
 	}, [programs, profile?.program_id]);
 
@@ -114,7 +117,7 @@ export default function StudentPaperContributionWidget() {
 	if (!branches.length) return;
 	setSelection((current) => current.branchId && branches.some((branch) => branch.id === current.branchId)
 	  ? current
-	  : { ...current, branchId: "", semester: "", subjectId: "", schemeId: "" });
+    : { ...current, branchId: "", semester: "", subjectId: "" });
   }, [branches]);
 
   useEffect(() => {
@@ -128,7 +131,7 @@ export default function StudentPaperContributionWidget() {
 	if (!subjects.length) return;
 	setSelection((current) => current.subjectId === "__custom__" || (current.subjectId && subjects.some((subject) => subject.id === current.subjectId))
 	  ? current
-	  : { ...current, subjectId: "", schemeId: "" });
+    : { ...current, subjectId: "" });
   }, [subjects]);
 
   useEffect(() => {
@@ -142,12 +145,11 @@ export default function StudentPaperContributionWidget() {
 
   function updateSelection(key, value) {
 	const clear = {
-	  universityId: ["programId", "branchId", "semester", "subjectId", "schemeId"],
-	  programId: ["branchId", "semester", "subjectId", "schemeId"],
-	  branchId: ["semester", "subjectId", "schemeId"],
-	  semester: ["subjectId", "schemeId"],
-	  subjectId: ["schemeId"],
-	}[key] ?? [];
+    universityId: ["programId", "branchId", "semester", "subjectId"],
+    programId: ["branchId", "semester", "subjectId"],
+    branchId: ["semester", "subjectId"],
+    semester: ["subjectId"],
+  }[key] ?? [];
 	setSelection((current) => {
 		const next = { ...current, [key]: value };
 		clear.forEach((name) => { next[name] = ""; });
@@ -168,9 +170,8 @@ export default function StudentPaperContributionWidget() {
 	  setUploadState({ status: "error", message: "PDF files must be between 1 byte and 25 MB.", file: null, requestId: "" });
 	  return;
 	}
-	const selectedSchemeId = selection.schemeId;
-	if ((!isCustomSubject && !selectedSubjectName) || !selectedSchemeId || !selectedSemester) {
-	  setUploadState({ status: "error", message: "Choose a subject, year, and scheme before selecting a paper.", file: null, requestId: "" });
+    if ((!isCustomSubject && !selectedSubjectName) || !selectedSemester) {
+      setUploadState({ status: "error", message: "Choose a year and subject before selecting a paper.", file: null, requestId: "" });
 	  return;
 	}
 
@@ -178,8 +179,8 @@ export default function StudentPaperContributionWidget() {
 	setUploadState({ status: "processing", message: "Checking whether this paper is already available…", file, requestId });
 	try {
 	  const result = await contribute({
-		file, subjectAliasId: selectedAlias?.id ?? "__custom__",
-		branchId: selection.branchId, schemeId: selectedSchemeId, semester: selectedSemester,
+      file, subjectAliasId: selectedAlias?.id ?? "__custom__",
+      branchId: selection.branchId, semester: selectedSemester,
 		customSubjectName: selectedAlias ? "" : selectedSubjectName, requestId,
 	  }).unwrap();
 	  if (result.status === "duplicate") {
@@ -201,13 +202,12 @@ export default function StudentPaperContributionWidget() {
   }
 
   async function retryUpload() {
-	const selectedSchemeId = selection.schemeId;
-	if (!uploadState.file || (!isCustomSubject && !selectedSubjectName) || !selectedSchemeId || !selectedSemester) return;
+    if (!uploadState.file || (!isCustomSubject && !selectedSubjectName) || !selectedSemester) return;
 	setUploadState((current) => ({ ...current, status: "processing", message: "Checking whether this paper is already available…" }));
 	try {
 	  const result = await contribute({
-		file: uploadState.file, subjectAliasId: selectedAlias?.id ?? "__custom__",
-		branchId: selection.branchId, schemeId: selectedSchemeId, semester: selectedSemester,
+      file: uploadState.file, subjectAliasId: selectedAlias?.id ?? "__custom__",
+      branchId: selection.branchId, semester: selectedSemester,
 		customSubjectName: selectedAlias ? "" : selectedSubjectName, requestId: uploadState.requestId,
 	  }).unwrap();
 	  const acceptedMessage = result.replay
@@ -254,11 +254,11 @@ export default function StudentPaperContributionWidget() {
 			  <div className="student-contribution__icon"><UploadIcon /></div>
 			  <span className="student-contribution__eyebrow">Contribute to the paper archive</span>
 			  <h2 id="student-contribution-title">Upload a question paper</h2>
-			  <p>Select the academic details and a PDF. If the selected subject is not linked to that scheme, an admin will review it before it can be approved for processing.</p>
+    <p>Select the academic details and a PDF. The scheme is read from the subject code printed on the paper (2022 and 2025 schemes are accepted). Papers that need a closer look are reviewed by an admin before credits are added.</p>
 			  <p className="student-contribution__reward">Earn {settings.creditsPerPaper} credit{settings.creditsPerPaper === 1 ? "" : "s"} when your paper is accepted. Papers needing admin review earn credits after approval.</p>
 			</div>
 			<div className="student-contribution__body">
-			  {(universitiesError || programsError || branchesError || semestersError || subjectsError || schemesError) && <p className="student-contribution__error" role="alert">Couldn’t load the academic catalog. Please close and reopen this form, or try again later.</p>}
+    {(universitiesError || programsError || branchesError || semestersError || subjectsError) && <p className="student-contribution__error" role="alert">Couldn’t load the academic catalog. Please close and reopen this form, or try again later.</p>}
 			  <div className="student-contribution__fields">
 				<label>University<select value={selection.universityId} onChange={(event) => updateSelection("universityId", event.target.value)}><option value="">Select university</option>{universities.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
 				<label>Program<select value={selection.programId} onChange={(event) => updateSelection("programId", event.target.value)} disabled={!selection.universityId}><option value="">Select program</option>{programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -278,21 +278,20 @@ export default function StudentPaperContributionWidget() {
 					emptyListMessage="No matching subjects. Choose Other (not listed) to enter it."
 					menuClassName="student-contribution__search-menu"
 				/></label>
-				<label>Scheme<select value={selection.schemeId} onChange={(event) => updateSelection("schemeId", event.target.value)} disabled={!selection.subjectId}><option value="">Select scheme</option>{schemes.map((scheme) => <option key={scheme.id} value={scheme.id}>{scheme.name}</option>)}</select></label>
 			  </div>
 			  {hasAvailablePaperContext && (
 				<div className="student-contribution__available">
-				  <strong>Available papers for {selectedSubjectName} and selected scheme</strong>
+          <strong>Available papers for {selectedSubjectName}</strong>
 				  {papersLoading ? <p>Loading available papers…</p> : papersError ? <p className="student-contribution__error">Couldn’t load available papers. Please try changing the selection.</p> : availablePapers.length ? (
 					<ul>{availablePapers.slice(0, 6).map((paper) => <li key={paper.id}>{paper.year} {paper.session} {paper.exam_variant ? `· ${paper.exam_variant}` : ""}</li>)}</ul>
 				  ) : <p>No papers are available for this selection yet. You can upload the first one.</p>}
 				</div>
 			  )}
 			  <div className="student-contribution__file-row">
-				<label className={`student-contribution__file-button ${((!isCustomSubject && !selectedSubjectName) || !selection.schemeId || !selectedSemester || isLoading) ? "is-disabled" : ""}`}>
+        <label className={`student-contribution__file-button ${((!isCustomSubject && !selectedSubjectName) || !selectedSemester || isLoading) ? "is-disabled" : ""}`}>
 				  {isLoading ? <Spinner /> : <UploadIcon />}
 				  <span>{uploadState.file ? "Choose a different PDF" : "Choose PDF to upload"}</span>
-				  <input type="file" accept="application/pdf,.pdf" onChange={handleFileChange} disabled={(!isCustomSubject && !selectedSubjectName) || !selection.schemeId || !selectedSemester || isLoading} />
+          <input type="file" accept="application/pdf,.pdf" onChange={handleFileChange} disabled={(!isCustomSubject && !selectedSubjectName) || !selectedSemester || isLoading} />
 				</label>
 				<small>PDF only · Up to 25 MB · Processing starts automatically</small>
 			  </div>

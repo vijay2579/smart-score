@@ -152,7 +152,9 @@ export function buildContributionEndpoints(builder) {
 		formData.set("file", file);
 		formData.set("subjectAliasId", subjectAliasId);
 		formData.set("branchId", branchId);
-		formData.set("schemeId", schemeId);
+		// The scheme is derived from the paper's subject code; an explicit
+		// scheme id is only sent by older callers.
+		if (schemeId) formData.set("schemeId", schemeId);
 		formData.set("semester", String(semester));
 		if (customSubjectName) formData.set("customSubjectName", customSubjectName);
 		formData.set("requestId", requestId);
