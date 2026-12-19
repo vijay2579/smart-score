@@ -58,6 +58,7 @@
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveHeaderModels } from "../_shared/ai-auto.ts";
 
 // Structured log line for Supabase function logs.
 function log(msg: unknown) {
@@ -480,6 +481,11 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 // across both functions.
 // Default only; Admin > AI models (headerRead) overrides it per request.
 let GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+// Tried in order across retries (Auto mode: cheap first, then Gemini 4).
+let GEMINI_MODELS: string[] = [GEMINI_MODEL];
+function modelForAttempt(attempt: number): string {
+  return GEMINI_MODELS[Math.min(Math.max(attempt - 1, 0), GEMINI_MODELS.length - 1)] ?? GEMINI_MODEL;
+}
 
 // Opt-in auto-bootstrap toggle — see risk notes above.
 const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true";
@@ -1873,6 +1879,7 @@ Rules:
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
   if (!GEMINI_API_KEY) throw new Error("Metadata extraction service is not configured.");
+  GEMINI_MODEL = modelForAttempt(attempt);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
   const controller = new AbortController();
@@ -2576,7 +2583,10 @@ Deno.serve(async (req) => {
     { global: { fetch: supabaseFetch } }
   );
   try {
-    GEMINI_MODEL = (await loadAiSettings(supabase)).headerRead.model;
+    const header = resolveHeaderModels(await loadAiSettings(supabase));
+    GEMINI_MODELS = header.models;
+    GEMINI_MODEL = header.models[0];
+    console.log(`[ai-settings] header read models (${header.mode}): ${header.models.join(" -> ")}`);
   } catch (err) {
     console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
   }

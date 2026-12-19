@@ -30,6 +30,7 @@ import {
 } from "../_shared/paper-metadata.ts";
 import * as paperMetadata from "../_shared/paper-metadata.ts";
 import { loadAiSettings } from "../_shared/ai-settings.ts";
+import { resolveHeaderModels } from "../_shared/ai-auto.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -605,7 +606,9 @@ Deno.serve(async (req) => {
     const service = createClient(supabaseUrl, serviceKey);
     await requireAdmin(supabaseUrl, anonKey, req, service);
     try {
-      paperMetadata.setPaperMetadataModel((await loadAiSettings(service)).headerRead.model);
+      const header = resolveHeaderModels(await loadAiSettings(service));
+      paperMetadata.setPaperMetadataModel(header.models);
+      console.log(`[ai-settings] header read models (${header.mode}): ${header.models.join(" -> ")}`);
     } catch (err) {
       console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
     }

@@ -14,8 +14,16 @@ export { normalizeSubjectCode, parseSemester };
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 let GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
-export function setPaperMetadataModel(model: string): void {
-  if (model) GEMINI_MODEL = model;
+let GEMINI_MODELS: string[] = [GEMINI_MODEL];
+export function setPaperMetadataModel(models: string | string[]): void {
+  const list = (Array.isArray(models) ? models : [models]).filter(Boolean);
+  if (list.length) {
+    GEMINI_MODELS = list;
+    GEMINI_MODEL = list[0];
+  }
+}
+function modelForAttempt(attempt: number): string {
+  return GEMINI_MODELS[Math.min(Math.max(attempt - 1, 0), GEMINI_MODELS.length - 1)] ?? GEMINI_MODEL;
 }
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
@@ -356,6 +364,7 @@ async function extractMetadataAttempt(pdfBase64: string, attempt: number, deadli
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw httpError(503, "Gemini metadata extraction timed out; try again later");
   if (!GEMINI_API_KEY) throw httpError(500, "Metadata extraction service is not configured");
+  GEMINI_MODEL = modelForAttempt(attempt);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
   let resp: Response;

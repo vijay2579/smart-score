@@ -1,4 +1,5 @@
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveReportModel } from "../_shared/ai-auto.ts";
 // Deploy: supabase functions deploy compare-question-paper
 // Secrets: GEMINI_API_KEY (shared with other AI Edge Functions), optional GEMINI_COMPARISON_MODEL
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
@@ -14,9 +15,10 @@ let GEMINI_MODEL = Deno.env.get("GEMINI_COMPARISON_MODEL") || "gemini-4-carbon";
 let GEMINI_THINKING_LEVEL = "";
 const loadAiFeatureSetting = async (db: any) => {
   const ai = await loadAiSettings(db);
-  const chosen = ai.questionComparison;
+  const chosen = resolveReportModel(ai, "questionComparison");
   GEMINI_MODEL = chosen.model;
   GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+  console.log(`[ai-settings] questionComparison: ${chosen.mode} -> ${GEMINI_MODEL}`);
 };
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_PAGES = 8;

@@ -24,7 +24,7 @@ function json(body: unknown, status = 200) {
 
 const FEATURE_KEYS = Object.keys(AI_SETTINGS_DEFAULTS) as AiSettingsKey[];
 
-async function loadStored(db: any): Promise<Record<string, unknown>> {
+async function loadStored(db: any): Promise<Record<string, any>> {
   const { data, error } = await db.from("ai_model_settings").select("key, value, updated_at").limit(50);
   if (error) throw new Error(error.message);
   const out: Record<string, any> = {};

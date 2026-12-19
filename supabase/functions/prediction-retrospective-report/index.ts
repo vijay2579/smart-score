@@ -1,4 +1,5 @@
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveReportModel } from "../_shared/ai-auto.ts";
 // AI-enhanced Prediction Analysis: runs Gemini once per subject +
 // scheme filter + latest paper to judge how much of the latest exam
 // a student could have prepared for using only pre-exam Smart Score data.
@@ -18,9 +19,10 @@ let GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 let GEMINI_THINKING_LEVEL = "";
 const loadAiFeatureSetting = async (db: any) => {
   const ai = await loadAiSettings(db);
-  const chosen = ai.predictionReport;
+  const chosen = resolveReportModel(ai, "predictionReport");
   GEMINI_MODEL = chosen.model;
   GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+  console.log(`[ai-settings] predictionReport: ${chosen.mode} -> ${GEMINI_MODEL}`);
 };
 const GENERATING_STALE_MS = 3 * 60 * 1000;
 

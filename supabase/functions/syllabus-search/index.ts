@@ -1,4 +1,5 @@
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveReportModel } from "../_shared/ai-auto.ts";
 // Three-step syllabus search:
 //   1. Gemini extracts topics + keywords from the student's paste
 //      (open-ended — no catalog in the prompt).
@@ -22,9 +23,10 @@ let GEMINI_MODEL = Deno.env.get("GEMINI_SYLLABUS_REPORT_MODEL") || "gemini-4-car
 let GEMINI_THINKING_LEVEL = "";
 const loadAiFeatureSetting = async (db: any) => {
   const ai = await loadAiSettings(db);
-  const chosen = ai.syllabusReport;
+  const chosen = resolveReportModel(ai, "syllabusReport");
   GEMINI_MODEL = chosen.model;
   GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+  console.log(`[ai-settings] syllabusReport: ${chosen.mode} -> ${GEMINI_MODEL}`);
 };
 const MAX_TEXT_CHARS = 8_000;
 const MAX_EXTRACTED_TERMS = 40;

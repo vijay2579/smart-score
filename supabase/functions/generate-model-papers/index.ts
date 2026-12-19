@@ -1,4 +1,5 @@
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveReportModel } from "../_shared/ai-auto.ts";
 // Builds one cached "Predicted Exam Paper" per subject: the top 40
 // unique repeat questions (same ranking as Top Questions), optionally
 // curated by Gemini for semantic diversity. Stored in
@@ -19,9 +20,10 @@ let GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 let GEMINI_THINKING_LEVEL = "";
 const loadAiFeatureSetting = async (db: any) => {
   const ai = await loadAiSettings(db);
-  const chosen = ai.modelQuestionPaper;
+  const chosen = resolveReportModel(ai, "modelQuestionPaper");
   GEMINI_MODEL = chosen.model;
   GEMINI_THINKING_LEVEL = chosen.thinkingLevel;
+  console.log(`[ai-settings] modelQuestionPaper: ${chosen.mode} -> ${GEMINI_MODEL}`);
 };
 const PAPER_NUMBERS = [1];
 const GENERATING_STALE_MS = 3 * 60 * 1000;

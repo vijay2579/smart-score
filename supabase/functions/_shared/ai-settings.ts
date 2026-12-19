@@ -50,6 +50,8 @@ export const AI_MODELS: AiModelInfo[] = [
 export const AI_MODEL_IDS = AI_MODELS.map((m) => m.id) as string[];
 
 export type QuestionExtractionSettings = {
+    /** "auto" = the server picks models from measured history; "manual" = use the values below. */
+    mode: "auto" | "manual";
     primaryModel: string;
     fallbackModel: string;
     primaryThinkingLevel: string;
@@ -70,20 +72,22 @@ export type QuestionExtractionSettings = {
     helperModel: string;
     recitationRecoveryModel: string;
 };
+export type ReportSettings = { mode: "auto" | "manual"; model: string; thinkingLevel: string };
 export type AiSettings = {
-  headerRead: { model: string };
+  headerRead: { mode: "auto" | "manual"; model: string };
   questionExtraction: QuestionExtractionSettings;
-  questionComparison: { model: string; thinkingLevel: string };
-  syllabusReport: { model: string; thinkingLevel: string };
-  predictionReport: { model: string; thinkingLevel: string };
-  modelQuestionPaper: { model: string; thinkingLevel: string };
+  questionComparison: ReportSettings;
+  syllabusReport: ReportSettings;
+  predictionReport: ReportSettings;
+  modelQuestionPaper: ReportSettings;
 };
 
 export type AiSettingsKey = keyof AiSettings;
 
 export const AI_SETTINGS_DEFAULTS: AiSettings = {
-  headerRead: { model: "gemini-4-hydrogen" },
+  headerRead: { mode: "auto", model: "gemini-4-hydrogen" },
   questionExtraction: {
+    mode: "auto",
     primaryModel: "gemini-4-hydrogen",
     fallbackModel: "gemini-4-neon",
     primaryThinkingLevel: "low",
@@ -101,10 +105,10 @@ export const AI_SETTINGS_DEFAULTS: AiSettings = {
     helperModel: "gemini-4-hydrogen",
     recitationRecoveryModel: "gemini-2.5-flash",
   },
-  questionComparison: { model: "gemini-4-carbon", thinkingLevel: "" },
-  syllabusReport: { model: "gemini-4-carbon", thinkingLevel: "" },
-  predictionReport: { model: "gemini-2.5-flash", thinkingLevel: "" },
-  modelQuestionPaper: { model: "gemini-2.5-flash", thinkingLevel: "" },
+  questionComparison: { mode: "auto", model: "gemini-4-carbon", thinkingLevel: "" },
+  syllabusReport: { mode: "auto", model: "gemini-4-carbon", thinkingLevel: "" },
+  predictionReport: { mode: "auto", model: "gemini-2.5-flash", thinkingLevel: "" },
+  modelQuestionPaper: { mode: "auto", model: "gemini-2.5-flash", thinkingLevel: "" },
 };
 
 export const AI_SETTINGS_LABELS: Record<AiSettingsKey, { title: string; description: string; usedBy: string }> = {
@@ -143,6 +147,10 @@ function pickNumber(v: unknown, fallback: number, min: number, max: number): num
   return Math.min(max, Math.max(min, n));
 }
 
+function pickMode(v: unknown, fallback: "auto" | "manual"): "auto" | "manual" {
+  return v === "auto" || v === "manual" ? v : fallback;
+}
+
 function pickString(v: unknown, fallback: string, maxLength = 2000): string {
   return typeof v === "string" && v.trim() ? v.slice(0, maxLength) : fallback;
 }
@@ -153,13 +161,14 @@ export function sanitizeAiSetting<K extends AiSettingsKey>(key: K, raw: unknown)
   const v = isPlainObject(raw) ? raw : {};
   switch (key) {
     case "headerRead":
-      const header = d as { model: string };
-      return { model: pickModel(v.model, header.model) } as AiSettings[K];
+      const header = d as { mode: "auto" | "manual"; model: string };
+      return { mode: pickMode(v.mode, header.mode), model: pickModel(v.model, header.model) } as AiSettings[K];
     case "questionExtraction": {
       const e = d as QuestionExtractionSettings;
       const primaryModel = pickModel(v.primaryModel, e.primaryModel);
       const fallbackModel = pickModel(v.fallbackModel, e.fallbackModel);
       return {
+        mode: pickMode(v.mode, e.mode),
         primaryModel,
         fallbackModel,
         primaryThinkingLevel: pickThinking(v.primaryThinkingLevel, primaryModel, e.primaryThinkingLevel),
@@ -179,9 +188,13 @@ export function sanitizeAiSetting<K extends AiSettingsKey>(key: K, raw: unknown)
       } as AiSettings[K];
     }
     default: {
-      const report = d as { model: string; thinkingLevel: string };
+      const report = d as ReportSettings;
       const model = pickModel(v.model, report.model);
-      return { model, thinkingLevel: pickThinking(v.thinkingLevel, model, report.thinkingLevel) } as AiSettings[K];
+      return {
+        mode: pickMode(v.mode, report.mode),
+        model,
+        thinkingLevel: pickThinking(v.thinkingLevel, model, report.thinkingLevel),
+      } as AiSettings[K];
     }
   }
 }

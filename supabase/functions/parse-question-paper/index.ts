@@ -18,6 +18,7 @@ import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 import { AI_SETTINGS_DEFAULTS, loadAiSettings, type AiSettings, type QuestionExtractionSettings } from "../_shared/ai-settings.ts";
+import { decideExtractionPlan, summarizeHistory, type ExtractionOutcome, type ExtractionPlan, type SubjectHistory } from "../_shared/ai-auto.ts";
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
@@ -384,7 +385,12 @@ function summarizeUsage(usage: UsageCollector) {
   return { inputTokens, outputTokens, estimatedCost: Number(estimatedCost.toFixed(6)), byModel };
 }
 async function recordExtractionUsage(
-  supabase: any, paperId: string, usage: UsageCollector, extra: { questionCount: number | null; processingMs: number; modelUsed: string },
+  supabase: any, paperId: string, usage: UsageCollector, extra: {
+    questionCount: number | null;
+    processingMs: number;
+    modelUsed: string;
+    decision?: Record<string, unknown> | null;
+  },
 ): Promise<void> {
   if (usage.size === 0) return;
   const summary = summarizeUsage(usage);
@@ -392,7 +398,7 @@ async function recordExtractionUsage(
     question_paper_id: paperId,
     provider: "google",
     model_name: extra.modelUsed,
-    raw_response: { by_model: summary.byModel },
+    raw_response: { by_model: summary.byModel, ...(extra.decision ? { decision: extra.decision } : {}) },
     extracted_question_count: extra.questionCount,
     processing_time_ms: Math.round(extra.processingMs),
     input_tokens: summary.inputTokens,
@@ -2080,6 +2086,40 @@ const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 // Typical words-per-question for this subject from papers that were already
 // processed (by the stronger model). Null when there is not enough history.
+async function countPdfPages(pdfBytes: Uint8Array): Promise<number> {
+  try {
+    const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false, ignoreEncryption: true });
+    return doc.getPageCount();
+  } catch {
+    return 0;
+  }
+}
+
+// Recent cheap-first outcomes for this subject, so Auto mode can learn from them.
+async function loadSubjectHistory(supabase: any, aliasId: string, currentPaperId: string): Promise<SubjectHistory> {
+  try {
+    const { data: papers } = await supabase
+      .from("question_paper")
+      .select("id")
+      .eq("subject_alias_id", aliasId)
+      .neq("id", currentPaperId)
+      .order("updated_at", { ascending: false })
+      .limit(30);
+    const ids = (papers ?? []).map((p: any) => p.id);
+    if (ids.length === 0) return summarizeHistory([]);
+    const { data: rows } = await supabase
+      .from("ai_extraction_result")
+      .select("question_paper_id, raw_response, created_at")
+      .in("question_paper_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(80);
+    return summarizeHistory(rows ?? []);
+  } catch (err) {
+    log(`WARNING: could not load subject history: ${(err as Error).message}`);
+    return summarizeHistory([]);
+  }
+}
+
 async function loadSubjectTextBaseline(supabase: any, aliasId: string, currentPaperId: string): Promise<number | null> {
   try {
     const { data: papers } = await supabase
@@ -2723,12 +2763,36 @@ async function processQuestionPaper(
 
   const ai = await loadAiSettings(supabase);
   const qcfg = ai.questionExtraction;
-  const models = extractionModelsFrom(ai);
-  const escalateModels: ExtractionModels = { ...models, primary: qcfg.escalateModel, fallback: models.fallback };
-  const subjectKeywords = qcfg.alwaysPrimarySubjects.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
   const subjectText = `${subject?.full_name ?? ""} ${subject?.canonical_name ?? ""}`.toLowerCase();
-  const useCheapFirst = qcfg.cheapFirstEnabled && !subjectKeywords.some((k) => subjectText.includes(k));
-  log(`AI settings: primary=${models.primary} fallback=${models.fallback} helper=${models.helper} cheapFirst=${useCheapFirst} cheap=${qcfg.cheapModel} escalate=${qcfg.escalateModel}`);
+  const pageCount = await countPdfPages(pdfBytes);
+  let plan: ExtractionPlan;
+  if (qcfg.mode === "auto") {
+    const history = await loadSubjectHistory(supabase, alias.id, paper_id);
+    plan = decideExtractionPlan({ subjectText, pageCount, history, settings: qcfg });
+    log(`Auto plan: cheapFirst=${plan.cheapFirst} pages=${pageCount} history=${JSON.stringify(history)} — ${plan.reason}`);
+  } else {
+    const keywords = qcfg.alwaysPrimarySubjects.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
+    plan = {
+      cheapFirst: qcfg.cheapFirstEnabled && !keywords.some((k) => subjectText.includes(k)),
+      cheapModel: qcfg.cheapModel,
+      primaryModel: qcfg.primaryModel,
+      fallbackModel: qcfg.fallbackModel,
+      escalateModel: qcfg.escalateModel,
+      helperModel: qcfg.helperModel,
+      thinking: qcfg.primaryThinkingLevel,
+      recitation: qcfg.recitationRecoveryModel,
+      reason: "manual settings",
+    };
+    log(`Manual plan: ${JSON.stringify(plan)}`);
+  }
+  const q = qcfg.mode === "auto"
+    ? { ...qcfg, cheapFirstEnabled: plan.cheapFirst, cheapModel: plan.cheapModel, escalateModel: plan.escalateModel }
+    : qcfg;
+  const models: ExtractionModels = { primary: plan.primaryModel, fallback: plan.fallbackModel, thinking: plan.thinking, helper: plan.helperModel, recitation: plan.recitation };
+  const escalateModels: ExtractionModels = { ...models, primary: plan.escalateModel };
+  const useCheapFirst = plan.cheapFirst;
+  let outcome: ExtractionOutcome = "primary";
+  log(`Plan: primary=${models.primary} fallback=${models.fallback} helper=${models.helper} cheapFirst=${useCheapFirst} cheap=${plan.cheapModel} escalate=${plan.escalateModel}`);
   const promptParams = { univ, subject, paper, alias, topicContext };
   let escalated = false;
   let escalationSkippedReason = "";
@@ -2740,9 +2804,9 @@ async function processQuestionPaper(
     useCheapFirst ? { ...models, primary: qcfg.cheapModel, fallback: models.primary } : models,
   );
   if (useCheapFirst) {
-    const baseline = qcfg.escalateOnShortVsHistory ? await loadSubjectTextBaseline(supabase, alias.id, paper_id) : null;
+    const baseline = q.escalateOnShortVsHistory ? await loadSubjectTextBaseline(supabase, alias.id, paper_id) : null;
     if (baseline) log(`Cheap-first: subject baseline ~${Math.round(baseline)} words/question`);
-    const gate = assessExtractionQuality(extraction, baseline, qcfg);
+    const gate = assessExtractionQuality(extraction, baseline, q);
     if (gate.escalate) {
       // Free-plan wall clock is 150s per request; the strong model runs ~2.5x
       // slower than the cheap one. Skip the re-read (and flag the paper)
@@ -2751,16 +2815,19 @@ async function processQuestionPaper(
       const estimatedStrongMs = elapsedCheap * 2.5;
       const remainingMs = ESCALATION_WALL_BUDGET_MS - elapsedCheap;
       if (estimatedStrongMs > remainingMs) {
-        log(`Cheap-first: ${qcfg.cheapModel} result has warnings (${gate.reason}) but skipping ${qcfg.escalateModel} re-read — ` +
+        outcome = "low-quality-skipped";
+        log(`Cheap-first: ${plan.cheapModel} result has warnings (${gate.reason}) but skipping ${qcfg.escalateModel} re-read — ` +
           `estimated ${Math.round(estimatedStrongMs / 1000)}s vs ${Math.round(remainingMs / 1000)}s left`);
         escalationSkippedReason = gate.reason;
       } else {
-        log(`Cheap-first: ${qcfg.cheapModel} result rejected (${gate.reason}) — re-extracting with ${qcfg.escalateModel}`);
+        log(`Cheap-first: ${plan.cheapModel} result rejected (${gate.reason}) — re-extracting with ${plan.escalateModel}`);
         escalated = true;
+        outcome = "escalated";
         extraction = await extractQuestionsFromPdfPages(usage, genAI, pdfBytes, promptParams, escalateModels);
       }
     } else {
-      log(`Cheap-first: ${qcfg.cheapModel} result accepted (${extraction.questions.length} questions)`);
+      outcome = "cheap-accepted";
+      log(`Cheap-first: ${plan.cheapModel} result accepted (${extraction.questions.length} questions)`);
     }
   } else if (qcfg.cheapFirstEnabled) {
     log(`Cheap-first skipped for text-heavy subject — using ${models.primary}`);
@@ -2840,6 +2907,16 @@ async function processQuestionPaper(
     questionCount: questions.length,
     processingMs: Date.now() - processingStartedAt,
     modelUsed,
+    decision: {
+      mode: qcfg.mode,
+      reason: plan.reason,
+      outcome,
+      usedCheap: useCheapFirst,
+      pageCount,
+      cheapModel: plan.cheapModel,
+      primaryModel: plan.primaryModel,
+      escalateModel: plan.escalateModel,
+    },
   });
 
   // ── STEP 7: Build payload for RPC ─────────────────────────
@@ -2938,8 +3015,8 @@ async function processQuestionPaper(
         storagePath: issueContext.storagePath,
         fileName: issueContext.fileName,
         reason: escalationSkippedReason,
-        cheapModel: qcfg.cheapModel,
-        escalateModel: qcfg.escalateModel,
+        cheapModel: plan.cheapModel,
+        escalateModel: plan.escalateModel,
         extractedCount: questions.length,
         folderSubjectName: issueContext.folderSubjectName,
         folderCanonicalName: issueContext.folderCanonicalName,

@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveHeaderModels } from "../_shared/ai-auto.ts";
 
 const BUCKET = "student-paper-contributions";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -8,6 +9,10 @@ const MAX_PDF_PAGES = 40;
 const MODEL_TIMEOUT_MS = 45_000;
 const MAX_MODEL_RESPONSE_BYTES = 64 * 1024;
 let MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+let MODELS: string[] = [MODEL];
+function modelForAttempt(attempt: number): string {
+	return MODELS[Math.min(Math.max(attempt, 0), MODELS.length - 1)] ?? MODEL;
+}
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -193,7 +198,7 @@ async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
 	try {
-	  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+	  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelForAttempt(attempt)}:generateContent`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
 		body: requestBody,
@@ -321,7 +326,9 @@ Deno.serve(async (req) => {
   const uploaderId = userData.user.id;
   const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   try {
-    MODEL = (await loadAiSettings(db)).headerRead.model;
+    const header = resolveHeaderModels(await loadAiSettings(db));
+    MODELS = header.models;
+    MODEL = header.models[0];
   } catch (err) {
     console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
   }

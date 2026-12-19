@@ -73,12 +73,64 @@ function Toggle({ label, hint, checked, onChange }) {
   );
 }
 
+const AUTO_PLAN = {
+  questionExtraction: "Short/calculation papers (≤5 pages): Gemini 3.1 Flash-Lite first, checked for missing 4b/5c, failed pages, short text and wording vs the subject's own papers; anything that fails is re-read with Gemini 4 Hydrogen. Long papers (6+ pages), handwritten/tables-heavy papers, writing/English subjects, or subjects where the cheap model was rejected in 2+ of its last 10 papers go straight to Gemini 4 Hydrogen. Model choice is saved with each paper's cost.",
+  headerRead: "Gemini 3.1 Flash-Lite first (headers are printed, short and cheap to read); if it fails, Gemini 4 Hydrogen reads the header.",
+  reports: "Gemini 4 Hydrogen with low thinking: best question quality at a fraction of the cost of Carbon/Neon.",
+};
+
+function ModeToggle({ value, onChange, manualLabel = "Manual" }) {
+  const options = [
+    { id: "auto", label: "Auto", hint: "SmartScore picks models" },
+    { id: "manual", label: manualLabel, hint: "Choose every setting" },
+  ];
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-md" role="radiogroup">
+      {options.map((o) => {
+        const active = (value || "auto") === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.id)}
+            className={`rounded-xl border p-3 text-left transition ${
+              active ? "border-indigo-400 bg-indigo-50 ring-1 ring-indigo-300" : "border-slate-200 bg-white hover:border-slate-300"
+            }`}
+          >
+            <span className="block text-[13px] font-semibold text-slate-900">{o.label}</span>
+            <span className="block text-[12px] text-slate-500">{o.hint}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function AutoNote({ children }) {
+  return (
+    <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 text-[13px] text-indigo-950">
+      <span className="font-semibold">Auto plan: </span>
+      {children}
+    </div>
+  );
+}
+
 function ReportFeatureCard({ featureKey, labels, value, models, onChange }) {
   const meta = labels[featureKey];
+  const auto = (value.mode || "auto") === "auto";
   return (
     <section className={CARD}>
-      <h2 className="text-[15px] font-semibold text-slate-900">{meta.title}</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[15px] font-semibold text-slate-900">{meta.title}</h2>
+        <span className={`${BADGE} ${auto ? BADGE_VARIANTS.green : BADGE_VARIANTS.neutral}`}>{auto ? "Auto" : "Manual"}</span>
+      </div>
       <p className="mt-1 text-[13px] text-slate-600">{meta.description}</p>
+      <ModeToggle value={value.mode} onChange={(mode) => onChange({ ...value, mode })} />
+      {auto ? (
+        <AutoNote>{featureKey === "headerRead" ? AUTO_PLAN.headerRead : AUTO_PLAN.reports}</AutoNote>
+      ) : (
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <ModelSelect
           label="Model"
@@ -92,6 +144,7 @@ function ReportFeatureCard({ featureKey, labels, value, models, onChange }) {
           onChange={(thinkingLevel) => onChange({ ...value, thinkingLevel })}
         />
       </div>
+      )}
       <p className="mt-2 text-[12px] text-slate-400">Used by: {meta.usedBy}</p>
     </section>
   );
@@ -101,11 +154,14 @@ function ExtractionCard({ labels, value, models, defaults, onChange }) {
   const meta = labels.questionExtraction;
   const set = (patch) => onChange({ ...value, ...patch });
   const expensive = value.primaryModel !== defaults.primaryModel || value.escalateModel !== defaults.escalateModel;
+  const auto = (value.mode || "auto") === "auto";
   return (
     <section className={CARD}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-[15px] font-semibold text-slate-900">{meta.title}</h2>
-        {value.cheapFirstEnabled ? (
+        {auto ? (
+          <span className={`${BADGE} ${BADGE_VARIANTS.green}`}>Auto</span>
+        ) : value.cheapFirstEnabled ? (
           <span className={`${BADGE} ${BADGE_VARIANTS.green}`}>Cheap-first on</span>
         ) : (
           <span className={`${BADGE} ${BADGE_VARIANTS.neutral}`}>Cheap-first off</span>
@@ -113,8 +169,17 @@ function ExtractionCard({ labels, value, models, defaults, onChange }) {
         {expensive && <span className={`${BADGE} ${BADGE_VARIANTS.amber}`}>Non-default models</span>}
       </div>
       <p className="mt-1 text-[13px] text-slate-600">{meta.description}</p>
+      <ModeToggle value={value.mode} onChange={(mode) => set({ mode })} manualLabel="Manual rules" />
+      {auto && (
+        <>
+          <AutoNote>{AUTO_PLAN.questionExtraction}</AutoNote>
+          <p className="mt-2 text-[12px] text-slate-500">
+            Switching to Manual fills the form below from the last Auto run. Saved prices per paper still apply to every model.
+          </p>
+        </>
+      )}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className={`mt-4 grid gap-3 sm:grid-cols-3 ${auto ? "hidden" : ""}`}>
         <ModelSelect label="Primary model" value={value.primaryModel} models={models} onChange={(primaryModel) => set({ primaryModel })} />
         <ModelSelect
           label="Fallback (primary fails or recitation block)"
@@ -125,6 +190,7 @@ function ExtractionCard({ labels, value, models, defaults, onChange }) {
         <ThinkingSelect label="Primary thinking level" value={value.primaryThinkingLevel} onChange={(primaryThinkingLevel) => set({ primaryThinkingLevel })} />
       </div>
 
+      <div className={`${auto ? "hidden" : ""}`}>
       <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
         <Toggle
           label="Try the cheap model first"
@@ -236,6 +302,7 @@ function ExtractionCard({ labels, value, models, defaults, onChange }) {
           onChange={(recitationRecoveryModel) => set({ recitationRecoveryModel })}
         />
       </div>
+      </div>
       <p className="mt-2 text-[12px] text-slate-400">Used by: {meta.usedBy}</p>
     </section>
   );
@@ -294,7 +361,7 @@ export default function AdminAiSettingsPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">AI models</h1>
           <p className="mt-1 text-[13px] text-slate-600">
-            Choose which Gemini model each feature uses, and when paper extraction falls back to a stronger model.
+            Auto (default) lets SmartScore pick the cheapest model that keeps quality; switch a feature to Manual to set models yourself.
             Gemini Helium is not offered: it gave no cost or quality benefit over Hydrogen in tests.
           </p>
         </div>
@@ -356,6 +423,15 @@ export default function AdminAiSettingsPage() {
               value={draft[key]}
               models={models}
               defaults={defaults[key]}
+              onChange={(v) => updateFeature(key, v)}
+            />
+          ) : key === "headerRead" && (draft[key].mode || "auto") === "auto" ? (
+            <ReportFeatureCard
+              key={key}
+              featureKey={key}
+              labels={labels}
+              value={draft[key]}
+              models={models}
               onChange={(v) => updateFeature(key, v)}
             />
           ) : (
