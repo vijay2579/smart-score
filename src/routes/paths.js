@@ -25,6 +25,7 @@ export const ROUTES = {
   adminSettings: "/admin/settings",
   adminFeedback: "/admin/feedback",
   adminPaperIssues: "/admin/paper-issues",
+  adminReprocessQueue: "/admin/reprocess-queue",
   adminPaperCoverage: "/admin/paper-coverage",
   adminImportPapers: "/admin/import-papers",
   adminPaperContributions: "/admin/paper-contributions",

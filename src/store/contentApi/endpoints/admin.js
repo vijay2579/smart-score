@@ -6,6 +6,8 @@ import {
   paperProcessingRowMatchesFilters,
   paperProcessingRowMatchesScheme,
   paperProcessingRowMatchesSubject,
+  classifyReprocessReason,
+  REPROCESS_STALE_MINUTES,
 } from "../../../utils/paperProcessingIssues";
 import {
   isMissingLinkedPaymentColumnError,
@@ -756,6 +758,62 @@ export function buildAdminEndpoints(builder) {
             totalCount: filtered.length,
           },
         };
+      },
+      providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    // Papers that stopped before question extraction finished: failed
+    // papers, plus pending/processing papers that have made no progress
+    // for REPROCESS_STALE_MINUTES. Each row can be sent through
+    // retry-paper-processing again ("Reprocess").
+    getAdminReprocessQueue: builder.query({
+      async queryFn() {
+        const staleBefore = new Date(Date.now() - REPROCESS_STALE_MINUTES * 60_000).toISOString();
+        const { data, error } = await supabase
+          .from("question_paper")
+          .select(`
+            id, year, session, file_name, storage_path, processing_status, processing_error,
+            total_questions, printed_subject_code, created_at, updated_at,
+            subject_alias:subject_alias_id (
+              full_name, code,
+              subject:subject_id ( id, canonical_name, full_name )
+            )
+          `)
+          .or(
+            `processing_status.eq.failed,and(processing_status.in.(pending,processing),updated_at.lt.${staleBefore})`,
+          )
+          .order("updated_at", { ascending: true })
+          .limit(1000);
+
+        if (error) return { error };
+
+        const rows = (data ?? []).map((paper) => {
+          const schemeMatch = String(paper.storage_path ?? "").match(/\/(\d{4}) Scheme\//);
+          const subject = paper.subject_alias?.subject;
+          return {
+            id: paper.id,
+            fileName: paper.file_name,
+            storagePath: paper.storage_path,
+            schemeYear: schemeMatch ? Number(schemeMatch[1]) : null,
+            subjectName: subject?.full_name ?? paper.subject_alias?.full_name ?? null,
+            canonicalName: subject?.canonical_name ?? null,
+            printedSubjectCode: paper.printed_subject_code ?? paper.subject_alias?.code ?? null,
+            year: paper.year,
+            session: paper.session,
+            totalQuestions: paper.total_questions,
+            processingStatus: paper.processing_status,
+            processingError: paper.processing_error ?? null,
+            reason: classifyReprocessReason({
+              processingStatus: paper.processing_status,
+              processingError: paper.processing_error,
+              totalQuestions: paper.total_questions,
+            }),
+            createdAt: paper.created_at,
+            updatedAt: paper.updated_at,
+          };
+        });
+
+        return { data: rows };
       },
       providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),

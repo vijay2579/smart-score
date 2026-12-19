@@ -448,3 +448,34 @@ export function paperProcessingRowMatchesDateRange(row, dateFrom, dateTo) {
   if (dateTo && when > new Date(dateTo).getTime()) return false;
   return true;
 }
+
+// ── Reprocess queue ─────────────────────────────────────────────
+// Papers that stopped before finishing (failed, or left pending/
+// processing with no progress for a while) and can be sent through
+// question extraction again from the admin "Reprocess queue" page.
+
+export const REPROCESS_REASON_OPTIONS = [
+  { value: "timeout", label: "Took too long" },
+  { value: "stuck", label: "Stopped midway" },
+  { value: "subject_missing", label: "Subject missing" },
+  { value: "failed", label: "Extraction failed" },
+];
+
+export const REPROCESS_REASON_LABELS = Object.fromEntries(
+  REPROCESS_REASON_OPTIONS.map((option) => [option.value, option.label]),
+);
+
+/** A paper counts as "not progressing" once it has sat pending/processing this long. */
+export const REPROCESS_STALE_MINUTES = 15;
+
+export function classifyReprocessReason({ processingStatus, processingError, totalQuestions } = {}) {
+  const text = String(processingError ?? "").toLowerCase();
+  if (/wall[- ]?clock|timeout|timed out|idle_timeout|resource|stopped before finishing|took too long/.test(text)) {
+    return "timeout";
+  }
+  if (/no subject|not configured|canonical_name|seed this subject/.test(text)) return "subject_missing";
+  if (/requeued|staging requeue/.test(text)) return "stuck";
+  if (processingStatus === "pending" || processingStatus === "processing") return "stuck";
+  if (totalQuestions === 0 && /partial/.test(text)) return "failed";
+  return "failed";
+}

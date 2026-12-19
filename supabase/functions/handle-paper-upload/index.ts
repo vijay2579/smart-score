@@ -481,6 +481,12 @@ const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash"
 
 // Opt-in auto-bootstrap toggle — see risk notes above.
 const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true";
+// Subjects are different from universities/programs/branches/schemes: every
+// VTU paper carries its own subject code + title, and the folder path gives
+// scheme + semester, so a missing subject can be created safely from the
+// upload itself instead of rejecting it with "subject_not_configured".
+// On by default; set AUTO_BOOTSTRAP_SUBJECTS=false to require seeded subjects.
+const AUTO_BOOTSTRAP_SUBJECTS = AUTO_BOOTSTRAP || Deno.env.get("AUTO_BOOTSTRAP_SUBJECTS") !== "false";
 
 // Default price applied to auto-created subjects (₹, matching your
 // stated ₹99/subject model). Override via env var if needed.
@@ -2162,7 +2168,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     if (folderIssue) {
       return rejectUpload(supabase, folderIssue);
     }
-  } else if (!AUTO_BOOTSTRAP) {
+  } else if (!AUTO_BOOTSTRAP_SUBJECTS) {
     throw new Error(
       `No subject with canonical_name='${canonicalName}' under branch_id=${branchId}. ` +
       `Seed this subject before uploading, or set AUTO_BOOTSTRAP_MISSING_METADATA=true.`

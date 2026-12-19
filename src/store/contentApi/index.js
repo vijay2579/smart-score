@@ -94,6 +94,7 @@ export const {
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
   useGetAdminPaperIssuesQuery,
+  useGetAdminReprocessQueueQuery,
   useGetAdminSchemeOptionsQuery,
   useFixQuestionPaperSchemeMutation,
   useResolvePaperIssueMutation,
