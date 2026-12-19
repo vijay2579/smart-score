@@ -16,6 +16,8 @@ import {
   REPROCESS_REASON_LABELS,
   REPROCESS_REASON_OPTIONS,
   REPROCESS_STALE_MINUTES,
+  formatPaperCost,
+  paperCostTitle,
 } from "../../utils/paperProcessingIssues";
 
 const REASON_BADGE = {
@@ -292,6 +294,7 @@ export default function AdminReprocessQueuePage() {
                   <th className="px-3 py-1.5">Scheme</th>
                   <th className="px-3 py-1.5">Reason</th>
                   <th className="px-3 py-1.5">Detail</th>
+                  <th className="px-3 py-1.5">AI cost</th>
                   <th className="px-3 py-1.5">Actions</th>
                 </tr>
               </thead>
@@ -318,6 +321,12 @@ export default function AdminReprocessQueuePage() {
                           {row.processingError || REASON_HINT[row.reason]}
                         </p>
                         <p className="text-[10px] text-slate-400">Last update {formatDateTimeOrDash(row.updatedAt)}</p>
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-3 py-2 text-[11px] text-slate-600"
+                        title={paperCostTitle(row.aiCost)}
+                      >
+                        {formatPaperCost(row.aiCost)}
                       </td>
                       <td className="px-3 py-2">
                         <AppButton

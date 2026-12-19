@@ -480,3 +480,20 @@ export function classifyReprocessReason({ processingStatus, processingError, tot
   if (totalQuestions === 0 && /partial/.test(text)) return "failed";
   return "failed";
 }
+
+// ── Per-paper AI cost ───────────────────────────────────────────
+// aiCost comes from loadPaperCosts() in the admin endpoints: the summed
+// Gemini spend (USD) for every extraction run of this paper.
+export const USD_TO_INR = 88;
+export function formatPaperCost(aiCost) {
+  if (!aiCost || !aiCost.usd) return "—";
+  const usd = aiCost.usd < 0.01 ? aiCost.usd.toFixed(4) : aiCost.usd.toFixed(2);
+  const inr = (aiCost.usd * USD_TO_INR).toFixed(usd.endsWith("0000") || aiCost.usd < 0.01 ? 2 : 1);
+  return `$${usd} (₹${inr})`;
+}
+export function paperCostTitle(aiCost) {
+  if (!aiCost) return "No AI cost recorded yet for this paper";
+  const models = [...(aiCost.models ?? [])].join(", ") || "unknown model";
+  const runs = aiCost.runs > 1 ? ` across ${aiCost.runs} runs` : "";
+  return `${models}: ${aiCost.inputTokens.toLocaleString()} input / ${aiCost.outputTokens.toLocaleString()} output tokens (incl. thinking)${runs}`;
+}

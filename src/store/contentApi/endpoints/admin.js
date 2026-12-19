@@ -1,4 +1,31 @@
 import { buildShortlistMarksHitFromCachedProof } from "../../../utils/predictedExamPaper";
+// Sums ai_extraction_result rows (one per extraction run, including failed
+// runs) per paper so admin pages can show what each paper cost in Gemini.
+const loadPaperCosts = async (paperIds) => {
+  const ids = [...new Set((paperIds ?? []).filter(Boolean))];
+  const byPaper = new Map();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data, error } = await supabase
+      .from("ai_extraction_result")
+      .select("question_paper_id, model_name, input_tokens, output_tokens, estimated_cost, processing_time_ms, created_at")
+      .in("question_paper_id", chunk)
+      .limit(2000);
+    if (error) return byPaper; // cost display is best-effort, never blocks the page
+    for (const row of data ?? []) {
+      const key = row.question_paper_id;
+      const acc = byPaper.get(key) ?? { usd: 0, runs: 0, inputTokens: 0, outputTokens: 0, models: new Set(), lastAt: null };
+      acc.usd += Number(row.estimated_cost ?? 0);
+      acc.inputTokens += Number(row.input_tokens ?? 0);
+      acc.outputTokens += Number(row.output_tokens ?? 0);
+      if (row.model_name) acc.models.add(row.model_name);
+      acc.runs += 1;
+      if (!acc.lastAt || row.created_at > acc.lastAt) acc.lastAt = row.created_at;
+      byPaper.set(key, acc);
+    }
+  }
+  return byPaper;
+};
 import { supabase } from "../../../utils/supabase";
 import {
   buildAdminPaperRows,
@@ -713,6 +740,14 @@ export function buildAdminEndpoints(builder) {
         // for the same file are collapsed together.
         const merged = buildAdminPaperRows(paperRows, issueRows);
 
+        const costs = await loadPaperCosts([
+          ...(paperRows ?? []).map((row) => row.id),
+          ...merged.map((row) => row.questionPaperId),
+        ]);
+        for (const row of merged) {
+          row.aiCost = row.questionPaperId ? costs.get(row.questionPaperId) ?? null : null;
+        }
+
         const subjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0 ? subjectIds : null;
 
         let subjectCanonicalNames = null;
@@ -817,6 +852,7 @@ export function buildAdminEndpoints(builder) {
           gapPapers = gapRows ?? [];
         }
 
+        const costs = await loadPaperCosts([...gapPapers, ...(data ?? [])].map((paper) => paper.id));
         const rows = [...gapPapers, ...(data ?? [])].map((paper) => {
           const schemeMatch = String(paper.storage_path ?? "").match(/\/(\d{4}) Scheme\//);
           const subject = paper.subject_alias?.subject;
@@ -843,6 +879,7 @@ export function buildAdminEndpoints(builder) {
                   }),
             createdAt: paper.created_at,
             updatedAt: paper.updated_at,
+            aiCost: costs.get(paper.id) ?? null,
           };
         });
 

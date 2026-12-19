@@ -33,6 +33,8 @@ import {
   paperRowSemester,
   SCHEME_REVIEW_ISSUE_CODES,
   SEMESTER_FILTER_OPTIONS,
+  formatPaperCost,
+  paperCostTitle,
 } from "../../utils/paperProcessingIssues";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE, FORM_INPUT } from "../../styles/ui";
 import { formatDate, formatDateTimeOrDash } from "../../utils/date";
@@ -864,6 +866,7 @@ export default function AdminPaperIssuesPage() {
                   <th className="px-3 py-1.5">Status</th>
                   <th className="px-3 py-1.5">Issue</th>
                   <th className="px-3 py-1.5">Qs</th>
+                  <th className="px-3 py-1.5">AI cost</th>
                   <th className="px-3 py-1.5">Actions</th>
                 </tr>
               </thead>
@@ -994,6 +997,12 @@ export default function AdminPaperIssuesPage() {
                       </td>
                       <td className="px-3 py-2 text-[11px] text-slate-600">
                         {row.totalQuestions != null ? row.totalQuestions : "—"}
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-3 py-2 text-[11px] text-slate-600"
+                        title={paperCostTitle(row.aiCost)}
+                      >
+                        {formatPaperCost(row.aiCost)}
                       </td>
                       <td className="px-3 py-2">
                         <DeletePaperAction row={row} />
