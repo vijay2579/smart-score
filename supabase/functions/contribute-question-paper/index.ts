@@ -378,7 +378,7 @@ Deno.serve(async (req) => {
 	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
 	  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
 	  alias = aliasData;
-	  if (alias.subject.branch_id !== branchId || alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
+	  if (alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
 		throw new HttpError(400, "The selected subject does not match your academic context.");
 	  }
 	}
@@ -388,7 +388,19 @@ Deno.serve(async (req) => {
 	  .maybeSingle();
 	if (programError) throw new HttpError(500, "Could not verify the selected program.");
 	if (!program?.is_active || program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
-	if (alias && alias.subject.branch_id !== branchId) throw new HttpError(400, "The selected subject does not belong to this branch.");
+	// Common subjects may be taught in several branches; any branch linked through
+	// subject_branch (or the subject's primary branch) may contribute against it.
+	if (alias) {
+	  const { data: membership, error: membershipError } = await db.from("subject_branch")
+		.select("subject_id")
+		.eq("subject_id", alias.subject.id)
+		.eq("branch_id", branchId)
+		.limit(1);
+	  if (membershipError) throw new HttpError(500, "Could not verify the selected subject.");
+	  if (!membership?.length && alias.subject.branch_id !== branchId) {
+		throw new HttpError(400, "The selected subject is not taught in this branch.");
+	  }
+	}
 	const subjectNameExpected = alias?.subject.full_name ?? customSubjectName;
 
 	const bytes = new Uint8Array(await file.arrayBuffer());

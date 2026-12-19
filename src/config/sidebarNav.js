@@ -77,6 +77,7 @@ export const ADMIN_CONTENT_NAV_ITEMS = [
   { to: ROUTES.adminPaperCoverage, label: "Paper coverage", icon: TargetIcon },
   { to: ROUTES.adminPaperContributions, label: "Student uploads", icon: PaperIcon },
   { to: ROUTES.adminShareLinks, label: "Shared links", icon: RepeatIcon },
+  { to: ROUTES.adminCommonSubjects, label: "Common subjects", icon: BookOpenIcon },
 ];
 
 export const ADMIN_PEOPLE_NAV_ITEMS = [

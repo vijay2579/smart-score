@@ -1,6 +1,18 @@
 import { invokeAuthenticatedEdgeFunction, supabase } from "../../../utils/supabase";
 
 export function buildContributionEndpoints(builder) {
+  // Common subjects live on ONE subject row whose primary branch may be a
+  // different branch than the student's. subject_branch records every
+  // branch that teaches it, so include those subjects alongside the ones
+  // whose primary branch is the selected (or a common) branch.
+  async function commonSubjectIds(branchIds) {
+	const { data, error } = await supabase.from("subject_branch")
+	  .select("subject_id")
+	  .in("branch_id", branchIds);
+	if (error) return { error };
+	return { subjectIds: [...new Set((data ?? []).map((row) => row.subject_id))] };
+  }
+
   return {
 	getContributionUniversities: builder.query({
 	  async queryFn() {
@@ -50,9 +62,11 @@ export function buildContributionEndpoints(builder) {
 		  .eq("is_active", true);
 		if (commonError) return { error: commonError };
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const common = await commonSubjectIds(branchIds);
+		if (common.error) return { error: common.error };
 		const { data, error } = await supabase.from("subject")
 		  .select("subject_alias(semester)")
-		  .in("branch_id", branchIds)
+		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
 		  .eq("is_active", true);
 		if (error) return { error };
 		const years = new Set();
@@ -75,9 +89,11 @@ export function buildContributionEndpoints(builder) {
 		  .eq("is_active", true);
 		if (commonError) return { error: commonError };
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const common = await commonSubjectIds(branchIds);
+		if (common.error) return { error: common.error };
 		const { data, error } = await supabase.from("subject")
-		  .select("id,canonical_name,full_name,branch_id,subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
-		  .in("branch_id", branchIds)
+		  .select("id,canonical_name,full_name,branch_id,branch:branch_id(id,name),subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
+		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
 		  .eq("is_active", true)
 		  .in("subject_alias.semester", semesters)
 		  .order("full_name");

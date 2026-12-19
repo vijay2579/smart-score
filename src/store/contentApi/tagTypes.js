@@ -26,4 +26,5 @@ export const CONTENT_API_TAG_TYPES = [
   "VtuResults",
   "PaperContribution",
   "UserActivity",
+  "AdminCommonSubjects",
 ];
