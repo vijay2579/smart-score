@@ -219,19 +219,23 @@ Deno.serve(async (req) => {
     // Flavor 1: the existing paper must explicitly be in failed state.
     if (paperId) {
       const { data: paper, error: paperErr } = await db.from("question_paper")
-        .select("id, storage_path, file_name, processing_status, processing_error")
+        .select("id, storage_path, file_name, processing_status, processing_error, updated_at")
         .eq("id", paperId).maybeSingle();
       if (paperErr) throw httpError(500, "Could not load the question paper");
       if (!paper) throw httpError(404, "Question paper not found");
       if (!paper.storage_path || validateStoragePath(paper.storage_path) !== paper.storage_path) {
         throw httpError(400, "This paper has no valid stored file path on record");
       }
-      if (paper.processing_status !== "failed") throw httpError(409, "Only failed papers can be retried");
+      // A paper stuck in "processing" (worker timed out or was killed) is
+      // retryable once its claim is older than the parse-slot window.
+      const stuckBefore = new Date(Date.now() - 10 * 60_000).toISOString();
+      const isStuck = paper.processing_status === "processing" && String(paper.updated_at ?? "") < stuckBefore;
+      if (paper.processing_status !== "failed" && !isStuck) throw httpError(409, "Only failed papers can be retried");
 
       const issueClaim = issueId ? await claimIssue(paper.storage_path) : null;
       const { data: resetRows, error: resetErr } = await db.from("question_paper")
         .update({ processing_status: "pending", processing_error: null })
-        .eq("id", paperId).eq("processing_status", "failed").select("id");
+        .eq("id", paperId).eq("processing_status", paper.processing_status).select("id");
       if (resetErr) {
         await restoreIssue(issueClaim);
         throw httpError(500, "Could not reserve the paper for retry");
@@ -252,7 +256,7 @@ Deno.serve(async (req) => {
         });
       } catch (err) {
         const { error: rollbackError } = await db.from("question_paper")
-          .update({ processing_status: "failed", processing_error: paper.processing_error })
+          .update({ processing_status: paper.processing_status, processing_error: paper.processing_error })
           .eq("id", paperId).eq("processing_status", "pending");
         if (rollbackError) console.error("[retry-paper] Could not restore failed processing state");
         await restoreIssue(issueClaim);
