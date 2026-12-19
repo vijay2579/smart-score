@@ -119,7 +119,7 @@ export default function SharedReportPage() {
         {!loading && state.error === "notfound" && (
           <div className="share-page__empty">
             <h1>Link unavailable</h1>
-            <p>This shared link is invalid, was turned off by its owner, or the report has expired.</p>
+            <p>This shared link is invalid, has expired (links last 24 hours), was turned off by its owner, or the report has expired.</p>
           </div>
         )}
 

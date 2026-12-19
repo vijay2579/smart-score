@@ -108,6 +108,7 @@ export default function AdminPaperPredictionsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selectedSubject, setSelectedSubject] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const resetToFirstPage = useAdminPageReset(setPage);
 
@@ -308,6 +309,15 @@ export default function AdminPaperPredictionsPage() {
     paperCountLabelById,
   ]);
 
+  const activeFilterCount =
+    selectedUniversityIds.length +
+    selectedProgramIds.length +
+    selectedBranches.length +
+    selectedStatuses.length +
+    selectedPaperCounts.length +
+    (dateFrom ? 1 : 0) +
+    (dateTo ? 1 : 0);
+
   function clearAllFilters() {
     setSearch("");
     setSelectedUniversityIds([]);
@@ -344,16 +354,43 @@ export default function AdminPaperPredictionsPage() {
               : null}
           </Banner>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <AdminSearchInput
               value={search}
               onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
               placeholder="Subject, code, exam…"
-              className="w-44"
+              className="min-w-0 flex-1 md:w-44 md:flex-none"
               compact
             />
 
-            {universityFilterOptions.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium md:hidden ${
+                filtersOpen || activeFilterCount > 0
+                  ? "border-blue-600 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-white text-slate-700"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                <path d="M4 6h16M7 12h10M10 18h4" />
+              </svg>
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div
+            className={`${
+              filtersOpen ? "grid" : "hidden"
+            } grid-cols-2 gap-1.5 pt-2 md:flex md:flex-row md:flex-wrap md:items-center md:gap-1.5 md:pt-1.5`}
+          >
+            {universityFilterOptions.length > 1 ? (
               <MultiSelectFilter
                 label="University"
                 options={universityFilterOptions}
@@ -364,7 +401,7 @@ export default function AdminPaperPredictionsPage() {
               />
             ) : null}
 
-            {programFilterOptions.length > 0 ? (
+            {programFilterOptions.length > 1 ? (
               <MultiSelectFilter
                 label="Program"
                 options={programFilterOptions}
@@ -375,7 +412,7 @@ export default function AdminPaperPredictionsPage() {
               />
             ) : null}
 
-            {branchFilterOptions.length > 0 ? (
+            {branchFilterOptions.length > 1 ? (
               <MultiSelectFilter
                 label="Branch"
                 options={branchFilterOptions}
@@ -425,7 +462,9 @@ export default function AdminPaperPredictionsPage() {
         </div>
 
         {showTableHeader ? (
-          <AdminStickyTableHeader columns={HEADER_COLUMNS} colgroup={TABLE_COLUMNS} />
+          <div className="hidden md:block">
+            <AdminStickyTableHeader columns={HEADER_COLUMNS} colgroup={TABLE_COLUMNS} />
+          </div>
         ) : null}
       </div>
 
@@ -440,11 +479,69 @@ export default function AdminPaperPredictionsPage() {
           </div>
         ) : (
           <div
-            className={`overflow-hidden border border-t-0 border-slate-200 bg-white shadow-sm ${
+            className={`overflow-hidden border border-slate-200 bg-white shadow-sm md:border-t-0 ${
               isFetching ? "opacity-60" : ""
             }`}
           >
-            <table className="w-full table-fixed text-left text-[12px]">
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {rows.map((row) => {
+                const status = reportStatusBadge(row.report_status);
+                const meta = [row.university_name, row.program_name, row.branch_name].filter(Boolean).join(" · ");
+                return (
+                  <li key={row.subject_id} className="space-y-2 px-3 py-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">
+                          {row.subject_name || "—"}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-400">{row.canonical_name || ""}</p>
+                      </div>
+                      <span className={`${BADGE} shrink-0 px-1.5 py-0.5 text-[10px] ${status.variant}`}>
+                        {status.label}
+                      </span>
+                    </div>
+
+                    {meta ? <p className="text-[11px] text-slate-500">{meta}</p> : null}
+
+                    <div className="grid grid-cols-3 gap-2 rounded-md bg-slate-50 px-2.5 py-2 text-[11px]">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wide text-slate-400">Papers</p>
+                        <p className="font-semibold text-slate-800">{row.completed_paper_count ?? "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wide text-slate-400">Marks</p>
+                        <p className="font-semibold text-slate-800">
+                          {row.marks_rate == null ? "—" : `${row.marks_rate}%`}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wide text-slate-400">Predicted</p>
+                        <p className="font-semibold text-slate-800">
+                          {row.predicted_question_count == null ? "—" : row.predicted_question_count}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                      <span className="min-w-0 truncate">
+                        {row.latest_paper_label ? `Latest: ${row.latest_paper_label}` : "No papers yet"}
+                        {row.report_generated_at ? ` · ${formatDateOrDash(row.report_generated_at)}` : ""}
+                      </span>
+                      <AppButton
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        className="h-7 w-auto shrink-0 px-3 text-[11px]"
+                        onClick={() => setSelectedSubject(row)}
+                      >
+                        View
+                      </AppButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <table className="hidden w-full table-fixed text-left text-[12px] md:table">
               {TABLE_COLUMNS}
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => {

@@ -33,6 +33,12 @@ async function copyText(text) {
   }
 }
 
+function formatShareExpiry(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 export default function ShareReportDialog({ reportId, onClose }) {
   const { showToast } = useToast();
   const [url, setUrl] = useState("");
@@ -51,7 +57,11 @@ export default function ShareReportDialog({ reportId, onClose }) {
         if (cancelled) return;
         if (shared) {
           setUrl(reportShareUrl(token));
-          setShare({ subjectName: shared.subjectName, count: shared.questionCount || shared.questions.length || 40 });
+          setShare({
+            subjectName: shared.subjectName,
+            count: shared.questionCount || shared.questions.length || 40,
+            expiresAt: shared.shareExpiresAt,
+          });
         }
         else setError("This report can no longer be shared (expired).");
       } catch (err) {
@@ -80,6 +90,7 @@ export default function ShareReportDialog({ reportId, onClose }) {
     else showToast("Couldn't copy automatically — long-press the link to copy it.", { type: "error" });
   }
 
+  const shareExpired = Boolean(share?.expiresAt && new Date(share.expiresAt).getTime() <= Date.now());
   const message = share
     ? `🎯 ${share.subjectName} – ${share.count} Predicted Questions (VTU)\nTop questions module-wise from past papers, plus 2 model papers (A & B).\nFree preview — sign in to see all 👇`
     : "";
@@ -119,7 +130,8 @@ export default function ShareReportDialog({ reportId, onClose }) {
         <h2 id="share-dialog-title" className="share-dialog__title">Share predicted questions</h2>
         <p className="share-dialog__text">
           Anyone with this link sees a preview (2 questions per module) and a sign-in prompt. Signed-in
-          students on Smart Score see all the questions and can download the PDFs.
+          students on Smart Score see all the questions and can download the PDFs. Links stop working
+          24 hours after they are created — share a new link after that.
         </p>
 
         {loading ? (
@@ -142,6 +154,11 @@ export default function ShareReportDialog({ reportId, onClose }) {
               <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Share link" />
               <AppButton size="sm" onClick={handleCopy}>Copy link</AppButton>
             </div>
+            {share?.expiresAt && !shareExpired ? (
+              <p className="share-dialog__text share-dialog__muted">
+                This link expires on {formatShareExpiry(share.expiresAt)} (24 hours after it was created).
+              </p>
+            ) : null}
             <div className="share-dialog__row">
               <AppButton size="sm" variant="secondary" onClick={handleWhatsApp}>Share on WhatsApp</AppButton>
               <AppButton size="sm" variant="outline" onClick={handleCopyMessage}>Copy message + link</AppButton>

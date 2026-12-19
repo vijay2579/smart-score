@@ -42,6 +42,7 @@ export async function fetchSharedReport(token) {
     questionCount: Number(data.question_count) || 0,
     createdAt: data.created_at,
     expiresAt: data.expires_at,
+    shareExpiresAt: data.share_expires_at || null,
     locked: Boolean(data.locked),
     questions: (Array.isArray(data.questions) ? data.questions : []).map((q) => ({
       ...normalizeSyllabusQuestion(q),

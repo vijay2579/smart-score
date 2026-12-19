@@ -21,7 +21,12 @@ const STATUS_FILTERS = [
 
 function linkStatus(row) {
   if (!row.share_token) return "not_shared";
-  const expired = !row.report_is_active || (row.report_expires_at && new Date(row.report_expires_at) <= new Date());
+  const now = new Date();
+  const expired =
+    !row.report_is_active ||
+    (row.report_expires_at && new Date(row.report_expires_at) <= now) ||
+    !row.share_expires_at ||
+    new Date(row.share_expires_at) <= now;
   return expired ? "expired" : "active";
 }
 
@@ -177,7 +182,7 @@ export default function AdminShareLinksPage() {
                           {STATUS_LABEL[st]}
                         </span>
                         <p className="mt-0.5 truncate text-[10px] text-slate-400">
-                          exp. {formatDateTimeOrDash(row.report_expires_at)}
+                          link exp. {formatDateTimeOrDash(row.share_expires_at)}
                         </p>
                       </td>
                       <td className="hidden px-3 py-2 text-[11px] text-slate-500 md:table-cell">
