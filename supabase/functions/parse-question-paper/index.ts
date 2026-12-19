@@ -416,6 +416,21 @@ const QUESTION_IMAGES_BUCKET = "question-images";
 /** Pause between retry attempts and after each paper is handled. */
 const PAPER_GAP_MS = 5_000;
 const MAX_ATTEMPTS = 2;
+// Hard cap for one paper's processing. Papers that need more (very dense
+// scans) are marked failed instead of hanging in "processing" forever, so
+// they show up on the admin Reprocess page with "Retry extraction".
+const MAX_PROCESSING_MS = 5 * 60_000;
+class PaperProcessingTimeout extends Error {}
+function withPaperDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new PaperProcessingTimeout("Processing exceeded the 5-minute limit and was stopped")),
+      ms,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 const MAX_PDF_BYTES = 50 * 1024 * 1024; // Match handle-paper-upload's intake limit.
 const MAX_PDF_PAGES = 200;
 const MAX_PAGE_BASE64_CHARS = 72 * 1024 * 1024;
@@ -3117,7 +3132,7 @@ Deno.serve(async (req) => {
         await delay(PAPER_GAP_MS);
       }
 
-      const response = await processQuestionPaper(supabase, genAI, body);
+      const response = await withPaperDeadline(processQuestionPaper(supabase, genAI, body), MAX_PROCESSING_MS);
 
       log(`Paper handled — waiting ${PAPER_GAP_MS}ms before responding`);
       await delay(PAPER_GAP_MS);
@@ -3150,7 +3165,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      if (attempt >= MAX_ATTEMPTS) break;
+      // A timeout won't get faster on retry — fail straight away.
+      if (attempt >= MAX_ATTEMPTS || lastError instanceof PaperProcessingTimeout) break;
     }
   }
 
