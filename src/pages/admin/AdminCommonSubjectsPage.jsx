@@ -38,9 +38,9 @@ export default function AdminCommonSubjectsPage() {
   const [mergeTarget, setMergeTarget] = useState("");
   const [confirmMerge, setConfirmMerge] = useState(false);
 
-  const { data: universities = [] } = useGetContributionUniversitiesQuery();
-  const { data: programs = [] } = useGetContributionProgramsQuery(universityId, { skip: !universityId });
-  const { data: branches = [] } = useGetAdminProgramBranchesQuery(programId, { skip: !programId });
+  const { data: universities = [], isError: universitiesError } = useGetContributionUniversitiesQuery();
+  const { data: programs = [], isError: programsError } = useGetContributionProgramsQuery(universityId, { skip: !universityId });
+  const { data: branches = [], isError: branchesError } = useGetAdminProgramBranchesQuery(programId, { skip: !programId });
   const branchById = useMemo(() => new Map(branches.map((branch) => [branch.id, branch])), [branches]);
   const branchName = (id) => branchById.get(id)?.name || "—";
   const effectiveBranchId = branchId && branchById.has(branchId) ? branchId : "";
@@ -87,6 +87,7 @@ export default function AdminCommonSubjectsPage() {
       <div className="sticky top-0 z-20 shrink-0 border-b border-slate-200/90 bg-slate-50/95 backdrop-blur-sm">
         <div className="px-3 pt-2 pb-1.5 lg:px-5">
           <Banner>{isError ? "Couldn't load subjects. Please refresh the page." : null}</Banner>
+          <Banner>{universitiesError || programsError || branchesError ? "Couldn't load universities, programs or branches. Reload the page to try again." : null}</Banner>
           <div className="flex flex-wrap items-center gap-1.5">
             <select className={SELECT} value={universityId} aria-label="University"
               onChange={(e) => { setUniversityId(e.target.value); setProgramId(""); setBranchId(""); }}>

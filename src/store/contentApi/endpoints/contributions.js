@@ -113,7 +113,9 @@ export function buildContributionEndpoints(builder) {
 		const { data, error } = await supabase.from("scheme")
 		  .select("id,name,year_start,program_id")
 		  .eq("program_id", programId)
-		  .in("year_start", [2025, 2022])
+		  // Schemes with papers still in circulation (2021 onwards); older retired
+		  // schemes (2014/2017/2018) are excluded, is_active only marks the newest.
+		  .gte("year_start", 2021)
 		  .order("year_start", { ascending: false });
 		if (error) return { error };
 		return { data: data ?? [] };
@@ -195,6 +197,30 @@ export function buildContributionEndpoints(builder) {
 		: [],
 	}),
 
+	publishPaperContribution: builder.mutation({
+	  async queryFn(contributionId) {
+		const { data, error } = await invokeAuthenticatedEdgeFunction(
+		  "publish-contribution",
+		  { body: { contributionId } },
+		  { retries: 0 },
+		);
+		if (error) {
+		  const response = error.context;
+		  if (response && typeof response.clone === "function") {
+			const body = await response.clone().json().catch(() => null);
+			if (body?.error) return { error: { message: body.error, status: response.status } };
+		  }
+		  return { error };
+		}
+		if (data?.error) return { error: { message: data.error } };
+		return { data };
+	  },
+	  invalidatesTags: [
+		{ type: "PaperContribution", id: "ADMIN_LIST" },
+		{ type: "PaperContribution", id: "AVAILABLE" },
+	  ],
+	}),
+
 	deletePaperContribution: builder.mutation({
 	  async queryFn(contributionId) {
 		const { data, error } = await supabase.rpc("admin_delete_student_paper_contribution", { p_id: contributionId });
@@ -208,7 +234,7 @@ export function buildContributionEndpoints(builder) {
 	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all", scheme = "all" } = {}) {
 		let request = supabase.from("student_paper_contribution").select(`
 		  id,uploader_id,idempotency_key,subject_alias_id,branch_id,scheme_id,semester,custom_subject_name,year,session,exam_variant,file_name,storage_path,file_hash,
-		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,
+		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,published_paper_id,published_at,publish_detail,
 		  branch:branch_id(name,program:program_id(name,university:university_id(name,short_name))),scheme:scheme_id(name,year_start),
 		  subject_alias:subject_alias_id(full_name,semester,subject:subject_id(full_name,canonical_name)),
 		  uploader:uploader_id(full_name,first_name,last_name)

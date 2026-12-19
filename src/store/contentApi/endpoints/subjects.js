@@ -49,6 +49,7 @@ export function buildSubjectEndpoints(builder) {
           .filter((n) => Number.isFinite(n));
         return { data: [...new Set(semesters)].sort((a, b) => a - b) };
       },
+      providesTags: ["SubjectCatalog"],
     }),
 
     // ── Subject picker options ───────────────────────────────────
@@ -81,6 +82,7 @@ export function buildSubjectEndpoints(builder) {
         }));
         return { data: rows };
       },
+      providesTags: ["SubjectCatalog"],
     }),
 
     // Branch-wide semester stats for the Overview dashboard — papers and
@@ -92,10 +94,23 @@ export function buildSubjectEndpoints(builder) {
         const { branchIds, error: branchError } = await resolveBranchIds(branchId, programId);
         if (branchError) return { error: branchError };
 
+        // A subject may be owned by another branch but taught in this one
+        // (subject_branch, e.g. a common subject shared by several branches),
+        // so include those alongside the primary-branch subjects.
+        const { data: memberRows, error: memberError } = await supabase
+          .from("subject_branch")
+          .select("subject_id")
+          .in("branch_id", branchIds);
+        if (memberError) return { error: memberError };
+        const memberIds = [...new Set((memberRows ?? []).map((row) => row.subject_id))];
+        const subjectFilter = memberIds.length
+          ? `branch_id.in.(${branchIds.join(",")}),id.in.(${memberIds.join(",")})`
+          : `branch_id.in.(${branchIds.join(",")})`;
+
         const { data: subjects, error: subjectError } = await supabase
           .from("subject")
           .select("id, subject_alias ( id, semester )")
-          .in("branch_id", branchIds)
+          .or(subjectFilter)
           .eq("is_active", true);
         if (subjectError) return { error: subjectError };
 
@@ -182,6 +197,7 @@ export function buildSubjectEndpoints(builder) {
 
         return { data: { semesterStats, totals } };
       },
+      providesTags: ["SubjectCatalog"],
     }),
   };
 }

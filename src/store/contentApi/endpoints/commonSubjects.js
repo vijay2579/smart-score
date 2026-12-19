@@ -45,7 +45,7 @@ export function buildCommonSubjectEndpoints(builder) {
           .eq("program_id", programId)
           .eq("is_active", true)
           .order("full_name")
-          .limit(1000);
+          .limit(5000);
         if (error) return { error };
 
         const term = search.trim().toLowerCase();
@@ -87,7 +87,7 @@ export function buildCommonSubjectEndpoints(builder) {
         if (error) return { error };
         return { data };
       },
-      invalidatesTags: ["AdminCommonSubjects", "PaperContribution"],
+      invalidatesTags: ["AdminCommonSubjects", "PaperContribution", "SubjectCatalog"],
     }),
 
     mergeAdminSubjects: builder.mutation({
@@ -99,7 +99,7 @@ export function buildCommonSubjectEndpoints(builder) {
         if (error) return { error };
         return { data };
       },
-      invalidatesTags: ["AdminCommonSubjects", "PaperContribution"],
+      invalidatesTags: ["AdminCommonSubjects", "PaperContribution", "SubjectCatalog"],
     }),
   };
 }

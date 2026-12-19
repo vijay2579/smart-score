@@ -16,7 +16,7 @@ export default function BookmarksPage() {
   const { subject } = useSelectedSubject();
   const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
-  const { data: bookmarks = [], isFetching } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
+  const { data: bookmarks = [], isFetching, isError, refetch } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
   const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
 
   const subjectQuestions = useMemo(() => {
@@ -34,6 +34,8 @@ export default function BookmarksPage() {
 
   return (
     <QuestionListPageShell
+      isError={isError}
+      onRetry={refetch}
       subject={subject}
       isLoading={isFetching}
       loadingLabel="Loading starred questions…"

@@ -368,7 +368,10 @@ Deno.serve(async (req) => {
 	  .eq("id", schemeId)
 	  .maybeSingle();
 	if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
-	if (!scheme?.is_active || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
+	// Papers are still uploaded for older schemes (2021, 2022, 2025); only
+	// retired pre-2021 schemes are refused. is_active marks the newest scheme.
+	const schemeStartYear = Number(String(scheme?.year_start ?? scheme?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
+	if (!scheme || schemeStartYear < 2021 || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
 	let alias = null;
 	if (aliasId) {
 	  const { data: aliasData, error: aliasError } = await db.from("subject_alias")
@@ -376,7 +379,10 @@ Deno.serve(async (req) => {
 		.eq("id", aliasId)
 		.maybeSingle();
 	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
-	  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
+	  // is_active only marks the newest scheme; 2021/2022 subjects are still
+  // taught. Scheme eligibility is enforced by the year_start >= 2021 check above.
+  const aliasSchemeYear = Number(String(aliasData?.scheme?.year_start ?? aliasData?.scheme?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
+  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme || aliasSchemeYear < 2021) throw new HttpError(400, "The selected subject is no longer available.");
 	  alias = aliasData;
 	  if (alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
 		throw new HttpError(400, "The selected subject does not match your academic context.");

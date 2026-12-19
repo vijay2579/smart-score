@@ -22,7 +22,7 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const { profile } = useAuth();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { freeQuestionsPerSection } = usePaywallSettings();
-  const { data: appearances = [], isFetching: loadingQuestions } = useGetPaperQuestionsQuery(paperId, {
+  const { data: appearances = [], isFetching: loadingQuestions, isError: questionsError, refetch: refetchQuestions } = useGetPaperQuestionsQuery(paperId, {
     skip: !paperId,
   });
 
@@ -30,6 +30,16 @@ export default function PaperViewer({ paperId, paper, subject }) {
     return (
       <div className={`${EMPTY_STATE} flex items-center justify-center`}>
         <Loader label="Loading paper…" />
+      </div>
+    );
+  }
+  if (questionsError) {
+    return (
+      <div className={EMPTY_STATE} role="alert">
+        Couldn't load this paper's questions.
+        <button type="button" onClick={() => refetchQuestions()} className="mt-3 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          Try again
+        </button>
       </div>
     );
   }

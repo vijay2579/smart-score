@@ -101,8 +101,10 @@ export default function StudentPaperContributionWidget() {
   useEffect(() => {
 	if (!programs.length) return;
 	setSelection((current) => {
+	  // The student's own program always wins; B.E. is only a fallback.
+	  const own = programs.find((program) => program.id === profile?.program_id);
 	  const preferred = programs.find((program) => /\bBE\b|B\.E\./i.test(`${program.code ?? ""} ${program.name ?? ""}`));
-	  const desired = preferred ?? programs.find((program) => program.id === profile?.program_id) ?? programs[0];
+	  const desired = own ?? preferred ?? programs[0];
 	  if (current.programId === desired.id) return current;
 	  return { ...current, programId: desired.id, branchId: "", semester: "", subjectId: "", schemeId: "" };
 	});

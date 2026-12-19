@@ -149,6 +149,7 @@ export const {
   useContributeQuestionPaperMutation,
   useModeratePaperContributionMutation,
   useDeletePaperContributionMutation,
+  usePublishPaperContributionMutation,
   useGetAdminPaperContributionsQuery,
   useGetPaperContributionSettingsQuery,
   useGetReportShareSettingsQuery,

@@ -104,7 +104,7 @@ export default function MostAskedKeywordsPage() {
   } = useQuestionFilterSelections();
   const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const [expansion, setExpansion] = useState({ subjectId: null, keyword: null });
-  const { data: keywords = [], isFetching } = useGetMostAskedKeywordsQuery(
+  const { data: keywords = [], isFetching, isError: keywordsError, refetch: refetchKeywords } = useGetMostAskedKeywordsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id },
   );
@@ -153,6 +153,8 @@ export default function MostAskedKeywordsPage() {
     <QuestionListPageShell
       subject={subject}
       isLoading={isFetching}
+      isError={keywordsError}
+      onRetry={refetchKeywords}
       loadingLabel="Loading keywords…"
       noSubjectMessage="Select a subject to see its most recurring keywords."
       emptyMessage={

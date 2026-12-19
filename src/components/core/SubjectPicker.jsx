@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useGetSubjectSemesterOptionsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
@@ -104,6 +104,13 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     },
     [semesterOptionObjects],
   );
+
+  // Scheme chips belong to the current academic year: reset them when the
+  // semester or branch changes so a scheme seen elsewhere can't linger.
+  useEffect(() => {
+    setSchemeFilter("");
+    setKnownSchemes([]);
+  }, [semester, profile?.branch_id, profile?.program_id]);
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 

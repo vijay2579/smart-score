@@ -17,6 +17,9 @@ export default function QuestionListPageShell({
   filteredEmptyMessage,
   hasSourceItems = true,
   hasVisibleItems = true,
+  errorMessage = "Couldn't load this page. Check your connection and try again.",
+  isError = false,
+  onRetry = null,
   children,
   footer = null,
 }) {
@@ -31,15 +34,26 @@ export default function QuestionListPageShell({
         </div>
       )}
 
-      {subject && !isLoading && !hasSourceItems && emptyMessage && (
+      {subject && !isLoading && isError && (
+        <div className={EMPTY_STATE} role="alert">
+          {errorMessage}
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+
+      {subject && !isLoading && !isError && !hasSourceItems && emptyMessage && (
         <div className={emptyClassName}>{emptyMessage}</div>
       )}
 
-      {subject && !isLoading && hasSourceItems && !hasVisibleItems && filteredEmptyMessage && (
+      {subject && !isLoading && !isError && hasSourceItems && !hasVisibleItems && filteredEmptyMessage && (
         <div className={EMPTY_STATE}>{filteredEmptyMessage}</div>
       )}
 
-      {subject && !isLoading && hasVisibleItems ? children : null}
+      {subject && !isLoading && !isError && hasVisibleItems ? children : null}
       {footer}
     </PageShell>
   );

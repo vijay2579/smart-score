@@ -27,4 +27,5 @@ export const CONTENT_API_TAG_TYPES = [
   "PaperContribution",
   "UserActivity",
   "AdminCommonSubjects",
+  "SubjectCatalog",
 ];

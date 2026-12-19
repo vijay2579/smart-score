@@ -32,7 +32,6 @@ export const ROUTES = {
   adminShareLinks: "/admin/share-links",
   adminUserActivity: "/admin/user-activity",
   adminCommonSubjects: "/admin/common-subjects",
-  feedback: "/feedback",
   privacyPolicy: "/privacy-policy",
   terms: "/terms",
   refundPolicy: "/refund-policy",

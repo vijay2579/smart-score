@@ -34,7 +34,7 @@ export default function PaperPicker({
   placeholderWhenReady = "Pick a session or search by year",
 }) {
   const { subject } = useSelectedSubject();
-  const { data: allPapers = [], isLoading: loadingPapers } = useGetPapersForSubjectQuery(subjectId, {
+  const { data: allPapers = [], isLoading: loadingPapers, isError: papersError } = useGetPapersForSubjectQuery(subjectId, {
     skip: !subjectId || locked || papersOverride != null,
   });
 
@@ -116,7 +116,11 @@ export default function PaperPicker({
         ) : null}
       </div>
 
-      {subjectId && !locked && papersOverride == null && !loadingPapers && allPapers.length === 0 && (
+      {subjectId && !locked && papersError && papersOverride == null && (
+        <p className="mt-2 text-sm text-rose-600" role="alert">Couldn't load paper sessions. Reopen the subject to retry.</p>
+      )}
+
+      {subjectId && !locked && !papersError && papersOverride == null && !loadingPapers && allPapers.length === 0 && (
         <p className={`mt-2 text-sm text-slate-500 ${compact ? "text-xs" : ""}`}>
           {emptyMessage}
         </p>

@@ -21,7 +21,7 @@ export function useSubjectAccess(subjectId) {
   });
   const isPaidSubject = paymentsEnabled && Boolean(pricing);
 
-  const { data: access, isFetching: isAccessLoading } = useGetSubjectAccessQuery(
+  const { data: access, isFetching: isAccessLoading, isError: accessError, refetch: refetchAccess } = useGetSubjectAccessQuery(
     { subjectId, userId },
     { skip: !subjectId || !userId || !isPaidSubject || isAdmin },
   );
@@ -32,6 +32,10 @@ export function useSubjectAccess(subjectId) {
     paymentsEnabled,
     expiresAt: access?.expiresAt ?? null,
     pricing,
+    // Fail-closed: a failed access lookup never grants access; surface it so
+    // the UI can offer a retry instead of silently showing the paywall.
+    isError: !isAdmin && isPaidSubject && Boolean(accessError),
+    refetch: refetchAccess,
     isLoading:
       !isAdmin &&
       paymentsEnabled &&
