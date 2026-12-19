@@ -41,6 +41,9 @@ export default function AdminCommonSubjectsPage() {
   const { data: universities = [] } = useGetContributionUniversitiesQuery();
   const { data: programs = [] } = useGetContributionProgramsQuery(universityId, { skip: !universityId });
   const { data: branches = [] } = useGetAdminProgramBranchesQuery(programId, { skip: !programId });
+  const branchById = useMemo(() => new Map(branches.map((branch) => [branch.id, branch])), [branches]);
+  const branchName = (id) => branchById.get(id)?.name || "—";
+  const effectiveBranchId = branchId && branchById.has(branchId) ? branchId : "";
   const { data: subjects = [], isLoading, isFetching, isError } = useGetAdminCommonSubjectsQuery(
     { programId, branchId: effectiveBranchId, semester, search },
     { skip: !programId },
@@ -48,9 +51,6 @@ export default function AdminCommonSubjectsPage() {
   const [saveBranches, { isLoading: savingBranches }] = useSaveAdminSubjectBranchesMutation();
   const [mergeSubjects, { isLoading: merging }] = useMergeAdminSubjectsMutation();
 
-  const branchById = useMemo(() => new Map(branches.map((branch) => [branch.id, branch])), [branches]);
-  const branchName = (id) => branchById.get(id)?.name || "—";
-  const effectiveBranchId = branchId && branchById.has(branchId) ? branchId : "";
   const rows = onlyShared ? subjects.filter((subject) => subject.branch_ids.length > 1) : subjects;
   const selected = rows.filter((subject) => selectedIds.includes(subject.id));
   const sourceIds = selected.map((subject) => subject.id).filter((id) => id !== mergeTarget);
@@ -225,8 +225,8 @@ export default function AdminCommonSubjectsPage() {
           title="Merge these subjects into one?"
           danger
           loading={merging}
-          confirmLabel={`Merge ${selected.length - 1} into 1`}
-          message={`All papers, topics, questions and student unlocks from the other ${selected.length - 1} subject${selected.length === 1 ? "" : "s"} will move to "${selected.find((s) => s.id === mergeTarget)?.full_name}". The duplicate subjects are then deleted. This can't be undone here.`}
+          confirmLabel={`Merge ${sourceIds.length} subject${sourceIds.length === 1 ? "" : "s"}`}
+          message={`All papers, topics, questions and student unlocks from ${sourceIds.length === 1 ? "the other subject" : `the other ${sourceIds.length} subjects`} will move to "${selected.find((s) => s.id === mergeTarget)?.full_name}". The duplicate subjects are then deleted. This can't be undone here.`}
           onConfirm={handleMerge}
           onCancel={() => setConfirmMerge(false)}
         />
