@@ -141,7 +141,7 @@ function schemeYearFromCode(code: string | null | undefined): number | null {
   const raw = String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!raw) return null;
   const c = /^[IL]B[A-Z]/.test(raw) ? "1" + raw.slice(1) : raw;
-  if (/^1B[A-Z]{2}\d/.test(c)) return 2025;
+  if (/^1B[A-Z]{2,5}\d/.test(c)) return 2025;
   // 2022 codes are letter-first (BCS401, BMATS101, BCHEM102, BESCK104E...).
   // Older VTU schemes used digit-first codes (17CS51, 14MAT11), so a
   // letter-first code that is not a 1B code is 2022.

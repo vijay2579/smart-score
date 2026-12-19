@@ -61,7 +61,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 function guessSchemeYear(code: string | null): number | null {
   if (!code) return null;
   const c = code.toUpperCase();
-  if (/^1B[A-Z]{2}\d/.test(c)) return 2025;
+  if (/^1B[A-Z]{2,5}\d/.test(c)) return 2025;
   if (/^B[A-Z]{2,3}\d/.test(c)) return 2022;
   const m = c.match(/^(\d{2})/);
   if (m) {
