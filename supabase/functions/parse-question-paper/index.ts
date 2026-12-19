@@ -244,20 +244,101 @@ async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<
 }
 
 // ── model config ─────────────────────────────────────────────
-// FIX: "gemini-3.5-flash-lite" does not exist — there is no
-// 3.5-flash-lite model. The correct cheap/fast model name is
-// "gemini-3.1-flash-lite". Using the wrong name meant every call
-// was silently falling through to the FALLBACK_MODEL
-// (gemini-3.5-flash, ~6x the price), which is almost certainly
-// why per-paper cost was ~10x higher than expected.
-const PRIMARY_MODEL = "gemini-3.1-flash-lite";
-const FALLBACK_MODEL = "gemini-3.5-flash";
+// Paper processing now runs on Gemini 4 (same generation family as the
+// compare-question-paper / syllabus-search functions on live, which use
+// gemini-4-carbon). gemini-4-hydrogen is the fast "Flash" tier
+// ($1.50 / $7.50 per 1M in/out); gemini-4-neon is the stronger Pro tier
+// ($3 / $15) used only when the primary model fails or hits RECITATION.
+// Both are overridable via env without a redeploy.
+const PRIMARY_MODEL = Deno.env.get("GEMINI_PARSE_MODEL") ?? "gemini-4-hydrogen";
+const FALLBACK_MODEL = Deno.env.get("GEMINI_PARSE_FALLBACK_MODEL") ?? "gemini-4-neon";
+// Cheap helper passes (visual-region detection, question-number inventory).
+const HELPER_MODEL = Deno.env.get("GEMINI_PARSE_HELPER_MODEL") ?? PRIMARY_MODEL;
 // Last-resort model + prompt for pages that hit RECITATION on both models
 // above — a different model family with a "structured archival extraction"
 // framing often gets past the copyright-similarity block on widely-shared
 // VTU past papers. Override via env if Google renames models again.
 const RECITATION_RECOVERY_MODEL =
   Deno.env.get("GEMINI_RECITATION_MODEL") ?? "gemini-2.5-flash";
+
+// ── per-paper usage + cost tracking ──────────────────────────
+// Gemini 4 defaults to high thinking, which is slow and billed as output.
+// "low" keeps a 3-page paper comfortably inside the 150s edge wall clock.
+const GEMINI4_THINKING_LEVEL = Deno.env.get("GEMINI4_THINKING_LEVEL") ?? "low";
+type ModelUsage = { calls: number; inputTokens: number; outputTokens: number; thoughtTokens: number };
+type UsageCollector = Map<string, ModelUsage>;
+// USD per 1M tokens (Google API pricing, Dec 2026). Thoughts bill as output.
+const MODEL_PRICES_USD_PER_M: Record<string, { input: number; output: number }> = {
+  "gemini-4-hydrogen": { input: 1.5, output: 7.5 },
+  "gemini-4-neon": { input: 3, output: 15 },
+  "gemini-4-carbon": { input: 4, output: 20 },
+  "gemini-3.5-flash": { input: 0.75, output: 3.75 },
+  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
+  "gemini-2.5-flash": { input: 0.3, output: 2.5 },
+  "gemini-embedding-001": { input: 0.15, output: 0 },
+};
+function priceFor(modelName: string) {
+  const exact = MODEL_PRICES_USD_PER_M[modelName];
+  if (exact) return exact;
+  if (/embedding/.test(modelName)) return MODEL_PRICES_USD_PER_M["gemini-embedding-001"];
+  if (/lite/.test(modelName)) return MODEL_PRICES_USD_PER_M["gemini-3.1-flash-lite"];
+  return MODEL_PRICES_USD_PER_M["gemini-3.5-flash"];
+}
+// Per-paper usage collectors, so a failed run can still log its spend.
+const globalUsageByPaper = new Map<string, UsageCollector>();
+function createModel(genAI: GoogleGenerativeAI, modelName: string): any {
+  if (modelName.startsWith("gemini-4")) {
+    return genAI.getGenerativeModel({
+      model: modelName,
+      generationConfig: { thinkingConfig: { thinkingLevel: GEMINI4_THINKING_LEVEL } } as any,
+    } as any);
+  }
+  return genAI.getGenerativeModel({ model: modelName });
+}
+function recordUsage(usage: UsageCollector, modelName: string, result: any): void {
+  const meta = result?.response?.usageMetadata;
+  if (!meta) return;
+  const entry = usage.get(modelName) ?? { calls: 0, inputTokens: 0, outputTokens: 0, thoughtTokens: 0 };
+  entry.calls += 1;
+  entry.inputTokens += Number(meta.promptTokenCount ?? 0);
+  entry.outputTokens += Number(meta.candidatesTokenCount ?? 0);
+  entry.thoughtTokens += Number(meta.thoughtsTokenCount ?? 0);
+  usage.set(modelName, entry);
+}
+function summarizeUsage(usage: UsageCollector) {
+  let inputTokens = 0, outputTokens = 0, estimatedCost = 0;
+  const byModel: Record<string, any> = {};
+  for (const [name, u] of usage) {
+    const price = priceFor(name);
+    const cost = (u.inputTokens * price.input + (u.outputTokens + u.thoughtTokens) * price.output) / 1_000_000;
+    inputTokens += u.inputTokens;
+    outputTokens += u.outputTokens + u.thoughtTokens;
+    estimatedCost += cost;
+    byModel[name] = { ...u, costUsd: Number(cost.toFixed(6)) };
+  }
+  return { inputTokens, outputTokens, estimatedCost: Number(estimatedCost.toFixed(6)), byModel };
+}
+async function recordExtractionUsage(
+  supabase: any, paperId: string, usage: UsageCollector, extra: { questionCount: number | null; processingMs: number; modelUsed: string },
+): Promise<void> {
+  if (usage.size === 0) return;
+  const summary = summarizeUsage(usage);
+  const { error } = await supabase.from("ai_extraction_result").insert({
+    question_paper_id: paperId,
+    provider: "google",
+    model_name: extra.modelUsed,
+    raw_response: { by_model: summary.byModel },
+    extracted_question_count: extra.questionCount,
+    processing_time_ms: Math.round(extra.processingMs),
+    input_tokens: summary.inputTokens,
+    output_tokens: summary.outputTokens,
+    estimated_cost: summary.estimatedCost,
+  });
+  if (error) log(`WARNING: could not record usage for ${paperId}: ${error.message}`);
+  else log(`Usage for ${paperId}: in=${summary.inputTokens} out=${summary.outputTokens} cost=$${summary.estimatedCost}`);
+}
+
 const EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIM = 768; // must match the `vector(768)` column in the DB
 const QUESTION_IMAGES_BUCKET = "question-images";
@@ -391,7 +472,9 @@ function readModelResponse(result: any): string {
 }
 
 async function generateWithRetry(
-  model: any,
+  usage: UsageCollector,
+  genAI: GoogleGenerativeAI,
+  modelName: string,
   content: any[],
   maxRetries = 3,
   generationConfig: Record<string, any> = {}
@@ -406,6 +489,7 @@ async function generateWithRetry(
     Math.max(256, Math.floor(Number(config.maxOutputTokens) || MAX_LLM_OUTPUT_TOKENS)),
   );
 
+  const model = createModel(genAI, modelName);
   for (let i = 0; i < attempts; i++) {
     try {
       const result = await withLlmTimeout((signal) => model.generateContent({
@@ -433,7 +517,7 @@ async function generateWithRetry(
           "RECITATION: Gemini repeatedly blocked output as resembling existing copyrighted material, even after retrying with adjusted temperature. This paper may need manual extraction."
         );
       }
-
+      recordUsage(usage, modelName, result);
       return result;
     } catch (err: any) {
       if (isRetryableLlmError(err) && i < attempts - 1) {
@@ -448,14 +532,14 @@ async function generateWithRetry(
 }
 
 async function generateWithModelFallback(
+  usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   content: any[],
   generationConfig: Record<string, any> = {}
 ): Promise<{ result: any; modelUsed: string }> {
   const config = { temperature: 0.3, ...generationConfig };
   try {
-    const model = genAI.getGenerativeModel({ model: PRIMARY_MODEL });
-    const result = await generateWithRetry(model, content, 3, config);
+    const result = await generateWithRetry(usage, genAI, PRIMARY_MODEL, content, 3, config);
     return { result, modelUsed: PRIMARY_MODEL };
   } catch (err: any) {
     if (isModelRetiredError(err) || isRecitationError(err)) {
@@ -463,8 +547,7 @@ async function generateWithModelFallback(
       log(
         `WARNING: primary model "${PRIMARY_MODEL}" failed (${reason}). Falling back to "${FALLBACK_MODEL}"...`,
       );
-      const fallbackModel = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
-      const result = await generateWithRetry(fallbackModel, content, 3, config);
+      const result = await generateWithRetry(usage, genAI, FALLBACK_MODEL, content, 3, config);
       return { result, modelUsed: FALLBACK_MODEL };
     }
     throw err;
@@ -1464,6 +1547,7 @@ Rules:
 }
 
 async function detectPageVisualRegions(
+  usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   pageBase64: string,
   pageNumber: number,
@@ -1471,10 +1555,11 @@ async function detectPageVisualRegions(
   questionNumbers: string[],
 ): Promise<{ visuals: any[]; question_blocks: any[] }> {
   try {
-    const model = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
     const prompt = buildVisualDetectionPrompt(pageNumber, totalPages, questionNumbers);
     const result = await generateWithRetry(
-      model,
+      usage,
+      genAI,
+      HELPER_MODEL,
       [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: prompt },
@@ -1864,6 +1949,7 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
 // that. Used to trigger the targeted recovery pass below.
 /** Whole question numbers (e.g. "5" from "Q.5 a.") that appear on a page per Gemini's quick inventory. */
 async function listPageQuestionNumbers(
+  usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   pageBase64: string,
   pageNumber: number,
@@ -1872,9 +1958,10 @@ async function listPageQuestionNumbers(
   const prompt = `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper.
 List the main question numbers (the large numbers 1-10 before each a/b/c sub-part) that are PRINTED on this page.
 Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually visible on this page.`;
-  const model = genAI.getGenerativeModel({ model: FALLBACK_MODEL });
   const result = await generateWithRetry(
-    model,
+    usage,
+    genAI,
+    HELPER_MODEL,
     [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
     2,
     { temperature: 0.1, maxOutputTokens: 1024 },
@@ -1911,6 +1998,7 @@ function findMissingWholeNumbers(questions: any[]): number[] {
 }
 
 async function extractQuestionsFromPdfPages(
+  usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   pdfBytes: Uint8Array,
   promptParams: {
@@ -1984,7 +2072,7 @@ async function extractQuestionsFromPdfPages(
         .filter(Boolean);
 
       log(`Calling Gemini for page ${pageNumber} visual regions (model: ${FALLBACK_MODEL})...`);
-      const detection = await detectPageVisualRegions(
+      const detection = await detectPageVisualRegions(usage, 
         genAI,
         pageBase64,
         pageNumber,
@@ -2007,7 +2095,7 @@ async function extractQuestionsFromPdfPages(
         `Calling Gemini for page ${pageNumber}/${pageBase64List.length} (model: ${PRIMARY_MODEL})...`,
       );
 
-      const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(genAI, [
+      const { result, modelUsed: pageModelUsed } = await generateWithModelFallback(usage, genAI, [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: prompt },
       ], { maxOutputTokens: 32768 });
@@ -2022,9 +2110,10 @@ async function extractQuestionsFromPdfPages(
           log(
             `Page ${pageNumber} — RECITATION recovery pass (model: ${RECITATION_RECOVERY_MODEL})...`,
           );
-          const recoveryModel = genAI.getGenerativeModel({ model: RECITATION_RECOVERY_MODEL });
           const result = await generateWithRetry(
-            recoveryModel,
+            usage,
+            genAI,
+            RECITATION_RECOVERY_MODEL,
             [
               { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
               { text: buildRecitationRecoveryPrompt(prompt) },
@@ -2103,7 +2192,7 @@ async function extractQuestionsFromPdfPages(
           `If every question printed on this page is already in the captured list, return exactly {"questions": []}.\n\n` +
           basePrompt;
 
-        const { result } = await generateWithModelFallback(genAI, [
+        const { result } = await generateWithModelFallback(usage, genAI, [
           { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
           { text: recoveryPrompt },
         ], { maxOutputTokens: 32768 });
@@ -2150,7 +2239,7 @@ async function extractQuestionsFromPdfPages(
     const pageNumber = pageIndex + 1;
     try {
       const pageBase64 = await getPageBase64(pageIndex);
-      const inventory = await listPageQuestionNumbers(genAI, pageBase64, pageNumber, pageBase64List.length);
+      const inventory = await listPageQuestionNumbers(usage, genAI, pageBase64, pageNumber, pageBase64List.length);
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
         if (Number(q._source_page) !== pageNumber) continue;
@@ -2161,7 +2250,7 @@ async function extractQuestionsFromPdfPages(
       if (missingOnPage.length === 0) continue;
       log(`WARNING: page ${pageNumber} inventory lists question(s) ${missingOnPage.join(", ")} that the first pass omitted — re-extracting page`);
 
-      const { result } = await generateWithModelFallback(genAI, [
+      const { result } = await generateWithModelFallback(usage, genAI, [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
         { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage) },
       ], { maxOutputTokens: 16384, temperature: 0.2 });
@@ -2178,7 +2267,7 @@ async function extractQuestionsFromPdfPages(
         const fresh = recovered.filter((q: any) => !known.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
         if (fresh.length > 0) {
           const qNums = fresh.map((q: any) => String(q.question_number ?? "").trim()).filter(Boolean);
-          const detection = await detectPageVisualRegions(genAI, pageBase64, pageNumber, pageBase64List.length, qNums);
+          const detection = await detectPageVisualRegions(usage, genAI, pageBase64, pageNumber, pageBase64List.length, qNums);
           attachVisualsToPageQuestionsImpl(fresh, pageNumber, detection);
           log(`Page ${pageNumber} inventory recovery: added ${fresh.length} question(s): ${qNums.join(", ")}`);
           appendQuestions(fresh);
@@ -2259,6 +2348,14 @@ async function markPaperFailed(
     throw new Error("Could not persist failed processing status; retryable database failure");
   }
 
+  const usage = globalUsageByPaper.get(paperId);
+  if (usage) {
+    await recordExtractionUsage(supabase, paperId, usage, {
+      questionCount: null, processingMs: 0, modelUsed: "failed",
+    }).catch(() => {});
+    globalUsageByPaper.delete(paperId);
+  }
+
   await supabase.from("ai_processing_log").insert({
     question_paper_id: paperId,
     status: "failed",
@@ -2306,6 +2403,10 @@ async function processQuestionPaper(
     log(`SKIPPED: ${msg}`);
     return jsonResponse({ success: false, skipped: true, error: msg }, 409);
   }
+
+  const processingStartedAt = Date.now();
+  const usage: UsageCollector = new Map();
+  globalUsageByPaper.set(paper_id, usage);
 
   await supabase.from("ai_processing_log").insert({
     question_paper_id: paper_id,
@@ -2427,7 +2528,7 @@ async function processQuestionPaper(
   }
 
   const { questions, modelUsed, failedPages, totalPages, missingQuestionNumbers } =
-    await extractQuestionsFromPdfPages(genAI, pdfBytes, {
+    await extractQuestionsFromPdfPages(usage, genAI, pdfBytes, {
       univ,
       subject,
       paper,
@@ -2502,6 +2603,12 @@ async function processQuestionPaper(
   }
   const embeddedCount = embeddings.filter((e) => e !== null).length;
   log(`Embeddings generated for ${embeddedCount}/${questions.length} questions`);
+
+  await recordExtractionUsage(supabase, paper_id, usage, {
+    questionCount: questions.length,
+    processingMs: Date.now() - processingStartedAt,
+    modelUsed,
+  });
 
   // ── STEP 7: Build payload for RPC ─────────────────────────
   const enrichedQuestions = questions.map((q: any, i: number) => {

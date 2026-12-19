@@ -12,7 +12,7 @@ import {
 export { normalizeSubjectCode, parseSemester };
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
-const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
+const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -367,8 +367,9 @@ async function extractMetadataAttempt(pdfBase64: string, attempt: number, deadli
         generationConfig: {
           responseMimeType: "application/json",
           temperature: 0,
-          // Thinking tokens share maxOutputTokens on Gemini 2.5+/3.x. Keep
-          // enough room for the complete small JSON object; cap the response.
+          // Gemini 4 defaults to high thinking, which is slow and billed as
+          // output; header reading is a simple visual read, so "low" is plenty.
+          thinkingConfig: { thinkingLevel: "low" },
           maxOutputTokens: 4096,
         },
       }),
