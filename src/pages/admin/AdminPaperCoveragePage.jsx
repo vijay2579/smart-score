@@ -91,11 +91,19 @@ function hasMissingInWindow(r) {
   return false;
 }
 
-function ExamCells({ exams, notHeldBefore, win, dense }) {
+// Only exams from the subject's first exam (never earlier than its scheme's first
+// exam) up to the last exam it was held in are shown; older cells are not rendered.
+function ExamCells({ exams, win, dense }) {
+  const start = win?.start ?? 0;
+  const end = win ? Math.max(win.end, win.start) : EXAMS.length - 1;
+  const cells = EXAMS.map((e, i) => ({ e, i })).filter(({ i }) => i >= start && i <= end);
   return (
-    <div className={`grid grid-cols-8 gap-1 ${dense ? "" : "sm:gap-1.5"}`}>
-      {EXAMS.map((e, i) => {
-        const st = i < notHeldBefore ? "none" : win && i > win.end ? "after" : exams[e];
+    <div
+      className={`grid gap-1 ${dense ? "" : "sm:gap-1.5"}`}
+      style={{ gridTemplateColumns: `repeat(${Math.max(cells.length, 1)}, minmax(0, 1fr))` }}
+    >
+      {cells.map(({ e }) => {
+        const st = exams[e];
         const s = STATUS[st];
         return (
           <div key={e} title={`${examLabel(e)}: ${s.label}`} className={`flex flex-col items-center rounded-md border px-1 py-1 ${s.chip}`}>
@@ -310,7 +318,7 @@ export default function AdminPaperCoveragePage() {
           <div className="border-b border-slate-100 px-4 py-2.5">
             <p className="text-sm font-semibold text-slate-900">Papers covered by scheme</p>
             <p className="text-[11px] text-slate-500">
-              Percentages count only the last 4 years ({examLabel(EXAMS[0])} – {examLabel(EXAMS[EXAMS.length - 1])}); older papers are ignored.
+              Percentages count only the last 4 years ({examLabel(EXAMS[0])} – {examLabel(EXAMS[EXAMS.length - 1])}). Exams before a subject's first exam or before its scheme started are not shown.
             </p>
           </div>
           <div className="grid gap-0 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -497,7 +505,7 @@ export default function AdminPaperCoveragePage() {
                                 {miss > 0 && <p className="mt-0.5 text-[10px] font-medium text-rose-600">{miss} paper{miss > 1 ? "s" : ""} missing</p>}
                               </div>
                               <div className="w-full sm:w-[22rem]">
-                                <ExamCells exams={exams} notHeldBefore={win.start} win={win} />
+                                <ExamCells exams={exams} win={win} />
                               </div>
                             </div>
                           );
