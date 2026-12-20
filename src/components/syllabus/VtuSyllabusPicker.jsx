@@ -96,6 +96,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const [pickedId, setPickedId] = useState(null);
   const [browsing, setBrowsing] = useState(false);
   const [scheme, setScheme] = useState(2025);
+  const [schemeTouched, setSchemeTouched] = useState(false);
+  const [schemeFallbackMessage, setSchemeFallbackMessage] = useState("");
   const [branch, setBranch] = useState(ALL_BRANCHES);
   const [semester, setSemester] = useState(subject?.semester ?? null);
   const [search, setSearch] = useState("");
@@ -108,6 +110,23 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   );
   const selectedId = pickedId ?? autoMatch?.id ?? null;
   const view = subjectCode ? "course" : !browsing && selectedId ? "course" : "browse";
+
+  useEffect(() => {
+    if (
+      !schemeTouched &&
+      subjectCode &&
+      scheme === 2025 &&
+      !isLoading &&
+      !isError &&
+      rows.length > 0 &&
+      !autoMatch
+    ) {
+      setScheme(2022);
+      setSchemeFallbackMessage(
+        `The 2025 scheme does not have a ${subjectCode} syllabus yet, so we selected the available 2022 syllabus.`,
+      );
+    }
+  }, [autoMatch, isError, isLoading, rows.length, scheme, schemeTouched, subjectCode]);
 
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const {
@@ -208,6 +227,9 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
                 <p className="mt-1 text-xs text-indigo-700">
                   You’re viewing the official <span className="font-semibold">{scheme} scheme</span> syllabus.
                 </p>
+                {schemeFallbackMessage && (
+                  <p className="mt-1 text-xs leading-relaxed text-amber-700">{schemeFallbackMessage}</p>
+                )}
               </>
             ) : view === "course" && subjectCode ? (
               <p className="mt-1 text-xs text-indigo-700">
@@ -225,6 +247,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
               <select
                 value={scheme}
                 onChange={(e) => {
+                  setSchemeTouched(true);
+                  setSchemeFallbackMessage("");
                   setScheme(Number(e.target.value));
                   setPickedId(null);
                   setBrowsing(false);
