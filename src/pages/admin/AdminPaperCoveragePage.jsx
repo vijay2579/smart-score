@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { supabase } from "../../utils/supabase";
@@ -115,6 +115,8 @@ export default function AdminPaperCoveragePage() {
   const [rows, setRows] = useState(null);
   const [branches, setBranches] = useState({});
   const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [scheme, setScheme] = useState(null);
   const [query, setQuery] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
@@ -122,28 +124,40 @@ export default function AdminPaperCoveragePage() {
   const [branchFilter, setBranchFilter] = useState("ALL");
   const [open, setOpen] = useState({});
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const [cov, br] = await Promise.all([
-        supabase.from("paper_subject_coverage").select("*").limit(2000),
-        supabase.from("branch").select("code,name").limit(100),
-      ]);
-      if (!alive) return;
-      if (cov.error) {
-        setError(cov.error.message);
-        setRows([]);
-        return;
-      }
-      const map = {};
-      for (const b of br.data ?? []) map[b.code] = b.name;
-      setBranches(map);
-      setRows(cov.data ?? []);
-    })();
-    return () => {
-      alive = false;
-    };
+  const aliveRef = useRef(true);
+  const load = useCallback(async () => {
+    setRefreshing(true);
+    const [cov, br] = await Promise.all([
+      supabase.from("paper_subject_coverage").select("*").limit(2000),
+      supabase.from("branch").select("code,name").limit(100),
+    ]);
+    if (!aliveRef.current) return;
+    setRefreshing(false);
+    if (cov.error) {
+      setError(cov.error.message);
+      setRows((r) => r ?? []);
+      return;
+    }
+    setError("");
+    const map = {};
+    for (const b of br.data ?? []) map[b.code] = b.name;
+    setBranches(map);
+    setRows(cov.data ?? []);
+    setUpdatedAt(new Date());
   }, []);
+
+  // Live numbers: reload on open and every 60s, so imports and reprocessed
+  // papers show up without a manual page refresh.
+  useEffect(() => {
+    aliveRef.current = true;
+    const first = setTimeout(load, 0);
+    const t = setInterval(load, 60_000);
+    return () => {
+      aliveRef.current = false;
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [load]);
 
   // Scheme overview across all schemes (2022, 2025, ...): papers covered vs expected
   const overview = useMemo(() => {
@@ -157,6 +171,8 @@ export default function AdminPaperCoveragePage() {
       seen.add(k);
       const o = byScheme.get(r.scheme_year) ?? { year: r.scheme_year, subjects: 0, full: 0, applicable: 0, parsed: 0, corpusOnly: 0, missing: 0 };
       o.subjects += 1;
+      o.parsedPapers = (o.parsedPapers ?? 0) + (r.app_papers ?? 0);
+      o.corpusPapers = (o.corpusPapers ?? 0) + (r.corpus_papers ?? 0);
       const { exams } = coverageOf(r);
       let hasMissing = false;
       for (let i = win.start; i <= win.end; i += 1) {
@@ -195,7 +211,6 @@ export default function AdminPaperCoveragePage() {
     for (const r of rows ?? []) {
       if (r.scheme_year !== activeScheme) continue;
       if (q && !`${r.code} ${r.title}`.toLowerCase().includes(q)) continue;
-      const { exams } = coverageOf(r);
 
       let codes = r.branch_codes?.length ? r.branch_codes : r.db_branch_codes?.length ? r.db_branch_codes : [];
       if (!codes.length) codes = ["__other__"];
@@ -220,7 +235,7 @@ export default function AdminPaperCoveragePage() {
   }, [rows, activeScheme, query, onlyMissing, branchFilter, showInactive]);
 
   const stats = useMemo(() => {
-    let subjects = 0, parsed = 0, corpusOnly = 0, missing = 0, applicable = 0, full = 0;
+    let subjects = 0, parsed = 0, corpusOnly = 0, missing = 0, applicable = 0, full = 0, parsedPapers = 0, corpusPapers = 0;
     const seen = new Set();
     for (const r of rows ?? []) {
       if (r.scheme_year !== activeScheme) continue;
@@ -230,6 +245,8 @@ export default function AdminPaperCoveragePage() {
       if (win.start >= EXAMS.length || win.end < win.start) continue;
       seen.add(k);
       subjects += 1;
+      parsedPapers += (r.app_papers ?? 0);
+      corpusPapers += r.corpus_papers ?? 0;
       const { exams } = coverageOf(r);
       let hasMissing = false;
       for (let i = win.start; i <= win.end; i += 1) {
@@ -242,7 +259,7 @@ export default function AdminPaperCoveragePage() {
       if (!hasMissing) full += 1;
     }
     const pct = applicable ? Math.round(((parsed + corpusOnly) / applicable) * 100) : 0;
-    return { subjects, parsed, corpusOnly, missing, applicable, full, pct };
+    return { subjects, parsed, corpusOnly, missing, applicable, full, pct, parsedPapers, corpusPapers };
   }, [rows, activeScheme]);
 
   const branchKeys = useMemo(() => {
@@ -260,11 +277,29 @@ export default function AdminPaperCoveragePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:px-5">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">Paper coverage</h1>
-        <p className="text-xs text-slate-500">
-          Which previous exam papers exist, which are ready in the app, and which are still missing — per scheme, branch, semester and subject.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">Paper coverage</h1>
+          <p className="text-xs text-slate-500">
+            Which previous exam papers exist, which are ready in the app, and which are still missing — per scheme, branch, semester and subject.
+            Each "exam" is one subject × exam session (Jan/Jul); the paper and PDF counts are real files.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <button
+            type="button"
+            onClick={load}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:border-slate-300 disabled:opacity-60"
+          >
+            <span className={refreshing ? "inline-block animate-spin" : ""}>↻</span> {refreshing ? "Updating" : "Refresh"}
+          </button>
+          {updatedAt && (
+            <span className="text-[10px] text-slate-500">
+              Updated {updatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · auto every 60s
+            </span>
+          )}
+        </div>
       </div>
 
       {error && <Banner variant="error">{error}</Banner>}
@@ -315,7 +350,7 @@ export default function AdminPaperCoveragePage() {
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  {o.subjects} subjects · {o.full} fully covered
+                  {o.subjects} subjects · {o.full} fully covered · {o.parsedPapers ?? 0} papers in app · {o.corpusPapers ?? 0} PDFs on hand
                 </p>
               </button>
             ))}
@@ -347,8 +382,8 @@ export default function AdminPaperCoveragePage() {
         {[
           { label: "Coverage (4 yrs)", value: `${stats.pct}%`, sub: `${stats.applicable - stats.missing}/${stats.applicable} exams`, tone: "text-blue-700" },
           { label: "Subjects", value: stats.subjects, sub: `${stats.full} fully covered`, tone: "text-slate-900" },
-          { label: "Parsed", value: stats.parsed, sub: "ready in app", tone: "text-emerald-700" },
-          { label: "Available", value: stats.corpusOnly, sub: "not imported yet", tone: "text-amber-700" },
+          { label: "Parsed exams", value: stats.parsed, sub: `${stats.parsedPapers} papers in app`, tone: "text-emerald-700" },
+          { label: "Available", value: stats.corpusOnly, sub: `${stats.corpusPapers} PDFs on hand`, tone: "text-amber-700" },
           { label: "Missing", value: stats.missing, sub: "papers to find", tone: "text-rose-700" },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
