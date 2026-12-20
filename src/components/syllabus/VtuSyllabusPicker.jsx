@@ -86,9 +86,9 @@ function ModuleCard({ mod, onCopy, onAdd }) {
   );
 }
 
-// Loads the official VTU syllabus into the syllabus search box. Opens on
-// the student's own subject when we can match it; otherwise on a course
-// list. Modules can be copied / added one by one or all at once.
+// Loads the official VTU syllabus for the student's selected subject into the
+// syllabus search box. The course browser remains available only when this
+// picker is used without a subject context.
 export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const { showToast } = useToast();
   const subjectCode = codeFromSubjectName(subject?.canonical_name);
@@ -101,13 +101,13 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const [search, setSearch] = useState("");
   const { data: rows = [], isLoading, isError } = useGetVtuSyllabusListQuery(scheme);
 
-  // Open on the student's own course when it can be matched.
+  // With a selected subject, never fall back to showing unrelated courses.
   const autoMatch = useMemo(
     () => (subjectCode ? rows.find((r) => courseCode(r) === subjectCode) ?? null : null),
     [rows, subjectCode],
   );
   const selectedId = pickedId ?? autoMatch?.id ?? null;
-  const view = !browsing && selectedId ? "course" : "browse";
+  const view = subjectCode ? "course" : !browsing && selectedId ? "course" : "browse";
 
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const {
@@ -198,6 +198,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
             <h2 className="text-base font-semibold text-slate-900">
               {view === "course" && selected
                 ? `Syllabus — ${courseCode(selected)}`
+                : view === "course" && subjectCode
+                  ? `Syllabus — ${subjectCode}`
                 : "Choose your VTU syllabus"}
             </h2>
             {view === "course" && selected ? (
@@ -207,6 +209,10 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
                   You’re viewing the official <span className="font-semibold">{scheme} scheme</span> syllabus.
                 </p>
               </>
+            ) : view === "course" && subjectCode ? (
+              <p className="mt-1 text-xs text-indigo-700">
+                Searching the official <span className="font-semibold">{scheme} scheme</span> syllabus for this subject.
+              </p>
             ) : (
               <p className="mt-0.5 text-xs text-slate-500">
                 Search the official <span className="font-semibold text-indigo-700">{scheme} scheme</span> syllabus by branch and course.
@@ -246,8 +252,18 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
 
         {view === "course" ? (
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50 px-4 py-3">
-            {(!selected || contentLoading) && (
+            {contentLoading && (
               <p className="py-6 text-center text-sm text-slate-500">Loading syllabus…</p>
+            )}
+            {!contentLoading && !selected && !isError && (
+              <div className="px-2 py-10 text-center">
+                <p className="text-sm font-semibold text-slate-800">
+                  No {scheme} scheme syllabus is available for {subjectCode}.
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                  Use the scheme dropdown above to check the other official VTU syllabus version for this subject.
+                </p>
+              </div>
             )}
             {contentError && (
               <p className="py-6 text-center text-sm text-red-600">
