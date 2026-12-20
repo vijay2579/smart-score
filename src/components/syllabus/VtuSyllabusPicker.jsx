@@ -31,11 +31,6 @@ function courseCode(row) {
   return row.scheme === 2025 && /^[12]B/.test(row.code) ? row.code.slice(2) : row.code;
 }
 
-function schemeOfSubject(subject) {
-  const names = (subject?.scheme_names ?? []).join(" ");
-  return /2025/.test(names) ? 2025 : 2022;
-}
-
 function ModuleCard({ mod, onCopy, onAdd }) {
   const [open, setOpen] = useState(false);
   return (
@@ -96,12 +91,11 @@ function ModuleCard({ mod, onCopy, onAdd }) {
 // list. Modules can be copied / added one by one or all at once.
 export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const { showToast } = useToast();
-  const subjectScheme = useMemo(() => schemeOfSubject(subject), [subject]);
   const subjectCode = codeFromSubjectName(subject?.canonical_name);
 
   const [pickedId, setPickedId] = useState(null);
   const [browsing, setBrowsing] = useState(false);
-  const [scheme, setScheme] = useState(subjectScheme);
+  const [scheme, setScheme] = useState(2025);
   const [branch, setBranch] = useState(ALL_BRANCHES);
   const [semester, setSemester] = useState(subject?.semester ?? null);
   const [search, setSearch] = useState("");
@@ -176,7 +170,7 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
           : "Entire syllabus copied"
         : mod
           ? "Couldn’t copy automatically — long-press the module text to copy it."
-          : "Couldn’t copy automatically — tap “Use entire syllabus” instead.",
+          : "Couldn’t copy automatically — please select and copy the syllabus text.",
       ok ? {} : { type: "error" },
     );
     return ok;
@@ -207,28 +201,36 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
                 : "Choose your VTU syllabus"}
             </h2>
             {view === "course" && selected ? (
-              <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                  {scheme} Scheme
-                </span>
-                <p className="min-w-0 line-clamp-1 text-xs text-slate-500">{selected.title}</p>
-              </div>
+              <>
+                <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{selected.title}</p>
+                <p className="mt-1 text-xs text-indigo-700">
+                  You’re viewing the official <span className="font-semibold">{scheme} scheme</span> syllabus.
+                </p>
+              </>
             ) : (
               <p className="mt-0.5 text-xs text-slate-500">
-                Pick your scheme, branch and course.
+                Search the official <span className="font-semibold text-indigo-700">{scheme} scheme</span> syllabus by branch and course.
               </p>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {view === "course" && (
-              <button
-                type="button"
-                onClick={() => setBrowsing(true)}
-                className="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 active:bg-slate-100"
+            <label className="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 pl-2.5 text-[11px] font-semibold text-indigo-700">
+              <span>Scheme</span>
+              <select
+                value={scheme}
+                onChange={(e) => {
+                  setScheme(Number(e.target.value));
+                  setPickedId(null);
+                  setBrowsing(false);
+                }}
+                aria-label="Syllabus scheme"
+                className="rounded-full border-0 bg-transparent py-1.5 pr-2 text-xs font-semibold text-indigo-800 outline-none"
               >
-                Change course
-              </button>
-            )}
+                {SCHEMES.map((s) => (
+                  <option key={s} value={s}>{s} scheme</option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={onClose}
@@ -240,73 +242,6 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
               </svg>
             </button>
           </div>
-        </div>
-
-        <div className="border-b border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-slate-50 px-4 py-3">
-          <div className="mb-2 flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-slate-900">Choose your syllabus scheme</p>
-              <p className="mt-0.5 text-xs leading-snug text-slate-600">
-                Select the year printed on your official VTU syllabus.
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full border border-indigo-100 bg-white px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
-              Step 1
-            </span>
-          </div>
-          <fieldset className="grid grid-cols-2 gap-2">
-            <legend className="sr-only">Select a VTU syllabus scheme</legend>
-            {SCHEMES.map((s) => {
-              const selectedScheme = scheme === s;
-              return (
-                <label
-                  key={s}
-                  className={`relative flex min-h-[4.25rem] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 transition-all focus-within:outline-none focus-within:ring-2 focus-within:ring-indigo-400 focus-within:ring-offset-2 ${
-                    selectedScheme
-                      ? "border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-200"
-                      : "border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50"
-                  }`}
-                >
-                  <input
-                    className="sr-only"
-                    type="radio"
-                    name="vtu-syllabus-scheme"
-                    value={s}
-                    checked={selectedScheme}
-                    onChange={() => {
-                      setScheme(s);
-                      setPickedId(null);
-                      setBrowsing(true);
-                    }}
-                  />
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold tracking-tight ${
-                      selectedScheme ? "bg-white/15 text-white" : "bg-indigo-50 text-indigo-700"
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {s}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold">{s} Scheme</span>
-                    <span className={`mt-0.5 block text-[10px] leading-tight ${selectedScheme ? "text-indigo-100" : "text-slate-500"}`}>
-                      VTU curriculum
-                    </span>
-                  </span>
-                  {selectedScheme && (
-                    <span className="absolute right-2 top-2 text-white" aria-hidden="true">
-                      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none">
-                        <path d="m4.5 10 3.5 3.5 7.5-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-          </fieldset>
-          <p className="mt-2 text-[11px] leading-snug text-slate-500">
-            Not sure? Check the scheme year on the first page of your syllabus.
-          </p>
         </div>
 
         {view === "course" ? (
@@ -423,22 +358,14 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
           </>
         )}
 
-        <div className="grid grid-cols-2 gap-2 border-t border-slate-200 px-4 py-3">
+        <div className="border-t border-slate-200 px-4 py-3">
           <button
             type="button"
             disabled={!fullText}
             onClick={() => handleCopy(null)}
-            className="rounded-xl border border-indigo-600 py-2.5 text-sm font-semibold text-indigo-700 disabled:opacity-50"
+            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white active:bg-indigo-700 disabled:opacity-50"
           >
             Copy entire syllabus
-          </button>
-          <button
-            type="button"
-            disabled={!fullText}
-            onClick={() => onPick(fullText, "replace")}
-            className="rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            Use entire syllabus
           </button>
         </div>
       </div>
