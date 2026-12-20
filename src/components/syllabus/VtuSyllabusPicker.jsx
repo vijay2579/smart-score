@@ -212,8 +212,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
         aria-label="VTU syllabus"
         className="flex h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl sm:h-[85vh] sm:rounded-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 pb-3 pt-4">
-          <div className="min-w-0">
+        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 pb-3 pt-4">
+          <div className="w-full">
             <h2 className="text-base font-semibold text-slate-900">
               {view === "course" && selected
                 ? `Syllabus — ${courseCode(selected)}`
@@ -241,7 +241,7 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex w-full items-center justify-between gap-2">
             <label className="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 pl-2.5 text-[11px] font-semibold text-indigo-700">
               <span>Scheme</span>
               <select
