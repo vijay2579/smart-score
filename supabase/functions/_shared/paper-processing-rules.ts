@@ -232,6 +232,33 @@ export function findConflictingMarkGroups(questions: any[]): MarkConflictGroup[]
   return conflicts;
 }
 
+/**
+ * Pick a deterministic fallback mark when a repeated question number carries
+ * conflicting marks across pages: returns the modal (most frequent) valid
+ * integer mark, breaking ties by first-seen order. Returns null if no entry
+ * has a valid integer mark.
+ */
+export function pickFallbackMark(entries: any[]): number | null {
+  const counts = new Map<number, number>();
+  let first: number | null = null;
+  for (const entry of entries) {
+    const m = normalizeMarks(entry?.marks);
+    if (typeof m !== "number") continue;
+    if (first === null) first = m;
+    counts.set(m, (counts.get(m) ?? 0) + 1);
+  }
+  if (first === null) return null;
+  let best = first;
+  let bestCount = 0;
+  for (const [mark, count] of counts.entries()) {
+    if (count > bestCount) {
+      best = mark;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 export type MarkGroupSumAnomaly = {
   mainNumber: number;
   sum: number;

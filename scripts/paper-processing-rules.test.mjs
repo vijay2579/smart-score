@@ -17,6 +17,7 @@ import {
   mergeQuestionsByNumber,
   normalizeMarks,
   normalizeQuestionNumber,
+  pickFallbackMark,
   shouldRetryParseTriggerResponse,
 } from "../supabase/functions/_shared/paper-processing-rules.ts";
 
@@ -197,4 +198,16 @@ test("Finding 7 & Finding 3 SQL migration: process_question_paper guards NULL to
   assert.match(sql, /UPDATE public\.paper_processing_issue\s+SET resolved_at = NOW\(\)\s+WHERE question_paper_id = p_paper_id\s+AND stage = 'extraction'\s+AND outcome = 'failed'\s+AND resolved_at IS NULL;/);
   assert.match(sql, /USING ERRCODE = SQLSTATE;/);
   assert.match(sql, /UPDATE public\.paper_processing_issue ppi\s+SET resolved_at = COALESCE\(qp\.updated_at, NOW\(\)\)/);
+});
+
+test("Marks conflict fallback: pickFallbackMark prefers majority mark, breaks ties by first-seen, and parse-question-paper never throws marks_conflict", () => {
+  assert.equal(pickFallbackMark([{ marks: 6 }, { marks: 8 }, { marks: 8 }]), 8);
+  assert.equal(pickFallbackMark([{ marks: 10 }, { marks: 8 }]), 10); // tie -> first-seen
+  assert.equal(pickFallbackMark([{ marks: null }, { marks: 6 }, { marks: 8 }]), 6);
+  assert.equal(pickFallbackMark([{ marks: null }, { marks: undefined }]), null);
+
+  const parseSrc = fs.readFileSync(path.resolve("supabase/functions/parse-question-paper/index.ts"), "utf8");
+  assert.doesNotMatch(parseSrc, /new NonRetryableProcessingError\(\s*"marks_conflict"/);
+  assert.match(parseSrc, /createPdfPageExtractor\(/);
+  assert.match(parseSrc, /pageExtractor\.dispose\(\)/);
 });

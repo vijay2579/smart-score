@@ -34,6 +34,7 @@ import {
   mergeQuestionsByNumber as mergeQuestionsByNumberShared,
   normalizeMarks as normalizeMarksShared,
   normalizeQuestionNumber as normalizeQuestionNumberShared,
+  pickFallbackMark,
   type MarkGroupSumAnomaly,
 } from "../_shared/paper-processing-rules.ts";
 
@@ -57,6 +58,7 @@ type PaperIssueCode =
   | "extraction_failed"
   | "page_extraction_blocked"
   | "question_numbers_missing"
+  | "marks_conflict_resolved"
   | "marks_group_sum_anomaly"
   | "topic_fallback_assigned";
 
@@ -246,6 +248,40 @@ function buildQuestionNumbersMissingIssue(params: {
 // stronger model before the 150s edge limit. The cheap text is stored so
 // the paper isn't lost; flag it so an admin reprocesses it (ideally after
 // the Pro plan raises the limit).
+function buildMarksConflictPickedIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  resolutions: MarksConflictResolution[];
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const list = params.resolutions
+    .slice(0, 15)
+    .map((r) => `${r.key}: ${r.readings.join(" vs ")} -> ${r.picked}`)
+    .join("; ");
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "marks_conflict_resolved",
+    title: `Marks auto-picked for ${params.resolutions.length} repeated question(s)`,
+    message:
+      `A repeated question number was read with different marks on different pages ` +
+      `(${list}). The paper completed; one reading was kept automatically because ` +
+      `question content matters more than marks. Edit the marks in the admin editor if needed.`,
+    technicalDetail: `marks_conflict_resolutions:${list}`,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
 function buildLowQualityEscalationSkippedIssue(params: {
   questionPaperId: string;
   storagePath: string;
@@ -532,6 +568,7 @@ const MAX_LLM_REQUEST_MS = 90_000;
 // Wall-clock budget for the cheap-first pass + a possible strong re-read.
 // Free plan allows 150s per request; leave headroom for saving results.
 const ESCALATION_WALL_BUDGET_MS = 135_000;
+const PAGE_EXTRACT_CONCURRENCY = 4;
 const MAX_LLM_OUTPUT_TOKENS = 32_768;
 const MAX_RETRY_BACKOFF_MS = 30_000;
 const MAX_MODEL_RESPONSE_CHARS = 512 * 1024;
@@ -543,6 +580,24 @@ const MAX_CROP_PIXELS = 16_000_000;
 // ── helpers ──────────────────────────────────────────────────
 
 const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let cursor = 0;
+  const runners = Array.from({ length: limit }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) return;
+      await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+}
 
 function log(msg: string) {
   console.log(`[parse-qp] ${new Date().toISOString()} — ${msg}`);
@@ -1323,31 +1378,61 @@ async function dHashHex(pngBytes: Uint8Array): Promise<string | null> {
 
 // VTU scans often carry owner-password encryption (print/copy lock) with no
 // open password — pdf-lib rejects those unless ignoreEncryption is set.
-async function splitPdfIntoPageBase64(pdfBytes: Uint8Array, onlyPageIndex?: number): Promise<(string | null)[]> {
-  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
-  const pageCount = srcDoc.getPageCount();
-  if (pageCount < 1 || pageCount > MAX_PDF_PAGES) {
-    throw new Error(`PDF must contain between 1 and ${MAX_PDF_PAGES} pages`);
-  }
-  if (onlyPageIndex !== undefined && (!Number.isInteger(onlyPageIndex) || onlyPageIndex < 0 || onlyPageIndex >= pageCount)) {
-    throw new Error("Invalid PDF page index");
-  }
-  const pages: (string | null)[] = Array(pageCount).fill(null);
+interface PdfPageExtractor {
+  getPageCount(): Promise<number>;
+  getPageBase64(pageIndex: number): Promise<string>;
+  dispose(): void;
+}
 
-  for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-    if (onlyPageIndex !== undefined && pageIndex !== onlyPageIndex) continue;
-    const outDoc = await PDFDocument.create();
-    const [page] = await outDoc.copyPages(srcDoc, [pageIndex]);
-    outDoc.addPage(page);
-    const outBytes = await outDoc.save();
-    const encoded = uint8ArrayToBase64(outBytes);
-    if (encoded.length > MAX_PAGE_BASE64_CHARS) {
-      throw new Error("A PDF page exceeded the encoded page-size limit");
+// Load the source PDF with pdf-lib AT MOST ONCE per invocation instead of
+// re-parsing the full scan for every page/recovery/verification call.
+// Re-parsing 5–18 MB scans 6–15 times in one request exhausted the Edge
+// Function CPU/memory budget (HTTP 546 WORKER_RESOURCE_LIMIT).
+function createPdfPageExtractor(pdfBytes: Uint8Array): PdfPageExtractor {
+  let srcDoc: any = null;
+  let pageCount: number | null = null;
+
+  async function ensureLoaded(): Promise<{ doc: any; count: number }> {
+    if (!srcDoc) {
+      srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+      const count = srcDoc.getPageCount();
+      if (count < 1 || count > MAX_PDF_PAGES) {
+        throw new Error(`PDF must contain between 1 and ${MAX_PDF_PAGES} pages`);
+      }
+      pageCount = count;
     }
-    pages[pageIndex] = encoded;
+    return { doc: srcDoc, count: pageCount! };
   }
 
-  return pages;
+  return {
+    async getPageCount(): Promise<number> {
+      const { count } = await ensureLoaded();
+      return count;
+    },
+    async getPageBase64(pageIndex: number): Promise<string> {
+      const { doc, count } = await ensureLoaded();
+      if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= count) {
+        throw new Error("Invalid PDF page index");
+      }
+      // Single-page PDFs need no copyPages/save round-trip.
+      const outBytes = count === 1
+        ? pdfBytes
+        : await (async () => {
+            const outDoc = await PDFDocument.create();
+            const [page] = await outDoc.copyPages(doc, [pageIndex]);
+            outDoc.addPage(page);
+            return await outDoc.save();
+          })();
+      const encoded = uint8ArrayToBase64(outBytes);
+      if (encoded.length > MAX_PAGE_BASE64_CHARS) {
+        throw new Error("A PDF page exceeded the encoded page-size limit");
+      }
+      return encoded;
+    },
+    dispose(): void {
+      srcDoc = null;
+    },
+  };
 }
 
 function sanitizeFigurePathSegment(raw: string): string {
@@ -2169,23 +2254,6 @@ function median(values: number[]): number {
 
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-// Typical words-per-question for this subject from papers that were already
-// processed (by the stronger model). Null when there is not enough history.
-// Cheap page estimate for the Auto plan: counting "/Type /Page" entries in the
-// raw bytes costs no memory. Parsing the PDF with pdf-lib here would load it a
-// second time (~30MB, ~1s CPU for 4MB scans) and hit the Edge CPU limit.
-// Returns 0 when unknown (object streams), which callers treat as "no signal".
-async function countPdfPages(pdfBytes: Uint8Array): Promise<number> {
-  try {
-    const text = new TextDecoder("latin1").decode(pdfBytes);
-    const n = text.match(/\/Type\s*\/Pages?(?![a-zA-Z])/g) ?? [];
-    const pages = n.filter((m) => !/\/Pages/.test(m)).length;
-    return pages > 0 && pages <= 200 ? pages : 0;
-  } catch {
-    return 0;
-  }
-}
-
 // Recent cheap-first outcomes for this subject, so Auto mode can learn from them.
 async function loadSubjectHistory(supabase: any, aliasId: string, currentPaperId: string): Promise<SubjectHistory> {
   try {
@@ -2251,13 +2319,6 @@ function assessExtractionQuality(extraction: {
   if (gate.escalateOnMissingWholeNumbers && missingQuestionNumbers.length > 0) {
     return { escalate: true, reason: `question number(s) ${missingQuestionNumbers.join(", ")} missing after recovery` };
   }
-  const conflictingMarks = findConflictingMarkGroups(questions);
-  if (conflictingMarks.length > 0) {
-    return {
-      escalate: true,
-      reason: `${conflictingMarks.length} duplicate question(s) with conflicting marks (${conflictingMarks.slice(0, 6).map((c) => c.key).join(", ")})`,
-    };
-  }
   const short = gate.escalateOnShortText
     ? questions.filter((q) => questionVisibleText(q).length < GATE_SHORT_TEXT_CHARS).length
     : 0;
@@ -2290,7 +2351,7 @@ function findMissingWholeNumbers(questions: any[]): number[] {
 async function extractQuestionsFromPdfPages(
   usage: UsageCollector,
   genAI: GoogleGenerativeAI,
-  pdfBytes: Uint8Array,
+  pageExtractor: PdfPageExtractor,
   promptParams: {
     univ: any;
     subject: any;
@@ -2299,6 +2360,7 @@ async function extractQuestionsFromPdfPages(
     topicContext: string;
   },
   models: ExtractionModels = DEFAULT_MODELS,
+  processingStartedAt = Date.now(),
 ): Promise<{
   questions: any[];
   modelUsed: string;
@@ -2306,15 +2368,14 @@ async function extractQuestionsFromPdfPages(
   totalPages: number;
   missingQuestionNumbers: number[];
 }> {
-  const pageBase64List: (string | null)[] = await splitPdfIntoPageBase64(pdfBytes, 0);
+  const pageCount = await pageExtractor.getPageCount();
+  const pageBase64List: (string | null)[] = Array(pageCount).fill(null);
   log(`PDF has ${pageBase64List.length} page(s) — extracting questions per page`);
 
   async function getPageBase64(pageIndex: number): Promise<string> {
     const cached = pageBase64List[pageIndex];
     if (cached) return cached;
-    const pages = await splitPdfIntoPageBase64(pdfBytes, pageIndex);
-    const page = pages[pageIndex];
-    if (!page) throw new Error("PDF page could not be encoded");
+    const page = await pageExtractor.getPageBase64(pageIndex);
     pageBase64List[pageIndex] = page;
     return page;
   }
@@ -2335,7 +2396,13 @@ async function extractQuestionsFromPdfPages(
     allQuestions.push(...batch);
   }
 
-  for (let pageIndex = 0; pageIndex < pageBase64List.length; pageIndex++) {
+  type PagePassResult =
+    | { ok: true; pageQuestions: any[]; pageModelUsed: string }
+    | { ok: false; reason: string };
+  const pagePassResults: PagePassResult[] = Array(pageBase64List.length);
+  const pageIndices = Array.from({ length: pageBase64List.length }, (_, i) => i);
+
+  await runWithConcurrency(pageIndices, PAGE_EXTRACT_CONCURRENCY, async (pageIndex) => {
     const pageNumber = pageIndex + 1;
     const pageBase64 = await getPageBase64(pageIndex);
     const prompt = buildExtractionPrompt({
@@ -2347,8 +2414,7 @@ async function extractQuestionsFromPdfPages(
     async function finishPageFromGeminiResult(
       result: any,
       pageModelUsed: string,
-    ): Promise<void> {
-      modelUsed = pageModelUsed;
+    ): Promise<PagePassResult> {
       const rawText = readModelResponse(result);
       log(`Page ${pageNumber} — Gemini responded with ${rawText.length} chars`);
 
@@ -2356,30 +2422,31 @@ async function extractQuestionsFromPdfPages(
         ...question,
         _source_page: pageNumber,
       }));
-      appendQuestions(pageQuestions);
       log(`Page ${pageNumber} — parsed ${pageQuestions.length} questions`);
 
       const questionNumbers = pageQuestions
         .map((question) => String(question.question_number ?? "").trim())
         .filter(Boolean);
 
-      log(`Calling Gemini for page ${pageNumber} visual regions (model: ${models.helper})...`);
-      const detection = await detectPageVisualRegions(usage, 
-        genAI,
-        pageBase64,
-        pageNumber,
-        pageBase64List.length,
-        questionNumbers,
-        models.helper,
-        models.thinking,
-      );
-      attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
-      log(
-        `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
-        `${detection.question_blocks.length} full-question block(s)`,
-      );
+      if (questionNumbers.length > 0) {
+        log(`Calling Gemini for page ${pageNumber} visual regions (model: ${models.helper})...`);
+        const detection = await detectPageVisualRegions(usage,
+          genAI,
+          pageBase64,
+          pageNumber,
+          pageBase64List.length,
+          questionNumbers,
+          models.helper,
+          models.thinking,
+        );
+        attachVisualsToPageQuestions(pageQuestions, pageNumber, detection);
+        log(
+          `Page ${pageNumber} — detected ${detection.visuals.length} visual region(s), ` +
+          `${detection.question_blocks.length} full-question block(s)`,
+        );
+      }
 
-      succeededPageIndices.push(pageIndex);
+      return { ok: true, pageQuestions, pageModelUsed };
     }
 
     // Isolate failures to THIS page only — a single stubborn page (most
@@ -2394,7 +2461,7 @@ async function extractQuestionsFromPdfPages(
         { text: prompt },
       ], { maxOutputTokens: 32768 }, models);
 
-      await finishPageFromGeminiResult(result, pageModelUsed);
+      pagePassResults[pageIndex] = await finishPageFromGeminiResult(result, pageModelUsed);
     } catch (err) {
       if (err instanceof PaperProcessingLimitError) throw err;
       let reason = (err as Error).message;
@@ -2415,8 +2482,8 @@ async function extractQuestionsFromPdfPages(
             3,
             { maxOutputTokens: 32768, temperature: 0.8 },
           );
-          await finishPageFromGeminiResult(result, models.recitation);
-          continue;
+          pagePassResults[pageIndex] = await finishPageFromGeminiResult(result, models.recitation);
+          return;
         } catch (recoveryErr) {
           if (recoveryErr instanceof PaperProcessingLimitError) throw recoveryErr;
           reason = (recoveryErr as Error).message;
@@ -2424,9 +2491,23 @@ async function extractQuestionsFromPdfPages(
       }
 
       log(`WARNING: page ${pageNumber}/${pageBase64List.length} failed and will be skipped: ${reason}`);
-      failedPages.push({ pageNumber, reason });
+      pagePassResults[pageIndex] = { ok: false, reason };
     } finally {
       pageBase64List[pageIndex] = null;
+    }
+  });
+
+  // Merge per-page results in strict page order so downstream numbering,
+  // conflict tie-breaking, and limit checks remain 100% deterministic.
+  for (let pageIndex = 0; pageIndex < pagePassResults.length; pageIndex++) {
+    const res = pagePassResults[pageIndex];
+    if (!res) continue;
+    if (res.ok) {
+      modelUsed = res.pageModelUsed;
+      appendQuestions(res.pageQuestions);
+      succeededPageIndices.push(pageIndex);
+    } else {
+      failedPages.push({ pageNumber: pageIndex + 1, reason: res.reason });
     }
   }
 
@@ -2471,6 +2552,10 @@ async function extractQuestionsFromPdfPages(
       .join(", ");
 
     for (const pageIndex of succeededPageIndices) {
+      if (Date.now() - processingStartedAt >= VERIFICATION_WALL_BUDGET_MS) {
+        log("WARNING: recovery pass stopped early to stay within the Edge wall-clock budget");
+        break;
+      }
       const pageNumber = pageIndex + 1;
       try {
         const pageBase64 = await getPageBase64(pageIndex);
@@ -2529,7 +2614,19 @@ async function extractQuestionsFromPdfPages(
   // Ask Gemini which main numbers are printed on each page and
   // re-extract that page with a short, focused prompt for any number
   // the first pass missed.
-  for (const pageIndex of succeededPageIndices) {
+  type InventoryOutcome = { blankConfirmed?: boolean; fresh?: any[] };
+  const inventoryOutcomes = new Map<number, InventoryOutcome>();
+  const knownQuestionKeys = new Set(mergedQuestions.map((q) => normalizeQuestionNumberKey(String(q.question_number ?? ""))));
+  let inventoryBudgetWarned = false;
+
+  await runWithConcurrency(succeededPageIndices, PAGE_EXTRACT_CONCURRENCY, async (pageIndex) => {
+    if (Date.now() - processingStartedAt >= VERIFICATION_WALL_BUDGET_MS) {
+      if (!inventoryBudgetWarned) {
+        inventoryBudgetWarned = true;
+        log("WARNING: page inventory verification stopped early to stay within the Edge wall-clock budget");
+      }
+      return;
+    }
     const pageNumber = pageIndex + 1;
     try {
       const pageBase64 = await getPageBase64(pageIndex);
@@ -2543,18 +2640,8 @@ async function extractQuestionsFromPdfPages(
         models.thinking,
       );
       if (!hasQuestionText && inventory.length === 0) {
-        const beforeCount = allQuestions.length;
-        for (let idx = allQuestions.length - 1; idx >= 0; idx--) {
-          if (Number(allQuestions[idx]?._source_page) === pageNumber) {
-            allQuestions.splice(idx, 1);
-          }
-        }
-        const removed = beforeCount - allQuestions.length;
-        if (removed > 0) {
-          log(`WARNING: page ${pageNumber} visual inventory confirmed NO printed questions (blank/non-question scan) — discarded ${removed} hallucinated question(s)`);
-          mergedQuestions = mergeQuestionsByNumber(allQuestions);
-        }
-        continue;
+        inventoryOutcomes.set(pageIndex, { blankConfirmed: true });
+        return;
       }
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
@@ -2563,7 +2650,8 @@ async function extractQuestionsFromPdfPages(
         if (main !== null) capturedOnPage.add(main);
       }
       const missingOnPage = Array.from(new Set(inventory)).filter((n) => !capturedOnPage.has(n));
-      if (missingOnPage.length === 0) continue;
+      if (missingOnPage.length === 0) return;
+      if (Date.now() - processingStartedAt >= VERIFICATION_WALL_BUDGET_MS) return;
       log(`WARNING: page ${pageNumber} inventory lists question(s) ${missingOnPage.join(", ")} that the first pass omitted — re-extracting page`);
 
       const { result } = await generateWithModelFallback(usage, genAI, [
@@ -2579,14 +2667,13 @@ async function extractQuestionsFromPdfPages(
           return main !== null && missingOnPage.includes(main);
         });
       if (recovered.length > 0) {
-        const known = new Set(mergedQuestions.map((q) => normalizeQuestionNumberKey(String(q.question_number ?? ""))));
-        const fresh = recovered.filter((q: any) => !known.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
+        const fresh = recovered.filter((q: any) => !knownQuestionKeys.has(normalizeQuestionNumberKey(String(q.question_number ?? ""))));
         if (fresh.length > 0) {
           const qNums = fresh.map((q: any) => String(q.question_number ?? "").trim()).filter(Boolean);
           const detection = await detectPageVisualRegions(usage, genAI, pageBase64, pageNumber, pageBase64List.length, qNums, models.helper, models.thinking);
           attachVisualsToPageQuestionsImpl(fresh, pageNumber, detection);
           log(`Page ${pageNumber} inventory recovery: added ${fresh.length} question(s): ${qNums.join(", ")}`);
-          appendQuestions(fresh);
+          inventoryOutcomes.set(pageIndex, { fresh });
         }
       }
     } catch (err) {
@@ -2594,6 +2681,32 @@ async function extractQuestionsFromPdfPages(
       log(`WARNING: page ${pageNumber} inventory check failed (non-fatal): ${(err as Error).message}`);
     } finally {
       pageBase64List[pageIndex] = null;
+    }
+  });
+
+  for (const pageIndex of succeededPageIndices) {
+    const outcome = inventoryOutcomes.get(pageIndex);
+    if (!outcome) continue;
+    const pageNumber = pageIndex + 1;
+    if (outcome.blankConfirmed) {
+      const beforeCount = allQuestions.length;
+      for (let idx = allQuestions.length - 1; idx >= 0; idx--) {
+        if (Number(allQuestions[idx]?._source_page) === pageNumber) {
+          allQuestions.splice(idx, 1);
+        }
+      }
+      const removed = beforeCount - allQuestions.length;
+      if (removed > 0) {
+        log(`WARNING: page ${pageNumber} visual inventory confirmed NO printed questions (blank/non-question scan) — discarded ${removed} hallucinated question(s)`);
+      }
+    } else if (outcome.fresh?.length) {
+      const freshDeduped = outcome.fresh.filter((q: any) => {
+        const key = normalizeQuestionNumberKey(String(q.question_number ?? ""));
+        if (knownQuestionKeys.has(key)) return false;
+        knownQuestionKeys.add(key);
+        return true;
+      });
+      if (freshDeduped.length > 0) appendQuestions(freshDeduped);
     }
   }
   mergedQuestions = mergeQuestionsByNumber(allQuestions);
@@ -2610,61 +2723,82 @@ async function extractQuestionsFromPdfPages(
 
 // Finding 2: Before refusing persistence on conflicting duplicate marks,
 // run one focused single-page verification with the stronger fallback model.
+// Marks are secondary to question content, so a conflict never fails the
+// paper: if verification can't settle it, the majority reading (ties -> the
+// first-seen reading) is kept and the pick is reported for admin review.
+export interface MarksConflictResolution {
+  key: string;
+  readings: number[];
+  pages: number[];
+  picked: number;
+  source: "verification" | "majority" | "first";
+}
+
+const VERIFICATION_WALL_BUDGET_MS = 110_000;
+
 async function reconcileConflictingMarks(
   usage: UsageCollector,
   genAI: GoogleGenerativeAI,
-  pdfBytes: Uint8Array,
+  pageExtractor: PdfPageExtractor,
   questions: any[],
   models: ExtractionModels,
-): Promise<any[]> {
+  processingStartedAt: number,
+): Promise<{ questions: any[]; resolutions: MarksConflictResolution[] }> {
   const conflicts = findConflictingMarkGroups(questions);
-  if (conflicts.length === 0) return questions;
+  if (conflicts.length === 0) return { questions, resolutions: [] };
 
   const dropIndices = new Set<number>();
   const replacements = new Map<number, any>();
+  const resolutions: MarksConflictResolution[] = [];
 
   for (const group of conflicts) {
     const candidatePages = group.pages.length > 0 ? group.pages.slice(0, 2) : [1];
     let resolvedMark: number | null = null;
     let verifiedPage: number | null = null;
 
-    for (const pageNum of candidatePages) {
-      try {
-        const pages = await splitPdfIntoPageBase64(pdfBytes, pageNum - 1);
-        const pageBase64 = pages[pageNum - 1];
-        if (!pageBase64) continue;
-        const prompt =
-          `Look carefully at question ${group.key} on this scanned exam paper page (page ${pageNum}).\n` +
-          `Earlier passes disagreed on its printed marks: ${group.distinctMarks.join(" vs ")}.\n` +
-          `Read the EXACT integer marks printed in the marks column for question ${group.key}.\n` +
-          `Return JSON only: {"found": true, "marks": <integer>} or {"found": false, "marks": null} if question ${group.key} is not on this page.`;
-        const result = await generateWithRetry(
-          usage,
-          genAI,
-          models.fallback,
-          [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
-          2,
-          { temperature: 0.0, maxOutputTokens: 2048 },
-          models.thinking,
-        );
-        const parsed = parseGeminiJsonObject<{ found?: unknown; marks?: unknown }>(readModelResponse(result));
-        if (parsed.found === false) continue;
-        const m = normalizeMarks(parsed.marks);
-        if (typeof m === "number") {
-          resolvedMark = m;
-          verifiedPage = pageNum;
-          break;
+    if (Date.now() - processingStartedAt < VERIFICATION_WALL_BUDGET_MS) {
+      for (const pageNum of candidatePages) {
+        if (Date.now() - processingStartedAt >= VERIFICATION_WALL_BUDGET_MS) break;
+        try {
+          const pageBase64 = await pageExtractor.getPageBase64(pageNum - 1);
+          if (!pageBase64) continue;
+          const prompt =
+            `Look carefully at question ${group.key} on this scanned exam paper page (page ${pageNum}).\n` +
+            `Earlier passes disagreed on its printed marks: ${group.distinctMarks.join(" vs ")}.\n` +
+            `Read the EXACT integer marks printed in the marks column for question ${group.key}.\n` +
+            `Return JSON only: {"found": true, "marks": <integer>} or {"found": false, "marks": null} if question ${group.key} is not on this page.`;
+          const result = await generateWithRetry(
+            usage,
+            genAI,
+            models.fallback,
+            [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
+            2,
+            { temperature: 0.0, maxOutputTokens: 2048 },
+            models.thinking,
+          );
+          const parsed = parseGeminiJsonObject<{ found?: unknown; marks?: unknown }>(readModelResponse(result));
+          if (parsed.found === false) continue;
+          const m = normalizeMarks(parsed.marks);
+          if (typeof m === "number") {
+            resolvedMark = m;
+            verifiedPage = pageNum;
+            break;
+          }
+        } catch (err) {
+          log(`WARNING: marks conflict verification failed for ${group.key} on page ${pageNum}: ${(err as Error).message}`);
         }
-      } catch (err) {
-        log(`WARNING: marks conflict verification failed for ${group.key} on page ${pageNum}: ${(err as Error).message}`);
       }
     }
 
+    let markSource: MarksConflictResolution["source"] = "verification";
     if (resolvedMark === null) {
-      throw new NonRetryableProcessingError(
-        "marks_conflict",
-        `Conflicting marks for repeated question ${group.key} (${group.distinctMarks.join(" vs ")}; pages ${group.pages.join(",") || "unknown"}); refusing ambiguous persistence`,
-        422,
+      const majority = pickFallbackMark(group.entries);
+      if (majority === null) continue; // no usable marks on any entry; handled downstream
+      resolvedMark = majority;
+      markSource = "majority";
+      log(
+        `WARNING: marks conflict for ${group.key} (${group.distinctMarks.join(" vs ")}) not settled by verification; ` +
+        `keeping ${resolvedMark} marks (non-fatal).`,
       );
     }
 
@@ -2685,7 +2819,8 @@ async function reconcileConflictingMarks(
     for (let idx = 1; idx < group.indices.length; idx++) {
       dropIndices.add(group.indices[idx]);
     }
-    log(`Marks conflict resolved for ${group.key} (${group.distinctMarks.join(" vs ")} -> verified ${resolvedMark} marks)`);
+    log(`Marks conflict resolved for ${group.key} (${group.distinctMarks.join(" vs ")} -> ${resolvedMark} marks via ${markSource})`);
+    resolutions.push({ key: group.key, readings: group.distinctMarks, pages: group.pages, picked: resolvedMark, source: markSource });
   }
 
   const reconciled: any[] = [];
@@ -2693,7 +2828,7 @@ async function reconcileConflictingMarks(
     if (dropIndices.has(idx)) return;
     reconciled.push(replacements.has(idx) ? replacements.get(idx) : q);
   });
-  return reconciled;
+  return { questions: reconciled, resolutions };
 }
 
 // Finding 4: Detect VTU main-question groups whose sub-part marks sum deviates
@@ -2702,9 +2837,10 @@ async function reconcileConflictingMarks(
 async function verifyAnomalousMarkGroupSums(
   usage: UsageCollector,
   genAI: GoogleGenerativeAI,
-  pdfBytes: Uint8Array,
+  pageExtractor: PdfPageExtractor,
   questions: any[],
   models: ExtractionModels,
+  processingStartedAt: number,
 ): Promise<MarkGroupSumAnomaly[]> {
   const initial = detectMarkGroupSumAnomalies(questions);
   if (initial.anomalies.length === 0) return [];
@@ -2716,11 +2852,14 @@ async function verifyAnomalousMarkGroupSums(
 
   // Bound verification calls to at most 3 anomalous groups per paper.
   for (const anomaly of initial.anomalies.slice(0, 3)) {
+    if (Date.now() - processingStartedAt >= VERIFICATION_WALL_BUDGET_MS) {
+      log(`Skipping remaining mark-sum verification to preserve wall-clock budget.`);
+      break;
+    }
     const pageNum = anomaly.pages[0];
     if (!pageNum) continue;
     try {
-      const pages = await splitPdfIntoPageBase64(pdfBytes, pageNum - 1);
-      const pageBase64 = pages[pageNum - 1];
+      const pageBase64 = await pageExtractor.getPageBase64(pageNum - 1);
       if (!pageBase64) continue;
 
       const listing = anomaly.questions.map((item) => `${item.questionNumber}: ${item.marks}`).join(", ");
@@ -3025,7 +3164,8 @@ async function processQuestionPaper(
   const ai = await loadAiSettings(supabase);
   const qcfg = ai.questionExtraction;
   const subjectText = `${subject?.full_name ?? ""} ${subject?.canonical_name ?? ""}`.toLowerCase();
-  const pageCount = await countPdfPages(pdfBytes);
+  const pageExtractor = createPdfPageExtractor(pdfBytes);
+  const pageCount = await pageExtractor.getPageCount();
   let plan: ExtractionPlan;
   if (qcfg.mode === "auto") {
     const history = await loadSubjectHistory(supabase, alias.id, paper_id);
@@ -3057,59 +3197,73 @@ async function processQuestionPaper(
   const promptParams = { univ, subject, paper, alias, topicContext };
   let escalated = false;
   let escalationSkippedReason = "";
-  let extraction = await extractQuestionsFromPdfPages(
-    usage,
-    genAI,
-    pdfBytes,
-    promptParams,
-    useCheapFirst ? { ...models, primary: qcfg.cheapModel, fallback: models.primary } : models,
-  );
-  if (useCheapFirst) {
-    const baseline = q.escalateOnShortVsHistory ? await loadSubjectTextBaseline(supabase, alias.id, paper_id) : null;
-    if (baseline) log(`Cheap-first: subject baseline ~${Math.round(baseline)} words/question`);
-    const gate = assessExtractionQuality(extraction, baseline, q);
-    if (gate.escalate) {
-      // Free-plan wall clock is 150s per request; the strong model runs ~2.5x
-      // slower than the cheap one. Skip the re-read (and flag the paper)
-      // when it would not finish in time — a timeout would lose everything.
-      const elapsedCheap = Date.now() - processingStartedAt;
-      const estimatedStrongMs = elapsedCheap * 2.5;
-      const remainingMs = ESCALATION_WALL_BUDGET_MS - elapsedCheap;
-      if (estimatedStrongMs > remainingMs) {
-        outcome = "low-quality-skipped";
-        log(`Cheap-first: ${plan.cheapModel} result has warnings (${gate.reason}) but skipping ${qcfg.escalateModel} re-read — ` +
-          `estimated ${Math.round(estimatedStrongMs / 1000)}s vs ${Math.round(remainingMs / 1000)}s left`);
-        escalationSkippedReason = gate.reason;
+  let extraction!: Awaited<ReturnType<typeof extractQuestionsFromPdfPages>>;
+  let questions: any[] = [];
+  let marksConflictResolutions: MarksConflictResolution[] = [];
+  let unresolvedMarkSumAnomalies: MarkGroupSumAnomaly[] = [];
+  let modelUsed = "";
+  try {
+    extraction = await extractQuestionsFromPdfPages(
+      usage,
+      genAI,
+      pageExtractor,
+      promptParams,
+      useCheapFirst ? { ...models, primary: qcfg.cheapModel, fallback: models.primary } : models,
+      processingStartedAt,
+    );
+    if (useCheapFirst) {
+      const baseline = q.escalateOnShortVsHistory ? await loadSubjectTextBaseline(supabase, alias.id, paper_id) : null;
+      if (baseline) log(`Cheap-first: subject baseline ~${Math.round(baseline)} words/question`);
+      const gate = assessExtractionQuality(extraction, baseline, q);
+      if (gate.escalate) {
+        // Free-plan wall clock is 150s per request; the strong model runs ~2.5x
+        // slower than the cheap one. Skip the re-read (and flag the paper)
+        // when it would not finish in time — a timeout would lose everything.
+        const elapsedCheap = Date.now() - processingStartedAt;
+        const estimatedStrongMs = elapsedCheap * 2.5;
+        const remainingMs = ESCALATION_WALL_BUDGET_MS - elapsedCheap;
+        if (estimatedStrongMs > remainingMs) {
+          outcome = "low-quality-skipped";
+          log(`Cheap-first: ${plan.cheapModel} result has warnings (${gate.reason}) but skipping ${qcfg.escalateModel} re-read — ` +
+            `estimated ${Math.round(estimatedStrongMs / 1000)}s vs ${Math.round(remainingMs / 1000)}s left`);
+          escalationSkippedReason = gate.reason;
+        } else {
+          log(`Cheap-first: ${plan.cheapModel} result rejected (${gate.reason}) — re-extracting with ${plan.escalateModel}`);
+          escalated = true;
+          outcome = "escalated";
+          extraction = await extractQuestionsFromPdfPages(usage, genAI, pageExtractor, promptParams, escalateModels, processingStartedAt);
+        }
       } else {
-        log(`Cheap-first: ${plan.cheapModel} result rejected (${gate.reason}) — re-extracting with ${plan.escalateModel}`);
-        escalated = true;
-        outcome = "escalated";
-        extraction = await extractQuestionsFromPdfPages(usage, genAI, pdfBytes, promptParams, escalateModels);
+        outcome = "cheap-accepted";
+        log(`Cheap-first: ${plan.cheapModel} result accepted (${extraction.questions.length} questions)`);
       }
-    } else {
-      outcome = "cheap-accepted";
-      log(`Cheap-first: ${plan.cheapModel} result accepted (${extraction.questions.length} questions)`);
+    } else if (qcfg.cheapFirstEnabled) {
+      log(`Cheap-first skipped for text-heavy subject — using ${models.primary}`);
     }
-  } else if (qcfg.cheapFirstEnabled) {
-    log(`Cheap-first skipped for text-heavy subject — using ${models.primary}`);
+    questions = extraction.questions;
+    modelUsed = `${extraction.modelUsed}${escalated ? "+escalated" : ""}${escalationSkippedReason ? "+low-quality" : ""}`;
+
+    log(`Extraction served by model: ${modelUsed}`);
+    log(`Parsed ${questions.length} questions total`);
+    if (extraction.failedPages.length > 0) {
+      log(`WARNING: ${extraction.failedPages.length} page(s) could not be extracted and were skipped — paper will still complete with the remaining questions.`);
+    }
+
+    // Reconcile any duplicate-question marks conflicts via targeted single-page
+    // verification; falls back to majority/first mark instead of failing.
+    const marksConflictResult = await reconcileConflictingMarks(usage, genAI, pageExtractor, questions, models, processingStartedAt);
+    questions = marksConflictResult.questions;
+    marksConflictResolutions = [...marksConflictResult.resolutions];
+
+    // Verify any main-question mark-sum anomalies against the paper's modal
+    // group total (e.g. 22 vs 20 on standard VTU papers; Finding 4).
+    unresolvedMarkSumAnomalies = await verifyAnomalousMarkGroupSums(usage, genAI, pageExtractor, questions, models, processingStartedAt);
+  } finally {
+    // Release pdf-lib document AST before embeddings & PDFium diagram cropping
+    // so peak heap stays well inside the Edge Function memory budget.
+    pageExtractor.dispose();
   }
   const { failedPages, totalPages, missingQuestionNumbers } = extraction;
-  let questions = extraction.questions;
-  const modelUsed = `${extraction.modelUsed}${escalated ? "+escalated" : ""}${escalationSkippedReason ? "+low-quality" : ""}`;
-
-  log(`Extraction served by model: ${modelUsed}`);
-  log(`Parsed ${questions.length} questions total`);
-  if (failedPages.length > 0) {
-    log(`WARNING: ${failedPages.length} page(s) could not be extracted and were skipped — paper will still complete with the remaining questions.`);
-  }
-
-  // Reconcile any duplicate-question marks conflicts via targeted single-page
-  // verification before failing as a non-retryable conflict (Finding 2).
-  questions = await reconcileConflictingMarks(usage, genAI, pdfBytes, questions, models);
-
-  // Verify any main-question mark-sum anomalies against the paper's modal
-  // group total (e.g. 22 vs 20 on standard VTU papers; Finding 4).
-  const unresolvedMarkSumAnomalies = await verifyAnomalousMarkGroupSums(usage, genAI, pdfBytes, questions, models);
 
   logMissingOrAlternates(questions);
 
@@ -3121,11 +3275,25 @@ async function processQuestionPaper(
       throw new NonRetryableProcessingError("invalid_marks", `Question ${question.question_number ?? "?"} has invalid marks`, 422);
     }
     if (marksByQuestionNumber.has(key) && marksByQuestionNumber.get(key) !== marks) {
-      throw new NonRetryableProcessingError(
-        "marks_conflict",
-        `Conflicting marks for repeated question ${question.question_number}; refusing ambiguous persistence`,
-        422,
+      // Marks are secondary to question content: keep the first reading for
+      // this paper instead of failing, and report the pick for review.
+      const prev = marksByQuestionNumber.get(key);
+      const kept = typeof prev === "number" ? prev : (typeof marks === "number" ? marks : null);
+      marksByQuestionNumber.set(key, kept);
+      log(
+        `WARNING: duplicate question ${question.question_number} carried different marks (${prev} vs ${marks}); keeping ${kept} (non-fatal).`,
       );
+      if (typeof kept === "number" && typeof prev === "number" && typeof marks === "number") {
+        marksConflictResolutions.push({
+          key: String(question.question_number ?? key),
+          readings: [prev, marks],
+          pages: [Number(question._source_page)].filter((p) => Number.isInteger(p) && p > 0),
+          picked: kept,
+          source: "first",
+        });
+      }
+      question.marks = kept;
+      continue;
     }
     marksByQuestionNumber.set(key, marks);
   }
@@ -3302,6 +3470,24 @@ async function processQuestionPaper(
         fileName: issueContext.fileName,
         missingNumbers: missingQuestionNumbers,
         extractedCount: questions.length,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
+  // Non-blocking: a repeated question number was read with different marks.
+  // The paper keeps one reading (content over marks) and this flags it for review.
+  if (marksConflictResolutions.length > 0) {
+    await recordPaperIssue(
+      supabase,
+      buildMarksConflictPickedIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        resolutions: marksConflictResolutions,
         folderSubjectName: issueContext.folderSubjectName,
         folderCanonicalName: issueContext.folderCanonicalName,
         year: issueContext.year,
