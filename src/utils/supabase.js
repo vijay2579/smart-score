@@ -3,7 +3,13 @@ import { createClient } from "@supabase/supabase-js";
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    // Use PKCE so OAuth returns a short-lived code instead of bearer tokens in the URL fragment.
+    flowType: "pkce",
+    detectSessionInUrl: true,
+  },
+});
 
 function isTransientEdgeError(error) {
   const message = String(error?.message ?? error ?? "").toLowerCase();
