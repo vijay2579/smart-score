@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   useGetPublicVtuBranchesQuery,
@@ -9,21 +9,39 @@ import { ROUTES } from "../routes/paths";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import "../styles/core/SmartScoreLogo.scss";
 import "../styles/component/PublicOverviewPage.scss";
+import {
+  ALL_SCHEMES,
+  branchId,
+  filterPublicSubjects,
+  getDefaultBranchId,
+  getDefaultSemester,
+  getSchemeOptions,
+  subjectCode,
+  subjectLabel,
+  subjectSchemes,
+  resetBrowseFilters,
+} from "../utils/publicVtuBrowse";
 
-function errorMessage(error) {
-  const message = error?.data?.error ?? error?.error ?? error?.message;
-  return typeof message === "string" ? message : "The VTU catalog is temporarily unavailable.";
-}
-
-function subjectName(subject) {
-  return subject.full_name?.trim() || subject.canonical_name?.trim() || "Subject";
+function SkeletonCards() {
+  return (
+    <div className="public-overview__subject-list" aria-hidden="true">
+      {["one", "two", "three", "four"].map((card) => (
+        <div className="public-overview__subject public-overview__subject--skeleton" key={card}>
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function PublicOverviewPage() {
-  const [branchId, setBranchId] = useState("");
+  const [branchIdValue, setBranchIdValue] = useState("");
   const [semester, setSemester] = useState("");
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [scheme, setScheme] = useState(ALL_SCHEMES);
 
   const {
     currentData: branches = [],
@@ -31,27 +49,54 @@ export default function PublicOverviewPage() {
     error: branchesError,
     refetch: refetchBranches,
   } = useGetPublicVtuBranchesQuery();
+  const defaultBranchId = getDefaultBranchId(branches);
+  const activeBranchId = branches.some((branch) => branchId(branch) === branchIdValue)
+    ? branchIdValue
+    : defaultBranchId;
   const {
     currentData: semesters = [],
     isFetching: semestersLoading,
     error: semestersError,
     refetch: refetchSemesters,
-  } = useGetPublicVtuSemestersQuery({ branchId }, { skip: !branchId });
+  } = useGetPublicVtuSemestersQuery(
+    { branchId: activeBranchId },
+    { skip: !activeBranchId },
+  );
+  const defaultSemester = getDefaultSemester(semesters);
+  const activeSemester = semesters.some((value) => String(value) === semester) ? semester : defaultSemester;
   const {
     currentData: subjects = [],
     isFetching: subjectsLoading,
     error: subjectsError,
     refetch: refetchSubjects,
   } = useGetPublicVtuSubjectsQuery(
-    { branchId, semester: Number(semester), search: submittedSearch },
-    { skip: !branchId || !semester },
+    { branchId: activeBranchId, semester: Number(activeSemester), search: submittedSearch },
+    { skip: !activeBranchId || !activeSemester },
   );
 
+  const schemeOptions = useMemo(() => getSchemeOptions(subjects, scheme), [subjects, scheme]);
+  const activeScheme = scheme;
+  const filteredSubjects = useMemo(
+    () => filterPublicSubjects(subjects, { search: submittedSearch, scheme: activeScheme }),
+    [activeScheme, submittedSearch, subjects],
+  );
+  const catalogError = branchesError || (activeBranchId && semestersError) || (activeBranchId && activeSemester && subjectsError);
+  const hasActiveFilters = Boolean(search.trim() || submittedSearch || activeScheme);
+  const selectedBranch = branches.find((branch) => branchId(branch) === activeBranchId);
+
   function handleBranchChange(event) {
-    setBranchId(event.target.value);
+    setBranchIdValue(event.target.value);
     setSemester("");
     setSearch("");
     setSubmittedSearch("");
+    setScheme(ALL_SCHEMES);
+  }
+
+  function handleSemesterChange(value) {
+    setSemester(String(value));
+    setSearch("");
+    setSubmittedSearch("");
+    setScheme(ALL_SCHEMES);
   }
 
   function handleSearch(event) {
@@ -59,162 +104,265 @@ export default function PublicOverviewPage() {
     setSubmittedSearch(search.trim().slice(0, 80));
   }
 
+  function clearFilters() {
+    const nextFilters = resetBrowseFilters();
+    setSearch(nextFilters.search);
+    setSubmittedSearch(nextFilters.search);
+    setScheme(nextFilters.scheme);
+  }
+
   function retryCatalog() {
-    if (subjectsError && branchId && semester) {
+    if (subjectsError && activeBranchId && activeSemester) {
       refetchSubjects();
       return;
     }
-    if (semestersError && branchId) {
+    if (semestersError && activeBranchId) {
       refetchSemesters();
       return;
     }
     refetchBranches();
   }
 
-  const catalogError = branchesError || semestersError || subjectsError;
+  const branchLabel = selectedBranch?.name || "Selected branch";
 
   return (
-    <div className="public-overview">
+    <div
+      className="public-overview"
+      tabIndex="0"
+      role="region"
+      aria-label="Public VTU catalog"
+    >
       <header className="public-overview__header">
-        <Link to={ROUTES.dashboard} className="public-overview__brand" aria-label="Smart Score Overview">
+        <Link to={ROUTES.dashboard} className="public-overview__brand" aria-label="Smart Score overview">
           <SmartScoreLogo markSize={34} />
-          <span className="public-overview__brand-copy">
-            <strong>Smart Score</strong>
-            <small>VTU B.E.</small>
-          </span>
+          <span className="public-overview__brand-context">Public catalog · VTU B.E.</span>
         </Link>
         <Link className="public-overview__signin" to={ROUTES.signIn}>Account sign in</Link>
       </header>
 
       <main className="public-overview__main">
-        <section className="public-overview__hero">
-          <span className="public-overview__eyebrow">VTU • Bachelor of Engineering</span>
-          <h1>Find your semester. Browse your subjects.</h1>
-          <p>
-            Start exploring the VTU subject catalog directly. Choose your branch and semester to see
-            subjects and the schemes attached to them — no student account is needed to browse.
-          </p>
-          <div className="public-overview__steps" aria-label="Browse steps">
-            <span><b>1</b> Branch</span>
-            <span><b>2</b> Semester</span>
-            <span><b>3</b> Subject</span>
+        <section className="public-overview__intro" aria-labelledby="public-overview-title">
+          <div>
+            <p className="public-overview__eyebrow">VTU · Bachelor of Engineering</p>
+            <h1 id="public-overview-title">Browse your VTU subjects.</h1>
+            <p>Choose your branch, semester and scheme. No sign-in needed.</p>
+          </div>
+          <div className="public-overview__intro-note">
+            <span className="public-overview__intro-note-dot" aria-hidden="true" />
+            No account needed to browse
           </div>
         </section>
 
-        <section className="public-overview__panel" aria-labelledby="public-browse-title">
-          <div className="public-overview__panel-head">
+        {catalogError ? (
+          <div className="public-overview__notice" role="alert">
             <div>
-              <p className="public-overview__section-label">Overview</p>
-              <h2 id="public-browse-title">Browse the VTU catalog</h2>
+              <p className="public-overview__notice-title">We couldn&apos;t load the public catalog.</p>
+              <p>Try again in a moment. Your browsing selections will stay on this page.</p>
             </div>
-            <span className="public-overview__scope">VTU B.E. only</span>
+            <button type="button" onClick={retryCatalog}>Try again</button>
           </div>
+        ) : null}
 
-          <div className="public-overview__filters">
-            <label className="public-overview__field">
+        <section className="public-overview__workspace" aria-label="Catalog browser">
+          <aside className="public-overview__filters" aria-labelledby="public-filter-title">
+            <div className="public-overview__filters-heading">
+              <div>
+                <p className="public-overview__section-label">Choose your path</p>
+                <h2 id="public-filter-title">Catalog filters</h2>
+              </div>
+              <span className="public-overview__scope">VTU B.E.</span>
+            </div>
+
+            <label className="public-overview__field" htmlFor="public-branch-select">
               <span>Branch</span>
               <select
-                value={branchId}
+                id="public-branch-select"
+                value={activeBranchId}
                 onChange={handleBranchChange}
-                disabled={branchesLoading || branches.length === 0}
+                disabled={branchesLoading || branches.length === 0 || Boolean(branchesError)}
               >
-                <option value="">{branchesLoading ? "Loading branches…" : "Choose a branch"}</option>
+                <option value="">
+                  {branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "No branches available"}
+                </option>
                 {branches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
+                  <option key={branchId(branch)} value={branchId(branch)}>
                     {branch.name}{branch.code ? ` (${branch.code})` : ""}
                   </option>
                 ))}
               </select>
             </label>
 
-            <label className="public-overview__field">
-              <span>Semester</span>
-              <select
-                value={semester}
-                onChange={(event) => setSemester(event.target.value)}
-                disabled={!branchId || semestersLoading || semesters.length === 0}
-              >
-                <option value="">
-                  {!branchId ? "Choose a branch first" : semestersLoading ? "Loading semesters…" : "Choose a semester"}
-                </option>
-                {semesters.map((value) => (
-                  <option key={value} value={value}>Semester {value}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {catalogError ? (
-            <div className="public-overview__notice" role="alert">
-              <p>{errorMessage(catalogError)}</p>
-              <p className="public-overview__notice-detail">
-                Public browsing needs the server-side VTU catalog endpoint. It is not deployed as part
-                of this branch-only change, so no catalog data is being fabricated or exposed through
-                a broader database policy.
-              </p>
-              <button type="button" onClick={retryCatalog}>Try again</button>
-            </div>
-          ) : null}
-
-          {branchId && semester && !catalogError ? (
-            <div className="public-overview__results">
-              <form className="public-overview__search" onSubmit={handleSearch}>
-                <label htmlFor="public-subject-search">Search this semester</label>
-                <div className="public-overview__search-row">
-                  <input
-                    id="public-subject-search"
-                    type="search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    maxLength={80}
-                    placeholder="Subject name or code"
-                  />
-                  <button type="submit">Search</button>
+            <fieldset className="public-overview__choice-group">
+              <legend>Semester</legend>
+              {semestersLoading ? (
+                <p className="public-overview__field-status" role="status">Loading semester options…</p>
+              ) : semestersError ? (
+                <p className="public-overview__field-status">Semester options are unavailable.</p>
+              ) : semesters.length ? (
+                <div className="public-overview__chips" aria-label="Available semesters">
+                  {semesters.map((value) => {
+                    const valueString = String(value);
+                    return (
+                      <button
+                        type="button"
+                        className="public-overview__chip public-overview__chip--semester"
+                        key={valueString}
+                        aria-label={`Semester ${valueString}`}
+                        aria-pressed={activeSemester === valueString}
+                        disabled={!activeBranchId}
+                        onClick={() => handleSemesterChange(valueString)}
+                      >
+                        {valueString}
+                      </button>
+                    );
+                  })}
                 </div>
-              </form>
-
-              <div className="public-overview__result-heading" aria-live="polite">
-                <h3>Semester {semester} subjects</h3>
-                <span>{subjectsLoading ? "Loading…" : `${subjects.length} shown`}</span>
-              </div>
-
-              {subjectsLoading ? (
-                <p className="public-overview__empty" role="status">Loading subjects…</p>
-              ) : subjects.length ? (
-                <ul className="public-overview__subject-list">
-                  {subjects.map((subject) => (
-                    <li key={subject.id} className="public-overview__subject">
-                      <div>
-                        <h4>{subjectName(subject)}</h4>
-                        {subject.canonical_name && subject.canonical_name !== subjectName(subject) ? (
-                          <p className="public-overview__subject-code">{subject.canonical_name}</p>
-                        ) : null}
-                      </div>
-                      <div className="public-overview__schemes" aria-label="Available schemes">
-                        {subject.scheme_names.map((scheme) => (
-                          <span key={`${subject.id}-${scheme}`}>{scheme}</span>
-                        ))}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
               ) : (
-                <p className="public-overview__empty" role="status">
-                  No subjects matched this semester and search. Try another semester or clear the search.
+                <p className="public-overview__field-status">
+                  {activeBranchId ? "No semesters are listed for this branch." : "Choose a branch first."}
                 </p>
               )}
-            </div>
-          ) : null}
+            </fieldset>
 
-          {!branchId && !catalogError ? (
-            <p className="public-overview__hint" role="status">
-              Choose a VTU branch to see the semesters available in the catalog.
+            <fieldset className="public-overview__choice-group">
+              <legend>Scheme</legend>
+              {schemeOptions.length ? (
+                <div className="public-overview__chips" aria-label="Available schemes">
+                  <button
+                    type="button"
+                    className="public-overview__chip"
+                    aria-pressed={activeScheme === ALL_SCHEMES}
+                    disabled={!activeSemester || subjectsLoading}
+                    onClick={() => setScheme(ALL_SCHEMES)}
+                  >
+                    All schemes
+                  </button>
+                  {schemeOptions.map((schemeName) => (
+                    <button
+                      type="button"
+                      className="public-overview__chip"
+                      key={schemeName}
+                      aria-pressed={activeScheme === schemeName}
+                      disabled={!activeSemester || subjectsLoading}
+                      onClick={() => setScheme(schemeName)}
+                    >
+                      {schemeName}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="public-overview__field-status">
+                  {subjectsLoading ? "Loading schemes from subjects…" : "Schemes appear when subjects are available."}
+                </p>
+              )}
+            </fieldset>
+
+            <p className="public-overview__filter-note">
+              Switch branches or semesters to explore more subjects.
             </p>
-          ) : null}
+          </aside>
+
+          <section className="public-overview__results" aria-labelledby="public-results-title">
+            <div className="public-overview__results-heading">
+              <div>
+                <p className="public-overview__section-label">Current selection</p>
+                <h2 id="public-results-title">
+                  {activeBranchId && activeSemester ? `Semester ${activeSemester} subjects` : "Subject catalog"}
+                </h2>
+                <p className="public-overview__results-context">
+                  {activeBranchId && activeSemester ? `${branchLabel} · Semester ${activeSemester}` : "Select a branch and semester to begin"}
+                </p>
+              </div>
+              <span className="public-overview__result-count" aria-live="polite">
+                {subjectsLoading ? "Loading…" : activeBranchId && activeSemester && !subjectsError ? `${filteredSubjects.length} shown` : "—"}
+              </span>
+            </div>
+
+            {activeBranchId && activeSemester ? (
+              <>
+                <form className="public-overview__search-bar" onSubmit={handleSearch}>
+                  <label htmlFor="public-subject-search">Search this semester</label>
+                  <div className="public-overview__search-row">
+                    <input
+                      id="public-subject-search"
+                      type="search"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value.slice(0, 80))}
+                      maxLength={80}
+                      placeholder="Search by subject name or code"
+                    />
+                    <button type="submit">Search</button>
+                    <button type="button" onClick={clearFilters} disabled={!hasActiveFilters}>Clear filters</button>
+                  </div>
+                </form>
+
+                {subjectsError ? (
+                  <div className="public-overview__empty-state" role="status">
+                    <h3>Subjects couldn&apos;t load.</h3>
+                    <p>Your selection is saved. Please try loading this semester again.</p>
+                    <button type="button" onClick={retryCatalog}>Try again</button>
+                  </div>
+                ) : subjectsLoading ? (
+                  <div className="public-overview__loading" role="status">
+                    <span className="public-overview__sr-only">Loading subjects</span>
+                    <SkeletonCards />
+                  </div>
+                ) : subjects.length === 0 && !submittedSearch && !activeScheme ? (
+                  <div className="public-overview__empty-state" role="status">
+                    <span className="public-overview__empty-icon" aria-hidden="true">—</span>
+                    <h3>No subjects are listed yet.</h3>
+                    <p>The catalog has no subject metadata for this branch and semester.</p>
+                  </div>
+                ) : filteredSubjects.length === 0 ? (
+                  <div className="public-overview__empty-state" role="status">
+                    <span className="public-overview__empty-icon" aria-hidden="true">⌕</span>
+                    <h3>No subjects match these filters.</h3>
+                    <p>Try another subject name, code or scheme, or clear your filters.</p>
+                    <button type="button" onClick={clearFilters}>Clear filters</button>
+                  </div>
+                ) : (
+                  <ul className="public-overview__subject-list">
+                    {filteredSubjects.map((subject) => {
+                      const label = subjectLabel(subject);
+                      const code = subjectCode(subject);
+                      const schemes = subjectSchemes(subject);
+                      return (
+                        <li key={subject.id || `${label}-${code}`}>
+                          <article className="public-overview__subject">
+                            <div className="public-overview__subject-main">
+                              {code && code !== label ? <p className="public-overview__subject-code">{code}</p> : null}
+                              <h3>{label}</h3>
+                            </div>
+                            {schemes.length ? (
+                              <div className="public-overview__schemes" aria-label={`Schemes for ${label}`}>
+                                {schemes.map((schemeName) => <span key={`${label}-${schemeName}`}>{schemeName}</span>)}
+                              </div>
+                            ) : null}
+                          </article>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : branches.length === 0 && !branchesLoading && !branchesError ? (
+              <div className="public-overview__empty-state" role="status">
+                <span className="public-overview__empty-icon" aria-hidden="true">—</span>
+                <h3>No branches are available.</h3>
+                <p>There is no VTU branch metadata to browse right now.</p>
+              </div>
+            ) : (
+              <div className="public-overview__empty-state public-overview__empty-state--start" role="status">
+                <span className="public-overview__empty-icon" aria-hidden="true">⌁</span>
+                <h3>Your catalog starts here.</h3>
+                <p>Select a branch, then choose one of its available semesters.</p>
+              </div>
+            )}
+          </section>
         </section>
 
         <p className="public-overview__footnote">
-          Browsing the catalog does not create an account. Sign in is still available for existing account-only features.
+          Browsing the catalog does not create an account. Sign in remains optional for existing account-only features.
         </p>
       </main>
 

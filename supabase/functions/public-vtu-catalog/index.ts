@@ -9,9 +9,10 @@ import {
   VTU_UNIVERSITY_ID,
 } from "../_shared/public-vtu-catalog.ts";
 
-// Deploy only after explicit approval, with:
+// Intentional no-login, read-only VTU catalog endpoint (staging deployment authorized).
+// Deploy this function only, with:
 //   supabase functions deploy public-vtu-catalog --no-verify-jwt
-// This endpoint intentionally has no student session and exposes catalog labels only.
+// It exposes catalog labels only; other functions and database policies remain protected.
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
