@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { safeNextPath, setPostLoginPath } from "../utils/postLoginPath";
+import { clearTrustedSignInIntent, setTrustedSignInIntent } from "../utils/trustedDevice";
 import Banner from "../components/core/Banner";
 import "../styles/component/LoginForm.scss";
 
@@ -35,6 +36,7 @@ export default function SignInPage({ administratorOnly = false }) {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [trustThisDevice, setTrustThisDevice] = useState(false);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const next = safeNextPath(searchParams.get("next"));
@@ -50,8 +52,12 @@ export default function SignInPage({ administratorOnly = false }) {
     setSubmitting(true);
 
     try {
+      if (administratorOnly && !setTrustedSignInIntent(trustThisDevice)) {
+        throw new Error("Device preferences couldn't be saved. Allow browser storage and try again.");
+      }
       await signInWithGoogle(next);
     } catch (err) {
+      clearTrustedSignInIntent();
       setLocalError(err.message);
       setSubmitting(false);
     }
@@ -63,9 +69,13 @@ export default function SignInPage({ administratorOnly = false }) {
     setLocalError("");
     setSubmitting(true);
     try {
+      if (administratorOnly && !setTrustedSignInIntent(trustThisDevice)) {
+        throw new Error("Device preferences couldn't be saved. Allow browser storage and try again.");
+      }
       await signInWithPassword(email.trim(), password);
       if (next) navigate(next, { replace: true });
     } catch (err) {
+      clearTrustedSignInIntent();
       setLocalError(err.message);
       setSubmitting(false);
     }
@@ -81,6 +91,24 @@ export default function SignInPage({ administratorOnly = false }) {
           : "Signing in is optional for account-only features. You can browse the VTU catalog without an account."}
       </p>
       <Banner>{displayError}</Banner>
+
+      {administratorOnly && (
+        <div className="login-form__trusted-device">
+          <label>
+            <input
+              type="checkbox"
+              checked={trustThisDevice}
+              onChange={(event) => setTrustThisDevice(event.target.checked)}
+              disabled={submitting}
+              aria-describedby="trusted-device-hint"
+            />
+            <span>Stay signed in on this device for 30 days</span>
+          </label>
+          <p id="trusted-device-hint">
+            Only on a private device you trust. Sign-out and security revocation still apply.
+          </p>
+        </div>
+      )}
 
       <button
         type="button"
