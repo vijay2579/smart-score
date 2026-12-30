@@ -314,8 +314,8 @@ $filter-bar-breakpoint: 768px;
     white-space: nowrap;
   }
 
-  // Branch, semester and subject share one minmax-safe row. The subject gets
-  // the widest track so long labels remain useful on narrow screens.
+  // Branch, semester and subject share one minmax-safe row on wider screens.
+  // Phones override this below with one full-width control per row.
   &__subject-cascade {
     display: grid;
     grid-template-columns: minmax(0, 0.95fr) minmax(0, 0.65fr) minmax(0, 1.8fr);
@@ -323,10 +323,6 @@ $filter-bar-breakpoint: 768px;
     gap: 0.5rem;
     width: 100%;
     min-width: 0;
-
-    @media (max-width: 480px) {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 2fr);
-    }
 
     > * {
       min-width: 0;
@@ -347,6 +343,46 @@ $filter-bar-breakpoint: 768px;
       grid-column: 3;
       grid-row: 1;
       min-width: 0;
+    }
+
+    .searchable-select--committed .searchable-select__input {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .searchable-select__field--clearable .searchable-select__input {
+      padding-right: 2.75rem;
+    }
+
+    .searchable-select__clear {
+      min-height: 2rem;
+      min-width: 2rem;
+
+      svg {
+        height: 0.875rem;
+        width: 0.875rem;
+      }
+    }
+
+    @media (max-width: ($filter-bar-breakpoint - 1px)) {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0.625rem;
+
+      > .subject-picker__branch-field {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      > .global-filter-bar__semester-field {
+        grid-column: 1;
+        grid-row: 2;
+      }
+
+      > .searchable-select {
+        grid-column: 1;
+        grid-row: 3;
+      }
     }
   }
 
@@ -385,7 +421,7 @@ $filter-bar-breakpoint: 768px;
     display: grid;
     min-width: 0;
     width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     border-radius: 0.875rem;
     border: 1px solid rgba(226, 232, 240, 0.95);

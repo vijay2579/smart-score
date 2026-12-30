@@ -923,14 +923,17 @@
     }
 
     // Compact meta row: abbreviate marks, drop the least essential
-    // tiles, icon-only previous appearances, history panel below chips.
+    // tiles, and give the readable history group its own wrapping row.
     &__matched-meta {
       flex-wrap: wrap;
       gap: 0.25rem;
 
       .previous-appearances__chips {
-        flex-wrap: nowrap;
-        flex-shrink: 0;
+        flex: 1 1 100%;
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
+        align-items: flex-start;
       }
     }
 
@@ -969,6 +972,18 @@
         width: 0.875rem;
         height: 0.875rem;
       }
+    }
+
+    &__meta-tile--history {
+      width: auto;
+      min-width: 0;
+      max-width: 100%;
+      height: auto;
+      min-height: 1.625rem;
+      flex: 0 1 auto;
+      padding: 0.2rem 0.4rem !important;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     &__meta-tile--occurrence {
