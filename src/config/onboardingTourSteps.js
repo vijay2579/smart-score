@@ -1,12 +1,9 @@
 import {
   AI_INSIGHTS_NAV_LABEL,
-  AI_PREDICTED_QUESTIONS_LABEL,
   INSIGHTS_LABEL,
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
-  MODEL_PAPERS_LABEL,
   PAST_PAPERS_NAV_LABEL,
-  PREDICTION_ANALYSIS_LABEL,
   STARRED_QUESTIONS_LABEL,
   UNIT_SEARCH_LABEL,
 } from "../routes/paths";
@@ -95,22 +92,6 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       icon: "globe",
     },
     {
-      id: "sidebar-predicted-exam-paper",
-      target: '[data-tour="sidebar-predicted-exam-paper"]',
-      placement: "right",
-      mobilePlacement: "center",
-      openSidebarOnMobile: true,
-      eyebrow: MODEL_PAPERS_LABEL,
-      title: "Your AI-ranked revision shortlist",
-      body: `${AI_PREDICTED_QUESTIONS_LABEL} picks the top 40 unique repeat questions for a subject. ${PREDICTION_ANALYSIS_LABEL} shows how that shortlist matched a previous-semester exam paper.`,
-      bullets: [
-        `${AI_PREDICTED_QUESTIONS_LABEL} — ranked shortlist to revise first`,
-        `Linked to ${PREDICTION_ANALYSIS_LABEL} for previous-paper proof`,
-        "Needs at least five completed past papers per subject",
-      ],
-      icon: "sparkle",
-    },
-    {
       id: "sidebar-ai-insights",
       target: '[data-tour="sidebar-ai-insights"]',
       placement: "right",
@@ -122,8 +103,6 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       bullets: [
         `${UNIT_SEARCH_LABEL} — paste unit or module notes, get matched questions + AI report`,
         `${INSIGHTS_LABEL} — reopen saved priorities, coverage, and breakdown`,
-        `${PREDICTION_ANALYSIS_LABEL} — see how repeat predictions matched a previous paper`,
-        `${AI_PREDICTED_QUESTIONS_LABEL} — top 40 ranked questions to revise first`,
       ],
       icon: "book",
     },
@@ -166,7 +145,7 @@ export function buildTourSteps({ firstName, isAdmin, paymentsEnabled = true }) {
       placement: "bottom",
       eyebrow: "Unlock more",
       title: "Upgrade when you need the full bank",
-      body: "Free previews let you explore. Tap the lock in the header to unlock every question, your predicted exam paper, filters, and extra search credits for syllabus runs.",
+      body: "Free previews let you explore. Tap the lock in the header to unlock every question, filters, and extra search credits for syllabus runs.",
       bullets: [
         "Lock icon appears when the selected subject is paid and locked",
         "Pay per subject — only unlock what you're writing",

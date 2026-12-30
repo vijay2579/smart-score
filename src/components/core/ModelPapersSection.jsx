@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
 import Loader from "./Loader";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
@@ -8,7 +7,7 @@ import ModuleTabsAccordion from "../report/ModuleTabsAccordion";
 import PredictionAnalysisGeneratingStatus from "../predictionAnalysis/PredictionAnalysisGeneratingStatus";
 import usePredictionAnalysisGenerate from "../../hooks/usePredictionAnalysisGenerate";
 import { useGetModulePredictedQuestionsQuery, useGetPapersForSubjectQuery } from "../../store/contentApi";
-import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
+import { PREDICTION_ANALYSIS_LABEL } from "../../routes/paths";
 import {
   buildMustPrepareQuestionsFromAnalysis,
   buildPredictedExamInsufficientDataMessage,
@@ -203,9 +202,6 @@ export default function ModelPapersSection({ subjectId, className = "" }) {
             Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — your predicted-questions shortlist appears
             here once that report is ready.
           </p>
-          <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">
-            Open {PREDICTION_ANALYSIS_LABEL}
-          </Link>
         </div>
       )}
 

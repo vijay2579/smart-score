@@ -100,8 +100,6 @@ function PublicInsightReportPage() {
             Explore public study views
           </h2>
           <nav className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold" aria-label="Related public study views">
-            <Link className="insights-page__link" to={ROUTES.predicted}>Upcoming Paper Prediction</Link>
-            <Link className="insights-page__link" to={ROUTES.predictionAnalysis}>Previous Paper Prediction</Link>
             <Link className="insights-page__link" to={ROUTES.compareQuestionPaper}>Compare question paper</Link>
             <Link className="insights-page__link" to={ROUTES.dashboard}>Choose another subject</Link>
           </nav>

@@ -238,7 +238,9 @@ class PublicDashboardTest(unittest.TestCase):
         page.wait_for_selector(".qs-report__matched-item")
         self.assertGreater(page.locator(".qs-report__matched-item").count(), 0)
         page.get_by_role("button", name="Toggle sidebar", exact=True).click()
-        for path in ["/questions/predicted", "/questions/prediction-analysis", "/subscriptions", "/details"]:
+        for path in ["/questions/predicted", "/questions/prediction-analysis"]:
+            self.assertEqual(page.locator(f'a[href="{path}"]').count(), 0)
+        for path in ["/search/syllabus", "/subscriptions", "/details"]:
             self.assertGreater(page.locator(f'a[href="{path}"]:visible').count(), 0)
         sidebar_link = page.locator('a[href="/questions/most-asked-topics"]:visible').first
         sidebar_link.wait_for(state="visible")

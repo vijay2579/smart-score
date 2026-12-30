@@ -10,9 +10,9 @@ const COURSE_TITLE_LINE = /^\s*course title\s*:/i;
 const NOISE_LINE =
   /^\s*(@#.*|\d{2}[./]\d{2}[./]\d{4}\s*\d*|mkv-template.*|annexure.*|ipcc\s*\(\d{2}\.\d{2}\.\d{4}\))$/i;
 const END_OF_MODULES =
-  /^\s*(course\s+outcomes?|assessment\s+details?|text\s*-?\s*books?\s*:?\s*$|reference\s+books?|books?\s+(and|&)\s+references?|question\s+paper\s+pattern|course\s+objectives?|practical\s+component|cie\s+(for|marks|assessments?)|see\s+(for|marks|assessments?)|sl\.?\s*no\.?\s*experiments?|semester\s+end\s+examination\s+pattern|suggested\s+reading|web\s+resources?)/i;
-const HOURS_TITLE =
-  /^(no\.?\s*of\s*hours|total\s*hours|teaching\s*hours|hours|credits?)\b/i;
+  /^\s*(course\s+outcomes?|assessment\s+details?|text\s*-?\s*books?\s*:?\s*$|reference\s+books?|books?\s+(and|&)\s+references?|question\s+paper\s+pattern|course\s+objectives?|practical\s+component|cie\s+(for|marks|assessments?)|see\s+(for|marks|assessments?)|sl\.?\s*no\.?\s*experiments?|semester\s+end\s+examination\s+pattern|suggested\s+(reading|learning\s+resources)|web\s+resources?)/i;
+const HOURS_TITLE = /^(no\.?\s*of\s*hours|total\s*hours|teaching\s*hours|hours|credits?)\b/i;
+const COURSE_CODE = /^(?:[12]B)?[A-Z]{1,8}\d{3}[A-Z]?$/i;
 
 function cleanLines(text) {
   return String(text ?? "")
@@ -35,7 +35,7 @@ export function parseSyllabusModules(content) {
     if (m) marks.push({ i, n: Number(m[1]), rest: m[2].trim() });
   });
   if (marks.length === 0) {
-    return { modules: text ? [{ n: 1, title: "Syllabus", text }] : [], other: "" };
+    return { modules: [], other: text };
   }
 
   // Page breaks repeat the heading (e.g. "MODULE-1" alone before "MODULE-1 8 Hr");
@@ -61,9 +61,10 @@ export function parseSyllabusModules(content) {
       const firstContent = bodyLines.find((l) => l.trim() && !HOURS_ONLY.test(l));
       title = firstContent ? firstContent.trim() : "";
     }
+    const fullTitle = title;
     if (title.length > 90) title = `${title.slice(0, 87).trimEnd()}…`;
     const body = bodyLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    return { n: mk.n, title, text: `Module-${mk.n}${title ? `: ${title}` : ""}\n${body}`.trim() };
+    return { n: mk.n, title, text: `Module-${mk.n}${fullTitle ? `: ${fullTitle}` : ""}\n${body}`.trim() };
   });
 
   const other = lines.slice(0, start).join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -71,8 +72,8 @@ export function parseSyllabusModules(content) {
 }
 
 export function syllabusFullText(content) {
-  const { modules } = parseSyllabusModules(content);
-  return modules.map((m) => m.text).join("\n\n");
+  const { modules, other } = parseSyllabusModules(content);
+  return modules.length ? modules.map((m) => m.text).join("\n\n") : other;
 }
 
 /** Cut text to maxChars at a line break (falls back to a word break). */
@@ -106,4 +107,48 @@ export async function copyText(text) {
       return false;
     }
   }
+}
+
+function textTokens(value) {
+  return String(value ?? "")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+}
+
+function courseCodeFromValue(value) {
+  const matches = textTokens(value).filter((token) => COURSE_CODE.test(token));
+  return matches.at(-1) ?? null;
+}
+
+/**
+ * Return the selected subject's printed course code without changing its
+ * scheme-specific prefix. The 2025 1BCS303 and 2022 BCS302 identities remain
+ * different courses even when their titles look similar.
+ */
+export function getSubjectCourseCode(subject) {
+  const explicit = subject?.course_code ?? subject?.courseCode ?? subject?.code;
+  return courseCodeFromValue(explicit) || courseCodeFromValue(subject?.canonical_name) || courseCodeFromValue(subject?.full_name);
+}
+
+/** Normalize typography only; never remove a scheme/year prefix such as 1B or 2B. */
+export function normalizeVtuCourseCode(value) {
+  const token = String(value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return COURSE_CODE.test(token) ? token : null;
+}
+
+/** Match only the exact code and explicitly selected scheme from the loaded list. */
+export function matchVtuSyllabusCourse(rows, subject, scheme) {
+  const subjectCode = normalizeVtuCourseCode(getSubjectCourseCode(subject));
+  const selectedScheme = Number(scheme);
+  if (!subjectCode || !Number.isInteger(selectedScheme)) return null;
+  return (Array.isArray(rows) ? rows : []).find((row) => (
+    Number(row?.scheme) === selectedScheme && normalizeVtuCourseCode(row?.code) === subjectCode
+  )) ?? null;
+}
+
+export function syllabusRowMatchesSelection(row, selected) {
+  if (!row || !selected || String(row.id) !== String(selected.id)) return false;
+  const selectedCode = normalizeVtuCourseCode(selected.code);
+  return Boolean(selectedCode && selectedCode === normalizeVtuCourseCode(row.code));
 }

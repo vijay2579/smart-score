@@ -62,6 +62,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     setSubject,
     semester,
     setSemester,
+    selectionReady,
   } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
   const [schemeFilter, setSchemeFilter] = useState("");
@@ -81,13 +82,15 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   );
 
   useEffect(() => {
-    if (!branchOptions.length) return;
+    // Hydration owns the first academic values. Do not default a branch while
+    // the provider is still restoring guest/account storage.
+    if (!selectionReady || !branchOptions.length) return;
     if (!programId && isGuest) setProgramId(PUBLIC_VTU_PROGRAM_ID);
     if (!universityId && isGuest) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
     if (!branchOptions.some((branch) => String(branch.id) === String(branchId))) {
       setBranchId(getDefaultBranchId(branchOptions));
     }
-  }, [branchId, branchOptions, isGuest, programId, setBranchId, setProgramId, setUniversityId, universityId]);
+  }, [branchId, branchOptions, isGuest, programId, selectionReady, setBranchId, setProgramId, setUniversityId, universityId]);
 
   const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
     { branchId, programId },

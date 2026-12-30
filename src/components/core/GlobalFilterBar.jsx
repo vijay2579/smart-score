@@ -57,7 +57,7 @@ function FilterChip({ label, onRemove }) {
 export default function GlobalFilterBar() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const { subject } = useSelectedSubject();
+  const { subject, selectionReady } = useSelectedSubject();
   const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
   const {
@@ -114,6 +114,8 @@ export default function GlobalFilterBar() {
 
   useEffect(() => {
     if (!isPaperArchivePage || !subject?.id || paper || isLocked) return;
+    // Focus is an imperative handoff to the paper picker after route entry.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSessionFocusRequest((count) => count + 1);
   }, [isPaperArchivePage, subject?.id, pathname, paper, isLocked]);
 
@@ -190,7 +192,7 @@ export default function GlobalFilterBar() {
 
   const filtersLocked = isLocked && !isSubjectOnlyBar;
   const showFilters =
-    Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
+    selectionReady && Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
   // Prediction Analysis is subject-only; Topics/Keywords use the same facets as Top Questions.
   const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
 
@@ -206,6 +208,7 @@ export default function GlobalFilterBar() {
           : ""
       }`}
       aria-label="Subject and question filters"
+      data-selection-ready={selectionReady ? "true" : "false"}
     >
       <div className="global-filter-bar__inner">
         <div className="global-filter-bar__row">

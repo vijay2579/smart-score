@@ -185,14 +185,6 @@ function PublicInsightsPage() {
             Start with public study views for your selected VTU subject. Sign-in is only needed when a tool saves personal reports, uses an upload, or performs a paid account action.
           </p>
           <nav className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Public AI insight views">
-            <Link className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-3 text-sm font-bold text-blue-800 transition hover:border-blue-200 hover:bg-blue-100" to={ROUTES.predicted}>
-              Upcoming Paper Prediction
-              <span className="mt-1 block text-xs font-medium text-blue-700">Review the public predicted-question view.</span>
-            </Link>
-            <Link className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-3 text-sm font-bold text-blue-800 transition hover:border-blue-200 hover:bg-blue-100" to={ROUTES.predictionAnalysis}>
-              Previous Paper Prediction
-              <span className="mt-1 block text-xs font-medium text-blue-700">Compare past-paper patterns and prediction context.</span>
-            </Link>
             <Link className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100" to={ROUTES.mostAppeared}>
               Most-appeared questions
               <span className="mt-1 block text-xs font-medium text-slate-600">Browse ranked questions from the selected subject.</span>

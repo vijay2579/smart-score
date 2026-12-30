@@ -1,414 +1,481 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "../../context/ToastContext";
 import {
   useGetVtuSyllabusContentQuery,
   useGetVtuSyllabusListQuery,
 } from "../../store/contentApi";
-import { copyText, parseSyllabusModules } from "../../utils/vtuSyllabusText";
+import {
+  copyText,
+  getSubjectCourseCode,
+  matchVtuSyllabusCourse,
+  parseSyllabusModules,
+  syllabusRowMatchesSelection,
+} from "../../utils/vtuSyllabusText";
+import { getVtuSyllabusProvenance } from "../../utils/vtuSyllabusProvenance";
+import "../../styles/component/VtuSyllabusPicker.scss";
 
 const SCHEMES = [2022, 2025];
 const ALL_BRANCHES = "All branches";
-const SEMESTER_PAIRS = [
-  { label: "1 & 2", values: [1, 2] },
-  { label: "3 & 4", values: [3, 4] },
-  { label: "5 & 6", values: [5, 6] },
-  { label: "7 & 8", values: [7, 8] },
-];
+const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-const btnCopy =
-  "shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 active:bg-indigo-100";
-const btnAdd =
-  "shrink-0 rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white active:bg-indigo-700";
-
-function codeFromSubjectName(name) {
-  const m = String(name ?? "").match(/([A-Z0-9]+[A-Z][0-9]{3}[A-Z]?)$/);
-  return m ? m[1] : null;
+function subjectLabel(subject) {
+  return subject?.full_name || subject?.canonical_name || "Selected subject";
 }
 
-function courseCode(row) {
-  // 2025 scheme rows are stored as 1B/2B + code (e.g. 1BCS302); show plain code
-  return row.scheme === 2025 && /^[12]B/.test(row.code) ? row.code.slice(2) : row.code;
+function selectedSemester(subject) {
+  const semester = Number(subject?.semester);
+  return Number.isInteger(semester) && semester >= 1 && semester <= 8 ? semester : null;
 }
 
-function ModuleCard({ mod, onCopy, onAdd }) {
-  const [open, setOpen] = useState(false);
+function SourceNote({ provenance }) {
+  const verified = provenance?.contentVerified === true && Boolean(provenance?.officialUrl);
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-3">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-start justify-between gap-2 text-left"
-        aria-expanded={open}
-      >
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
-            Module {mod.n}
-          </p>
-          <p className={`text-sm text-slate-900 ${open ? "" : "line-clamp-2"}`}>
-            {mod.title || "Syllabus content"}
-          </p>
-        </div>
-        <span className="mt-1 shrink-0 text-slate-400" aria-hidden="true">
-          <svg
-            viewBox="0 0 24 24"
-            className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </span>
-      </button>
-      {open && (
-        <div className="mt-2 max-h-52 overflow-y-auto whitespace-pre-line rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-          {mod.text}
-        </div>
-      )}
-      <div className="mt-2 flex justify-end gap-2">
+    <div className={`vtu-picker__source${verified ? " vtu-picker__source--verified" : ""}`} role="note">
+      <span className="vtu-picker__source-mark" aria-hidden="true">
+        {verified ? "✓" : "i"}
+      </span>
+      <div className="vtu-picker__source-copy">
+        <p className="vtu-picker__source-title">
+          {provenance ? (verified ? "Checked against VTU" : "Stored syllabus content") : "Checking syllabus provenance"}
+        </p>
+        <p className="vtu-picker__source-detail">
+          {provenance
+            ? verified
+              ? `This course’s module content was checked against the official VTU syllabus. The stored text is unchanged since that check${provenance.verifiedAt ? ` (${provenance.verifiedAt})` : ""}.`
+              : "This text is available in Smart Score, but its stored provenance has not been verified here."
+            : "We are checking the course identity and stored text; it will not be labelled verified until that check completes."}
+          {" "}
+          <a href={verified ? provenance.officialUrl : "https://vtu.ac.in/b-e-scheme-syllabus/"} target="_blank" rel="noreferrer">
+            {verified ? "Open official source" : "Browse the official VTU syllabus index"}
+          </a>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ModuleCard({ module, index, onCopy, onAdd, courseId }) {
+  const [open, setOpen] = useState(index === 0);
+  const contentId = `vtu-module-content-${courseId}-${module.n}`;
+
+  return (
+    <li className="vtu-picker__module">
+      <div className="vtu-picker__module-header">
         <button
           type="button"
-          className={btnCopy}
-          onClick={async () => {
-            const ok = await onCopy(mod);
-            setOpen(!ok ? true : open);
-          }}
+          className="vtu-picker__module-toggle"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-controls={contentId}
         >
-          Copy
+          <span className="vtu-picker__module-number">Module {module.n}</span>
+          <span className="vtu-picker__module-title">{module.title || "Syllabus content"}</span>
+          <span className={`vtu-picker__chevron${open ? " vtu-picker__chevron--open" : ""}`} aria-hidden="true">⌄</span>
         </button>
-        <button type="button" className={btnAdd} onClick={() => onAdd(mod)}>
-          Add to box
-        </button>
+        <div className="vtu-picker__module-actions">
+          <button type="button" className="vtu-picker__text-button" onClick={() => onCopy(module)}>
+            Copy
+          </button>
+          <button type="button" className="vtu-picker__add-button" onClick={() => onAdd(module)}>
+            Add
+          </button>
+        </div>
       </div>
+      {open ? (
+        <div id={contentId} className="vtu-picker__module-body" tabIndex="-1">
+          {module.text}
+        </div>
+      ) : null}
     </li>
   );
 }
 
-// Loads the official VTU syllabus for the student's selected subject into the
-// syllabus search box. The course browser remains available only when this
-// picker is used without a subject context.
+function ErrorState({ message, onRetry, compact = false }) {
+  return (
+    <div className={`vtu-picker__state vtu-picker__state--error${compact ? " vtu-picker__state--compact" : ""}`} role="alert">
+      <p className="vtu-picker__state-title">{message}</p>
+      <p className="vtu-picker__state-copy">The stored syllabus was not changed.</p>
+      <button type="button" className="vtu-picker__retry" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
+function EmptyState({ title, copy }) {
+  return (
+    <div className="vtu-picker__state">
+      <span className="vtu-picker__state-icon" aria-hidden="true">—</span>
+      <p className="vtu-picker__state-title">{title}</p>
+      <p className="vtu-picker__state-copy">{copy}</p>
+    </div>
+  );
+}
+
+// Loads a stored VTU syllabus for the selected subject into the syllabus box.
+// This component never substitutes a different code, title, or scheme.
 export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const { showToast } = useToast();
-  const subjectCode = codeFromSubjectName(subject?.canonical_name);
-
+  const dialogRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  const subjectCode = getSubjectCourseCode(subject);
+  const subjectSemester = selectedSemester(subject);
+  const subjectScheme = Number(subject?.scheme);
+  const [scheme, setScheme] = useState(
+    Number.isInteger(subjectScheme) && SCHEMES.includes(subjectScheme) ? subjectScheme : null,
+  );
   const [pickedId, setPickedId] = useState(null);
-  const [browsing, setBrowsing] = useState(false);
-  const [scheme, setScheme] = useState(2025);
-  const [schemeTouched, setSchemeTouched] = useState(false);
-  const [schemeFallbackMessage, setSchemeFallbackMessage] = useState("");
+  const [browseOpen, setBrowseOpen] = useState(false);
   const [branch, setBranch] = useState(ALL_BRANCHES);
-  const [semester, setSemester] = useState(subject?.semester ?? null);
+  const [semester, setSemester] = useState(subjectSemester);
   const [search, setSearch] = useState("");
-  const { data: rows = [], isLoading, isError } = useGetVtuSyllabusListQuery(scheme);
 
-  // With a selected subject, never fall back to showing unrelated courses.
-  const autoMatch = useMemo(
-    () => (subjectCode ? rows.find((r) => courseCode(r) === subjectCode) ?? null : null),
-    [rows, subjectCode],
-  );
-  const selectedId = pickedId ?? autoMatch?.id ?? null;
-  const view = subjectCode ? "course" : !browsing && selectedId ? "course" : "browse";
-
-  useEffect(() => {
-    if (
-      !schemeTouched &&
-      subjectCode &&
-      scheme === 2025 &&
-      !isLoading &&
-      !isError &&
-      rows.length > 0 &&
-      !autoMatch
-    ) {
-      setScheme(2022);
-      setSchemeFallbackMessage(
-        `The 2025 scheme does not have a ${subjectCode} syllabus yet, so we selected the available 2022 syllabus.`,
-      );
-    }
-  }, [autoMatch, isError, isLoading, rows.length, scheme, schemeTouched, subjectCode]);
-
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
   const {
-    data: content,
-    isFetching: contentLoading,
-    isError: contentError,
-  } = useGetVtuSyllabusContentQuery(selectedId, { skip: !selectedId });
+    currentData: rows = [],
+    isLoading: listLoading,
+    isFetching: listFetching,
+    isError: listError,
+    refetch: refetchList,
+  } = useGetVtuSyllabusListQuery(scheme, { skip: !scheme });
 
-  const { modules } = useMemo(
-    () => parseSyllabusModules(content?.content),
-    [content],
+  const exactCourse = useMemo(
+    () => matchVtuSyllabusCourse(rows, subject, scheme),
+    [rows, scheme, subject],
   );
-  const fullText = useMemo(() => modules.map((m) => m.text).join("\n\n"), [modules]);
+  const selected = subjectCode ? exactCourse : rows.find((row) => String(row.id) === String(pickedId)) ?? null;
+  const showCourse = Boolean(subjectCode || selected);
 
-  const semPair = SEMESTER_PAIRS.find((p) => p.values.includes(semester));
+  const {
+    currentData: content,
+    isLoading: contentLoading,
+    isFetching: contentFetching,
+    isError: contentError,
+    refetch: refetchContent,
+  } = useGetVtuSyllabusContentQuery(selected?.id, { skip: !selected?.id });
+
+  const contentMatches = syllabusRowMatchesSelection(content, selected);
+  const contentForDisplay = contentMatches ? content : null;
+  const [provenanceState, setProvenanceState] = useState(null);
+  const provenanceKey = `${selected?.id ?? "none"}:${selected?.scheme ?? scheme}:${contentForDisplay?.code ?? ""}:${contentForDisplay?.content ?? ""}`;
+  const provenance = provenanceState?.key === provenanceKey ? provenanceState.result : null;
+  const { modules, other } = useMemo(
+    () => parseSyllabusModules(contentForDisplay?.content),
+    [contentForDisplay],
+  );
+  const fullText = useMemo(
+    () => modules.length ? modules.map((module) => module.text).join("\n\n") : other,
+    [modules, other],
+  );
+
   const branches = useMemo(() => {
-    const set = new Set();
-    rows.forEach((r) => (r.branches ?? []).forEach((b) => set.add(b)));
-    return [ALL_BRANCHES, ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+    const values = new Set();
+    rows.forEach((row) => (row.branches ?? []).forEach((value) => values.add(value)));
+    return [ALL_BRANCHES, ...Array.from(values).sort((a, b) => a.localeCompare(b))];
   }, [rows]);
 
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const visibleRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
     return rows
-      .filter((r) => {
-        if (semester != null && r.semester !== semester) return false;
-        if (branch !== ALL_BRANCHES) {
-          const common = r.semester != null && r.semester <= 2;
-          if (!(r.branches ?? []).includes(branch) && !common) return false;
-        }
-        if (!q) return true;
-        return (
-          r.title.toLowerCase().includes(q) ||
-          courseCode(r).toLowerCase().includes(q) ||
-          r.code.toLowerCase().includes(q)
-        );
+      .filter((row) => {
+        if (semester != null && row.semester !== semester) return false;
+        if (branch !== ALL_BRANCHES && !(row.branches ?? []).includes(branch)) return false;
+        if (!query) return true;
+        return [row.title, row.code].some((value) => String(value ?? "").toLowerCase().includes(query));
       })
       .slice(0, 300);
-  }, [rows, semester, branch, search]);
+  }, [branch, rows, search, semester]);
 
   useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    let cancelled = false;
+    if (!contentForDisplay || !selected) return undefined;
+    const key = provenanceKey;
+    getVtuSyllabusProvenance({
+      scheme: selected.scheme ?? scheme,
+      code: contentForDisplay.code,
+      content: contentForDisplay.content,
+    }).then((result) => {
+      if (!cancelled) setProvenanceState({ key, result });
+    }).catch(() => {
+      if (!cancelled) setProvenanceState({ key, result: { contentVerified: false, officialUrl: null, verifiedAt: null } });
+    });
     return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      cancelled = true;
     };
-  }, [onClose]);
+  }, [contentForDisplay, provenanceKey, scheme, selected]);
 
-  async function handleCopy(mod) {
-    const ok = await copyText(mod ? mod.text : fullText);
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement;
+  }, []);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const frame = window.requestAnimationFrame(() => closeButtonRef.current?.focus());
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.body.style.overflow = previousOverflow;
+      if (returnFocusRef.current && typeof returnFocusRef.current.focus === "function") {
+        returnFocusRef.current.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  function handleDialogKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(dialogRef.current?.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) ?? []);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function handleSchemeChange(event) {
+    const next = event.target.value ? Number(event.target.value) : null;
+      setScheme(next);
+    setPickedId(null);
+    setBrowseOpen(false);
+  }
+
+  async function handleCopy(module) {
+    const ok = await copyText(module ? module.text : fullText);
     showToast(
       ok
-        ? mod
-          ? `Module ${mod.n} copied`
-          : "Entire syllabus copied"
-        : mod
-          ? "Couldn’t copy automatically — long-press the module text to copy it."
-          : "Couldn’t copy automatically — please select and copy the syllabus text.",
+        ? module ? `Module ${module.n} copied` : "Entire syllabus copied"
+        : "Couldn’t copy automatically — select the visible text and copy it.",
       ok ? {} : { type: "error" },
     );
-    return ok;
   }
 
-  function handleAdd(mod) {
-    onPick(mod.text, "append");
+  function handleAdd(module) {
+    const text = module ? module.text : fullText;
+    if (!text) return;
+    onPick?.(text, module ? "append" : "replace");
+    showToast(module ? `Module ${module.n} added to the syllabus box` : "Syllabus added to the syllabus box");
   }
+
+  const listBusy = listLoading || listFetching;
+  const contentBusy = contentLoading || contentFetching;
+  const schemePrompt = !scheme;
+  const noExactMatch = Boolean(subjectCode && scheme && !listBusy && !listError && !exactCourse);
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      className="vtu-picker"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div
+      <section
+        ref={dialogRef}
+        className="vtu-picker__dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="VTU syllabus"
-        className="flex h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl sm:h-[85vh] sm:rounded-2xl"
+        aria-labelledby="vtu-picker-title"
+        aria-describedby="vtu-picker-description"
+        onKeyDown={handleDialogKeyDown}
       >
-        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 pb-3 pt-4">
-          <div className="w-full">
-            <h2 className="text-base font-semibold text-slate-900">
-              {view === "course" && selected
-                ? `Syllabus — ${courseCode(selected)}`
-                : view === "course" && subjectCode
-                  ? `Syllabus — ${subjectCode}`
-                : "Choose your VTU syllabus"}
-            </h2>
-            {view === "course" && selected ? (
-              <>
-                <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{selected.title}</p>
-                <p className="mt-1 text-xs text-indigo-700">
-                  You’re viewing the official <span className="font-semibold">{scheme} scheme</span> syllabus.
-                </p>
-                {schemeFallbackMessage && (
-                  <p className="mt-1 text-xs leading-relaxed text-amber-700">{schemeFallbackMessage}</p>
-                )}
-              </>
-            ) : view === "course" && subjectCode ? (
-              <p className="mt-1 text-xs text-indigo-700">
-                Searching the official <span className="font-semibold">{scheme} scheme</span> syllabus for this subject.
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-slate-500">
-                Search the official <span className="font-semibold text-indigo-700">{scheme} scheme</span> syllabus by branch and course.
-              </p>
-            )}
+        <header className="vtu-picker__header">
+          <div className="vtu-picker__heading">
+            <span className="vtu-picker__eyebrow">VTU syllabus library</span>
+            <h2 id="vtu-picker-title">{subjectCode ? subjectLabel(subject) : "Choose a VTU syllabus"}</h2>
+            <p id="vtu-picker-description">
+              {subjectCode
+                ? "Choose a scheme to view only the exact course code for this subject."
+                : "Choose a scheme, then browse the stored course syllabi."}
+            </p>
           </div>
-          <div className="flex w-full items-center justify-between gap-2">
-            <label className="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 pl-2.5 text-[11px] font-semibold text-indigo-700">
-              <span>Scheme</span>
-              <select
-                value={scheme}
-                onChange={(e) => {
-                  setSchemeTouched(true);
-                  setSchemeFallbackMessage("");
-                  setScheme(Number(e.target.value));
-                  setPickedId(null);
-                  setBrowsing(false);
-                }}
-                aria-label="Syllabus scheme"
-                className="rounded-full border-0 bg-transparent py-1.5 pr-2 text-xs font-semibold text-indigo-800 outline-none"
-              >
-                {SCHEMES.map((s) => (
-                  <option key={s} value={s}>{s} scheme</option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
-              aria-label="Close"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="vtu-picker__close"
+            onClick={onClose}
+            aria-label="Close VTU syllabus picker"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+
+        <div className="vtu-picker__controls">
+          <label className="vtu-picker__control">
+            <span>Scheme</span>
+            <select value={scheme ?? ""} onChange={handleSchemeChange} aria-label="VTU syllabus scheme">
+              <option value="">Choose a scheme</option>
+              {SCHEMES.map((value) => <option key={value} value={value}>{value} scheme</option>)}
+            </select>
+          </label>
+          {subjectCode ? (
+            <div className="vtu-picker__context" aria-label="Selected course context">
+              <span><b>Course</b> {subjectCode}</span>
+              {subjectSemester ? <span><b>Semester</b> {subjectSemester}</span> : null}
+              {scheme ? <span><b>Selected scheme</b> {scheme}</span> : null}
+            </div>
+          ) : null}
         </div>
 
-        {view === "course" ? (
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50 px-4 py-3">
-            {contentLoading && (
-              <p className="py-6 text-center text-sm text-slate-500">Loading syllabus…</p>
-            )}
-            {!contentLoading && !selected && !isError && (
-              <div className="px-2 py-10 text-center">
-                <p className="text-sm font-semibold text-slate-800">
-                  No {scheme} scheme syllabus is available for {subjectCode}.
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  Use the scheme dropdown above to check the other official VTU syllabus version for this subject.
-                </p>
-              </div>
-            )}
-            {contentError && (
-              <p className="py-6 text-center text-sm text-red-600">
-                Couldn’t load this syllabus. Please try again.
-              </p>
-            )}
-            {selected && !contentLoading && !contentError && modules.length === 0 && (
-              <p className="py-6 text-center text-sm text-slate-500">
-                No module text found for this course.
-              </p>
-            )}
-            {modules.length > 0 && (
-              <ul className="space-y-2">
-                {modules.map((mod) => (
-                  <ModuleCard
-                    key={mod.n}
-                    mod={mod}
-                    onCopy={handleCopy}
-                    onAdd={handleAdd}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="space-y-3 border-b border-slate-100 px-4 py-3">
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block text-xs font-medium text-slate-600">
-                  Branch
-                  <select
-                    value={branch}
-                    onChange={(e) => setBranch(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900"
-                  >
-                    {branches.map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Semester
-                  <select
-                    value={semPair?.values[0] ?? ""}
-                    onChange={(e) => setSemester(e.target.value ? Number(e.target.value) : null)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900"
-                  >
-                    <option value="">All</option>
-                    {SEMESTER_PAIRS.map((p) => (
-                      <option key={p.label} value={p.values[0]}>
-                        Sem {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search course name or code (e.g. BCS302)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+        <div className="vtu-picker__body" aria-busy={listBusy || contentBusy}>
+          {schemePrompt ? (
+            <EmptyState
+              title="Select a scheme to begin"
+              copy="The same course can have different codes and module content in different VTU schemes. Nothing will be substituted automatically."
+            />
+          ) : listError ? (
+            <ErrorState message="The VTU syllabus list is unavailable right now." onRetry={refetchList} />
+          ) : listBusy ? (
+            <div className="vtu-picker__state" role="status">
+              <span className="vtu-picker__spinner" aria-hidden="true" />
+              <p className="vtu-picker__state-title">Loading {scheme} scheme courses…</p>
+              <p className="vtu-picker__state-copy">We’ll show only returned syllabus records.</p>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {isLoading && <p className="p-4 text-sm text-slate-500">Loading courses…</p>}
-              {isError && (
-                <p className="p-4 text-sm text-red-600">
-                  Couldn’t load the syllabus list. Please try again.
-                </p>
-              )}
-              {!isLoading && !isError && visible.length === 0 && (
-                <p className="p-4 text-sm text-slate-500">No course matches these filters.</p>
-              )}
-              <ul className="divide-y divide-slate-100">
-                {visible.map((r) => {
-                  const isSubject = subjectCode && courseCode(r) === subjectCode;
-                  return (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPickedId(r.id);
-                          setBrowsing(false);
-                        }}
-                        className="w-full px-4 py-3 text-left active:bg-slate-50"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                            {courseCode(r)}
-                          </span>
-                          {r.semester != null && (
-                            <span className="text-[11px] text-slate-500">Sem {r.semester}</span>
-                          )}
-                          {isSubject && (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                              your subject
-                            </span>
-                          )}
+          ) : showCourse ? (
+            <>
+              {noExactMatch ? (
+                <EmptyState
+                  title={`No exact ${scheme} syllabus for ${subjectCode}`}
+                  copy="This scheme has no matching stored course code. Try the other scheme instead; no similarly titled course has been substituted."
+                />
+              ) : selected ? (
+                <>
+                  <div className="vtu-picker__course-card">
+                    <div className="vtu-picker__course-title-row">
+                      <div>
+                        <span className="vtu-picker__course-kicker">Selected course</span>
+                        <h3>{selected.code}</h3>
+                        <p>{selected.title || subjectLabel(subject)}</p>
+                      </div>
+                      <span className="vtu-picker__scheme-badge">{scheme} scheme</span>
+                    </div>
+                    <div className="vtu-picker__course-meta">
+                      {selected.semester ? <span>Semester {selected.semester}</span> : null}
+                      {selected.branches?.length ? <span>{selected.branches.join(" · ")}</span> : null}
+                    </div>
+                    {contentForDisplay ? <SourceNote provenance={provenance} /> : null}
+                  </div>
+                  {contentBusy ? (
+                    <div className="vtu-picker__state vtu-picker__state--compact" role="status">
+                      <span className="vtu-picker__spinner" aria-hidden="true" />
+                      <p className="vtu-picker__state-title">Loading module content…</p>
+                    </div>
+                  ) : contentError ? (
+                    <ErrorState compact message="This course’s syllabus content could not be loaded." onRetry={refetchContent} />
+                  ) : !contentForDisplay ? (
+                    <EmptyState title="Syllabus content is unavailable" copy="The course record loaded, but no matching content was returned. Nothing was added to the box." />
+                  ) : modules.length === 0 && other ? (
+                    <div className="vtu-picker__unsectioned">
+                      <div className="vtu-picker__unsectioned-heading">
+                        <div>
+                          <span className="vtu-picker__course-kicker">Stored syllabus text</span>
+                          <h4>This course has no module headings</h4>
                         </div>
-                        <p className="mt-1 line-clamp-2 text-sm text-slate-900">{r.title}</p>
+                        <div className="vtu-picker__module-actions">
+                          <button type="button" className="vtu-picker__text-button" onClick={() => handleCopy(null)}>Copy</button>
+                          <button type="button" className="vtu-picker__add-button" onClick={() => handleAdd(null)}>Add</button>
+                        </div>
+                      </div>
+                      <div className="vtu-picker__module-body">{other}</div>
+                    </div>
+                  ) : modules.length === 0 ? (
+                    <EmptyState title="No module text is available" copy="This stored course has no readable module sections yet." />
+                  ) : (
+                    <ol className="vtu-picker__modules" aria-label={`${selected.code} modules`}>
+                      {modules.map((module, index) => (
+                        <ModuleCard
+                          key={`${module.n}-${index}`}
+                          module={module}
+                          index={index}
+                          courseId={selected.id}
+                          onCopy={handleCopy}
+                          onAdd={handleAdd}
+                        />
+                      ))}
+                    </ol>
+                  )}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div className="vtu-picker__browse-tools">
+                <label className="vtu-picker__control">
+                  <span>Branch</span>
+                  <select value={branch} onChange={(event) => setBranch(event.target.value)} aria-label="Filter by branch">
+                    {branches.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="vtu-picker__control">
+                  <span>Semester</span>
+                  <select value={semester ?? ""} onChange={(event) => setSemester(event.target.value ? Number(event.target.value) : null)} aria-label="Filter by semester">
+                    <option value="">All semesters</option>
+                    {SEMESTERS.map((value) => <option key={value} value={value}>Semester {value}</option>)}
+                  </select>
+                </label>
+                <label className="vtu-picker__search">
+                  <span>Search courses</span>
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} type="search" placeholder="Code or course title" />
+                </label>
+              </div>
+              {visibleRows.length === 0 ? (
+                <EmptyState title="No course matches these filters" copy="Clear a filter or try another exact course code." />
+              ) : (
+                <ul className="vtu-picker__course-list" aria-label="VTU courses">
+                  {visibleRows.map((row) => (
+                    <li key={row.id}>
+                      <button type="button" className="vtu-picker__course-option" onClick={() => { setPickedId(row.id); setBrowseOpen(false); }}>
+                        <span className="vtu-picker__course-option-code">{row.code}</span>
+                        <span className="vtu-picker__course-option-copy">
+                          <b>{row.title}</b>
+                          <small>{row.semester ? `Semester ${row.semester}` : "Semester not listed"}</small>
+                        </span>
+                        <span aria-hidden="true">›</span>
                       </button>
                     </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </>
-        )}
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
 
-        <div className="border-t border-slate-200 px-4 py-3">
-          <button
-            type="button"
-            disabled={!fullText}
-            onClick={() => handleCopy(null)}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white active:bg-indigo-700 disabled:opacity-50"
-          >
-            Copy entire syllabus
-          </button>
+          {!subjectCode && selected ? (
+            <button type="button" className="vtu-picker__back-link" onClick={() => { setPickedId(null); setBrowseOpen(true); }}>
+              ← Browse another course
+            </button>
+          ) : null}
+          {!subjectCode && !showCourse && !browseOpen ? (
+            <button type="button" className="vtu-picker__back-link" onClick={() => setBrowseOpen(true)}>
+              Browse the {scheme} course list
+            </button>
+          ) : null}
         </div>
-      </div>
+
+        <footer className="vtu-picker__footer">
+          <div className="vtu-picker__footer-copy">
+            <strong>{fullText ? (modules.length ? `${modules.length} module${modules.length === 1 ? "" : "s"} ready` : "Unsectioned syllabus text ready") : "No syllabus selected"}</strong>
+            <span>Add to the search box or copy text for later.</span>
+          </div>
+          <div className="vtu-picker__footer-actions">
+            <button type="button" className="vtu-picker__secondary-action" disabled={!fullText} onClick={() => handleCopy(null)}>
+              Copy all
+            </button>
+            <button type="button" className="vtu-picker__primary-action" disabled={!fullText} onClick={() => handleAdd(null)}>
+              Use entire syllabus
+            </button>
+          </div>
+        </footer>
+      </section>
     </div>,
     document.body,
   );

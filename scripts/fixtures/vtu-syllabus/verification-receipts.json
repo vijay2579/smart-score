@@ -1,0 +1,122 @@
+[
+  {
+    "scheme": 2022,
+    "code": "BCS302",
+    "id": "1abc6644-20ac-4d81-9aca-b33efe72a110",
+    "title": "Digital Design and Computer Organization",
+    "semester": 3,
+    "source_url": "https://vtu.ac.in/pdf/2022_3to8/2csessyll.pdf",
+    "stored_content_sha256": "b747de0dece1ee0391328d63a16c12d557b15221c3012976f7597c53bf73d00f",
+    "module_similarity": {
+      "1": 1.0,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0,
+      "5": 1.0
+    },
+    "stored_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "official_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "scheme": 2022,
+    "code": "BCS403",
+    "id": "333f5b0d-8033-4ce8-b7df-25f3eaa279ff",
+    "title": "DATABASE MANAGEMENT SYSTEM",
+    "semester": 4,
+    "source_url": "https://vtu.ac.in/pdf/2022_3to8/2csessyll.pdf",
+    "stored_content_sha256": "a309ece2b017be8fbc3155214ff5f97002265b7dd312ecd52178a4b40a8f4b95",
+    "module_similarity": {
+      "1": 1.0,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0,
+      "5": 1.0
+    },
+    "stored_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "official_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "scheme": 2025,
+    "code": "1BCS303",
+    "id": "fd40714c-347b-42f9-a5b6-5915949cb525",
+    "title": "Digital Design and Computer Organization",
+    "semester": 3,
+    "source_url": "https://vtu.ac.in/pdf/2025syll3to8/34cscommsyll.pdf",
+    "stored_content_sha256": "3616dcb5f0cd864a0e254d96b5505b69a61e5140c5d74584188f703932cb6020",
+    "module_similarity": {
+      "1": 1.0,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0,
+      "5": 1.0
+    },
+    "stored_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "official_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "scheme": 2025,
+    "code": "1BCS402",
+    "id": "2df196db-0145-438f-9e9c-1cd9fa229872",
+    "title": "Database Management Systems",
+    "semester": 4,
+    "source_url": "https://vtu.ac.in/pdf/2025syll3to8/4csesyll.pdf",
+    "stored_content_sha256": "bdb2912aad5bea31a950b77e115be66703013178b095d66014ece6ffc6f0e0a6",
+    "module_similarity": {
+      "1": 1.0,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0,
+      "5": 1.0
+    },
+    "stored_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "official_modules": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  }
+]

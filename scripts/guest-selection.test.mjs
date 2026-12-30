@@ -5,6 +5,7 @@ import {
   clearSelectedSubject,
   GUEST_SELECTION_STORAGE_KEY,
   loadGuestSelectedSubject,
+  loadLatestSelectedSubject,
   loadSelectedSubject,
   saveGuestSelectedSubject,
   saveSelectedSubject,
@@ -56,7 +57,45 @@ test("guest and account records never hydrate each other", () => {
 
   assert.equal(loadGuestSelectedSubject().subject.id, "guest-subject");
   assert.equal(loadSelectedSubject("account-a", "branch-cse").subject.id, "account-subject");
+  assert.equal(loadLatestSelectedSubject("account-a").subject.id, "account-subject");
   assert.equal(loadSelectedSubject("account-b", "branch-cse"), null);
+  assert.equal(loadLatestSelectedSubject("account-b"), null);
+});
+
+test("account reload restores the latest branch even when it differs from the profile branch", () => {
+  saveSelectedSubject("account-a", "profile-branch", { branchId: "profile-branch", semester: 1 });
+  saveSelectedSubject("account-a", "browsed-branch", {
+    branchId: "browsed-branch",
+    semester: 3,
+    subject: { id: "browsed-subject", semester: 3 },
+  });
+
+  assert.equal(loadSelectedSubject("account-a", "profile-branch").semester, 1);
+  assert.deepEqual(loadLatestSelectedSubject("account-a"), {
+    branchId: "browsed-branch",
+    programId: null,
+    universityId: null,
+    semester: 3,
+    subject: {
+      id: "browsed-subject",
+      canonical_name: null,
+      full_name: null,
+      branch_id: null,
+      semester: 3,
+    },
+  });
+});
+
+test("branch-only account selection is retained while subject is still empty", () => {
+  saveSelectedSubject("account-a", "branch-civil", { branchId: "branch-civil" });
+
+  assert.deepEqual(loadLatestSelectedSubject("account-a"), {
+    branchId: "branch-civil",
+    programId: null,
+    universityId: null,
+    semester: null,
+    subject: null,
+  });
 });
 
 test("clearing guest state does not remove authenticated branch state", () => {

@@ -1,9 +1,8 @@
-import { Link } from "react-router-dom";
 import AiProcessingStatus from "./AiProcessingStatus";
 import { SparkleIcon } from "../icons";
 import { useAuth } from "../../context/AuthContext";
 import { useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
-import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
+import { PREDICTION_ANALYSIS_LABEL } from "../../routes/paths";
 import {
   buildPredictionComparedResultsLabel,
   isMustPrepareReportReady,
@@ -107,12 +106,7 @@ export default function PredictedExamPaperProofSection({ subjectId }) {
           )}
 
           <div className="predicted-exam-proof__foot">
-            <Link
-              to={ROUTES.predictionAnalysis}
-              className="app-btn app-btn--primary app-btn--sm predicted-exam-proof__cta"
-            >
-              {comparedResultsLabel}
-            </Link>
+            <span className="predicted-exam-proof__cta">{comparedResultsLabel}</span>
           </div>
         </div>
       </div>
