@@ -36,25 +36,20 @@ export function buildSubjectEndpoints(builder) {
       async queryFn({ branchId, programId }) {
         if (!branchId) return { data: [] };
 
-        const { branchIds, error: branchError } = await resolveBranchIds(branchId, programId);
-        if (branchError) return { error: branchError };
-
-        const { data, error } = await supabase
-          .from("subject")
-          .select("subject_alias(semester)")
-          .in("branch_id", branchIds)
-          .eq("is_active", true);
+        // v2: subjects are linked to branches via subject_branch (a common
+        // subject is ONE row shared by many branches), so ask the DB.
+        const { data, error } = await supabase.rpc("get_subject_semester_options", {
+          p_branch_id: branchId,
+          p_program_id: programId ?? null,
+        });
         if (error) return { error };
 
-        const semesters = new Set();
-        (data ?? []).forEach((subject) => {
-          (subject.subject_alias ?? []).forEach((alias) => {
-            if (typeof alias.semester === "number") semesters.add(alias.semester);
-          });
-        });
-
-        return { data: [...semesters].sort((a, b) => a - b) };
+        const semesters = (data ?? [])
+          .map((row) => Number(row.semester))
+          .filter((n) => Number.isFinite(n));
+        return { data: [...new Set(semesters)].sort((a, b) => a - b) };
       },
+      providesTags: ["SubjectCatalog"],
     }),
 
     // ── Subject picker options ───────────────────────────────────
@@ -69,67 +64,25 @@ export function buildSubjectEndpoints(builder) {
       async queryFn({ branchId, programId, semester = null, search = "" }) {
         if (!branchId) return { data: [] };
 
-        const { branchIds, error: branchError } = await resolveBranchIds(branchId, programId);
-        if (branchError) return { error: branchError };
-
-        // Note: only one `.or()` can safely be chained per request — repeated
-        // `.or()` calls append duplicate `or` query params that don't
-        // reliably AND-combine in PostgREST. `is_active` is always
-        // explicitly set on real rows, so a plain `.eq()` covers it and
-        // leaves the single `.or()` free for the canonical/full name search.
-        const selectCols =
-          semester != null
-            ? "id, canonical_name, full_name, branch_id, subject_alias!inner(semester)"
-            : "id, canonical_name, full_name, branch_id, subject_alias(semester)";
-
-        let request = supabase
-          .from("subject")
-          .select(selectCols)
-          .in("branch_id", branchIds)
-          .eq("is_active", true)
-          .order("full_name", { ascending: true })
-          .limit(50);
-
-        if (semester != null) {
-          request = request.eq("subject_alias.semester", semester);
-        }
-
-        const trimmed = search.trim();
-        if (trimmed) {
-          const escaped = trimmed.replace(/[%_,]/g, "\\$&");
-          request = request.or(`canonical_name.ilike.%${escaped}%,full_name.ilike.%${escaped}%`);
-        }
-
-        const { data, error } = await request;
+        const { data, error } = await supabase.rpc("get_subject_options", {
+          p_branch_id: branchId,
+          p_program_id: programId ?? null,
+          p_semester: semester != null ? Number(semester) : null,
+          p_search: search.trim() || null,
+        });
         if (error) return { error };
 
-        const rows = (data ?? []).map((subject) => {
-          const aliases = Array.isArray(subject.subject_alias)
-            ? subject.subject_alias
-            : subject.subject_alias
-              ? [subject.subject_alias]
-              : [];
-          const matchedAlias =
-            semester != null
-              ? aliases.find((alias) => Number(alias.semester) === Number(semester))
-              : aliases[0];
-          return {
-            id: subject.id,
-            canonical_name: subject.canonical_name,
-            full_name: subject.full_name,
-            branch_id: subject.branch_id,
-            // Prefer the semester the picker filtered by so selection isn't
-            // cleared when subject_alias[0] is a different semester/scheme.
-            semester:
-              semester != null
-                ? Number(semester)
-                : matchedAlias?.semester != null
-                  ? Number(matchedAlias.semester)
-                  : null,
-          };
-        });
+        const rows = (data ?? []).map((subject) => ({
+          id: subject.id,
+          canonical_name: subject.canonical_name,
+          full_name: subject.full_name,
+          branch_id: subject.branch_id,
+          semester: subject.semester != null ? Number(subject.semester) : null,
+          scheme_names: Array.isArray(subject.scheme_names) ? subject.scheme_names : [],
+        }));
         return { data: rows };
       },
+      providesTags: ["SubjectCatalog"],
     }),
 
     // Branch-wide semester stats for the Overview dashboard — papers and
@@ -141,44 +94,110 @@ export function buildSubjectEndpoints(builder) {
         const { branchIds, error: branchError } = await resolveBranchIds(branchId, programId);
         if (branchError) return { error: branchError };
 
+        // A subject may be owned by another branch but taught in this one
+        // (subject_branch, e.g. a common subject shared by several branches),
+        // so include those alongside the primary-branch subjects.
+        const { data: memberRows, error: memberError } = await supabase
+          .from("subject_branch")
+          .select("subject_id")
+          .in("branch_id", branchIds);
+        if (memberError) return { error: memberError };
+        const memberIds = [...new Set((memberRows ?? []).map((row) => row.subject_id))];
+        const subjectFilter = memberIds.length
+          ? `branch_id.in.(${branchIds.join(",")}),id.in.(${memberIds.join(",")})`
+          : `branch_id.in.(${branchIds.join(",")})`;
+
         const { data: subjects, error: subjectError } = await supabase
           .from("subject")
-          .select("id, subject_alias ( semester, question_paper ( id, processing_status ) )")
-          .in("branch_id", branchIds)
+          .select("id, subject_alias ( id, semester )")
+          .or(subjectFilter)
           .eq("is_active", true);
         if (subjectError) return { error: subjectError };
 
+        // PostgREST caps every response at 1000 rows. The old nested
+        // select (topic -> question, alias -> paper) silently dropped
+        // rows past that, so the Overview tiles under-counted. Count by
+        // paging explicitly instead.
+        const PAGE = 1000;
+        const CHUNK = 100;
         const subjectIds = (subjects ?? []).map((subject) => subject.id);
-        const questionsBySubject = new Map();
 
-        if (subjectIds.length > 0) {
-          const chunkSize = 80;
-          for (let offset = 0; offset < subjectIds.length; offset += chunkSize) {
-            const chunk = subjectIds.slice(offset, offset + chunkSize);
-            const { data: topics, error: topicError } = await supabase
+        const topicSubject = new Map(); // topic id -> subject id
+        for (let offset = 0; offset < subjectIds.length; offset += CHUNK) {
+          const chunk = subjectIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: topicError } = await supabase
               .from("topic")
-              .select("subject_id, question ( id )")
+              .select("id, subject_id")
               .in("subject_id", chunk)
               .eq("is_active", true)
-              .eq("question.is_active", true);
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
             if (topicError) return { error: topicError };
-
-            for (const topic of topics ?? []) {
-              const count = (topic.question ?? []).length;
-              if (count === 0) continue;
-              questionsBySubject.set(
-                topic.subject_id,
-                (questionsBySubject.get(topic.subject_id) ?? 0) + count,
-              );
-            }
+            for (const row of rows ?? []) topicSubject.set(row.id, row.subject_id);
+            if (!rows || rows.length < PAGE) break;
           }
         }
 
-        const semesterStats = aggregateSemesterStats(subjects, questionsBySubject);
+        const questionsBySubject = new Map();
+        const topicIds = [...topicSubject.keys()];
+        for (let offset = 0; offset < topicIds.length; offset += CHUNK) {
+          const chunk = topicIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: qError } = await supabase
+              .from("question")
+              .select("topic_id")
+              .in("topic_id", chunk)
+              .eq("is_active", true)
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
+            if (qError) return { error: qError };
+            for (const row of rows ?? []) {
+              const sid = topicSubject.get(row.topic_id);
+              if (sid) questionsBySubject.set(sid, (questionsBySubject.get(sid) ?? 0) + 1);
+            }
+            if (!rows || rows.length < PAGE) break;
+          }
+        }
+
+        const aliasIds = (subjects ?? []).flatMap((subject) =>
+          (subject.subject_alias ?? []).map((alias) => alias.id),
+        );
+        const papersByAlias = new Map();
+        for (let offset = 0; offset < aliasIds.length; offset += CHUNK) {
+          const chunk = aliasIds.slice(offset, offset + CHUNK);
+          for (let page = 0; ; page += 1) {
+            const { data: rows, error: paperError } = await supabase
+              .from("question_paper")
+              .select("subject_alias_id")
+              .in("subject_alias_id", chunk)
+              .eq("processing_status", "completed")
+              .order("id", { ascending: true })
+              .range(page * PAGE, page * PAGE + PAGE - 1);
+            if (paperError) return { error: paperError };
+            for (const row of rows ?? []) {
+              papersByAlias.set(row.subject_alias_id, (papersByAlias.get(row.subject_alias_id) ?? 0) + 1);
+            }
+            if (!rows || rows.length < PAGE) break;
+          }
+        }
+
+        const subjectsWithCounts = (subjects ?? []).map((subject) => ({
+          ...subject,
+          subject_alias: (subject.subject_alias ?? []).map((alias) => ({
+            semester: alias.semester,
+            question_paper: Array.from({ length: papersByAlias.get(alias.id) ?? 0 }, () => ({
+              processing_status: "completed",
+            })),
+          })),
+        }));
+
+        const semesterStats = aggregateSemesterStats(subjectsWithCounts, questionsBySubject);
         const totals = buildDashboardTotals(subjects, semesterStats, questionsBySubject);
 
         return { data: { semesterStats, totals } };
       },
+      providesTags: ["SubjectCatalog"],
     }),
   };
 }

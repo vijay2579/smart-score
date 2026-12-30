@@ -110,6 +110,103 @@ export function buildQuestionEndpoints(builder) {
       },
     }),
 
+    // Unit (module) number for a set of topic ids — used to group
+    // report/AI questions module-wise. Returns [] if the column is
+    // missing on an older database.
+    getTopicUnits: builder.query({
+      async queryFn({ topicIds = [] } = {}) {
+        const ids = (topicIds ?? []).filter(Boolean);
+        if (ids.length === 0) return { data: [] };
+        const out = [];
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data, error } = await supabase
+            .from("topic")
+            .select("id, unit_number")
+            .in("id", ids.slice(i, i + 200));
+          if (error) {
+            if (/unit_number/i.test(error.message ?? "")) return { data: [] };
+            return { error };
+          }
+          out.push(...(data ?? []));
+        }
+        return { data: out };
+      },
+    }),
+
+    // Topic names + module numbers for one subject, used by the AI
+    // report to list syllabus topics of modules that got no matched
+    // questions.
+    getSubjectTopics: builder.query({
+      async queryFn(subjectId) {
+        if (!subjectId) return { data: [] };
+        let res = await supabase
+          .from("topic")
+          .select("id, name, unit_number")
+          .eq("subject_id", subjectId)
+          .eq("is_active", true)
+          .order("name", { ascending: true });
+        if (res.error && /unit_number/i.test(res.error.message ?? "")) {
+          res = await supabase
+            .from("topic")
+            .select("id, name")
+            .eq("subject_id", subjectId)
+            .eq("is_active", true)
+            .order("name", { ascending: true });
+        }
+        if (res.error) return { error: res.error };
+        return { data: res.data ?? [] };
+      },
+    }),
+
+    // ── Predicted questions by module ────────────────────────────
+    // Same ranking as "most appeared" (occurrence count, ties by
+    // marks), but capped at MODULE_QUESTION_CAP questions per module/
+    // unit, so every module of the subject gets coverage in the
+    // predicted-questions list. Reads only existing tables.
+    getModulePredictedQuestions: builder.query({
+      async queryFn({ subjectId, perModule = 8 } = {}) {
+        if (!subjectId) return { data: [] };
+
+        let topicsRes = await supabase
+          .from("topic")
+          .select("id, name, unit_number")
+          .eq("subject_id", subjectId);
+        if (topicsRes.error && /unit_number/i.test(topicsRes.error.message ?? "")) {
+          topicsRes = await supabase.from("topic").select("id, name").eq("subject_id", subjectId);
+        }
+        const { data: topics, error: topicError } = topicsRes;
+        if (topicError) return { error: topicError };
+
+        const topicIds = (topics ?? []).map((t) => t.id);
+        if (topicIds.length === 0) return { data: [] };
+
+        const { data: rawQuestions, error } = await fetchAllQuestionsForTopics(topicIds);
+        if (error) return { error };
+
+        const topicById = new Map((topics ?? []).map((t) => [t.id, t]));
+        const ranked = (rawQuestions ?? [])
+          .map((q) => ({ ...q, topic_name: topicById.get(q.topic_id)?.name ?? "" }))
+          .filter((q) => Number(q.occurrence_count ?? 0) > 0)
+          .sort((a, b) => (b.occurrence_count - a.occurrence_count)
+            || (Number(b.marks ?? 0) - Number(a.marks ?? 0)));
+
+        const byModule = new Map();
+        for (const q of ranked) {
+          const unit = Number(topicById.get(q.topic_id)?.unit_number) || 0;
+          const bucket = byModule.get(unit) ?? [];
+          if (bucket.length >= perModule) continue;
+          bucket.push(q);
+          byModule.set(unit, bucket);
+        }
+
+        const modules = Array.from(byModule.entries())
+          .sort(([a], [b]) => (a === 0 ? 1 : 0) - (b === 0 ? 1 : 0) || a - b)
+          .map(([unit, questions]) => ({ unit, questions }));
+
+        return { data: modules };
+      },
+    }),
+
     // Every as-extracted wording a (possibly-duplicate) question has
     // appeared under, with the year/session of the paper it came from —
     // joined straight off question_appearance -> question_paper rather

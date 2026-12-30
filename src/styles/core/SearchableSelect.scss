@@ -189,3 +189,67 @@
   font-weight: 700;
   color: #047857;
 }
+
+// --- iOS / touch devices -----------------------------------------------
+// 1. iOS Safari zooms the whole page when a focused input's font is
+//    under 16px; that zoom is what makes the profile form feel broken.
+// 2. Menu rows and the clear button need ~44px touch targets.
+.searchable-select__input,
+.searchable-select__option,
+.searchable-select__clear {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .searchable-select__input {
+    font-size: 16px !important;
+    line-height: 1.35;
+    min-height: 44px;
+    padding-top: 0.5rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  .searchable-select__option {
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.5rem 0.625rem;
+
+    &:active {
+      background: rgba(239, 246, 255, 0.95);
+      border-color: rgba(96, 165, 250, 0.55);
+    }
+  }
+
+  .searchable-select__option-label {
+    font-size: 0.9375rem;
+  }
+
+  .searchable-select__option-desc {
+    font-size: 0.75rem;
+  }
+
+  .searchable-select__clear {
+    height: 2rem;
+    width: 2rem;
+    right: 0.3rem;
+
+    svg {
+      height: 0.875rem;
+      width: 0.875rem;
+    }
+  }
+
+  .searchable-select__field--clearable .searchable-select__input {
+    padding-right: 2.75rem !important;
+  }
+
+  .searchable-select__menu {
+    // Smooth momentum scrolling inside the portaled list on iOS.
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+}

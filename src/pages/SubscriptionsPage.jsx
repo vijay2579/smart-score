@@ -2,13 +2,14 @@ import { useMemo } from "react";
 import AppButton from "../components/core/AppButton";
 import Loader from "../components/core/Loader";
 import { SparkleIcon } from "../components/icons";
-import { CoinIcon, PaymentsIcon, UpgradeIcon } from "../components/icons/sidebar";
+import { CoinIcon, PaperIcon, PaymentsIcon, UpgradeIcon } from "../components/icons/sidebar";
 import PaymentHistoryTable from "../components/subscriptions/PaymentHistoryTable";
 import { useAuth } from "../context/AuthContext";
 import { useUpgradeModal } from "../context/UpgradeModalContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import {
   useGetDiscountTiersQuery,
+  useGetMyContributionEarningsQuery,
   useGetMyCreditPaymentsQuery,
   useGetMyPaymentsQuery,
   useGetMyPaymentQueriesQuery,
@@ -28,7 +29,67 @@ const SUMMARY_STATS = [
   { key: "active", label: "Active unlocks", icon: UpgradeIcon, tone: "blue" },
   { key: "spent", label: "Total spent", icon: PaymentsIcon, tone: "indigo" },
   { key: "credits", label: "Search credits", icon: CoinIcon, tone: "amber" },
+  { key: "earned", label: "Earned from uploads", icon: PaperIcon, tone: "emerald" },
 ];
+
+const UPLOAD_STATUS_META = {
+  accepted: { label: "Accepted", tone: "green" },
+  pending: { label: "In review", tone: "amber" },
+  duplicate: { label: "Already available", tone: "neutral" },
+  rejected: { label: "Not accepted", tone: "red" },
+  failed: { label: "Couldn't process", tone: "red" },
+};
+
+function creditsLabel(count) {
+  return `${count} credit${count === 1 ? "" : "s"}`;
+}
+
+function uploadMeta(item) {
+  const parts = [];
+  if (item.subject_code) parts.push(item.subject_code);
+  if (item.semester) parts.push(`Sem ${item.semester}`);
+  if (item.year) {
+    const session = item.session
+      ? item.session.charAt(0) + item.session.slice(1).toLowerCase()
+      : "";
+    const variant = item.exam_variant && item.exam_variant !== "REGULAR"
+      ? ` (${item.exam_variant.charAt(0) + item.exam_variant.slice(1).toLowerCase()})`
+      : "";
+    parts.push(`${session ? `${session} ` : ""}${item.year}${variant}`);
+  }
+  if (item.status !== "accepted" && item.file_name) parts.push(item.file_name);
+  return parts.join(" · ");
+}
+
+function ContributionUploadRow({ item, creditsPerPaper }) {
+  const meta = UPLOAD_STATUS_META[item.status] ?? { label: item.status, tone: "neutral" };
+  const credits = item.status === "accepted"
+    ? `+${creditsLabel(Number(item.credits_awarded) || creditsPerPaper)}`
+    : item.status === "pending"
+      ? `+${creditsLabel(creditsPerPaper)} after approval`
+      : item.status === "rejected" || item.status === "failed"
+        ? "No credits"
+        : "—";
+
+  return (
+    <li className="subs-earn__row">
+      <div className="subs-earn__row-main">
+        <span className="subs-earn__subject" title={item.subject_name}>
+          {item.subject_name}
+          {item.custom_subject && <span className="subs-earn__tag">New subject</span>}
+        </span>
+        <span className="subs-earn__meta" title={item.failure_detail || item.file_name}>
+          {uploadMeta(item) || item.file_name}
+        </span>
+      </div>
+      <div className="subs-earn__row-side">
+        <span className={`subs-earn__status subs-earn__status--${meta.tone}`}>{meta.label}</span>
+        <span className={`subs-earn__credits subs-earn__credits--${meta.tone}`}>{credits}</span>
+        <span className="subs-earn__date">{formatDate(item.reviewed_at || item.created_at)}</span>
+      </div>
+    </li>
+  );
+}
 
 function SubsStatTile({ value, label, icon: Icon, tone }) {
   return (
@@ -113,6 +174,10 @@ export default function SubscriptionsPage() {
     useGetMyCreditPaymentsQuery(profile?.id, { skip: !profile?.id });
   const { data: paymentQueries = [] } = useGetMyPaymentQueriesQuery(profile?.id, { skip: !profile?.id });
   const { data: credits } = useGetMySearchCreditsQuery(undefined, { skip: !profile?.id });
+  const { data: earnings, isLoading: earningsLoading } = useGetMyContributionEarningsQuery(undefined, {
+    skip: !profile?.id,
+    refetchOnMountOrArgChange: true,
+  });
   const { data: discountTiers = [] } = useGetDiscountTiersQuery();
 
   const active = subscriptions?.active ?? [];
@@ -151,7 +216,12 @@ export default function SubscriptionsPage() {
     active: profile?.is_admin ? "∞" : active.length,
     spent: profile?.is_admin ? "—" : formatPaymentAmount(totalSpent),
     credits: credits?.balance ?? 0,
+    earned: earningsLoading ? "…" : earnings?.total_earned ?? 0,
   };
+
+  const earningsItems = earnings?.items ?? [];
+  const creditsPerPaper = Number(earnings?.credits_per_paper) || 1;
+  const notCountedCount = Number(earnings?.duplicate_count ?? 0) + Number(earnings?.rejected_count ?? 0) + Number(earnings?.failed_count ?? 0);
 
   const loading = subsLoading || paymentsLoading || creditPaymentsLoading;
 
@@ -245,6 +315,63 @@ export default function SubscriptionsPage() {
                 ))}
               </div>
             </div>
+          )}
+        </section>
+
+        <section className="subs-hub__panel subs-hub__panel--earnings" aria-labelledby="subs-earn-title">
+          <div className="subs-section-head">
+            <p className="subs-section-head__eyebrow">Earnings</p>
+            <h2 id="subs-earn-title" className="subs-section-head__title">
+              Question paper uploads
+            </h2>
+            <p className="subs-section-head__detail">
+              Earn {creditsLabel(creditsPerPaper)} each time you upload a new past question paper. Credits land in your
+              search balance right away, or after an admin approves the paper.
+            </p>
+          </div>
+
+          <div className="subs-earn__summary">
+            <div className="subs-earn__total">
+              <span className="subs-earn__total-value">{earnings?.total_earned ?? 0}</span>
+              <span className="subs-earn__total-label">credits earned in total</span>
+            </div>
+            <ul className="subs-earn__counts">
+              <li><strong>{earnings?.accepted_count ?? 0}</strong> accepted</li>
+              <li><strong>{earnings?.pending_count ?? 0}</strong> in review
+                {(earnings?.potential_pending ?? 0) > 0 && <span className="subs-earn__hint">+{earnings.potential_pending} pending approval</span>}
+              </li>
+              <li><strong>{notCountedCount}</strong> not counted</li>
+            </ul>
+          </div>
+
+          {earningsLoading ? (
+            <Loader label="Loading your uploads…" />
+          ) : earningsItems.length === 0 ? (
+            <div className="subs-active__empty">
+              <p>You haven&apos;t uploaded any question papers yet.</p>
+              <AppButton variant="primary" size="sm" onClick={() => window.dispatchEvent(new Event("smartscore:open-paper-upload"))}>
+                Upload your first paper
+              </AppButton>
+            </div>
+          ) : (
+            <>
+              <ul className="subs-earn__list" aria-label="Your uploaded papers">
+                {earningsItems.map((item) => (
+                  <ContributionUploadRow key={item.id} item={item} creditsPerPaper={creditsPerPaper} />
+                ))}
+              </ul>
+              {notCountedCount > 0 && (
+                <p className="subs-earn__footnote">
+                  Duplicates, rejected, and unreadable papers don&apos;t earn credits. Try a clearer PDF for papers that
+                  couldn&apos;t be processed.
+                </p>
+              )}
+              <div className="subs-earn__cta">
+                <AppButton variant="secondary" size="sm" onClick={() => window.dispatchEvent(new Event("smartscore:open-paper-upload"))}>
+                  Upload another paper
+                </AppButton>
+              </div>
+            </>
           )}
         </section>
 

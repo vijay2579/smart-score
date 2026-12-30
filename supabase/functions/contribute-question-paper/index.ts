@@ -1,9 +1,18 @@
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveHeaderModels } from "../_shared/ai-auto.ts";
 
 const BUCKET = "student-paper-contributions";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
+const MAX_PDF_PAGES = 40;
+const MODEL_TIMEOUT_MS = 45_000;
+const MAX_MODEL_RESPONSE_BYTES = 64 * 1024;
+let MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+let MODELS: string[] = [MODEL];
+function modelForAttempt(attempt: number): string {
+	return MODELS[Math.min(Math.max(attempt, 0), MODELS.length - 1)] ?? MODEL;
+}
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -132,6 +141,29 @@ function parseMetadata(value: unknown): HeaderMetadata {
   };
 }
 
+// Same rule as admin-import-papers / publish-contribution: 1B.. -> 2025,
+// B.. -> 2022, two-digit prefixes (14/17/18/21..) -> 20XX.
+function schemeYearFromCode(code: string | null | undefined): number | null {
+  const raw = String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!raw) return null;
+  const c = /^[IL]B[A-Z]/.test(raw) ? "1" + raw.slice(1) : raw;
+  if (/^1B[A-Z]{2,5}\d/.test(c)) return 2025;
+  // 2022 codes are letter-first (BCS401, BMATS101, BCHEM102, BESCK104E...).
+  // Older VTU schemes used digit-first codes (17CS51, 14MAT11), so a
+  // letter-first code that is not a 1B code is 2022.
+  if (/^B[A-Z]/.test(c)) return 2022;
+  const m = c.match(/^(\d{2})/);
+  if (m) {
+	const n = parseInt(m[1], 10);
+	return n >= 10 && n <= 30 ? 2000 + n : null;
+  }
+  return null;
+}
+
+function schemeYearFromSchemeRow(row: any): number {
+  return Number(String(row?.year_start ?? row?.name ?? "").match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
+}
+
 async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!geminiKey) throw new HttpError(500, "Paper header analysis is not configured.");
@@ -139,42 +171,112 @@ async function extractHeader(fileBytes: Uint8Array): Promise<HeaderMetadata> {
   try {
 	const sourcePdf = await PDFDocument.load(fileBytes);
 	if (sourcePdf.getPageCount() < 1) throw new Error("PDF contains no pages");
+	if (sourcePdf.getPageCount() > MAX_PDF_PAGES) {
+	  throw new HttpError(400, `PDF files must contain no more than ${MAX_PDF_PAGES} pages.`);
+	}
 	const headerPdf = await PDFDocument.create();
 	const [firstPage] = await headerPdf.copyPages(sourcePdf, [0]);
 	headerPdf.addPage(firstPage);
 	firstPageBytes = await headerPdf.save();
-  } catch {
+  } catch (error) {
+	if (error instanceof HttpError) throw error;
 	throw new HttpError(400, "Could not read the PDF. Choose an unencrypted, valid question paper.");
   }
-  let binary = "";
+  const chunks: string[] = [];
   for (let offset = 0; offset < firstPageBytes.length; offset += 0x8000) {
-	binary += String.fromCharCode(...firstPageBytes.subarray(offset, offset + 0x8000));
+	chunks.push(String.fromCharCode(...firstPageBytes.subarray(offset, offset + 0x8000)));
   }
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiKey}`, {
-	method: "POST",
-	headers: { "Content-Type": "application/json" },
-	body: JSON.stringify({
+  const requestBody = JSON.stringify({
 	  contents: [{ parts: [
 		{ text: `Visually inspect the first page of the attached question-paper PDF and read only its exam header, including scanned or image-based text. Return one JSON object only with these keys: subject_name, subject_code, program, semester, scheme_name, exam_year, exam_session, exam_variant. Copy visible values as printed; normalize semester and year only when unambiguous. Use null only for an individual field that is missing or unreadable; do not make every field null just because some fields are unclear. Do not infer missing values, decide whether the paper is unique, or extract/return question contents. For exam_variant, return the printed label or "REGULAR" only when the header clearly indicates a regular exam.` },
-		{ inline_data: { mime_type: "application/pdf", data: btoa(binary) } },
+		{ inline_data: { mime_type: "application/pdf", data: btoa(chunks.join("")) } },
 	  ] }],
-	  generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 1024 },
-	}),
+	  generationConfig: { responseMimeType: "application/json", temperature: 0, ...thinkingConfigFor(MODEL, "low"), maxOutputTokens: 4096 },
   });
-  if (!response.ok) {
-	const detail = await response.text();
-	console.error("Gemini header extraction failed", response.status, detail);
-	throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+  let responseData: Uint8Array | undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+	try {
+	  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelForAttempt(attempt)}:generateContent`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+		body: requestBody,
+		signal: controller.signal,
+	  });
+	  if (!response.body) throw new Error("Model response has no body");
+	  const reader = response.body.getReader();
+	  const responseChunks: Uint8Array[] = [];
+	  let size = 0;
+	  try {
+		while (true) {
+		  const { done, value } = await reader.read();
+		  if (done) break;
+		  size += value.byteLength;
+		  if (size > MAX_MODEL_RESPONSE_BYTES) {
+			await reader.cancel();
+			throw new HttpError(502, "AI returned oversized header details. Please try a clearer first page.");
+		  }
+		  responseChunks.push(value);
+		}
+	  } finally {
+		reader.releaseLock();
+	  }
+	  responseData = new Uint8Array(size);
+	  let offset = 0;
+	  for (const chunk of responseChunks) {
+		responseData.set(chunk, offset);
+		offset += chunk.byteLength;
+	  }
+	  if (!response.ok) {
+		console.error("Gemini header extraction failed", response.status, size);
+		if (attempt === 0 && [429, 500, 502, 503, 504].includes(response.status)) continue;
+		throw new HttpError(response.status === 429 ? 429 : 502, "Could not analyze the paper header right now. Please try again later.");
+	  }
+	  break;
+	} catch (error) {
+	  if (error instanceof HttpError) throw error;
+	  if (controller.signal.aborted) throw new HttpError(504, "Header analysis timed out. Please try again later.");
+	  if (attempt === 1) throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+	} finally {
+	  clearTimeout(timeout);
+	}
   }
-  const result = await response.json();
+  if (!responseData) throw new HttpError(502, "Could not analyze the paper header right now. Please try again later.");
+  let result: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  try {
+	result = JSON.parse(new TextDecoder().decode(responseData));
+  } catch {
+	throw new HttpError(422, "AI returned unreadable header details. Try another scan or a clearer first page.");
+  }
   const text = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("");
   return parseMetadata(parseHeaderResponse(text));
+}
+
+/** Store the uploaded PDF once per request. Upsert so a retry of the same
+ *  request simply replaces it. */
+async function storeFile(db: ReturnType<typeof createClient>, uploaderId: string, requestId: string, bytes: Uint8Array) {
+  const storagePath = `${uploaderId}/${requestId}.pdf`;
+  const { error } = await db.storage.from(BUCKET).upload(storagePath, new Blob([bytes], { type: "application/pdf" }), {
+	contentType: "application/pdf", cacheControl: "3600", upsert: true,
+  });
+  if (error) throw new HttpError(500, "Could not securely upload your paper. Please try again.");
+  return storagePath;
+}
+
+/** The duplicate branch of finalize_student_paper_contribution leaves
+ *  storage_path NULL; attach the stored file afterwards. */
+async function attachFileToContribution(db: ReturnType<typeof createClient>, uploaderId: string, requestId: string, storagePath: string) {
+  const { error } = await db.from("student_paper_contribution").update({ storage_path: storagePath })
+	.eq("uploader_id", uploaderId).eq("idempotency_key", requestId);
+  if (error) console.error("Could not attach stored file to contribution", error.message);
 }
 
 async function recordFailure(db: ReturnType<typeof createClient>, params: {
   uploaderId: string; requestId: string; aliasId: string | null; branchId: string; schemeId: string;
   semester: number; customSubjectName: string | null; fileName: string;
   fileHash: string; metadata: HeaderMetadata | Record<string, never>; message: string;
+  storagePath?: string | null;
 }) {
   const failure = {
 	subject_alias_id: params.aliasId,
@@ -183,7 +285,8 @@ async function recordFailure(db: ReturnType<typeof createClient>, params: {
 	semester: params.semester,
 	custom_subject_name: params.customSubjectName,
 	file_name: params.fileName.slice(0, 255),
-	storage_path: null,
+    // The PDF is always stored, so an admin can review/delete failed submissions too.
+    storage_path: params.storagePath ?? null,
 	file_hash: params.fileHash,
 	extracted_metadata: params.metadata,
 	status: "failed",
@@ -222,6 +325,13 @@ Deno.serve(async (req) => {
   if (userError || !userData.user) return jsonResponse({ error: "Sign in required." }, 401);
   const uploaderId = userData.user.id;
   const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  try {
+    const header = resolveHeaderModels(await loadAiSettings(db));
+    MODELS = header.models;
+    MODEL = header.models[0];
+  } catch (err) {
+    console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
+  }
 
   let requestId = "";
   let aliasId = "";
@@ -247,7 +357,8 @@ Deno.serve(async (req) => {
 	if (!(file instanceof File) || file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
 	  throw new HttpError(400, "Choose a valid PDF question paper.");
 	}
-	if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new HttpError(400, "PDF files must be between 1 byte and 25 MB.");
+	if (file.size === 0) throw new HttpError(400, "Choose a non-empty PDF question paper.");
+	if (file.size > MAX_FILE_BYTES) throw new HttpError(413, "The PDF is larger than 25 MB. Choose a smaller question paper.");
 	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
 	  throw new HttpError(400, "Invalid upload request. Please select the file again.");
 	}
@@ -255,7 +366,7 @@ Deno.serve(async (req) => {
 	aliasId = isCustomSubject ? "" : aliasId;
 	if ((!isCustomSubject && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(aliasId))
 	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)
-	  || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schemeId)
+	  || (schemeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schemeId))
 	  || !Number.isInteger(selectedSemester) || selectedSemester < 1 || selectedSemester > 10) {
 	  throw new HttpError(400, "Select a valid subject and academic context.");
 	}
@@ -271,7 +382,7 @@ Deno.serve(async (req) => {
 	  .maybeSingle();
 	if (previousError) throw new HttpError(500, "Could not verify this upload request.");
 	if (previous && (previous.subject_alias_id !== (aliasId || null) || previous.branch_id !== branchId
-	  || previous.scheme_id !== schemeId || Number(previous.semester) !== selectedSemester
+	  || (schemeId && previous.scheme_id !== schemeId) || Number(previous.semester) !== selectedSemester
 	  || (customSubjectName && String(previous.custom_subject_name ?? "").toLowerCase() !== customSubjectName.toLowerCase()))) {
 	  throw new HttpError(409, "This upload request was already used for another subject.");
 	}
@@ -288,12 +399,18 @@ Deno.serve(async (req) => {
 	  .maybeSingle();
 	if (branchError) throw new HttpError(500, "Could not verify the selected branch.");
 	if (!branch?.is_active) throw new HttpError(400, "The selected branch is no longer available.");
-	const { data: scheme, error: schemeError } = await db.from("scheme")
-	  .select("id,name,year_start,university_id,program_id,is_active")
-	  .eq("id", schemeId)
-	  .maybeSingle();
-	if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
-	if (!scheme || scheme.program_id !== branch.program_id) throw new HttpError(400, "The selected academic details do not match.");
+	// The scheme is no longer chosen by the student. A scheme id may still be
+	// sent (older clients) and is used only as a fallback when the printed
+	// subject code cannot be read; the header decides otherwise.
+	let scheme: { id: string; name: string; year_start: number | string | null; university_id: string } | null = null;
+	if (schemeId) {
+	  const { data: schemeRow, error: schemeError } = await db.from("scheme")
+		.select("id,name,year_start,university_id,program_id,is_active")
+		.eq("id", schemeId)
+		.maybeSingle();
+	  if (schemeError) throw new HttpError(500, "Could not verify the selected scheme.");
+	  if (schemeRow && schemeYearFromSchemeRow(schemeRow) >= 2021) scheme = schemeRow;
+	}
 	let alias = null;
 	if (aliasId) {
 	  const { data: aliasData, error: aliasError } = await db.from("subject_alias")
@@ -301,9 +418,16 @@ Deno.serve(async (req) => {
 		.eq("id", aliasId)
 		.maybeSingle();
 	  if (aliasError) throw new HttpError(500, "Could not verify the selected subject.");
-	  if (!aliasData || !aliasData.subject?.is_active) throw new HttpError(400, "The selected subject is no longer available.");
+	  // is_active on the subject only marks whether the subject itself is
+	  // offered; the alias' scheme must simply be a current one (2021+).
+	  if (!aliasData || !aliasData.subject?.is_active || !aliasData.scheme || schemeYearFromSchemeRow(aliasData.scheme) < 2021) {
+		throw new HttpError(400, "The selected subject is no longer available.");
+	  }
 	  alias = aliasData;
-	  if (alias.subject.branch_id !== branchId || alias.scheme.id !== schemeId || Number(alias.semester) !== selectedSemester) {
+	  // The alias already identifies the scheme; use it until the printed
+	  // subject code (if readable) resolves the scheme from the paper.
+	  if (!schemeId && alias.scheme?.id) schemeId = alias.scheme.id;
+	  if (Number(alias.semester) !== selectedSemester) {
 		throw new HttpError(400, "The selected subject does not match your academic context.");
 	  }
 	}
@@ -312,8 +436,8 @@ Deno.serve(async (req) => {
 	  .eq("id", branch.program_id)
 	  .maybeSingle();
 	if (programError) throw new HttpError(500, "Could not verify the selected program.");
-	if (!program?.is_active || program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
-	if (alias && alias.subject.branch_id !== branchId) throw new HttpError(400, "The selected subject does not belong to this branch.");
+	if (!program?.is_active) throw new HttpError(400, "The selected academic details do not match.");
+	if (scheme && scheme.university_id !== program.university_id) throw new HttpError(400, "The selected academic details do not match.");
 	const subjectNameExpected = alias?.subject.full_name ?? customSubjectName;
 
 	const bytes = new Uint8Array(await file.arrayBuffer());
@@ -325,10 +449,17 @@ Deno.serve(async (req) => {
 	if (previous?.file_hash && previous.file_hash !== fileHash) throw new HttpError(409, "Choose the same PDF to retry this upload request.");
 	if (previous && previous.status !== "failed") return jsonResponse({ status: previous.status, creditsAwarded: previous.credits_awarded, replay: true });
 
+	// Store the PDF up front: accepted, pending, duplicate AND failed
+	// submissions all keep their file for admin review / deletion.
+	storagePath = await storeFile(db, uploaderId, requestId, bytes);
+	uploaded = true;
+
 	let exactContribution = null;
 	if (aliasId) {
-	  const { data, error: hashError } = await db.from("student_paper_contribution").select("id")
-		.eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+	  let hashQuery = db.from("student_paper_contribution").select("id")
+		.eq("branch_id", branchId).eq("semester", selectedSemester);
+	  if (schemeId) hashQuery = hashQuery.eq("scheme_id", schemeId);
+	  const { data, error: hashError } = await hashQuery
 		.eq("subject_alias_id", aliasId).eq("file_hash", fileHash).in("status", ["accepted", "pending"]).maybeSingle();
 	  if (hashError) throw new HttpError(500, "Could not check for duplicate papers.");
 	  exactContribution = data;
@@ -345,11 +476,15 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
-		p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: storagePath,
+	p_file_hash: fileHash, p_metadata: {}, p_year: null, p_session: null, p_exam_variant: "REGULAR",
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (!duplicateResult || !["accepted", "duplicate"].includes(duplicateResult.status)) {
+		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
+	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 
@@ -366,6 +501,54 @@ Deno.serve(async (req) => {
 	}
 	if (semester == null || semester !== selectedSemester) {
 	  throw new HttpError(422, "The semester in the paper header does not match your selected semester.");
+	}
+	// ── Scheme comes from the subject code printed on the paper ──────────
+	const printedSchemeYear = schemeYearFromCode(metadata.subject_code);
+	if (printedSchemeYear && printedSchemeYear < 2022) {
+	  throw new HttpError(422, `This paper is from the ${printedSchemeYear} scheme. We accept uploads only for the 2022 and 2025 schemes.`);
+	}
+	const targetSchemeYear = printedSchemeYear ?? schemeYearFromSchemeRow(scheme);
+	if (!targetSchemeYear) {
+	  throw new HttpError(422, "The subject code could not be read from the paper, so its scheme is unknown. Upload a clearer first page.");
+	}
+	const { data: schemeRows, error: schemeLookupError } = await db.from("scheme")
+	  .select("id,name,year_start,university_id,program_id,is_active")
+	  .eq("program_id", branch.program_id)
+	  .eq("year_start", targetSchemeYear)
+	  .limit(2);
+	if (schemeLookupError) throw new HttpError(500, "Could not verify the paper's scheme.");
+	if (!schemeRows?.length) throw new HttpError(422, `We don't have the ${targetSchemeYear} scheme for your program yet, so this paper can't be matched to it.`);
+	if (schemeRows.length > 1) throw new HttpError(500, "Several schemes match this year; please contact support.");
+	scheme = schemeRows[0];
+	if (program.university_id !== scheme.university_id) throw new HttpError(400, "The selected academic details do not match.");
+	schemeId = scheme.id;
+	if (alias && alias.scheme?.id !== scheme.id) {
+	  // Same subject + semester under the paper's scheme? Otherwise the
+	  // paper is reviewed as a custom submission for that subject.
+	  const { data: altAlias, error: altError } = await db.from("subject_alias")
+		.select("id")
+		.eq("subject_id", alias.subject.id).eq("scheme_id", scheme.id).eq("semester", selectedSemester)
+		.maybeSingle();
+	  if (altError) throw new HttpError(500, "Could not match the paper's scheme to the subject.");
+	  if (altAlias) alias = { ...alias, id: altAlias.id, scheme };
+	  else {
+		customSubjectName = customSubjectName ?? alias.subject.full_name ?? alias.subject.canonical_name;
+		aliasId = "";
+		alias = null;
+	  }
+	}
+	// Common subjects may be taught in several branches; any branch linked
+	// through subject_branch (or the subject's primary branch) may contribute.
+	if (alias) {
+	  const { data: membership, error: membershipError } = await db.from("subject_branch")
+		.select("subject_id")
+		.eq("subject_id", alias.subject.id)
+		.eq("branch_id", branchId)
+		.limit(1);
+	  if (membershipError) throw new HttpError(500, "Could not verify the selected subject.");
+	  if (!membership?.length && alias.subject.branch_id !== branchId) {
+		throw new HttpError(400, "The selected subject is not taught in this branch.");
+	  }
 	}
 	const selectedSchemeYear = String(scheme.year_start ?? "").match(/\b(19|20|21)\d{2}\b/)?.[0]
 	  ?? scheme.name.match(/\b(19|20|21)\d{2}\b/)?.[0];
@@ -413,7 +596,9 @@ Deno.serve(async (req) => {
 	}
 	if (duplicateMetadataError) throw new HttpError(500, "Could not check for duplicate papers.");
 	let duplicateSubmissionRequest = db.from("student_paper_contribution").select("id")
-	  .eq("branch_id", branchId).eq("scheme_id", schemeId).eq("semester", selectedSemester)
+	  .eq("branch_id", branchId).eq("semester", selectedSemester);
+	if (schemeId) duplicateSubmissionRequest = duplicateSubmissionRequest.eq("scheme_id", schemeId);
+	duplicateSubmissionRequest = duplicateSubmissionRequest
 	  .eq("year", examYear).ilike("session", normalizedSession).ilike("exam_variant", examVariant).in("status", ["accepted", "pending"]);
 	duplicateSubmissionRequest = aliasId
 	  ? duplicateSubmissionRequest.eq("subject_alias_id", aliasId)
@@ -424,24 +609,18 @@ Deno.serve(async (req) => {
 	  const { data: duplicateResult, error: duplicateError } = await db.rpc("finalize_student_paper_contribution", {
 		p_uploader_id: uploaderId, p_idempotency_key: requestId, p_subject_alias_id: aliasId || null,
 		p_branch_id: branchId, p_scheme_id: schemeId, p_semester: selectedSemester,
-		p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: null,
-		p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
+	p_custom_subject_name: customSubjectName, p_file_name: fileName, p_storage_path: storagePath,
+	p_file_hash: fileHash, p_metadata: metadata, p_year: examYear, p_session: normalizedSession, p_exam_variant: examVariant,
 	  });
 	  if (duplicateError) throw new HttpError(500, "Could not record the duplicate-paper check.");
+	  if (!duplicateResult || !["accepted", "duplicate"].includes(duplicateResult.status)) {
+		throw new HttpError(500, "Could not record the duplicate-paper result. Please try again.");
+	  }
 	  if (duplicateResult.status === "accepted") return jsonResponse({ status: "accepted", creditsAwarded: Number(duplicateResult.credits_awarded), replay: true });
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 
-	storagePath = `${uploaderId}/${requestId}.pdf`;
-	if (previous) {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) throw new HttpError(500, "Could not prepare your upload retry. Please try again.");
-	}
-	const { error: uploadError } = await db.storage.from(BUCKET).upload(storagePath, new Blob([bytes], { type: "application/pdf" }), {
-	  contentType: "application/pdf", cacheControl: "3600", upsert: false,
-	});
-	if (uploadError) throw new HttpError(500, "Could not securely upload your paper. Please try again.");
-	uploaded = true;
 
 	const { data: result, error: finalizeError } = await db.rpc("finalize_student_paper_contribution", {
 	  p_uploader_id: uploaderId,
@@ -457,14 +636,15 @@ Deno.serve(async (req) => {
 	  p_metadata: metadata,
 	  p_year: examYear,
 	  p_session: normalizedSession,
-	  p_exam_variant: examVariant,
-	});
-	if (finalizeError) throw new HttpError(500, "Could not finalize your contribution. Please try again.");
+	p_exam_variant: examVariant,
+  });
+  if (finalizeError) throw new HttpError(500, "Could not finalize your contribution. Please try again.");
+  if (!result || !["accepted", "pending", "duplicate"].includes(result.status)) {
+	throw new HttpError(500, "Could not finalize your contribution correctly. Please try again.");
+  }
 
-	if (result.status === "duplicate") {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) console.error("Could not remove duplicate student paper upload", cleanupError.message);
-	  uploaded = false;
+  if (result.status === "duplicate") {
+	if (storagePath) await attachFileToContribution(db, uploaderId, requestId, storagePath);
 	  return jsonResponse({ status: "duplicate", creditsAwarded: 0, message: "This paper is already available." });
 	}
 	if (result.status === "pending") {
@@ -473,18 +653,15 @@ Deno.serve(async (req) => {
 	return jsonResponse({ status: "accepted", creditsAwarded: Number(result.credits_awarded), balance: Number(result.balance), replay: Boolean(result.idempotent_replay) });
   } catch (error) {
 	const message = error instanceof Error ? error.message : "Paper upload failed. Please try again.";
-	if (uploaded && storagePath) {
-	  const { error: cleanupError } = await db.storage.from(BUCKET).remove([storagePath]);
-	  if (cleanupError) console.error("Could not remove incomplete student paper upload", cleanupError.message);
-	}
+	// The stored PDF is kept on failure too (admin can review/delete it).
 	if (fileHash && branchId && schemeId && selectedSemester) {
 	  await recordFailure(db, {
 		uploaderId, requestId, aliasId: aliasId || null, branchId, schemeId, semester: selectedSemester,
-		customSubjectName, fileName, fileHash, metadata, message,
+		customSubjectName, fileName, fileHash, metadata, message, storagePath,
 	  });
 	}
 	const status = error instanceof HttpError ? error.status : 500;
-	if (status >= 500) console.error("Student paper contribution failed", message);
-	return jsonResponse({ error: message }, status);
+	if (status >= 500) console.error("Student paper contribution failed", status, message.slice(0, 500));
+	return jsonResponse({ error: status >= 500 ? "Paper upload could not be completed. Please try again." : message }, status);
   }
 });

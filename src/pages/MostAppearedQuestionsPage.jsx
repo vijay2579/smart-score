@@ -16,7 +16,7 @@ export default function MostAppearedQuestionsPage() {
   const { hasAccess, isPaidSubject, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
   const { selectedSchemeIds } = useQuestionFilterSelections();
 
-  const { data: questions = [], isFetching } = useGetMostAppearedQuestionsQuery(
+  const { data: questions = [], isFetching, isError, refetch } = useGetMostAppearedQuestionsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id },
   );
@@ -30,6 +30,8 @@ export default function MostAppearedQuestionsPage() {
 
   return (
     <QuestionListPageShell
+      isError={isError}
+      onRetry={refetch}
       subject={subject}
       isLoading={isFetching}
       loadingLabel="Loading questions…"

@@ -11,6 +11,8 @@ import { buildSubjectEndpoints } from "./endpoints/subjects";
 import { buildSubscriptionEndpoints } from "./endpoints/subscriptions";
 import { buildVtuResultsEndpoints } from "./endpoints/vtuResults";
 import { buildContributionEndpoints } from "./endpoints/contributions";
+import { buildVtuSyllabusEndpoints } from "./endpoints/vtuSyllabus";
+import { buildCommonSubjectEndpoints } from "./endpoints/commonSubjects";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
@@ -35,14 +37,21 @@ export const contentApi = createApi({
     ...buildPaymentQueryEndpoints(builder),
     ...buildVtuResultsEndpoints(builder),
     ...buildContributionEndpoints(builder),
+    ...buildVtuSyllabusEndpoints(builder),
+    ...buildCommonSubjectEndpoints(builder),
   }),
 });
 
 export const {
+  useGetVtuSyllabusListQuery,
+  useGetVtuSyllabusContentQuery,
   useLazyGetSubjectOptionsQuery,
   useGetSubjectSemesterOptionsQuery,
   useGetDashboardOverviewQuery,
   useGetMostAppearedQuestionsQuery,
+  useGetModulePredictedQuestionsQuery,
+  useGetTopicUnitsQuery,
+  useGetSubjectTopicsQuery,
   useGetQuestionAppearancesQuery,
   useGetMostAskedTopicsQuery,
   useGetQuestionsByTopicQuery,
@@ -76,6 +85,8 @@ export const {
   useResetUserDevicesMutation,
   useGrantAdminSearchCreditsMutation,
   useGetAdminSecurityEventsQuery,
+  useGetAdminReportShareLinksQuery,
+  useRevokeAdminReportShareLinkMutation,
   useGetAdminSubjectOptionsQuery,
   useGetAdminPaymentsQuery,
   useGetAdminCreditPaymentsQuery,
@@ -83,10 +94,14 @@ export const {
   useUpdateAdminPaymentQueryStatusMutation,
   useLazyGetAdminLinkedPaymentOrderQuery,
   useGetAdminPaperIssuesQuery,
+  useGetAdminReprocessQueueQuery,
+  useResetPaperForReprocessMutation,
   useGetAdminSchemeOptionsQuery,
   useFixQuestionPaperSchemeMutation,
   useResolvePaperIssueMutation,
   useRetryPaperProcessingMutation,
+  useGetAdminAiSettingsQuery,
+  useSaveAdminAiSettingsMutation,
   useDeleteQuestionPaperMutation,
   useDeleteSubjectMutation,
   useSearchBySyllabusMutation,
@@ -119,6 +134,8 @@ export const {
   useClearAllAdminPredictionReportsMutation,
   useGetAdminModelPaperCandidatesQuery,
   useGetAdminInsightsOverviewQuery,
+  useGetAdminUserActivityQuery,
+  useGetAdminUserActivityTimelineQuery,
   useGetMyResultUsnQuery,
   useLookupStudentResultQuery,
   useLazyLookupStudentResultQuery,
@@ -135,7 +152,16 @@ export const {
   useGetContributionAvailablePapersQuery,
   useContributeQuestionPaperMutation,
   useModeratePaperContributionMutation,
+  useDeletePaperContributionMutation,
+  usePublishPaperContributionMutation,
   useGetAdminPaperContributionsQuery,
+  useGetMyContributionEarningsQuery,
   useGetPaperContributionSettingsQuery,
+  useGetReportShareSettingsQuery,
+  useSaveReportShareSettingsMutation,
   useSavePaperContributionSettingsMutation,
+  useGetAdminProgramBranchesQuery,
+  useGetAdminCommonSubjectsQuery,
+  useSaveAdminSubjectBranchesMutation,
+  useMergeAdminSubjectsMutation,
 } = contentApi;

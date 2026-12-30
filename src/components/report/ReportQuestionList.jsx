@@ -28,6 +28,7 @@ export default function ReportQuestionList({
   priorityTiers = null,
   showRank = true,
   hideAppearances = false,
+  startIndex = 0,
   className = "",
   schemeIds,
 }) {
@@ -78,7 +79,7 @@ export default function ReportQuestionList({
                   <ReportQuestionItem
                     omitListWrapper
                     question={question}
-                    rank={showRank ? index + 1 : null}
+                    rank={showRank ? startIndex + index + 1 : null}
                     tier={tier}
                     schemeIds={schemeIds}
                     hideAppearances={hideAppearances}

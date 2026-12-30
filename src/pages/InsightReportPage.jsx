@@ -1,20 +1,22 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
+import ReportPdfActions from "../components/report/ReportPdfActions";
+import ShareReportDialog from "../components/report/ShareReportDialog";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
-import ReportSectionNav from "../components/report/ReportSectionNav";
 import { useAuth } from "../context/AuthContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
-import { useDeleteMySearchInsightMutation, useGetSearchInsightByIdQuery } from "../store/contentApi";
+import { useDeleteMySearchInsightMutation, useGetReportShareSettingsQuery, useGetSearchInsightByIdQuery } from "../store/contentApi";
+import { useToast } from "../context/ToastContext";
 import { daysUntil, formatDate } from "../utils/date";
-import { REPORT_SECTION_IDS, buildReportSectionNav } from "../utils/reportSectionNav";
+import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/DashboardOverview.scss";
@@ -45,6 +47,9 @@ export default function InsightReportPage() {
   const reportContainerRef = useRef(null);
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showShareDialog, setShowShareDialog] = useState(false);
+  const { showToast } = useToast();
+  const { data: reportShareSettings } = useGetReportShareSettingsQuery();
   const [deleteError, setDeleteError] = useState("");
   const { data: report, isLoading, error } = useGetSearchInsightByIdQuery(
     { userId: user?.id, reportId },
@@ -80,21 +85,6 @@ export default function InsightReportPage() {
         .join(" · ")
     : "";
 
-  const reportSections = useMemo(
-    () =>
-      buildReportSectionNav({
-        paywallPreview: previewLocked,
-      }),
-    [previewLocked],
-  );
-
-  const revealPaywall = useCallback(() => {
-    document.getElementById(REPORT_SECTION_IDS.paywall)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, []);
-
   async function handleDeleteReport() {
     try {
       await deleteMySearchInsight({ reportId }).unwrap();
@@ -113,9 +103,20 @@ export default function InsightReportPage() {
             ← Back to {INSIGHTS_TITLE}
           </Link>
           {report && (
-            <AppButton type="button" variant="danger" size="sm" onClick={() => setShowDeleteDialog(true)}>
-              Remove report
-            </AppButton>
+            <div className="insights-page__detail-action-row">
+              <AppButton type="button" variant="primary" size="sm" onClick={() => {
+                  if (!isAdmin && reportShareSettings && !reportShareSettings.enabled) {
+                    showToast("Sharing report links is turned off right now. Please try again later.", { type: "error" });
+                    return;
+                  }
+                  setShowShareDialog(true);
+                }}>
+                Share questions
+              </AppButton>
+              <AppButton type="button" variant="danger" size="sm" onClick={() => setShowDeleteDialog(true)}>
+                Remove report
+              </AppButton>
+            </div>
           )}
         </div>
         {deleteError && <p className="insights-page__delete-error" role="alert">{deleteError}</p>}
@@ -142,12 +143,6 @@ export default function InsightReportPage() {
               className="dashboard-hub insights-page__report-frame report-with-section-nav report-frame--compact"
               aria-label="AI insights report"
             >
-              <ReportSectionNav
-                containerRef={reportContainerRef}
-                sections={reportSections}
-                onLockedSectionClick={previewLocked ? revealPaywall : undefined}
-              />
-
               <div className="report-frame--compact__frame">
                 <header className="dashboard-hub__intro report-frame--compact__query-wrap">
                   <SearchQueryPanel
@@ -159,13 +154,18 @@ export default function InsightReportPage() {
                   />
                 </header>
 
+                {!previewLocked && report.questions?.length > 0 && (
+                  <ReportPdfActions subjectName={report.subjectName} questions={report.questions} />
+                )}
+
                 <div className="dashboard-hub__spotlight">
                   <QuestionSetAnalyticsReport
-                    variant="dashboard"
+                    variant="modules"
                     previewLocked={previewLocked}
                     questions={report.questions}
                     aiReport={report.aiReport}
                     subjectLabel={report.subjectName}
+                    subjectId={report.subjectId}
                     className="report-frame--compact__report"
                   />
 
@@ -191,6 +191,9 @@ export default function InsightReportPage() {
               </div>
             </section>
           </div>
+        )}
+        {showShareDialog && report && (
+          <ShareReportDialog reportId={report.id} onClose={() => setShowShareDialog(false)} />
         )}
         {showDeleteDialog && (
           <ConfirmDialog

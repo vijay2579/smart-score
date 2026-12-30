@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
+import { useGetPaperContributionSettingsQuery } from "../../store/contentApi";
 import useOutsideClick from "../../hooks/useOutsideClick";
 import useSidebarCollapsed from "../../hooks/useSidebarCollapsed";
 import {
@@ -10,7 +11,7 @@ import {
   VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
 import { ROUTES, VTU_RESULTS_LABEL } from "../../routes/paths";
-import { ResultIcon } from "../icons/sidebar";
+import { CoinIcon, ResultIcon } from "../icons/sidebar";
 import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import SmartScoreLogo from "./SmartScoreLogo";
 import TakeTourButton from "./TakeTourButton";
@@ -78,10 +79,13 @@ export default function Header({ onToggleSidebar }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { paymentsEnabled } = usePaywallSettings();
+  const { data: contributionSettings } = useGetPaperContributionSettingsQuery(undefined, { skip: !profile || Boolean(profile.is_admin) });
   const { collapsed: sidebarCollapsed } = useSidebarCollapsed();
   const [menuOpen, setMenuOpen] = useState(false);
   const profileRef = useRef(null);
-  const showSubscriptions = !profile?.is_admin && Boolean(paymentsEnabled);
+  // Students who can earn credits from uploads also need this page, even
+  // when payments are switched off.
+  const showSubscriptions = !profile?.is_admin && (Boolean(paymentsEnabled) || Boolean(contributionSettings?.enabled));
 
   const initial = (user?.email?.[0] || "?").toUpperCase();
   const sidebarOffset = sidebarCollapsed
@@ -194,6 +198,21 @@ export default function Header({ onToggleSidebar }) {
                   <UserIcon className="app-header__menu-icon" />
                   Profile
                 </button>
+
+                {showSubscriptions && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      navigate(SUBSCRIPTIONS_NAV_ITEM.to);
+                    }}
+                    className="app-header__menu-item app-header__menu-item--subscriptions"
+                  >
+                    <CoinIcon className="app-header__menu-icon" />
+                    {SUBSCRIPTIONS_NAV_ITEM.label} & earnings
+                  </button>
+                )}
 
                 <button
                   type="button"

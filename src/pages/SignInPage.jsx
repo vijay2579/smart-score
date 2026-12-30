@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { safeNextPath, setPostLoginPath } from "../utils/postLoginPath";
 import Banner from "../components/core/Banner";
 import "../styles/component/LoginForm.scss";
 
@@ -27,9 +29,20 @@ function GoogleIcon(props) {
 }
 
 export default function SignInPage() {
-  const { signInWithGoogle, error, clearError } = useAuth();
+  const { signInWithGoogle, signInWithPassword, error, clearError } = useAuth();
+  const passwordLoginEnabled = import.meta.env.VITE_ENABLE_PASSWORD_LOGIN === "true";
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const next = safeNextPath(searchParams.get("next"));
+
+  useEffect(() => {
+    // Keep ?next= across the Google OAuth redirect.
+    if (next) setPostLoginPath(next);
+  }, [next]);
 
   async function handleGoogleSignIn() {
     clearError();
@@ -37,7 +50,21 @@ export default function SignInPage() {
     setSubmitting(true);
 
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(next);
+    } catch (err) {
+      setLocalError(err.message);
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePasswordSignIn(e) {
+    e.preventDefault();
+    clearError();
+    setLocalError("");
+    setSubmitting(true);
+    try {
+      await signInWithPassword(email.trim(), password);
+      if (next) navigate(next, { replace: true });
     } catch (err) {
       setLocalError(err.message);
       setSubmitting(false);
@@ -59,6 +86,16 @@ export default function SignInPage() {
         <GoogleIcon className="login-form__cta-icon" />
         {submitting ? "Signing in…" : "Continue with Google"}
       </button>
+
+      {passwordLoginEnabled && (
+        <form className="login-form__password" onSubmit={handlePasswordSignIn}>
+          <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <button type="submit" className="login-form__cta" disabled={submitting}>
+            Sign in with email
+          </button>
+        </form>
+      )}
     </div>
   );
 }

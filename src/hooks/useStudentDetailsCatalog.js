@@ -8,12 +8,18 @@ import {
 
 export { collegeLabel };
 
+// The app currently serves VTU B.E. only, so University and Program are
+// fixed instead of being picked by the student. These ids must match the
+// app_user column defaults set in the database.
+export const DEFAULT_UNIVERSITY_ID = "3ab5faeb-746d-471e-a626-bfa79ce126b3";
+export const DEFAULT_PROGRAM_ID = "a4f19e30-8dea-42ba-9f6c-8731daf3eae8";
+
 export default function useStudentDetailsCatalog() {
   const [universities, setUniversities] = useState([]);
   const [programs, setPrograms] = useState([]);
   const [branches, setBranches] = useState([]);
-  const [universityId, setUniversityId] = useState("");
-  const [programId, setProgramId] = useState("");
+  const [universityId, setUniversityId] = useState(DEFAULT_UNIVERSITY_ID);
+  const [programId, setProgramId] = useState(DEFAULT_PROGRAM_ID);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState("");
 
@@ -130,7 +136,7 @@ export default function useStudentDetailsCatalog() {
   );
 
   function handleUniversityChange(university) {
-    setUniversityId(university?.id ?? "");
+    setUniversityId(university?.id || DEFAULT_UNIVERSITY_ID);
     setProgramId("");
     setPrograms([]);
     setBranches([]);
@@ -144,8 +150,8 @@ export default function useStudentDetailsCatalog() {
   }
 
   const initCatalogFromProfileStable = useCallback((profile) => {
-    setUniversityId(profile.university_id ?? "");
-    setProgramId(profile.program_id ?? "");
+    setUniversityId(profile.university_id || DEFAULT_UNIVERSITY_ID);
+    setProgramId(profile.program_id || DEFAULT_PROGRAM_ID);
   }, []);
 
   return {

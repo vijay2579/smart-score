@@ -57,6 +57,13 @@
 
 import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
+import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
+import { resolveHeaderModels } from "../_shared/ai-auto.ts";
+
+// Structured log line for Supabase function logs.
+function log(msg: unknown) {
+  console.log(typeof msg === "string" ? msg : String(msg));
+}
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
@@ -100,7 +107,7 @@ interface PaperIssueInput {
 
 function fileNameFromPath(storagePath: string): string | null {
   const parts = storagePath.split("/");
-  return parts[parts.length - 1] || null;
+  return safeFileName(parts[parts.length - 1] || "");
 }
 
 function buildSubjectMismatchIssue(params: {
@@ -472,21 +479,156 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 // GA/stable model (released May 19, 2026). Match whichever model your
 // parse-question-paper function uses, so behavior/cost stays consistent
 // across both functions.
-const GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-3.5-flash";
+// Default only; Admin > AI models (headerRead) overrides it per request.
+let GEMINI_MODEL = Deno.env.get("GEMINI_METADATA_MODEL") ?? "gemini-4-hydrogen";
+// Tried in order across retries (Auto mode: cheap first, then Gemini 4).
+let GEMINI_MODELS: string[] = [GEMINI_MODEL];
+function modelForAttempt(attempt: number): string {
+  return GEMINI_MODELS[Math.min(Math.max(attempt - 1, 0), GEMINI_MODELS.length - 1)] ?? GEMINI_MODEL;
+}
 
 // Opt-in auto-bootstrap toggle — see risk notes above.
 const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true";
+// Subjects are different from universities/programs/branches/schemes: every
+// VTU paper carries its own subject code + title, and the folder path gives
+// scheme + semester, so a missing subject can be created safely from the
+// upload itself instead of rejecting it with "subject_not_configured".
+// On by default; set AUTO_BOOTSTRAP_SUBJECTS=false to require seeded subjects.
+const AUTO_BOOTSTRAP_SUBJECTS = AUTO_BOOTSTRAP || Deno.env.get("AUTO_BOOTSTRAP_SUBJECTS") !== "false";
 
 // Default price applied to auto-created subjects (₹, matching your
 // stated ₹99/subject model). Override via env var if needed.
 // Prefer subject_pricing_defaults when present; new subjects also get
 // pricing via the apply_default_subject_pricing trigger.
 const DEFAULT_SUBJECT_PRICE = Deno.env.get("DEFAULT_SUBJECT_PRICE") ?? "99.00";
-const DEFAULT_VALIDITY_DAYS = Number(Deno.env.get("DEFAULT_VALIDITY_DAYS") ?? "90");
+const configuredValidityDays = Number(Deno.env.get("DEFAULT_VALIDITY_DAYS") ?? "90");
+const DEFAULT_VALIDITY_DAYS = Number.isInteger(configuredValidityDays) && configuredValidityDays > 0 && configuredValidityDays <= 36500
+  ? configuredValidityDays : 90;
 
 /** Pause between retry attempts and after each paper is handled. */
 const PAPER_GAP_MS = 5_000;
 const MAX_ATTEMPTS = 2;
+const MAX_PDF_BYTES = 50 * 1024 * 1024; // Match the admin inbox's existing 50 MB limit.
+const MAX_PDF_PAGES = 200;
+const MAX_JSON_BYTES = 16 * 1024;
+const MAX_LLM_RESPONSE_BYTES = 64 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+const SUPABASE_DB_TIMEOUT_MS = 30_000;
+const GEMINI_TIMEOUT_MS = 120_000;
+const PARSE_TRIGGER_TIMEOUT_MS = 10 * 60_000;
+
+class UploadValidationError extends Error {}
+
+function safeText(value: unknown, maxLength = 500): string {
+  let text = typeof value === "string" ? value : String(value ?? "");
+  for (const secret of [Deno.env.get("GEMINI_API_KEY"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")]) {
+    if (secret && secret.length >= 8) text = text.split(secret).join("[redacted]");
+  }
+  text = text.replace(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g, "[redacted]");
+  return text.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, maxLength);
+}
+
+function safeFileName(name: string): string {
+  const basename = name.split(/[\\/]/).pop() ?? "paper.pdf";
+  return safeText(basename, 255).replace(/[<>:"|?*]/g, "_") || "paper.pdf";
+}
+
+function validatePdfMime(mime: unknown): void {
+  if (mime == null || mime === "") return; // Legacy Storage records may omit MIME.
+  const baseMime = typeof mime === "string" ? mime.split(";")[0].trim() : "";
+  if (!/^(application\/(pdf|x-pdf|octet-stream))$/i.test(baseMime)) {
+    throw new UploadValidationError("Only PDF files are accepted.");
+  }
+}
+
+function validateStorageObject(body: any): { fullPath: string; bucket: string; mime: unknown; declaredSize: unknown } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new UploadValidationError("Expected a Storage upload record.");
+  }
+  const record = body.record ?? body;
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    throw new UploadValidationError("Missing Storage upload record.");
+  }
+  const fullPath = record.name;
+  if (typeof fullPath !== "string" || !fullPath.trim() || fullPath !== fullPath.trim() ||
+    fullPath.length > 1024 || /[\\%?#\u0000-\u001f\u007f]/.test(fullPath)) {
+    throw new UploadValidationError("Missing or invalid file path.");
+  }
+  const segments = fullPath.split("/");
+  if (segments.length > 64 || segments.some((part: string) => !part || part === "." || part === ".." || part.length > 128)) {
+    throw new UploadValidationError("Invalid folder path.");
+  }
+  if (!/^[a-z0-9._ ()-]+$/i.test(segments[segments.length - 1]) ||
+    !segments[segments.length - 1].toLowerCase().endsWith(".pdf")) {
+    throw new UploadValidationError("Only PDF files with a .pdf extension are accepted.");
+  }
+  if (record.bucket_id != null && record.bucket_id !== "question-papers") {
+    throw new UploadValidationError("This function only accepts files in question-papers.");
+  }
+  validatePdfMime(record.metadata?.mimetype ?? record.metadata?.contentType);
+  return {
+    fullPath,
+    bucket: record.bucket_id ?? "question-papers",
+    mime: record.metadata?.mimetype ?? record.metadata?.contentType,
+    declaredSize: record.metadata?.size,
+  };
+}
+
+function requireServiceCaller(req: Request): Response | null {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204 });
+  if (req.method !== "POST") return jsonResponse({ success: false, error: "Method not allowed" }, 405);
+  const auth = req.headers.get("Authorization") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey || auth !== `Bearer ${serviceKey}`) {
+    return jsonResponse({ success: false, error: "Service authorization required" }, 403);
+  }
+  return null;
+}
+
+async function readBodyText(req: Request, maxBytes: number): Promise<string> {
+  if (!req.body) throw new UploadValidationError("Missing request body.");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let timedOut = false;
+  let shouldCancel = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new UploadValidationError("Request body read timed out."));
+      reader.cancel().catch(() => {});
+    }, DOWNLOAD_TIMEOUT_MS);
+  });
+  try {
+    while (true) {
+      const { done, value } = await Promise.race([reader.read(), timeout]);
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        shouldCancel = true;
+        throw new UploadValidationError("Request body is too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (timedOut || shouldCancel) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+async function readResponseJson(resp: Response): Promise<any> {
+  const text = await readBodyText(resp, MAX_JSON_BYTES);
+  return JSON.parse(text);
+}
 
 // ------------------------------------------------------------
 // Known short-code → full-name mappings, used only when
@@ -518,12 +660,35 @@ const BRANCH_DEFAULTS: Record<string, { name: string; isCommon?: boolean }> = {
   COMMON: { name: "Common (1st Year)", isCommon: true },
 };
 
-function log(msg: string) {
-  console.log(`[handle-upload] ${new Date().toISOString()} — ${msg}`);
+
+// Reads a request header flag (defaults to false when absent).
+function reqHeaderFlag(_unused: boolean, _name: string): boolean {
+  return _unused;
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  // deno-lint-ignore no-explicit-any
+  const buf = await crypto.subtle.digest("SHA-256", bytes as any);
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function supabaseFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> {
+  const controller = new AbortController();
+  const incomingSignal = init?.signal;
+  const abort = () => controller.abort();
+  if (incomingSignal?.aborted) controller.abort();
+  else incomingSignal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, SUPABASE_DB_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    incomingSignal?.removeEventListener("abort", abort);
+  }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -607,12 +772,17 @@ function parseExamVariant(raw: string | null | undefined): string {
 // Gemini occasionally returns almost-valid JSON (extra trailing brace,
 // markdown fences, preamble text, or truncated output missing `}`).
 // Extract the first balanced object, repairing common truncation.
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> | null {
-  const trimmed = fragment.trimEnd();
+  const trimmed = fragment.slice(0, MAX_LLM_RESPONSE_BYTES).trimEnd();
   if (!trimmed.startsWith("{")) return null;
 
   try {
-    return JSON.parse(trimmed) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(trimmed);
+    return isJsonObject(parsed) ? parsed : null;
   } catch {
     // fall through to brace repair
   }
@@ -647,21 +817,24 @@ function tryParseJsonObjectFragment(fragment: string): Record<string, unknown> |
   repaired += "}".repeat(depth);
 
   try {
-    return JSON.parse(repaired) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(repaired);
+    return isJsonObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
 function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
-  const cleaned = text.trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
+  const cleaned = text.slice(0, MAX_LLM_RESPONSE_BYTES).trim().replace(/^```(?:json)?\s*|```\s*$/g, "").trim();
 
   try {
-    return JSON.parse(cleaned) as T;
+    const parsed: unknown = JSON.parse(cleaned);
+    if (!isJsonObject(parsed)) throw new Error("Gemini response must be a JSON object.");
+    return parsed as T;
   } catch {
     const start = cleaned.indexOf("{");
     if (start === -1) {
-      throw new Error(`No JSON object found in Gemini response: ${cleaned.slice(0, 300)}`);
+      throw new Error("No JSON object found in Gemini response.");
     }
 
     let depth = 0;
@@ -691,7 +864,9 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
       else if (ch === "}") {
         depth--;
         if (depth === 0) {
-          return JSON.parse(cleaned.slice(start, i + 1)) as T;
+          const parsed: unknown = JSON.parse(cleaned.slice(start, i + 1));
+          if (!isJsonObject(parsed)) throw new Error("Gemini response must be a JSON object.");
+          return parsed as T;
         }
       }
     }
@@ -699,11 +874,12 @@ function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
     const repaired = tryParseJsonObjectFragment(cleaned.slice(start));
     if (repaired) return repaired as T;
 
-    throw new Error(`Gemini response was not valid JSON: ${cleaned.slice(0, 300)}`);
+    throw new Error("Gemini response was not valid JSON.");
   }
 }
 
 function parseMetadataFallback(text: string): ExtractedMetadata | null {
+  text = text.slice(0, MAX_LLM_RESPONSE_BYTES);
   const pickString = (key: string): string | null => {
     const match = text.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`, "i"));
     if (!match) return null;
@@ -712,7 +888,9 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
 
   const pickNumber = (key: string): number | null => {
     const match = text.match(new RegExp(`"${key}"\\s*:\\s*(\\d+)`, "i"));
-    return match ? Number(match[1]) : null;
+    if (!match) return null;
+    const number = Number(match[1]);
+    return Number.isSafeInteger(number) ? number : null;
   };
 
   const subject_name = pickString("subject_name");
@@ -737,85 +915,6 @@ function parseMetadataFallback(text: string): ExtractedMetadata | null {
 // ------------------------------------------------------------
 // Semester normalization: "V", "5th", "Fifth", "5" → 5
 // ------------------------------------------------------------
-const ROMAN_MAP: Record<string, number> = {
-  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8,
-};
-const WORD_MAP: Record<string, number> = {
-  first: 1, second: 2, third: 3, fourth: 4, fifth: 5,
-  sixth: 6, seventh: 7, eighth: 8,
-};
-// Common OCR / scan typos for ordinal words in VTU headers ("Thrid Semester", …).
-const SEMESTER_TYPO_MAP: Record<string, number> = {
-  thrid: 3,
-  tird: 3,
-  fivth: 5,
-  fith: 5,
-  frst: 1,
-  frist: 1,
-  seond: 2,
-  secnd: 2,
-  secound: 2,
-  forth: 4,
-  fouth: 4,
-  fouurth: 4,
-};
-
-function tryParseSemesterToken(value: string): number | null {
-  if (WORD_MAP[value] !== undefined) return WORD_MAP[value];
-  if (ROMAN_MAP[value] !== undefined) return ROMAN_MAP[value];
-  if (SEMESTER_TYPO_MAP[value] !== undefined) return SEMESTER_TYPO_MAP[value];
-
-  const digitMatch = value.match(/^(\d+)(st|nd|rd|th)?$/);
-  if (digitMatch) return parseInt(digitMatch[1], 10);
-
-  return null;
-}
-
-// Combined designations like "First/Second", "I/II", or "1st/2nd" —
-// printed when a university's first year is shared across branches and
-// one exam sitting covers two semester intakes at once (e.g. VTU's
-// physics-cycle vs chemistry-cycle branches). There's no way to tell
-// from the header alone which the underlying subject truly belongs to,
-// so consistently take the first (lower) semester — same "first token
-// wins" convention resolveSessionYear uses for combined Dec/Jan sessions.
-function tryParseCombinedSemesterToken(value: string): number | null {
-  if (!value.includes("/")) return null;
-  const firstSegment = value.split("/")[0]?.trim() ?? "";
-  return firstSegment ? tryParseSemesterToken(firstSegment) : null;
-}
-
-function parseSemester(raw: string | number): number | null {
-  if (typeof raw === "number") return raw;
-  const trimmed = raw.trim().toLowerCase();
-
-  // Check word/roman forms FIRST, on the untouched string. Several
-  // ordinal words ("fourth", "fifth", "eighth") end in "th", and
-  // "third" ends in "rd" — stripping ordinal suffixes before this
-  // check would mangle them (e.g. "fifth" → "fif" → no match).
-  const direct = tryParseSemesterToken(trimmed) ?? tryParseCombinedSemesterToken(trimmed);
-  if (direct !== null) return direct;
-
-  // Phrases like "First Semester", "1st Sem", "Semester II",
-  // "First/Second Semester".
-  const withoutSemesterSuffix = trimmed
-    .replace(/\s*(semester|sem\.?)\s*$/i, "")
-    .trim();
-  const fromPrefix =
-    tryParseSemesterToken(withoutSemesterSuffix) ?? tryParseCombinedSemesterToken(withoutSemesterSuffix);
-  if (fromPrefix !== null) return fromPrefix;
-
-  const firstWord = withoutSemesterSuffix.split(/\s+/)[0] ?? "";
-  const fromFirstWord = tryParseSemesterToken(firstWord) ?? tryParseCombinedSemesterToken(firstWord);
-  if (fromFirstWord !== null) return fromFirstWord;
-
-  const semesterPrefixMatch = trimmed.match(/(?:semester|sem\.?)\s+([a-z0-9]+)/i);
-  if (semesterPrefixMatch) {
-    const fromAfterPrefix = tryParseSemesterToken(semesterPrefixMatch[1]);
-    if (fromAfterPrefix !== null) return fromAfterPrefix;
-  }
-
-  return null;
-}
 
 // ------------------------------------------------------------
 // Storage path parsing:
@@ -827,29 +926,52 @@ function parseSemester(raw: string | number): number | null {
 // makes subject resolution an exact lookup instead of fuzzy OCR
 // matching, other than semester itself (see buildCanonicalName).
 // ------------------------------------------------------------
+// Accepted storage layouts (bucket question-papers):
+//   VTU/BE/<BRANCH>/<SUBJECT_CODE>/<file>.pdf                          (legacy)
+//   VTU/BE/<SCHEME>/<BRANCH>/<SEMESTER>/<SUBJECT_CODE>/<file>.pdf      (v2)
+// <SCHEME> is "2022", "2022 Scheme", "2025" ... The path values are
+// only hints; the PDF header (Gemini) remains the source of truth.
 function parseStoragePath(fullPath: string): {
   university_short_name: string;
   program_code: string;
   branch_code: string;
   subject_code: string;
   fileName: string;
+  scheme_hint: number | null;
+  semester_hint: number | null;
 } | null {
   const segments = fullPath.split("/").filter(Boolean);
   if (segments.length < 5) return null; // university/program/branch/subject/filename minimum
 
-  const [universitySeg, programSeg, branchSeg, subjectSeg] = segments;
   const fileName = segments[segments.length - 1];
-
   if (!fileName.toLowerCase().endsWith(".pdf")) return null;
 
+  const schemeMatch = segments[2]?.match(/^(20\d\d)(?:\s*scheme)?$/i);
+  if (schemeMatch && segments.length >= 7) {
+    const semMatch = segments[4]?.match(/^(\d)(?:st|nd|rd|th)?(?:\s*sem(?:ester)?)?$/i);
+    return {
+      university_short_name: segments[0].toUpperCase(),
+      program_code: segments[1].toUpperCase(),
+      scheme_hint: parseInt(schemeMatch[1], 10),
+      branch_code: segments[3].toUpperCase(),
+      semester_hint: semMatch ? parseInt(semMatch[1], 10) : null,
+      subject_code: segments[5].toUpperCase(),
+      fileName,
+    };
+  }
+
+  const [universitySeg, programSeg, branchSeg, subjectSeg] = segments;
   return {
     university_short_name: universitySeg.toUpperCase(),
     program_code: programSeg.toUpperCase(),
     branch_code: branchSeg.toUpperCase(),
     subject_code: subjectSeg.toUpperCase(),
     fileName,
+    scheme_hint: null,
+    semester_hint: null,
   };
 }
+
 
 // ------------------------------------------------------------
 // Normalize free text for fuzzy comparison
@@ -1073,23 +1195,6 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
 // Returns null if the code is missing or doesn't match any rule —
 // callers must fall back to ensureActiveScheme and flag for review.
 // ============================================================
-function inferSchemeYearFromSubjectCode(rawCode: string | null | undefined): number | null {
-  if (!rawCode) return null;
-  const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!code) return null;
-
-  if (code.startsWith("1B")) return 2025;
-  if (code.startsWith("B")) return 2022;
-
-  const digitMatch = code.match(/^(\d{2})/);
-  if (digitMatch) {
-    const twoDigit = parseInt(digitMatch[1], 10);
-    // Sane bounds for VTU scheme years seen in practice (2010-2029).
-    if (twoDigit >= 10 && twoDigit <= 29) return 2000 + twoDigit;
-  }
-
-  return null;
-}
 
 // ============================================================
 // Scheme resolution for a single paper: try to infer the exact
@@ -1256,6 +1361,51 @@ async function lookupSubjectByCode(
 
   if (error) throw new Error(`Subject lookup failed: ${error.message}`);
   return { subject: existing ?? null, canonicalName };
+}
+
+// v2: a subject is identified by (scheme, code) across ALL branches.
+// subject_alias.code is unique per scheme, so the same subject taught in
+// several branches (e.g. common 3rd-semester maths/chemistry) is ONE
+// subject row, linked to every branch via subject_branch.
+async function lookupCommonSubjectByCode(supabase: any, schemeId: string, code: string) {
+  const { data, error } = await supabase
+    .from("subject_alias")
+    .select(`
+      id, full_name, semester, scheme_id, subject_id,
+      subject:subject_id ( id, canonical_name, full_name, branch_id ),
+      scheme:scheme_id ( id, name, year_end )
+    `)
+    .eq("scheme_id", schemeId)
+    .eq("code", code)
+    .maybeSingle();
+  if (error) throw new Error(`Common-subject lookup failed: ${error.message}`);
+  if (!data?.subject) return null;
+  const { data: aliases, error: aliasErr } = await supabase
+    .from("subject_alias")
+    .select("id, full_name, semester, scheme_id, scheme:scheme_id ( id, name, year_end )")
+    .eq("subject_id", data.subject.id);
+  if (aliasErr) throw new Error(`Subject alias lookup failed: ${aliasErr.message}`);
+  return { ...data.subject, subject_alias: aliases ?? [] } as any;
+}
+
+async function lookupVtuBranches(supabase: any, schemeId: string, code: string) {
+  // v2: verified VTU common-course catalog (vtu_course). vtu_resolve_branches
+  // maps catalog branch codes (AIDS) to stored branch rows ("AI & DS").
+  if (!schemeId || !code) return null;
+  const { data, error } = await supabase.rpc("vtu_resolve_branches", { p_scheme_id: schemeId, p_code: code });
+  if (error) {
+    log(`WARNING: vtu_resolve_branches failed (${error.message}) — non-fatal`);
+    return null;
+  }
+  const rows = (data ?? []) as { branch_id: string; branch_code: string; catalog_code: string }[];
+  return rows.length ? rows : null;
+}
+
+async function linkSubjectBranch(supabase: any, subjectId: string, branchId: string, source: string) {
+  const { error } = await supabase
+    .from("subject_branch")
+    .upsert({ subject_id: subjectId, branch_id: branchId, source }, { onConflict: "subject_id,branch_id", ignoreDuplicates: true });
+  if (error) log(`WARNING: could not link subject_branch (${error.message}) — non-fatal`);
 }
 
 async function createSubjectByCode(
@@ -1462,6 +1612,7 @@ function pickBestAlias(aliases: any[], schemeId: string, semester: number | null
 async function ensureSubjectAlias(
   supabase: any,
   subject: any,
+  code: string | null,
   schemeId: string,
   semester: number | null,
   extractedFullName: string,
@@ -1492,6 +1643,19 @@ async function ensureSubjectAlias(
         `Consider adding an exact subject_alias.`
       );
     }
+    if (code && !best.code) {
+      const { data: patched } = await supabase
+        .from("subject_alias")
+        .update({ code })
+        .eq("id", best.id)
+        .is("code", null)
+        .select("id, code")
+        .maybeSingle();
+      if (patched?.code) {
+        actions.push(`Set subject_alias.code=${code} on subject_alias id=${best.id}`);
+        best.code = code;
+      }
+    }
     return { alias: best, actions, wasCreated: false };
   }
 
@@ -1509,10 +1673,53 @@ async function ensureSubjectAlias(
       scheme_id: schemeId,
       full_name: extractedFullName,
       semester: semester ?? null,
+      code,
     })
-    .select("id, full_name, semester")
+    .select("id, full_name, semester, code")
     .single();
-  if (error) throw new Error(`Auto-create subject_alias failed: ${error.message}`);
+  if (error) {
+    // Race with a concurrent upload of the same subject+scheme (unique
+    // uq_subject_alias_scheme_code) or any transient write error: re-read
+    // the alias instead of failing the paper. Auto-created subjects are
+    // shared by code, so another paper may have created it moments ago.
+    const { data: existingAlias, error: readError } = await supabase
+      .from("subject_alias")
+      .select("id, full_name, semester, code")
+      .eq("subject_id", subject.id)
+      .eq("scheme_id", schemeId)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (!readError && existingAlias) {
+      log(`subject_alias already exists for "${subject.full_name}" (scheme_id=${schemeId}); reusing id=${existingAlias.id}`);
+      actions.push(`Reused existing subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`);
+      return { alias: existingAlias, actions, wasCreated: false };
+    }
+    // The unique index uq_subject_alias_scheme_code is (scheme_id, code)
+    // GLOBALLY — not per subject. Another subject row (e.g. a different
+    // branch's copy of a common subject) may already own this code for
+    // this scheme. Subject codes are shared by code across branches, so
+    // reuse that alias instead of failing the paper.
+    if (code) {
+      const { data: byCode } = await supabase
+        .from("subject_alias")
+        .select("id, full_name, semester, code, subject_id")
+        .eq("scheme_id", schemeId)
+        .ilike("code", code)
+        .limit(1)
+        .maybeSingle();
+      if (byCode) {
+        log(
+          `WARNING: subject code ${code} already linked to subject_alias id=${byCode.id} ` +
+          `("${byCode.full_name}", subject_id=${byCode.subject_id}) for scheme_id=${schemeId}; ` +
+          `reusing it for "${subject.full_name}" (subject_id=${subject.id}).`
+        );
+        actions.push(`Reused subject_alias ${code} from another subject row ("${byCode.full_name}")`);
+        return { alias: byCode, actions, wasCreated: false };
+      }
+    }
+    throw new Error(`Auto-create subject_alias failed: ${error.message}`);
+  }
 
   const note = `Auto-created subject_alias for "${subject.full_name}" (semester=${semester ?? "unknown"}, scheme_id=${schemeId})`;
   log(note);
@@ -1569,28 +1776,78 @@ async function ensurePricing(supabase: any, subjectId: string): Promise<string[]
 // PDF helpers
 // ============================================================
 async function downloadPdfBytes(supabase: any, bucket: string, path: string): Promise<Uint8Array> {
-  const { data, error } = await supabase.storage.from(bucket).download(path);
-  if (error) throw new Error(`Failed to download PDF from storage: ${error.message}`);
-  const arrayBuffer = await data.arrayBuffer();
-  return new Uint8Array(arrayBuffer);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { data, error } = await Promise.race([
+      supabase.storage.from(bucket).download(path),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("PDF download timed out.")), DOWNLOAD_TIMEOUT_MS);
+      }),
+    ]);
+    if (error || !data) throw new Error("Failed to download PDF from storage.");
+    if (!data.size) throw new UploadValidationError("The uploaded PDF is empty.");
+    if (data.size > MAX_PDF_BYTES) throw new UploadValidationError("PDF exceeds the 50 MB size limit.");
+    if (data.type) validatePdfMime(data.type);
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    if (!bytes.length) throw new UploadValidationError("The uploaded PDF is empty.");
+    if (bytes.length > MAX_PDF_BYTES) throw new UploadValidationError("PDF exceeds the 50 MB size limit.");
+    const signatureOffset = bytes.subarray(0, 1024).indexOf(0x25); // Legal PDFs may have a short BOM/preamble.
+    if (signatureOffset < 0 || signatureOffset + 5 > bytes.length ||
+      !bytes.subarray(signatureOffset, signatureOffset + 5).every((byte, index) => byte === "%PDF-".charCodeAt(index))) {
+      throw new UploadValidationError("Invalid PDF: missing %PDF- signature.");
+    }
+    return bytes;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
-// Encode PDF bytes as base64 in chunks to avoid call-stack limits.
+// Encode chunks independently: no unbounded binary-string or intermediate-copy growth.
 function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const chunks: string[] = [];
+  const chunkSize = 0xbb80; // Multiple of 3, about 64 KB of encoded output.
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    let encoded = "";
+    const end = Math.min(i + chunkSize, bytes.length);
+    for (let j = i; j < end; j += 3) {
+      const a = bytes[j];
+      const hasB = j + 1 < end;
+      const hasC = j + 2 < end;
+      const b = hasB ? bytes[j + 1] : 0;
+      const c = hasC ? bytes[j + 2] : 0;
+      encoded += alphabet[a >> 2] + alphabet[((a & 3) << 4) | (b >> 4)] +
+        (hasB ? alphabet[((b & 15) << 2) | (c >> 6)] : "=") +
+        (hasC ? alphabet[c & 63] : "=");
+    }
+    chunks.push(encoded);
   }
-  return btoa(binary);
+  return chunks.join("");
+}
+
+async function loadPdfDocument(pdfBytes: Uint8Array): Promise<PDFDocument> {
+  try {
+    const document = await PDFDocument.load(pdfBytes, { ignoreEncryption: true, updateMetadata: false });
+    const pageCount = document.getPageCount();
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1) {
+      throw new UploadValidationError("Invalid PDF: no readable pages.");
+    }
+    if (pageCount > MAX_PDF_PAGES) {
+      throw new UploadValidationError(`PDF exceeds the ${MAX_PDF_PAGES}-page limit.`);
+    }
+    return document;
+  } catch (error) {
+    if (error instanceof UploadValidationError) throw error;
+    throw new UploadValidationError("Invalid or unreadable PDF.");
+  }
 }
 
 // Extracts just page 1 into a new mini-PDF. Kept as a fallback only —
 // on many VTU scans (owner-password / print-lock), pdf-lib copyPages
 // with ignoreEncryption produces a blank page, which makes Gemini
 // return all-null metadata.
-async function extractFirstPageBase64(pdfBytes: Uint8Array): Promise<string> {
-  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+async function extractFirstPageBase64(pdfBytes: Uint8Array, srcDoc?: PDFDocument): Promise<string> {
+  if (!srcDoc) srcDoc = await loadPdfDocument(pdfBytes);
   const outDoc = await PDFDocument.create();
   const [firstPage] = await outDoc.copyPages(srcDoc, [0]);
   outDoc.addPage(firstPage);
@@ -1644,35 +1901,61 @@ Rules:
 - If a field is truly unreadable, use null for that field only. subject_code is optional — use null if it's not printed or not legible, but check carefully since it's the key signal for which curriculum scheme this paper belongs to (old VTU codes start with 2 digits like "17"/"14"; 2022-scheme codes start with "B"; 2025-scheme codes start with "1B").`;
 
 async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promise<ExtractedMetadata> {
+  if (!GEMINI_API_KEY) throw new Error("Metadata extraction service is not configured.");
+  GEMINI_MODEL = modelForAttempt(attempt);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { text: METADATA_PROMPT },
-          { inline_data: { mime_type: "application/pdf", data: pdfBase64 } },
-        ],
-      }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0,
-        // Thinking tokens share maxOutputTokens on Gemini 2.5+/3.x. A small
-        // cap caused truncated JSON (missing closing `}`). Omit thinkingConfig
-        // and keep a generous budget — same approach as parse-question-paper.
-        maxOutputTokens: 4096,
-      },
-    }),
-  });
-
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`Gemini API error (${resp.status}): ${errText}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  let resp: Response;
+  let result: any;
+  try {
+    resp = await fetch(url, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: METADATA_PROMPT },
+            { inline_data: { mime_type: "application/pdf", data: pdfBase64 } },
+          ],
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0,
+          // Gemini 4 defaults to high thinking, which is slow and billed as
+          // output; header reading is a simple visual read, so "low" is plenty.
+          ...thinkingConfigFor(GEMINI_MODEL, "low"),
+          maxOutputTokens: 4096,
+        },
+      }),
+    });
+    if (!resp.ok) {
+      await resp.body?.cancel();
+      if ([429, 502, 503, 504].includes(resp.status) && attempt < 3) {
+        log(`Gemini metadata extraction temporarily unavailable (HTTP ${resp.status}), retrying (attempt ${attempt + 1})`);
+        await sleep(500 * 2 ** (attempt - 1));
+        return extractMetadataWithGemini(pdfBase64, attempt + 1);
+      }
+      throw new Error(`Gemini metadata extraction failed (HTTP ${resp.status}).`);
+    }
+    try {
+      result = await readResponseJson(resp);
+    } catch {
+      throw new Error("Gemini metadata response was not valid JSON.");
+    }
+  } catch (error) {
+    if (controller.signal.aborted && attempt < 3) {
+      await sleep(500 * 2 ** (attempt - 1));
+      return extractMetadataWithGemini(pdfBase64, attempt + 1);
+    }
+    if (error instanceof Error && error.message.startsWith("Gemini metadata")) throw error;
+    throw new Error(controller.signal.aborted ? "Gemini metadata extraction timed out." : "Gemini metadata request or response failed.");
+  } finally {
+    clearTimeout(timeout);
   }
 
-  const result = await resp.json();
   const candidate = result?.candidates?.[0];
   const finishReason = candidate?.finishReason;
 
@@ -1684,8 +1967,9 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
     return extractMetadataWithGemini(pdfBase64, attempt + 1);
   }
 
-  const text = candidate?.content?.parts?.[0]?.text;
-  if (!text) {
+  const textPart = candidate?.content?.parts?.find((part: any) => typeof part?.text === "string");
+  const text: string | undefined = textPart?.text;
+  if (!text || text.length > MAX_LLM_RESPONSE_BYTES) {
     throw new Error(`Gemini returned no extractable text (finishReason=${finishReason})`);
   }
 
@@ -1699,15 +1983,20 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
       parsed = fallback;
     } else {
       throw new Error(
-        `Gemini metadata response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`
+        `Gemini metadata response was not valid JSON (finishReason=${finishReason}).`
       );
     }
   }
 
-  if (!parsed.subject_name || !parsed.year || !parsed.session) {
+  if (typeof parsed.subject_name !== "string" || !parsed.subject_name.trim() || parsed.subject_name.length > 1000 ||
+    !Number.isInteger(parsed.year) || parsed.year < 1900 || parsed.year > 2100 ||
+    typeof parsed.session !== "string" || !parsed.session.trim() || parsed.session.length > 128 ||
+    typeof parsed.semester !== "string" && typeof parsed.semester !== "number" ||
+    parsed.subject_code != null && (typeof parsed.subject_code !== "string" || parsed.subject_code.length > 50) ||
+    parsed.exam_variant != null && (typeof parsed.exam_variant !== "string" || parsed.exam_variant.length > 100)) {
     throw new Error(
       `Gemini could not extract required metadata from page 1 ` +
-      `(got: ${JSON.stringify(parsed)}). The PDF may be scanned/low-quality, ` +
+      `(got: ${safeText(JSON.stringify(parsed), 500)}). The PDF may be scanned/low-quality, ` +
       `or the header format is unrecognized.`
     );
   }
@@ -1715,7 +2004,7 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
   return parsed;
 }
 
-async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMetadata> {
+async function extractMetadataFromPdf(pdfBytes: Uint8Array, srcDoc?: PDFDocument): Promise<ExtractedMetadata> {
   // Prefer the original PDF. pdf-lib first-page copies of encrypted VTU
   // scans are often blank, which yields subject/year/session all null.
   const fullPdfBase64 = uint8ArrayToBase64(pdfBytes);
@@ -1732,7 +2021,7 @@ async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMe
     if (!shouldRetryFirstPage) throw fullErr;
 
     log(`WARNING: original-PDF metadata failed (${fullMessage}). Retrying with pdf-lib page 1 extract.`);
-    const firstPageBase64 = await extractFirstPageBase64(pdfBytes);
+    const firstPageBase64 = await extractFirstPageBase64(pdfBytes, srcDoc);
     return await extractMetadataWithGemini(firstPageBase64);
   }
 }
@@ -1741,18 +2030,51 @@ async function extractMetadataFromPdf(pdfBytes: Uint8Array): Promise<ExtractedMe
 // Process a single storage webhook payload (one paper).
 // Throws on hard failures so the caller can retry once.
 // ============================================================
-async function processPaperUpload(supabase: any, body: any): Promise<Response> {
-  const record = body.record ?? body;
-  const fullPath: string | undefined = record?.name;
-  const bucket: string | undefined = record?.bucket_id;
-
-  if (!fullPath) {
-    return finishUpload({ skipped: true, reason: "No file path in webhook payload" });
+async function markUploadPaperFailed(supabase: any, paperId: string, error: string): Promise<void> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { error: statusErr } = await supabase
+        .from("question_paper")
+        .update({ processing_status: "failed", processing_error: safeText(error, 1000) })
+        .eq("id", paperId)
+        .eq("processing_status", "pending"); // Never overwrite a parser-owned status.
+      if (!statusErr) return;
+      log(`WARNING: failed to mark question_paper id=${paperId} as failed (attempt ${attempt}/2).`);
+    } catch {
+      log(`WARNING: failed to mark question_paper id=${paperId} as failed (attempt ${attempt}/2).`);
+    }
+    if (attempt < 2) await sleep(500 * attempt);
   }
+}
 
-  if (bucket && bucket !== "question-papers") {
-    return finishUpload({ skipped: true, reason: `Ignoring upload to bucket '${bucket}'` });
+async function duplicatePdfUploadResponse(supabase: any, fullPath: string, existing: { id: string; file_name?: string | null }): Promise<Response> {
+  const issue: PaperIssueInput = {
+    questionPaperId: existing.id,
+    storagePath: fullPath,
+    stage: "upload",
+    outcome: "skipped",
+    issueCode: "duplicate_paper",
+    title: "Paper already uploaded",
+    message: `This PDF is already on file as question_paper id=${existing.id}. No new upload was created.`,
+    fileName: existing.file_name ?? safeFileName(fullPath),
+  };
+  await recordPaperIssue(supabase, issue);
+  return finishUpload({
+    skipped: true,
+    reason: issue.message,
+    title: issue.title,
+    issue_code: issue.issueCode,
+    extracted_metadata: null,
+  });
+}
+
+async function processPaperUpload(supabase: any, body: any, asyncParseFlag = false): Promise<Response> {
+  const { fullPath, bucket, declaredSize } = validateStorageObject(body);
+  if (declaredSize != null && (typeof declaredSize !== "number" || !Number.isSafeInteger(declaredSize) ||
+    declaredSize < 0 || declaredSize > MAX_PDF_BYTES)) {
+    throw new UploadValidationError("Invalid PDF size metadata.");
   }
+  if (declaredSize === 0) throw new UploadValidationError("The uploaded PDF is empty.");
 
   // The Storage dashboard/API creates a hidden ".emptyFolderPlaceholder"
   // object whenever a folder is created with nothing in it yet (S3-style
@@ -1762,21 +2084,22 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // issue every time someone creates a new subject/branch folder.
   const uploadedFileName = fullPath.split("/").pop() ?? "";
   if (uploadedFileName.startsWith(".")) {
-    return finishUpload({ skipped: true, reason: `Ignoring hidden/placeholder file '${fullPath}'` });
+    return finishUpload({ skipped: true, reason: `Ignoring hidden/placeholder file '${safeText(fullPath)}'` });
   }
 
-  log(`New file detected: ${fullPath}`);
+  log(`New file detected: ${safeText(fullPath)}`);
   const bootstrapActions: string[] = [];
 
   // ── STEP 1: Parse storage path ────────────────────────────
   const parsedPath = parseStoragePath(fullPath);
   if (!parsedPath) {
     throw new Error(
-      `Storage path "${fullPath}" does not match expected pattern ` +
+      `Storage path "${safeText(fullPath)}" does not match expected pattern ` +
       `<university>/<program>/<branch>/<subject_code>/<filename>.pdf`
     );
   }
-  const { university_short_name, program_code, branch_code, subject_code, fileName } = parsedPath;
+  const { university_short_name, program_code, branch_code, subject_code } = parsedPath;
+  const fileName = safeFileName(parsedPath.fileName);
   log(`Parsed path: university=${university_short_name} program=${program_code} branch=${branch_code} subject=${subject_code} file=${fileName}`);
 
   // ── STEP 2: Resolve (or auto-bootstrap) branch chain ──────
@@ -1786,17 +2109,40 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   log(`Resolved branch_id=${branchId}`);
 
   // ── STEP 3: Download PDF ──────────────────────────────────
-  const pdfBytes = await downloadPdfBytes(supabase, bucket ?? "question-papers", fullPath);
+  const pdfBytes = await downloadPdfBytes(supabase, bucket, fullPath);
+  const pdfDoc = await loadPdfDocument(pdfBytes);
+  const pdfHash = await sha256Hex(pdfBytes);
   log(`Downloaded PDF: ${pdfBytes.length} bytes`);
+
+  const { data: samePath, error: samePathErr } = await supabase
+    .from("question_paper")
+    .select("id, file_name")
+    .eq("storage_path", fullPath)
+    .limit(1)
+    .maybeSingle();
+  if (samePathErr) throw new Error("Could not check existing upload path.");
+  if (samePath) {
+    const { data: sameFile, error: sameFileErr } = await supabase
+      .from("question_paper")
+      .select("id, file_name")
+      .eq("id", samePath.id)
+      .eq("file_hash", pdfHash)
+      .limit(1)
+      .maybeSingle();
+    if (sameFileErr) throw new Error("Could not verify existing PDF fingerprint.");
+    if (sameFile) return duplicatePdfUploadResponse(supabase, fullPath, sameFile);
+    throw new UploadValidationError("This storage path is already used by another paper. Upload the replacement under a new filename.");
+  }
 
   // ── STEP 4+5: Extract metadata via Gemini ─────────────────
   // Use the original PDF (not a pdf-lib page-1 copy). Encrypted VTU
   // scans often become blank after copyPages, which caused all-null
   // subject/year/session even when the header was clearly readable.
-  const metadata = await extractMetadataFromPdf(pdfBytes);
-  log(`Gemini extracted: ${JSON.stringify(metadata)}`);
+  const metadata = await extractMetadataFromPdf(pdfBytes, pdfDoc);
+  log(`Gemini extracted: ${safeText(JSON.stringify(metadata), 1500)}`);
 
-  const semester = parseSemester(metadata.semester);
+  // Header wins; the v2 path segment .../<SEMESTER>/<CODE>/ is a fallback.
+  const semester = parseSemesterNumber(metadata.semester) ?? parsedPath.semester_hint;
   const session = parseSessionToken(metadata.session);
   const geminiYear = typeof metadata.year === "string" ? parseInt(metadata.year, 10) : metadata.year;
   // Guards against "Dec.2025/Jan.2026" resolving to the wrong calendar
@@ -1808,7 +2154,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // what keeps the two from colliding as a false "duplicate paper".
   const examVariant = parseExamVariant(metadata.exam_variant);
 
-  if (semester === null) {
+  if (semester === null || !Number.isInteger(semester) || semester < 1 || semester > 8) {
     throw new Error(
       `Could not normalize semester "${metadata.semester}" to a number. ` +
       `Check ROMAN_MAP/WORD_MAP cover this format, or that the PDF header is legible.`
@@ -1817,7 +2163,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   if (!session) {
     throw new Error(`Could not normalize session token "${metadata.session}" to a known month code.`);
   }
-  if (!year || Number.isNaN(year)) {
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
     throw new Error(`Could not parse a valid year from "${metadata.year}".`);
   }
 
@@ -1840,9 +2186,34 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   }
 
   // ── STEP 7: Resolve subject — validate BEFORE any auto-create ─
-  const { subject: existingSubject, canonicalName } = await lookupSubjectByCode(
+  const codeForLookup = normalizeSubjectCode(printedSubjectCode) ?? normalizeSubjectCode(subject_code);
+  const perBranch = await lookupSubjectByCode(
     supabase, branchId, program_code, branch_code, semester, subject_code
   );
+  const canonicalName = perBranch.canonicalName;
+  let existingSubject: any = perBranch.subject;
+  // v2: fall back to the shared (scheme, code) subject taught in other branches.
+  // Folder names often glue the scheme year onto the code ("BCHES102-2022"
+  // → "BCHES102202"); such a spelling must reuse the catalog subject instead
+  // of creating a duplicate subject. Try the exact code, then the shorter
+  // catalog-shaped code.
+  let resolvedCode = codeForLookup;
+  if (!existingSubject && codeForLookup) {
+    const candidates = [codeForLookup, ...trimmedCodeCandidates(codeForLookup)];
+    for (const cand of candidates) {
+      const common = await lookupCommonSubjectByCode(supabase, schemeId, cand);
+      if (common) {
+        existingSubject = common;
+        resolvedCode = cand;
+        bootstrapActions.push(
+          `Using common subject_id=${common.id} (${common.full_name}) for branch ${branch_code} via code ${cand}`
+        );
+        log(`Resolved COMMON subject_id=${common.id} (${common.full_name}) by code ${cand}` +
+          (cand !== codeForLookup ? ` (canonicalized from "${codeForLookup}")` : ""));
+        break;
+      }
+    }
+  }
 
   if (existingSubject) {
     log(`Resolved subject_id=${existingSubject.id} (${existingSubject.canonical_name} / ${existingSubject.full_name})`);
@@ -1859,7 +2230,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
     if (folderIssue) {
       return rejectUpload(supabase, folderIssue);
     }
-  } else if (!AUTO_BOOTSTRAP) {
+  } else if (!AUTO_BOOTSTRAP_SUBJECTS) {
     throw new Error(
       `No subject with canonical_name='${canonicalName}' under branch_id=${branchId}. ` +
       `Seed this subject before uploading, or set AUTO_BOOTSTRAP_MISSING_METADATA=true.`
@@ -1873,12 +2244,41 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 
   let subject = existingSubject;
   if (!subject) {
+    // Last guard before creating a subject: never bootstrap from a code that
+    // is only an existing catalog code plus a trailing scheme year.
+    for (const cand of trimmedCodeCandidates(subject_code)) {
+      const clash = await lookupCommonSubjectByCode(supabase, schemeId, cand);
+      if (clash) {
+        subject = clash;
+        bootstrapActions.push(
+          `Folder code "${subject_code}" matches catalog code ${cand}; using subject_id=${clash.id} (${clash.full_name})`
+        );
+        log(`Folder code "${subject_code}" canonicalized to ${cand} — subject_id=${clash.id}`);
+        break;
+      }
+    }
+  }
+  if (!subject) {
     const { subject: createdSubject, actions: subjectActions } = await createSubjectByCode(
-      supabase, universityId, programId, branchId, program_code, branch_code, semester, subject_code, metadata.subject_name
+      supabase, universityId, programId, branchId, program_code, branch_code, semester, resolvedCode ?? subject_code, metadata.subject_name
     );
     subject = createdSubject;
     bootstrapActions.push(...subjectActions);
     log(`Bootstrapped subject_id=${subject.id} (${subject.canonical_name} / ${subject.full_name})`);
+  }
+
+  await linkSubjectBranch(supabase, subject.id, branchId, existingSubject === perBranch.subject ? "legacy" : "code");
+
+  // v2: "Will appear in" — if this code is in the verified VTU catalog as a
+  // common course, link the subject to every branch the catalog lists.
+  if (codeForLookup) {
+    const vtu = await lookupVtuBranches(supabase, schemeId, codeForLookup);
+    if (vtu?.length) {
+      for (const b of vtu) await linkSubjectBranch(supabase, subject.id, b.branch_id, "vtu_catalog");
+      const where = vtu.map((b) => b.branch_code).join(", ");
+      bootstrapActions.push(`VTU catalog ${vtu[0].catalog_code}: will appear in ${where}`);
+      log(`VTU catalog ${vtu[0].catalog_code} -> branches [${where}]`);
+    }
   }
 
   // ── STEP 8: Resolve (or auto-bootstrap) subject_alias ─────
@@ -1893,7 +2293,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   );
 
   const { alias: activeAlias, actions: aliasActions, wasCreated: aliasWasCreated } = await ensureSubjectAlias(
-    supabase, subject, schemeId, semester, metadata.subject_name ?? subject.full_name, schemeResolved
+    supabase, subject, codeForLookup, schemeId, semester, metadata.subject_name ?? subject.full_name, schemeResolved
   );
   bootstrapActions.push(...aliasActions);
   log(`Resolved subject_alias_id=${activeAlias.id} (semester=${activeAlias.semester})`);
@@ -1922,6 +2322,16 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // ── STEP 9: Best-effort pricing (never blocks ingestion) ──
   bootstrapActions.push(...(await ensurePricing(supabase, subject.id)));
 
+  const { data: sameAliasFile, error: sameAliasFileErr } = await supabase
+    .from("question_paper")
+    .select("id, file_name")
+    .eq("subject_alias_id", activeAlias.id)
+    .eq("file_hash", pdfHash)
+    .limit(1)
+    .maybeSingle();
+  if (sameAliasFileErr) throw new Error("Could not check the PDF fingerprint for duplicates.");
+  if (sameAliasFile) return duplicatePdfUploadResponse(supabase, fullPath, sameAliasFile);
+
   // ── STEP 10: Insert question_paper row ────────────────────
   const { data: urlData } = supabase.storage.from("question-papers").getPublicUrl(fullPath);
   const publicUrl = urlData.publicUrl;
@@ -1937,6 +2347,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       file_name: fileName,
       storage_path: fullPath, // full bucket-relative path — see migration notes
       printed_subject_code: printedSubjectCode,
+      file_hash: pdfHash,
       processing_status: "pending",
     })
     .select("id")
@@ -1944,6 +2355,17 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 
   if (paperErr) {
     if (paperErr.code === "23505") {
+      const { data: existingByHash } = await supabase
+        .from("question_paper")
+        .select("id, file_name")
+        .eq("subject_alias_id", activeAlias.id)
+        .eq("file_hash", pdfHash)
+        .limit(1)
+        .maybeSingle();
+      if (existingByHash) return duplicatePdfUploadResponse(supabase, fullPath, existingByHash);
+      if (!/subject_alias_id[^a-z]*year[^a-z]*session[^a-z]*exam_variant/i.test(paperErr.message ?? "")) {
+        throw new Error("Could not save the paper because another upload conflicted. Retry after checking its configuration.");
+      }
       log(`Paper already exists for this subject/year/session/exam_variant — skipping insert.`);
 
       // Look up the colliding row so the issue can show, side-by-side,
@@ -1957,6 +2379,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
         .eq("year", year)
         .eq("session", session)
         .eq("exam_variant", examVariant)
+        .limit(1)
         .maybeSingle();
 
       const duplicateIssue = buildDuplicatePaperIssue({
@@ -1982,7 +2405,7 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
         bootstrap_actions: bootstrapActions,
       });
     }
-    throw new Error(`question_paper insert failed: ${paperErr.message}`);
+    throw new Error(`question_paper insert failed (${safeText(paperErr.code ?? "database error", 40)}).`);
   }
 
   log(`Created question_paper id=${newPaper.id}`);
@@ -2038,6 +2461,28 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
         extractedMetadata: metadata,
       }),
     );
+    // scheme_conflict blocks a safe parse, so don't leave the row stuck in
+    // "processing": mark it failed with a clear message so it shows up in
+    // the admin Reprocess queue until the scheme link is fixed.
+    await supabase
+      .from("question_paper")
+      .update({
+        processing_status: "failed",
+        processing_error:
+          "Scheme conflict: the printed subject doesn't match the papers on file for this scheme. " +
+          "Fix the scheme/subject link, then reprocess.",
+      })
+      .eq("id", newPaper.id)
+      .eq("processing_status", "processing");
+    return finishUpload({
+      success: false,
+      paper_id: newPaper.id,
+      rejected: true,
+      issue_code: "scheme_conflict",
+      reason:
+        `The printed subject "${metadata.subject_name}" doesn't match "${conflictExpectedName}" ` +
+        `already on file for ${schemeName ?? "this scheme"}. Fix the scheme link, then reprocess.`,
+    }, 422);
   }
 
   // ── STEP 11: Trigger parse-question-paper ─────────────────
@@ -2046,32 +2491,103 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
   // path itself — that reconstruction is almost certainly the
   // cause of "Download failed: Object not found" seen in
   // production logs after this folder-structure migration.
-  const triggerResp = await fetch(
-    `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      },
-      body: JSON.stringify({
-        paper_id: newPaper.id,
-        storage_path: fullPath,
-        pdf_url: publicUrl,
-      }),
-    }
-  );
+  const asyncParse = reqHeaderFlag(asyncParseFlag, "x-async-parse");
+  if (asyncParse) {
+    // Admin batch import: fire and forget, keep the worker alive with waitUntil.
+    // parse-question-paper serialises work through a 2-slot queue and
+    // answers 503 while busy, so retry a few times here.
+    let triggerFailure = "";
+    const triggerParse = async (): Promise<void> => {
+      for (let attempt = 1; attempt <= 8; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), PARSE_TRIGGER_TIMEOUT_MS);
+        try {
+          const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`, {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
+          });
+          log(`[async] parse-question-paper responded ${r.status} (attempt ${attempt})`);
+          if (![429, 500, 502, 503, 504, 546].includes(r.status)) {
+            if (!r.ok) {
+              await r.body?.cancel();
+              triggerFailure = `Automatic question extraction could not start (HTTP ${r.status}).`;
+              break;
+            }
+            const result = await readResponseJson(r);
+            if (result?.success === false) {
+              triggerFailure = safeText(result.error ?? "Automatic question extraction could not start.", 1000);
+              break;
+            }
+            return;
+          }
+          await r.body?.cancel();
+        } catch (error) {
+          triggerFailure = controller.signal.aborted
+            ? "Automatic question extraction request timed out. Check processing status before retrying."
+            : "Automatic question extraction request or response failed.";
+          log(`[async] parse trigger failed (attempt ${attempt}): ${triggerFailure}`);
+        } finally {
+          clearTimeout(timer);
+        }
+        await new Promise((res) => setTimeout(res, Math.min(10_000 * attempt, 60_000)));
+      }
+      await recordPaperIssue(supabase, buildParseTriggerFailedIssue({
+        storagePath: fullPath, questionPaperId: newPaper.id, folderSubjectName: subject.full_name,
+        folderCanonicalName: subject.canonical_name, year, session,
+        technicalDetail: safeText(triggerFailure || "Parse trigger retries exhausted.", 1000),
+      }));
+      await markUploadPaperFailed(supabase, newPaper.id, triggerFailure || "Automatic question extraction could not start after bounded retries.");
+    };
+    const parseFetch = triggerParse();
+    // deno-lint-ignore no-explicit-any
+    const rt: any = (globalThis as any).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(parseFetch);
+    log(`Created question_paper id=${newPaper.id}; parse running in background`);
+    return finishUpload({
+      success: true,
+      async: true,
+      file_path: fullPath,
+      paper_id: newPaper.id,
+      extracted_metadata: metadata,
+    });
+  }
 
   let triggerResult: any;
   let triggerFailed = false;
+  const triggerController = new AbortController();
+  const triggerTimer = setTimeout(() => triggerController.abort(), PARSE_TRIGGER_TIMEOUT_MS);
   try {
-    triggerResult = await triggerResp.json();
+    const triggerResp = await fetch(
+      `${Deno.env.get("SUPABASE_URL")}/functions/v1/parse-question-paper`,
+      {
+        method: "POST",
+        signal: triggerController.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
+      }
+    );
+    triggerResult = await readResponseJson(triggerResp);
     triggerFailed = !triggerResp.ok || triggerResult?.success === false;
   } catch (parseErr) {
-    triggerResult = { success: false, error: `Non-JSON response: ${(parseErr as Error).message}` };
+    triggerResult = {
+      success: false,
+      error: triggerController.signal.aborted
+        ? "Automatic question extraction request timed out. Check processing status before retrying."
+        : "Automatic question extraction request or response failed.",
+    };
     triggerFailed = true;
+  } finally {
+    clearTimeout(triggerTimer);
   }
-  log(`parse-question-paper triggered — response: ${JSON.stringify(triggerResult)}`);
+  log(`parse-question-paper triggered — success=${!triggerFailed}, paper_id=${newPaper.id}`);
 
   // ── Dead-letter marking ────────────────────────────────────
   // The question_paper row is already committed at this point.
@@ -2085,22 +2601,11 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
       folderCanonicalName: subject.canonical_name,
       year,
       session,
-      technicalDetail: JSON.stringify(triggerResult),
+      technicalDetail: safeText(triggerResult?.error ?? "Automatic question extraction could not start.", 1000),
     });
     await recordPaperIssue(supabase, triggerIssue);
 
-    const { error: statusErr } = await supabase
-      .from("question_paper")
-      .update({
-        processing_status: "failed",
-        processing_error: triggerIssue.message,
-      })
-      .eq("id", newPaper.id);
-    if (statusErr) {
-      log(`WARNING: failed to mark question_paper id=${newPaper.id} as failed: ${statusErr.message}`);
-    } else {
-      log(`Marked question_paper id=${newPaper.id} as failed (was left at 'pending' otherwise).`);
-    }
+    await markUploadPaperFailed(supabase, newPaper.id, safeText(triggerResult?.error ?? triggerIssue.message, 1000));
   }
 
   if (bootstrapActions.length > 0) {
@@ -2136,18 +2641,37 @@ async function processPaperUpload(supabase: any, body: any): Promise<Response> {
 // Main handler: retry once on error, 5s gap after each paper.
 // ============================================================
 Deno.serve(async (req) => {
+  const denied = requireServiceCaller(req);
+  if (denied) return denied;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ success: false, error: "Server configuration is incomplete." }, 500);
+  }
   const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    supabaseUrl,
+    serviceKey,
+    { global: { fetch: supabaseFetch } }
   );
+  try {
+    const header = resolveHeaderModels(await loadAiSettings(supabase));
+    GEMINI_MODELS = header.models;
+    GEMINI_MODEL = header.models[0];
+    console.log(`[ai-settings] header read models (${header.mode}): ${header.models.join(" -> ")}`);
+  } catch (err) {
+    console.warn(`[ai-settings] header read model default kept: ${(err as Error).message}`);
+  }
 
   let body: any;
   try {
-    body = await req.json();
-  } catch (err) {
-    const msg = (err as Error).message;
-    log(`FATAL: invalid JSON body: ${msg}`);
-    return jsonResponse({ success: false, error: `Invalid JSON body: ${msg}` }, 400);
+    body = JSON.parse(await readBodyText(req, MAX_JSON_BYTES));
+    validateStorageObject(body);
+  } catch (error) {
+    if (error instanceof UploadValidationError || error instanceof SyntaxError) {
+      return jsonResponse({ success: false, error: "Invalid upload request body." }, 400);
+    }
+    log("FATAL: upload request body could not be read.");
+    return jsonResponse({ success: false, error: "Could not read the upload request." }, 400);
   }
 
   let lastError: Error | null = null;
@@ -2159,7 +2683,7 @@ Deno.serve(async (req) => {
         await sleep(PAPER_GAP_MS);
       }
 
-      const response = await processPaperUpload(supabase, body);
+      const response = await processPaperUpload(supabase, body, req.headers.get("x-async-parse") === "1");
 
       // Pace sequential uploads: wait 5s after each paper is handled
       // (success or intentional skip) before returning to the caller.
@@ -2169,15 +2693,17 @@ Deno.serve(async (req) => {
       return response;
     } catch (err) {
       lastError = err as Error;
-      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${lastError.message}`);
+      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${safeText(lastError.message, 1000)}`);
+      if (lastError instanceof UploadValidationError) break;
       if (attempt >= MAX_ATTEMPTS) break;
     }
   }
 
-  const msg = lastError?.message ?? "Unknown error";
+  const msg = safeText(lastError?.message ?? "Upload processing failed.", 1000);
   log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
 
-  const fullPath: string | undefined = body?.record?.name ?? body?.name;
+  const fullPath: string | undefined = typeof (body?.record?.name ?? body?.name) === "string"
+    ? body.record?.name ?? body.name : undefined;
   if (fullPath) {
     await recordPaperIssue(
       supabase,
@@ -2188,5 +2714,253 @@ Deno.serve(async (req) => {
     );
   }
 
-  return jsonResponse({ success: false, error: msg, attempts: MAX_ATTEMPTS }, 500);
+  return jsonResponse({
+    success: false,
+    error: msg,
+    attempts: lastError instanceof UploadValidationError ? 1 : MAX_ATTEMPTS,
+  }, lastError instanceof UploadValidationError ? 400 : 500);
 });
+
+// >>> vtu-normalize (generated, do not edit) >>>
+// ============================================================
+// VTU header normalizer — ONE source of truth for turning the many
+// ways VTU papers/schemes print the same fact into a single value.
+// handle-paper-upload/index.ts carries an identical copy (it is
+// deployed as a self-contained file). Keep them byte-identical:
+// run `node scripts/check-vtu-normalize.mjs` after editing either.
+//
+// Covered combinations (all tested in that script):
+//   Semester: "3", "03", "3rd", "III", "iii", "Third", "thrid",
+//     "Sem 3", "Sem-III", "Semester III", "Semester: III", "III SEMESTER",
+//     "Vth", "IVth", "First/Second", "I/II", "1st/2nd", "1 & 2",
+//     "VII and VIII", "3-4", "Semester - 5", "FIFTH SEM", "V Semester"
+//   Code: "BCS402", "bcs402", "BCS 402", "BCS-402", "BCS_402",
+//     "1BCS302", "IBCS302"/"lBCS302" (OCR 1 vs I vs l), "BCS306A",
+//     "BCS306a", "BCS306 A", "BCS306x" (placeholder), "BME504L",
+//     "18CS42", "21CS42", "1BMATDIP310"
+//   Scheme: 1B… → 2025, B… → 2022, 2-digit prefix (17,18,21) → 20XX
+//   Title: case, "&"/"and", punctuation, extra spaces
+// ============================================================
+
+type SemesterValue = number | "combined";
+
+const ROMAN_MAP: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8,
+};
+const WORD_MAP: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5,
+  sixth: 6, seventh: 7, eighth: 8,
+};
+// OCR / scan typos seen on VTU headers ("Thrid Semester").
+const SEMESTER_TYPO_MAP: Record<string, number> = {
+  thrid: 3, tird: 3, therd: 3,
+  fivth: 5, fith: 5,
+  frst: 1, frist: 1,
+  seond: 2, secnd: 2, secound: 2,
+  forth: 4, fouth: 4, fouurth: 4,
+  sicth: 6, sixt: 6, sixtth: 6,
+  sevnth: 7, seveth: 7, severth: 7,
+  eigth: 8, eitgh: 8, eiighth: 8,
+};
+
+/** One semester token → number. "3", "03", "3rd", "III", "Third", "thrid". */
+function parseSemesterToken(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isInteger(raw) && raw >= 1 && raw <= 8 ? raw : null;
+  const v = String(raw)
+    .trim()
+    .toLowerCase()
+    .replace(/^0+(?=\d)/, "");
+  if (!v) return null;
+  if (WORD_MAP[v] !== undefined) return WORD_MAP[v];
+  if (ROMAN_MAP[v] !== undefined) return ROMAN_MAP[v];
+  if (SEMESTER_TYPO_MAP[v] !== undefined) return SEMESTER_TYPO_MAP[v];
+  // "3rd", "2ND", "1st", "4 th", "Vth", "IIIrd"
+  const ord = v.replace(/\s+/g, "").match(/^(\d{1,2}|i{1,3}|iv|v|vi{0,3}|viii)(?:st|nd|rd|th|rdth|h|d)$/);
+  if (ord) {
+    const base = ord[1];
+    if (/^\d+$/.test(base)) {
+      const n = parseInt(base, 10);
+      return n >= 1 && n <= 8 ? n : null;
+    }
+    return ROMAN_MAP[base] ?? null;
+  }
+  if (/^\d{1,2}$/.test(v)) {
+    const n = parseInt(v, 10);
+    return n >= 1 && n <= 8 ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Full header semester → 1..8, or "combined" when the header lists two
+ * semesters ("First/Second", "1 & 2", "VII and VIII"). Combined headers
+ * are ambiguous by nature, so they are flagged rather than guessed; the
+ * subject picker shows pairs (1&2, 3&4, 5&6, 7&8) for these.
+ */
+function parseSemester(raw: string | number | null | undefined): SemesterValue | null {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim().toLowerCase();
+  if (!text) return null;
+
+  const direct = parseSemesterToken(text);
+  if (direct !== null) return direct;
+
+  // Strip wrapper words: "semester", "sem", "sem.", "sem-", "semester:", "no."
+  const cleaned = text
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\b(semester|semesters|sem|semester no\.?|no\.?)\b/g, " ")
+    .replace(/[^a-z0-9\s&/,-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-:,]+|[-:,]+$/g, "")
+    .trim();
+  if (!cleaned) return null;
+
+  // Split on "&", "/", "-", ",", " and ", " to "
+  const parts = cleaned
+    .split(/\s*(?:&|,|\/| to | and )\s*|\s*-\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length > 1) {
+    const nums = parts.map(parseSemesterToken);
+    if (nums.every((n) => n !== null) && new Set(nums).size > 1) return "combined";
+  }
+
+  const whole = parseSemesterToken(cleaned);
+  if (whole !== null) return whole;
+
+  const first = parseSemesterToken(cleaned.split(/\s+/)[0]);
+  if (first !== null) return first;
+
+  const after = cleaned.match(/(?:semester|sem)\s*[^a-z0-9]*\s*([a-z0-9]+)/);
+  if (after) return parseSemesterToken(after[1]);
+
+  return null;
+}
+
+// ------------------------------------------------------------
+// Subject code normalization
+// ------------------------------------------------------------
+
+/**
+ * Canonical printed form: uppercase, no spaces/punctuation, OCR fixes
+ * (leading I/l → 1 in "1B…" codes), trailing placeholder "x" upper-cased.
+ * "bcs 402" → "BCS402", "IBCS302" → "1BCS302", "BCS306x" → "BCS306X".
+ */
+function normalizeSubjectCode(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let c = String(raw).replace(/\([^)]*\)/g, " ").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!c) return null;
+  // OCR: "IBCS302" / "lBCS302" / "IBMATCS101" → "1B…"
+  if (/^[IL]B[A-Z]/.test(c)) c = "1" + c.slice(1);
+  // Placeholder "x" → "X" (already upper) — kept as-is for catalog matching.
+  if (c.length < 4 || c.length > 16) return null;
+  return c;
+}
+
+/**
+ * All stored spellings a printed code may correspond to. Lookups should
+ * try each variant in order (most specific first).
+ *   BCS402   → [BCS402]
+ *   1BCS302  → [1BCS302]            (2025 codes keep the 1)
+ *   BCS306X  → [BCS306X, BCS306]    (placeholder family)
+ *   BME504L  → [BME504L, BME504]    (lab suffix)
+ *   BCS 402  → [BCS402]
+ */
+function codeVariants(raw: string | null | undefined): string[] {
+  const c = normalizeSubjectCode(raw);
+  if (!c) return [];
+  const out = [c];
+  if (c.endsWith("X") && c.length > 5) out.push(c.slice(0, -1));
+  if (/[A-Z]L?$/.test(c) && c.length > 5 && /\d/.test(c.slice(-2, -1)) && c.endsWith("L")) {
+    out.push(c.slice(0, -1));
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * Base family of a code: prefix letters + 3 digits, ignoring the option
+ * letter/lab suffix. "BCS306A" → "BCS306", "BCSL305" → "BCSL305",
+ * "BME504L" → "BME504". Used as a last-resort fallback for the catalog
+ * (e.g. a paper printed "BCS306" when the scheme lists BCS306A..D).
+ */
+function codeFamily(raw: string | null | undefined): string | null {
+  const c = normalizeSubjectCode(raw);
+  if (!c) return null;
+  const m = c.match(/^([1-8]?B[A-Z]{2,3}L?\d{3})/);
+  return m ? m[1] : c;
+}
+
+/**
+ * Scheme year from a printed subject code:
+ *   1B… → 2025 scheme; B… (not 1B) → 2022 scheme;
+ *   "17…", "18…", "21…" → 2017 / 2018 / 2021 scheme (older codes).
+ */
+function inferSchemeYearFromSubjectCode(raw: string | null | undefined): number | null {
+  const code = normalizeSubjectCode(raw);
+  if (!code) return null;
+  if (code.startsWith("1B")) return 2025;
+  if (code.startsWith("B")) return 2022;
+  const m = code.match(/^(\d{2})/);
+  if (m) {
+    const two = parseInt(m[1], 10);
+    if (two >= 10 && two <= 29) return 2000 + two;
+  }
+  return null;
+}
+
+// ------------------------------------------------------------
+// Title normalization (for matching the printed name against aliases)
+// ------------------------------------------------------------
+const TITLE_STOP = new Set(["the", "of", "for", "and", "a", "an", "in", "on"]);
+
+function normalizeTitle(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return String(raw)
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !TITLE_STOP.has(w))
+    .join(" ");
+}
+
+/**
+ * Header semester → 1..8 for storage. Combined headers ("First/Second")
+ * cannot identify one semester from the text alone, so they return the
+ * lower one and `wasCombinedSemester` tells the caller to double-check.
+ */
+function parseSemesterNumber(raw: string | number | null | undefined): number | null {
+  const v = parseSemester(raw);
+  if (v !== "combined") return v;
+  const text = String(raw).toLowerCase().replace(/\b(sem|semester)\b\.?/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
+  for (const t of text) {
+    const n = parseSemesterToken(t);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
+function wasCombinedSemester(raw: string | number | null | undefined): boolean {
+  return parseSemester(raw) === "combined";
+}
+
+/**
+ * Folder/zip names often glue the scheme year onto the code, e.g.
+ * "BCHES102-2022" → "BCHES102202". Such a code must never create a new
+ * subject when the real catalog code (BCHES102) already exists. Returns
+ * the shorter, catalog-shaped codes to try, longest first.
+ */
+function trimmedCodeCandidates(raw: string | null | undefined): string[] {
+  const c = normalizeSubjectCode(raw);
+  if (!c) return [];
+  const out: string[] = [];
+  for (const n of [2, 3, 4]) {
+    if (c.length - n < 6) continue;
+    const t = c.slice(0, c.length - n);
+    if (/^1?B[A-Z]{2,6}\d{3}[A-Z]?$/.test(t)) out.push(t);
+  }
+  return out;
+}
+// <<< vtu-normalize <<<

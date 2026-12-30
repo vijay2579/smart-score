@@ -36,3 +36,19 @@
     width: 100%;
   }
 }
+
+// Mobile: diagrams get the full available width (tables stay side-by-side
+// only on larger screens).
+@media (max-width: 639px) {
+  .question-visual-row {
+    &--single,
+    &--split {
+      > .question-tables,
+      > .question-figure-list {
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: 100%;
+      }
+    }
+  }
+}

@@ -1,4 +1,31 @@
 import { buildShortlistMarksHitFromCachedProof } from "../../../utils/predictedExamPaper";
+// Sums ai_extraction_result rows (one per extraction run, including failed
+// runs) per paper so admin pages can show what each paper cost in Gemini.
+const loadPaperCosts = async (paperIds) => {
+  const ids = [...new Set((paperIds ?? []).filter(Boolean))];
+  const byPaper = new Map();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data, error } = await supabase
+      .from("ai_extraction_result")
+      .select("question_paper_id, model_name, input_tokens, output_tokens, estimated_cost, processing_time_ms, created_at")
+      .in("question_paper_id", chunk)
+      .limit(2000);
+    if (error) return byPaper; // cost display is best-effort, never blocks the page
+    for (const row of data ?? []) {
+      const key = row.question_paper_id;
+      const acc = byPaper.get(key) ?? { usd: 0, runs: 0, inputTokens: 0, outputTokens: 0, models: new Set(), lastAt: null };
+      acc.usd += Number(row.estimated_cost ?? 0);
+      acc.inputTokens += Number(row.input_tokens ?? 0);
+      acc.outputTokens += Number(row.output_tokens ?? 0);
+      if (row.model_name) acc.models.add(row.model_name);
+      acc.runs += 1;
+      if (!acc.lastAt || row.created_at > acc.lastAt) acc.lastAt = row.created_at;
+      byPaper.set(key, acc);
+    }
+  }
+  return byPaper;
+};
 import { supabase } from "../../../utils/supabase";
 import {
   buildAdminPaperRows,
@@ -6,6 +33,8 @@ import {
   paperProcessingRowMatchesFilters,
   paperProcessingRowMatchesScheme,
   paperProcessingRowMatchesSubject,
+  classifyReprocessReason,
+  REPROCESS_STALE_MINUTES,
 } from "../../../utils/paperProcessingIssues";
 import {
   isMissingLinkedPaymentColumnError,
@@ -246,12 +275,26 @@ export function buildAdminEndpoints(builder) {
           }
         }
 
+        // Remaining search credits per user (admin-only RPC; the table's
+        // RLS only exposes a user's own row). Users without a credit row
+        // get 0.
+        let creditsByUserId = new Map();
+        if (userIds.length > 0) {
+          const { data: creditRows, error: creditError } = await supabase.rpc(
+            "admin_get_user_search_credits",
+            { p_user_ids: userIds },
+          );
+          if (creditError) return { error: creditError };
+          creditsByUserId = new Map((creditRows ?? []).map((row) => [row.user_id, row.balance ?? 0]));
+        }
+
         const rows = (data ?? []).map((user) => {
           const devices = devicesByUserId.get(user.id) ?? [];
           return {
             ...user,
             devices,
             deviceCount: devices.length,
+            credits: creditsByUserId.get(user.id) ?? 0,
           };
         });
 
@@ -294,6 +337,35 @@ export function buildAdminEndpoints(builder) {
         { type: "AdminUsers", id: "LIST" },
         { type: "SearchCredits", id: "ME" },
       ],
+    }),
+
+    // ── Admin: shared Predicted Questions links ──────────────────
+    // RPC-based (security definer + is_admin_user) because
+    // syllabus_search_report is only readable by its owner via RLS.
+    getAdminReportShareLinks: builder.query({
+      async queryFn({ page = 1, pageSize = 15, search, status = "shared" } = {}) {
+        const { data, error } = await supabase.rpc("admin_list_report_share_links", {
+          p_search: search?.trim() || null,
+          p_status: status || "all",
+          p_limit: pageSize,
+          p_offset: (page - 1) * pageSize,
+        });
+        if (error) return { error };
+        const rows = data ?? [];
+        return { data: { rows, totalCount: Number(rows[0]?.total_count ?? 0) } };
+      },
+      providesTags: [{ type: "AdminShareLinks", id: "LIST" }],
+    }),
+
+    revokeAdminReportShareLink: builder.mutation({
+      async queryFn(reportId) {
+        const { data, error } = await supabase.rpc("admin_revoke_report_share_link", {
+          p_report_id: reportId,
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminShareLinks", id: "LIST" }],
     }),
 
     // ── Admin: Payments console ───────────────────────────────────
@@ -472,142 +544,6 @@ export function buildAdminEndpoints(builder) {
       providesTags: [{ type: "AdminSecurityEvents", id: "LIST" }],
     }),
 
-    // ── Admin: Payments console ───────────────────────────────────
-    // Paginated + filterable read of every payment_order, reachable
-    // via the "admin_read_all_orders"/"admin_read_all_order_items" RLS
-    // policies added in 02_permissions.sql. Search-by-buyer is done as
-    // a two-step lookup (resolve matching app_user ids first, then
-    // filter payment_order.user_id IN (...)) rather than trying to
-    // filter on a joined column directly — PostgREST can't apply an
-    // ilike/or filter against an embedded resource's own columns in a
-    // single request.
-    // Flat subject list for admin consoles (payments filter, etc.) —
-    // unlike getSubjectOptions this is not branch-scoped.
-    getAdminSubjectOptions: builder.query({
-      async queryFn() {
-        const { data, error } = await supabase
-          .from("subject")
-          .select("id, canonical_name, full_name")
-          .eq("is_active", true)
-          .order("canonical_name", { ascending: true });
-
-        if (error) return { error };
-        return { data: data ?? [] };
-      },
-    }),
-
-    getAdminPayments: builder.query({
-      async queryFn({
-        page = 1,
-        pageSize = 15,
-        statuses,
-        discountPercents,
-        subjectIds,
-        dateFrom,
-        dateTo,
-        search = "",
-      } = {}) {
-        let matchingUserIds = null;
-        const trimmedSearch = search.trim();
-        if (trimmedSearch) {
-          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
-          const { data: matchedUsers, error: userSearchError } = await supabase
-            .from("app_user")
-            .select("id")
-            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
-          if (userSearchError) return { error: userSearchError };
-
-          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
-          if (matchingUserIds.length === 0) {
-            return { data: { rows: [], totalCount: 0 } };
-          }
-        }
-
-        const hasSubjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0;
-        const itemRelation = hasSubjectFilter ? "payment_order_item!inner" : "payment_order_item";
-
-        let request = supabase
-          .from("payment_order")
-          .select(
-            `id, amount_total, amount_paid, currency, discount_percent, status,
-             gateway_order_id, gateway_payment_id, created_at,
-             user:user_id ( id, full_name, phone ),
-             ${itemRelation} ( id, base_amount, validity_days, subject:subject_id ( id, canonical_name, full_name ) )`,
-            { count: "exact" },
-          )
-          .order("created_at", { ascending: false });
-
-        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
-        if (Array.isArray(discountPercents) && discountPercents.length > 0) {
-          request = request.in(
-            "discount_percent",
-            discountPercents.map((value) => Number(value)),
-          );
-        }
-        if (hasSubjectFilter) request = request.in("payment_order_item.subject_id", subjectIds);
-        if (dateFrom) request = request.gte("created_at", dateFrom);
-        if (dateTo) request = request.lte("created_at", dateTo);
-        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
-
-        const from = (page - 1) * pageSize;
-        const { data, error, count } = await request.range(from, from + pageSize - 1);
-
-        if (error) return { error };
-        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
-      },
-      providesTags: [{ type: "AdminPayments", id: "LIST" }],
-    }),
-
-    // Paginated admin read of syllabus-search credit pack purchases.
-    getAdminCreditPayments: builder.query({
-      async queryFn({ page = 1, pageSize = 15, statuses, credits, dateFrom, dateTo, search = "" } = {}) {
-        let matchingUserIds = null;
-        const trimmedSearch = search.trim();
-        if (trimmedSearch) {
-          const escaped = trimmedSearch.replace(/[%_,]/g, "\\$&");
-          const { data: matchedUsers, error: userSearchError } = await supabase
-            .from("app_user")
-            .select("id")
-            .or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
-          if (userSearchError) return { error: userSearchError };
-
-          matchingUserIds = (matchedUsers ?? []).map((u) => u.id);
-          if (matchingUserIds.length === 0) {
-            return { data: { rows: [], totalCount: 0 } };
-          }
-        }
-
-        let request = supabase
-          .from("search_credit_order")
-          .select(
-            `id, credits, amount_total, amount_paid, currency, status,
-             gateway_order_id, gateway_payment_id, created_at,
-             user:user_id ( id, full_name, phone ),
-             pack:pack_id ( id, credits, amount )`,
-            { count: "exact" },
-          )
-          .order("created_at", { ascending: false });
-
-        if (Array.isArray(statuses) && statuses.length > 0) request = request.in("status", statuses);
-        if (Array.isArray(credits) && credits.length > 0) {
-          request = request.in(
-            "credits",
-            credits.map((value) => Number(value)),
-          );
-        }
-        if (dateFrom) request = request.gte("created_at", dateFrom);
-        if (dateTo) request = request.lte("created_at", dateTo);
-        if (matchingUserIds) request = request.in("user_id", matchingUserIds);
-
-        const from = (page - 1) * pageSize;
-        const { data, error, count } = await request.range(from, from + pageSize - 1);
-
-        if (error) return { error };
-        return { data: { rows: data ?? [], totalCount: count ?? 0 } };
-      },
-      providesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
-    }),
-
     getAdminPaymentQueries: builder.query({
       async queryFn({
         page = 1,
@@ -762,6 +698,8 @@ export function buildAdminEndpoints(builder) {
         outcomes,
         subjectIds,
         schemeIds,
+        semesters,
+        resolution,
         dateFrom,
         dateTo,
       } = {}) {
@@ -802,6 +740,14 @@ export function buildAdminEndpoints(builder) {
         // for the same file are collapsed together.
         const merged = buildAdminPaperRows(paperRows, issueRows);
 
+        const costs = await loadPaperCosts([
+          ...(paperRows ?? []).map((row) => row.id),
+          ...merged.map((row) => row.questionPaperId),
+        ]);
+        for (const row of merged) {
+          row.aiCost = row.questionPaperId ? costs.get(row.questionPaperId) ?? null : null;
+        }
+
         const subjectFilter = Array.isArray(subjectIds) && subjectIds.length > 0 ? subjectIds : null;
 
         let subjectCanonicalNames = null;
@@ -818,7 +764,7 @@ export function buildAdminEndpoints(builder) {
 
         const trimmed = search.trim().toLowerCase();
         const filtered = merged.filter((row) => {
-          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes })) return false;
+          if (!paperProcessingRowMatchesFilters(row, { stages, outcomes, semesters, resolution })) return false;
           if (!paperProcessingRowMatchesSubject(row, subjectFilter, subjectCanonicalNames)) return false;
           if (!paperProcessingRowMatchesScheme(row, schemeFilter)) return false;
           if (!paperProcessingRowMatchesDateRange(row, dateFrom, dateTo)) return false;
@@ -851,6 +797,119 @@ export function buildAdminEndpoints(builder) {
       providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
     }),
 
+    // Papers that stopped before question extraction finished: failed
+    // papers, plus pending/processing papers that have made no progress
+    // for REPROCESS_STALE_MINUTES. Each row can be sent through
+    // retry-paper-processing again ("Reprocess").
+    getAdminReprocessQueue: builder.query({
+      async queryFn() {
+        const staleBefore = new Date(Date.now() - REPROCESS_STALE_MINUTES * 60_000).toISOString();
+        const { data, error } = await supabase
+          .from("question_paper")
+          .select(`
+            id, year, session, file_name, storage_path, processing_status, processing_error,
+            total_questions, printed_subject_code, created_at, updated_at,
+            subject_alias:subject_alias_id (
+              full_name, code,
+              subject:subject_id ( id, canonical_name, full_name )
+            )
+          `)
+          .or(
+            `processing_status.eq.failed,and(processing_status.in.(pending,processing),updated_at.lt.${staleBefore})`,
+          )
+          .order("updated_at", { ascending: true })
+          .limit(1000);
+
+        if (error) return { error };
+
+        // Completed papers whose extraction skipped question numbers (or a
+        // blocked page) — reprocessing re-reads the PDF.
+        const { data: gapIssues, error: gapError } = await supabase
+          .from("paper_processing_issue")
+          .select("question_paper_id, issue_code")
+          .is("resolved_at", null)
+          .in("issue_code", ["question_numbers_missing", "page_extraction_blocked", "low_quality_extraction"])
+          .not("question_paper_id", "is", null)
+          .limit(500);
+        if (gapError) return { error: gapError };
+        const issueCodesByPaper = new Map();
+        for (const issue of gapIssues ?? []) {
+          const list = issueCodesByPaper.get(issue.question_paper_id) ?? [];
+          if (issue.issue_code && !list.includes(issue.issue_code)) list.push(issue.issue_code);
+          issueCodesByPaper.set(issue.question_paper_id, list);
+        }
+        const gapPaperIds = [...issueCodesByPaper.keys()];
+        let gapPapers = [];
+        if (gapPaperIds.length > 0) {
+          const { data: gapRows, error: gapRowsError } = await supabase
+            .from("question_paper")
+            .select(`
+              id, year, session, file_name, storage_path, processing_status, processing_error,
+              total_questions, printed_subject_code, created_at, updated_at,
+              subject_alias:subject_alias_id (
+                full_name, code,
+                subject:subject_id ( id, canonical_name, full_name )
+              )
+            `)
+            .in("id", gapPaperIds)
+            .eq("processing_status", "completed")
+            .limit(500);
+          if (gapRowsError) return { error: gapRowsError };
+          gapPapers = gapRows ?? [];
+        }
+
+        const costs = await loadPaperCosts([...gapPapers, ...(data ?? [])].map((paper) => paper.id));
+        const rows = [...gapPapers, ...(data ?? [])].map((paper) => {
+          const schemeMatch = String(paper.storage_path ?? "").match(/\/(\d{4}) Scheme\//);
+          const subject = paper.subject_alias?.subject;
+          return {
+            id: paper.id,
+            fileName: paper.file_name,
+            storagePath: paper.storage_path,
+            schemeYear: schemeMatch ? Number(schemeMatch[1]) : null,
+            subjectName: subject?.full_name ?? paper.subject_alias?.full_name ?? null,
+            canonicalName: subject?.canonical_name ?? null,
+            printedSubjectCode: paper.printed_subject_code ?? paper.subject_alias?.code ?? null,
+            year: paper.year,
+            session: paper.session,
+            totalQuestions: paper.total_questions,
+            issueCodes: issueCodesByPaper.get(paper.id) ?? [],
+            processingStatus: paper.processing_status,
+            processingError: paper.processing_error ?? null,
+            reason: classifyReprocessReason({
+              processingStatus: paper.processing_status,
+              processingError: paper.processing_error,
+              totalQuestions: paper.total_questions,
+              issueCodes: issueCodesByPaper.get(paper.id) ?? [],
+            }),
+            createdAt: paper.created_at,
+            updatedAt: paper.updated_at,
+            aiCost: costs.get(paper.id) ?? null,
+          };
+        });
+
+        // Papers currently being parsed. The Reprocess queue runs one paper
+        // at a time: nothing new is started until this list is empty.
+        const { data: activeRows, error: activeError } = await supabase
+          .from("question_paper")
+          .select("id, file_name, updated_at, subject_alias:subject_alias_id ( subject:subject_id ( full_name ) )")
+          .in("processing_status", ["pending", "processing"])
+          .gte("updated_at", staleBefore)
+          .order("updated_at", { ascending: true })
+          .limit(5);
+        if (activeError) return { error: activeError };
+
+        const active = (activeRows ?? []).map((paper) => ({
+          id: paper.id,
+          label: paper.subject_alias?.subject?.full_name ?? paper.file_name,
+          updatedAt: paper.updated_at,
+        }));
+
+        return { data: { rows, active } };
+      },
+      providesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
     // Flat scheme list for the admin "Fix scheme" picker — university/
     // program names joined in purely for display so an admin can tell
     // schemes apart across institutions without a dedicated filter.
@@ -861,12 +920,15 @@ export function buildAdminEndpoints(builder) {
           .select(
             `id, name, year_start, year_end,
              university:university_id ( id, short_name ),
-             program:program_id ( id, code )`,
+             program:program_id ( id, code ),
+             aliases:subject_alias ( count )`,
           )
           .order("year_start", { ascending: false });
 
         if (error) return { error };
-        return { data: data ?? [] };
+        // How many subjects each scheme has, so pickers can hide schemes
+        // that were never seeded (e.g. 2014/2017) and nothing can match.
+        return { data: (data ?? []).map((scheme) => ({ ...scheme, subjectCount: scheme.aliases?.[0]?.count ?? 0 })) };
       },
     }),
 
@@ -987,6 +1049,22 @@ export function buildAdminEndpoints(builder) {
     // failure happened before that row was ever created, e.g.
     // "upload_failed") re-running the whole upload pipeline against the
     // same file still sitting in storage. See retry-paper-processing.
+    // Admin "Reprocess" on a completed paper (missing questions):
+    // retry-paper-processing only accepts failed papers, so move it back to
+    // failed first via admin_reset_paper_for_reprocess(), then call retry.
+    resetPaperForReprocess: builder.mutation({
+      async queryFn(paperId) {
+        if (!paperId) return { error: { message: "Paper id is required." } };
+        const { data, error } = await supabase.rpc("admin_reset_paper_for_reprocess", {
+          p_paper_id: paperId,
+        });
+        if (error) return { error };
+        if (!data) return { error: { message: "This paper can't be reprocessed right now." } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
     retryPaperProcessing: builder.mutation({
       async queryFn({ paperId, storagePath, issueId }) {
         if (!paperId && !storagePath) {
@@ -1006,6 +1084,35 @@ export function buildAdminEndpoints(builder) {
         return { data };
       },
       invalidatesTags: [{ type: "AdminPaperIssues", id: "LIST" }],
+    }),
+
+    getAdminAiSettings: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.functions.invoke("admin-ai-settings", { method: "GET" });
+        if (error) {
+          let message = error.message || "Could not load AI settings.";
+          try {
+            const body = await error.context?.json?.();
+            if (body?.error) message = body.error;
+          } catch {
+            // keep the generic message
+          }
+          return { error: { message } };
+        }
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+      providesTags: [{ type: "AdminAiSettings", id: "CURRENT" }],
+    }),
+
+    saveAdminAiSettings: builder.mutation({
+      async queryFn(settings) {
+        const { data, error } = await supabase.functions.invoke("admin-ai-settings", { method: "PUT", body: { settings } });
+        if (error) return { error: { message: error.message || "Could not save AI settings." } };
+        if (data?.error) return { error: { message: data.error } };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminAiSettings", id: "CURRENT" }],
     }),
 
     getAdminPredictionReportCandidates: builder.query({
@@ -1118,6 +1225,40 @@ export function buildAdminEndpoints(builder) {
         };
       },
       providesTags: [{ type: "AdminInsights", id: "OVERVIEW" }],
+    }),
+
+    // Admin → User activity: overview KPIs, per-user aggregates and
+    // top pages for the selected window / device type.
+    getAdminUserActivity: builder.query({
+      async queryFn({ days = 7, device = null, includeAdmin = false } = {}) {
+        const { data, error } = await supabase.rpc("admin_get_user_activity", {
+          p_days: days,
+          p_device: device || null,
+          p_include_admin: Boolean(includeAdmin),
+        });
+        if (error) return { error };
+        return {
+          data: {
+            overview: data?.overview ?? {},
+            users: Array.isArray(data?.users) ? data.users : [],
+            topPages: Array.isArray(data?.top_pages) ? data.top_pages : [],
+          },
+        };
+      },
+      providesTags: [{ type: "UserActivity", id: "LIST" }],
+    }),
+
+    getAdminUserActivityTimeline: builder.query({
+      async queryFn({ userId, days = 30 } = {}) {
+        if (!userId) return { data: [] };
+        const { data, error } = await supabase.rpc("admin_get_user_activity_timeline", {
+          p_user_id: userId,
+          p_days: days,
+        });
+        if (error) return { error };
+        return { data: Array.isArray(data) ? data : [] };
+      },
+      providesTags: (result, error, arg) => [{ type: "UserActivity", id: `TL-${arg?.userId}` }],
     }),
   };
 }

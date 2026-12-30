@@ -169,6 +169,32 @@ export function buildSettingsEndpoints(builder) {
       invalidatesTags: [{ type: "PaperContribution", id: "SETTINGS" }],
     }),
 
+    getReportShareSettings: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.from("report_share_settings")
+          .select("enabled,updated_at")
+          .eq("id", 1)
+          .maybeSingle();
+        if (error) return { error };
+        // Default on when the row is missing.
+        return { data: { enabled: data ? Boolean(data.enabled) : true, updatedAt: data?.updated_at ?? null } };
+      },
+      providesTags: [{ type: "ReportShareSettings", id: "CONFIG" }],
+    }),
+
+    saveReportShareSettings: builder.mutation({
+      async queryFn({ enabled }) {
+        const { error } = await supabase.from("report_share_settings").upsert({
+          id: 1,
+          enabled: Boolean(enabled),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "id" });
+        if (error) return { error };
+        return { data: { enabled: Boolean(enabled) } };
+      },
+      invalidatesTags: [{ type: "ReportShareSettings", id: "CONFIG" }],
+    }),
+
     getSecuritySettings: builder.query({
       async queryFn() {
         const { data, error } = await supabase

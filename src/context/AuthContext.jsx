@@ -8,6 +8,7 @@ import {
   ensureAppUserProfile,
   saveStudentDetails,
   signInWithGoogle,
+  signInWithPassword,
   signOut,
 } from "../lib/auth";
 
@@ -181,9 +182,13 @@ export function AuthProvider({ children }) {
       loading,
       error,
       clearError: () => setError(null),
-      signInWithGoogle: async () => {
+      signInWithGoogle: async (nextPath) => {
         setError(null);
-        await signInWithGoogle();
+        await signInWithGoogle(nextPath);
+      },
+      signInWithPassword: async (email, password) => {
+        setError(null);
+        await signInWithPassword(email, password);
       },
       signOut: async () => {
         setError(null);

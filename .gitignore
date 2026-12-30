@@ -22,4 +22,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-.vs/
+.vs/deno.lock
+supabase/.temp/

@@ -5,6 +5,7 @@ import SearchCreditPacksCard from "../../components/admin/SearchCreditPacksCard"
 import SecuritySettingsCard from "../../components/admin/SecuritySettingsCard";
 import DonationQrSettingsCard from "../../components/admin/DonationQrSettingsCard";
 import PaperContributionSettingsCard from "../../components/admin/PaperContributionSettingsCard";
+import ReportShareSettingsCard from "../../components/admin/ReportShareSettingsCard";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
@@ -24,6 +25,8 @@ import {
   useSaveDonationQrCodeMutation,
   useGetPaperContributionSettingsQuery,
   useSavePaperContributionSettingsMutation,
+  useGetReportShareSettingsQuery,
+  useSaveReportShareSettingsMutation,
 } from "../../store/contentApi";
 
 const CURRENCY = "INR";
@@ -33,6 +36,7 @@ export default function AdminSettingsPage() {
 
   const { data: settings, isLoading, isError } = useGetPaywallSettingsQuery();
   const { data: contributionSettings, isLoading: contributionLoading, isError: contributionError } = useGetPaperContributionSettingsQuery();
+  const { data: reportShareSettings } = useGetReportShareSettingsQuery();
   const {
     data: securitySettings,
     isLoading: securityLoading,
@@ -65,6 +69,7 @@ export default function AdminSettingsPage() {
   const [saveDonationButtonEnabled, { isLoading: isSavingDonationButton }] =
     useSaveDonationButtonEnabledMutation();
   const [savePaperContributionSettings, { isLoading: isSavingContributions }] = useSavePaperContributionSettingsMutation();
+  const [saveReportShareSettings, { isLoading: isSavingReportShare }] = useSaveReportShareSettingsMutation();
 
   const creditPacks = creditConfig?.packs ?? [];
   const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
@@ -140,6 +145,17 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleSaveReportShareSettings(next) {
+    try {
+      await saveReportShareSettings(next).unwrap();
+      showToast(`Report sharing ${next.enabled ? "enabled" : "turned off"} for everyone.`);
+      return true;
+    } catch (error) {
+      showToast(error?.data?.message || error?.message || "Couldn't save the report sharing setting.", { type: "error" });
+      return false;
+    }
+  }
+
   async function handleSavePaperContributionSettings(nextSettings) {
     try {
       await savePaperContributionSettings(nextSettings).unwrap();
@@ -202,6 +218,11 @@ export default function AdminSettingsPage() {
               settings={contributionSettings}
               onSave={handleSavePaperContributionSettings}
               isSaving={isSavingContributions}
+            />
+            <ReportShareSettingsCard
+              settings={reportShareSettings}
+              onSave={handleSaveReportShareSettings}
+              isSaving={isSavingReportShare}
             />
             <DonationQrSettingsCard
               qrUrl={settings?.donationQrUrl}

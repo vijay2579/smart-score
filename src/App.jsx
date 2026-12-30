@@ -42,6 +42,7 @@ const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
 const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
+const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
 const CompareQuestionPaperPage = lazy(() => import("./pages/CompareQuestionPaperPage"));
 const VtuResultsPage = lazy(() => import("./pages/VtuResultsPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
@@ -53,8 +54,15 @@ const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
 const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
 const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
+const AdminReprocessQueuePage = lazy(() => import("./pages/admin/AdminReprocessQueuePage"));
+const AdminAiSettingsPage = lazy(() => import("./pages/admin/AdminAiSettingsPage"));
+const AdminPaperCoveragePage = lazy(() => import("./pages/admin/AdminPaperCoveragePage"));
+const AdminUserActivityPage = lazy(() => import("./pages/admin/AdminUserActivityPage"));
 const AdminPaperContributionsPage = lazy(() => import("./pages/admin/AdminPaperContributionsPage"));
+const AdminImportPapersPage = lazy(() => import("./pages/admin/AdminImportPapersPage"));
 const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
+const AdminShareLinksPage = lazy(() => import("./pages/admin/AdminShareLinksPage"));
+const AdminCommonSubjectsPage = lazy(() => import("./pages/admin/AdminCommonSubjectsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
@@ -105,6 +113,15 @@ function AppRoutes() {
           }
         />
       </Route>
+
+      <Route
+        path={ROUTES.shareReport}
+        element={
+          <Suspense fallback={<LoadingScreen />}>
+            <SharedReportPage />
+          </Suspense>
+        }
+      />
 
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>
@@ -295,6 +312,38 @@ function AppRoutes() {
               }
             />
             <Route
+              path={ROUTES.adminReprocessQueue}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminReprocessQueuePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminAiModels}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminAiSettingsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminPaperCoverage}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminPaperCoveragePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminImportPapers}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminImportPapersPage />
+                </Suspense>
+              }
+            />
+            <Route
               path={ROUTES.adminPaperContributions}
               element={
                 <Suspense fallback={<LoadingScreen />}>
@@ -303,10 +352,34 @@ function AppRoutes() {
               }
             />
             <Route
+              path={ROUTES.adminShareLinks}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminShareLinksPage />
+                </Suspense>
+              }
+            />
+            <Route
               path={ROUTES.adminSecurityEvents}
               element={
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminSecurityEventsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminUserActivity}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminUserActivityPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path={ROUTES.adminCommonSubjects}
+              element={
+                <Suspense fallback={<LoadingScreen />}>
+                  <AdminCommonSubjectsPage />
                 </Suspense>
               }
             />

@@ -1,6 +1,18 @@
 import { invokeAuthenticatedEdgeFunction, supabase } from "../../../utils/supabase";
 
 export function buildContributionEndpoints(builder) {
+  // Common subjects live on ONE subject row whose primary branch may be a
+  // different branch than the student's. subject_branch records every
+  // branch that teaches it, so include those subjects alongside the ones
+  // whose primary branch is the selected (or a common) branch.
+  async function commonSubjectIds(branchIds) {
+	const { data, error } = await supabase.from("subject_branch")
+	  .select("subject_id")
+	  .in("branch_id", branchIds);
+	if (error) return { error };
+	return { subjectIds: [...new Set((data ?? []).map((row) => row.subject_id))] };
+  }
+
   return {
 	getContributionUniversities: builder.query({
 	  async queryFn() {
@@ -50,9 +62,11 @@ export function buildContributionEndpoints(builder) {
 		  .eq("is_active", true);
 		if (commonError) return { error: commonError };
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const common = await commonSubjectIds(branchIds);
+		if (common.error) return { error: common.error };
 		const { data, error } = await supabase.from("subject")
 		  .select("subject_alias(semester)")
-		  .in("branch_id", branchIds)
+		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
 		  .eq("is_active", true);
 		if (error) return { error };
 		const years = new Set();
@@ -75,9 +89,11 @@ export function buildContributionEndpoints(builder) {
 		  .eq("is_active", true);
 		if (commonError) return { error: commonError };
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
+		const common = await commonSubjectIds(branchIds);
+		if (common.error) return { error: common.error };
 		const { data, error } = await supabase.from("subject")
-		  .select("id,canonical_name,full_name,branch_id,subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
-		  .in("branch_id", branchIds)
+		  .select("id,canonical_name,full_name,branch_id,branch:branch_id(id,name),subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
+		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
 		  .eq("is_active", true)
 		  .in("subject_alias.semester", semesters)
 		  .order("full_name");
@@ -97,7 +113,9 @@ export function buildContributionEndpoints(builder) {
 		const { data, error } = await supabase.from("scheme")
 		  .select("id,name,year_start,program_id")
 		  .eq("program_id", programId)
-		  .in("year_start", [2025, 2022])
+		  // Schemes with papers still in circulation (2021 onwards); older retired
+		  // schemes (2014/2017/2018) are excluded, is_active only marks the newest.
+		  .gte("year_start", 2021)
 		  .order("year_start", { ascending: false });
 		if (error) return { error };
 		return { data: data ?? [] };
@@ -134,7 +152,9 @@ export function buildContributionEndpoints(builder) {
 		formData.set("file", file);
 		formData.set("subjectAliasId", subjectAliasId);
 		formData.set("branchId", branchId);
-		formData.set("schemeId", schemeId);
+		// The scheme is derived from the paper's subject code; an explicit
+		// scheme id is only sent by older callers.
+		if (schemeId) formData.set("schemeId", schemeId);
 		formData.set("semester", String(semester));
 		if (customSubjectName) formData.set("customSubjectName", customSubjectName);
 		formData.set("requestId", requestId);
@@ -154,15 +174,14 @@ export function buildContributionEndpoints(builder) {
 		if (data?.error) return { error: { message: data.error } };
 		return { data };
 	  },
-	  invalidatesTags: (result) => result?.status === "accepted" || result?.status === "pending"
+	  invalidatesTags: (result) => result?.status
 		? [
 			{ type: "PaperContribution", id: "ADMIN_LIST" },
 			{ type: "PaperContribution", id: "AVAILABLE" },
+			{ type: "PaperContribution", id: "MY_EARNINGS" },
 			...(result.status === "accepted" ? [{ type: "SearchCredits", id: "ME" }] : []),
 		  ]
-		: result?.status === "duplicate"
-		  ? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }]
-		  : [],
+		: [],
 	}),
 
 	moderatePaperContribution: builder.mutation({
@@ -175,20 +194,54 @@ export function buildContributionEndpoints(builder) {
 		return { data };
 	  },
 	  invalidatesTags: (result) => result
-		? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }, { type: "SearchCredits", id: "ME" }]
+		? [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }, { type: "PaperContribution", id: "MY_EARNINGS" }, { type: "SearchCredits", id: "ME" }]
 		: [],
 	}),
 
+	publishPaperContribution: builder.mutation({
+	  async queryFn(contributionId) {
+		const { data, error } = await invokeAuthenticatedEdgeFunction(
+		  "publish-contribution",
+		  { body: { contributionId } },
+		  { retries: 0 },
+		);
+		if (error) {
+		  const response = error.context;
+		  if (response && typeof response.clone === "function") {
+			const body = await response.clone().json().catch(() => null);
+			if (body?.error) return { error: { message: body.error, status: response.status } };
+		  }
+		  return { error };
+		}
+		if (data?.error) return { error: { message: data.error } };
+		return { data };
+	  },
+	  invalidatesTags: [
+		{ type: "PaperContribution", id: "ADMIN_LIST" },
+		{ type: "PaperContribution", id: "AVAILABLE" },
+	  ],
+	}),
+
+	deletePaperContribution: builder.mutation({
+	  async queryFn(contributionId) {
+		const { data, error } = await supabase.rpc("admin_delete_student_paper_contribution", { p_id: contributionId });
+		if (error) return { error: { message: error.message, status: 403 } };
+		return { data };
+	  },
+	  invalidatesTags: [{ type: "PaperContribution", id: "ADMIN_LIST" }, { type: "PaperContribution", id: "AVAILABLE" }],
+	}),
+
 	getAdminPaperContributions: builder.query({
-	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all" } = {}) {
+	  async queryFn({ page = 1, pageSize = 20, search = "", status = "all", scheme = "all" } = {}) {
 		let request = supabase.from("student_paper_contribution").select(`
 		  id,uploader_id,idempotency_key,subject_alias_id,branch_id,scheme_id,semester,custom_subject_name,year,session,exam_variant,file_name,storage_path,file_hash,
-		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,
+		  extracted_metadata,status,duplicate_question_paper_id,duplicate_contribution_id,failure_detail,credits_awarded,created_at,published_paper_id,published_at,publish_detail,
 		  branch:branch_id(name,program:program_id(name,university:university_id(name,short_name))),scheme:scheme_id(name,year_start),
 		  subject_alias:subject_alias_id(full_name,semester,subject:subject_id(full_name,canonical_name)),
 		  uploader:uploader_id(full_name,first_name,last_name)
 		`).order("created_at", { ascending: false }).limit(2000);
 		if (status !== "all") request = request.eq("status", status);
+if (scheme && scheme !== "all") request = request.eq("scheme_id", scheme);
 		const { data, error } = await request;
 		if (error) return { error };
 		const query = search.trim().toLowerCase();
@@ -209,6 +262,23 @@ export function buildContributionEndpoints(builder) {
 		return { data: { rows: filtered.slice(start, start + pageSize), totalCount: filtered.length } };
 	  },
 	  providesTags: [{ type: "PaperContribution", id: "ADMIN_LIST" }],
+	}),
+
+	getMyContributionEarnings: builder.query({
+	  async queryFn() {
+		const { data, error } = await supabase.rpc("get_my_paper_contribution_earnings");
+		if (error) return { error };
+		let row = data;
+		if (typeof row === "string") {
+		  try {
+			row = JSON.parse(row);
+		  } catch {
+			row = null;
+		  }
+		}
+		return { data: row ?? null };
+	  },
+	  providesTags: [{ type: "PaperContribution", id: "MY_EARNINGS" }],
 	}),
   };
 }

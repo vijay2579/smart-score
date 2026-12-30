@@ -135,3 +135,38 @@
     width: 100%;
   }
 }
+
+// iOS: the software keyboard overlays the layout, so keep focused fields
+// clear of the sticky Update footer (and of the keyboard) when scrolled.
+.details-form__scroll {
+  scroll-padding-block: 1rem calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .details-form__title {
+    font-size: 1.375rem;
+  }
+
+  .details-form__subtitle,
+  .details-form__notice {
+    font-size: 0.875rem;
+  }
+
+  .details-form__college-tip {
+    position: relative;
+    bottom: auto;
+    margin: 0 0 0.5rem;
+  }
+
+  // Plain text inputs (name, college name, phone) also need 16px to stop
+  // iOS zoom-on-focus.
+  .details-form__form input[type="text"],
+  .details-form__form input[type="tel"] {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  .details-form__footer {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}

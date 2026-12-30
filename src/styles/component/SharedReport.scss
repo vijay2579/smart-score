@@ -1,0 +1,405 @@
+@use "../variables" as v;
+
+/* ---------- PDF download buttons ---------- */
+.report-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  margin: 0 0 1rem;
+  border: 1px solid v.$slate-200;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.report-pdf-actions__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1 1 15rem;
+}
+.report-pdf-actions__label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: v.$slate-500;
+}
+.report-pdf-actions__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.report-pdf-actions--compact {
+  padding: 0.6rem 0.75rem;
+}
+.report-pdf-actions__status {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  background: v.$slate-50;
+  font-size: 0.85rem;
+  color: v.$slate-700;
+}
+.report-pdf-actions__status a {
+  font-weight: 600;
+  color: v.$color-primary;
+  text-decoration: underline;
+  word-break: break-all;
+}
+.report-pdf-actions__status--error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+/* ---------- Share dialog ---------- */
+.share-dialog__preview {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 0.9rem;
+  border: 1px solid v.$slate-200;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: #fff;
+}
+.share-dialog__preview img {
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  display: block;
+}
+.share-dialog__preview-body {
+  padding: 0.6rem 0.75rem 0.7rem;
+  border-top: 1px solid v.$slate-200;
+}
+.share-dialog__preview-title {
+  margin: 0 0 0.2rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: v.$slate-900;
+}
+.share-dialog__preview-desc {
+  margin: 0 0 0.3rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: v.$slate-600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.share-dialog__preview-domain {
+  margin: 0;
+  font-size: 0.72rem;
+  text-transform: lowercase;
+  color: v.$slate-500;
+}
+.share-dialog__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.9rem;
+}
+.share-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.6);
+}
+.share-dialog {
+  width: min(100%, 30rem);
+  padding: 1.25rem;
+  border-radius: 0.9rem;
+  background: #fff;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+}
+.share-dialog__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: v.$slate-900;
+}
+.share-dialog__text {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: v.$slate-600;
+}
+.share-dialog__muted {
+  color: v.$slate-400;
+}
+.share-dialog__link {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid v.$slate-300;
+    border-radius: 0.5rem;
+    font-size: 0.8rem;
+    color: v.$slate-800;
+    background: v.$slate-50;
+  }
+}
+.share-dialog__error {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: #b91c1c;
+}
+.share-dialog__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* ---------- Public share page ---------- */
+.share-page {
+  min-height: 100vh;
+  background: #f6f7fb;
+  color: v.$slate-900;
+}
+.share-page__header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid v.$slate-200;
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+}
+.share-page__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  color: v.$slate-900;
+  text-decoration: none;
+}
+.share-page__nav-link {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid v.$slate-300;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1f3a8a;
+  cursor: pointer;
+  text-decoration: none;
+}
+.share-page__main {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+.share-page__center {
+  display: flex;
+  justify-content: center;
+  padding: 3rem 0;
+}
+.share-page__empty {
+  padding: 3rem 1rem;
+  text-align: center;
+
+  h1 { font-size: 1.25rem; margin-bottom: 0.5rem; }
+  p { color: v.$slate-600; }
+}
+.share-page__intro {
+  margin-bottom: 1rem;
+
+  h1 {
+    margin: 0.15rem 0 0.25rem;
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+    line-height: 1.25;
+  }
+}
+.share-page__eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #1f3a8a;
+}
+.share-page__meta {
+  margin: 0;
+  font-size: 0.9rem;
+  color: v.$slate-600;
+}
+.share-page__cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 0.9rem;
+  background: linear-gradient(135deg, #1f3a8a, #3b5bdb);
+  color: #fff;
+
+  h2 { margin: 0 0 0.2rem; font-size: 1rem; }
+  p { margin: 0; font-size: 0.85rem; opacity: 0.9; }
+}
+.share-page__cta--bottom {
+  margin-top: 1.5rem;
+}
+.share-page__cta-btn {
+  padding: 0.6rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f3a8a;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+}
+.share-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  margin-bottom: 0.75rem;
+  border-radius: 12px;
+  background: #e9ecf3;
+}
+.share-modules__tab {
+  flex: 1 1 auto;
+  min-width: 6rem;
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #3a4256;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &.is-active {
+    background: #fff;
+    color: #1f3a8a;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+}
+.share-module__title {
+  margin: 0.25rem 0 0.6rem;
+  font-size: 1rem;
+}
+.share-module__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-q {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid v.$slate-200;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+.share-q__top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+}
+.share-q__num {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #1f3a8a;
+}
+.share-q__marks {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: v.$slate-100;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: v.$slate-600;
+}
+.share-q__text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.share-q__topic {
+  margin: 0.3rem 0 0;
+  font-size: 0.75rem;
+  color: v.$slate-500;
+}
+.share-locked {
+  position: relative;
+  margin-top: 0.5rem;
+}
+.share-locked__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-locked__fake {
+  height: 3.5rem;
+  border: 1px solid v.$slate-200;
+  border-radius: 0.6rem;
+  background:
+    linear-gradient(90deg, rgba(226, 232, 240, 0.6) 0 70%, transparent 70%) 0.8rem 0.9rem / 60% 0.7rem no-repeat,
+    linear-gradient(90deg, rgba(226, 232, 240, 0.6) 0 40%, transparent 40%) 0.8rem 1.9rem / 80% 0.7rem no-repeat,
+    #fff;
+}
+.share-locked__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 0.6rem;
+  background: rgba(246, 247, 251, 0.72);
+  backdrop-filter: blur(3px);
+  text-align: center;
+
+  p {
+    margin: 0;
+    font-weight: 600;
+    color: v.$slate-700;
+  }
+}
+.share-locked__icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #1f3a8a;
+}
+
+@media (max-width: 640px) {
+  .share-page__cta-btn {
+    width: 100%;
+  }
+}
+
+.insights-page__detail-action-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}

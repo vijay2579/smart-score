@@ -32,9 +32,8 @@ export default function AuthLayout() {
 
           <footer className="auth-tile__foot">
             By continuing you agree to our{" "}
-            <LegalLinkButton doc="terms">Terms</LegalLinkButton>,{" "}
-            <LegalLinkButton doc="privacy">Privacy Policy</LegalLinkButton>, and{" "}
-            <LegalLinkButton doc="refund">Refund Policy</LegalLinkButton>.
+            <LegalLinkButton doc="terms">Terms</LegalLinkButton> and{" "}
+            <LegalLinkButton doc="privacy">Privacy Policy</LegalLinkButton>.
           </footer>
         </article>
       </div>

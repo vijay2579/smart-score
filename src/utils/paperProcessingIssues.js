@@ -26,6 +26,7 @@ export const PAPER_ISSUE_CODE_LABELS = {
   extraction_failed: "Extraction failed",
   page_extraction_blocked: "Some pages missing questions",
   question_numbers_missing: "Some questions missing",
+  low_quality_extraction: "Cheap-model wording",
   scheme_unresolved: "Scheme could not be confirmed",
   scheme_alias_unconfirmed: "First paper under this scheme",
   scheme_conflict: "Subject name doesn't match scheme",
@@ -33,6 +34,30 @@ export const PAPER_ISSUE_CODE_LABELS = {
   processing_pending: "Waiting to process",
   processing_in_progress: "Processing in progress",
 };
+
+export const PAPER_ISSUE_RESOLUTION_OPTIONS = [
+  { value: "open", label: "Needs action" },
+  { value: "resolved", label: "Reviewed" },
+];
+
+export const SEMESTER_FILTER_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  value: String(n),
+  label: `Sem ${n}`,
+}));
+
+// Semester of a paper, from the stored folder canonical name
+// (BE-COMMON-SEM1-1BCS101), the storage path (1th_SEM / 3rd_SEM) or the
+// semester Gemini read off the header.
+export function paperRowSemester(row) {
+  const sources = [row?.folderCanonicalName, row?.storagePath];
+  for (const text of sources) {
+    if (!text) continue;
+    const m = String(text).match(/-SEM(\d)-|\/(\d)(?:st|nd|rd|th)_SEM\//i);
+    if (m) return Number(m[1] ?? m[2]);
+  }
+  const meta = Number(row?.extractedMetadata?.semester);
+  return Number.isInteger(meta) && meta >= 1 && meta <= 8 ? meta : null;
+}
 
 export const PAPER_ISSUE_STAGE_FILTER_OPTIONS = [
   { value: "upload", label: PAPER_ISSUE_STAGE_LABELS.upload },
@@ -388,13 +413,21 @@ export function buildAdminPaperRows(paperRows, issueRows) {
   return rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export function paperProcessingRowMatchesFilters(row, { stages, outcomes } = {}) {
+export function paperProcessingRowMatchesFilters(row, { stages, outcomes, semesters, resolution } = {}) {
   const stageFilter = Array.isArray(stages) && stages.length > 0 ? stages : null;
   const outcomeFilter = Array.isArray(outcomes) && outcomes.length > 0 ? outcomes : null;
-  if (!stageFilter && !outcomeFilter) return true;
+  const semesterFilter = Array.isArray(semesters) && semesters.length > 0 ? new Set(semesters.map(String)) : null;
+  const resolutionFilter = Array.isArray(resolution) && resolution.length > 0 ? new Set(resolution) : null;
+  if (!stageFilter && !outcomeFilter && !semesterFilter && !resolutionFilter) return true;
   const stageOk = !stageFilter || stageFilter.includes(row.stage);
   const outcomeOk = !outcomeFilter || outcomeFilter.includes(row.outcome);
-  return stageOk && outcomeOk;
+  const semesterOk = !semesterFilter || semesterFilter.has(String(paperRowSemester(row)));
+  // "Needs action" = an open flagged/failed/rejected issue on the row;
+  // "Reviewed" = it had such an issue but an admin resolved it.
+  const needsAction = (row.actionableIssues ?? []).length > 0;
+  const reviewed = !needsAction && (row.history ?? []).some((event) => event.resolvedAt);
+  const resolutionOk = !resolutionFilter || (resolutionFilter.has("open") && needsAction) || (resolutionFilter.has("resolved") && reviewed);
+  return stageOk && outcomeOk && semesterOk && resolutionOk;
 }
 
 export function paperProcessingRowMatchesSubject(row, subjectIds, subjectCanonicalNames = null) {
@@ -415,4 +448,57 @@ export function paperProcessingRowMatchesDateRange(row, dateFrom, dateTo) {
   if (dateFrom && when < new Date(dateFrom).getTime()) return false;
   if (dateTo && when > new Date(dateTo).getTime()) return false;
   return true;
+}
+
+// ── Reprocess queue ─────────────────────────────────────────────
+// Papers that stopped before finishing (failed, or left pending/
+// processing with no progress for a while) and can be sent through
+// question extraction again from the admin "Reprocess queue" page.
+
+export const REPROCESS_REASON_OPTIONS = [
+  { value: "missing_questions", label: "Questions missing" },
+  { value: "low_quality", label: "Cheap-model wording" },
+  { value: "timeout", label: "Took too long" },
+  { value: "stuck", label: "Stopped midway" },
+  { value: "subject_missing", label: "Subject missing" },
+  { value: "failed", label: "Extraction failed" },
+];
+
+export const REPROCESS_REASON_LABELS = Object.fromEntries(
+  REPROCESS_REASON_OPTIONS.map((option) => [option.value, option.label]),
+);
+
+/** A paper counts as "not progressing" once it has sat pending/processing this long. */
+export const REPROCESS_STALE_MINUTES = 15;
+
+export function classifyReprocessReason({ processingStatus, processingError, totalQuestions, issueCodes } = {}) {
+  if (Array.isArray(issueCodes) && issueCodes.includes("low_quality_extraction")) return "low_quality";
+  const text = String(processingError ?? "").toLowerCase();
+  if (/wall[- ]?clock|timeout|timed out|idle_timeout|resource|stopped before finishing|took too long/.test(text)) {
+    return "timeout";
+  }
+  if (/no subject|not configured|canonical_name|seed this subject/.test(text)) return "subject_missing";
+  if (/requeued|staging requeue/.test(text)) return "stuck";
+  if (processingStatus === "pending" || processingStatus === "processing") return "stuck";
+  if (totalQuestions === 0 && /partial/.test(text)) return "failed";
+  // Completed paper flagged by the extractor (missing numbers/sub-parts or a blocked page).
+  if (processingStatus === "completed") return "missing_questions";
+  return "failed";
+}
+
+// ── Per-paper AI cost ───────────────────────────────────────────
+// aiCost comes from loadPaperCosts() in the admin endpoints: the summed
+// Gemini spend (USD) for every extraction run of this paper.
+export const USD_TO_INR = 88;
+export function formatPaperCost(aiCost) {
+  if (!aiCost || !aiCost.usd) return "—";
+  const usd = aiCost.usd < 0.01 ? aiCost.usd.toFixed(4) : aiCost.usd.toFixed(2);
+  const inr = (aiCost.usd * USD_TO_INR).toFixed(usd.endsWith("0000") || aiCost.usd < 0.01 ? 2 : 1);
+  return `$${usd} (₹${inr})`;
+}
+export function paperCostTitle(aiCost) {
+  if (!aiCost) return "No AI cost recorded yet for this paper";
+  const models = [...(aiCost.models ?? [])].join(", ") || "unknown model";
+  const runs = aiCost.runs > 1 ? ` across ${aiCost.runs} runs` : "";
+  return `${models}: ${aiCost.inputTokens.toLocaleString()} input / ${aiCost.outputTokens.toLocaleString()} output tokens (incl. thinking)${runs}`;
 }

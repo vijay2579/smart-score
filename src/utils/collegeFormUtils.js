@@ -27,3 +27,19 @@ export function filterByQuery(list, query, fields) {
     fields.some((field) => String(item[field] ?? "").toLowerCase().includes(q)),
   );
 }
+
+/** Splits a single "Name" field into first_name / last_name: the last
+ *  word becomes last_name, everything before it first_name. A one-word
+ *  name is all first_name (last_name empty). */
+export function splitFullName(raw) {
+  const parts = String(raw ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return { firstName: "", lastName: "" };
+  if (parts.length === 1) return { firstName: parts[0], lastName: "" };
+  return {
+    firstName: parts.slice(0, -1).join(" "),
+    lastName: parts[parts.length - 1],
+  };
+}

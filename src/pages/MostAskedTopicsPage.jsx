@@ -97,7 +97,7 @@ export default function MostAskedTopicsPage() {
   } = useQuestionFilterSelections();
   const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const [expansion, setExpansion] = useState({ subjectId: null, topicId: null });
-  const { data: topics = [], isFetching } = useGetMostAskedTopicsQuery(
+  const { data: topics = [], isFetching, isError: topicsError, refetch: refetchTopics } = useGetMostAskedTopicsQuery(
     { subjectId: subject?.id, schemeIds: selectedSchemeIds },
     { skip: !subject?.id },
   );
@@ -138,6 +138,8 @@ export default function MostAskedTopicsPage() {
     <QuestionListPageShell
       subject={subject}
       isLoading={isFetching}
+      isError={topicsError}
+      onRetry={refetchTopics}
       loadingLabel="Loading topics…"
       noSubjectMessage="Select a subject to see its highest-yield topics."
       emptyMessage={

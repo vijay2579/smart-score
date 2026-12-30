@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useGetSubjectSemesterOptionsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import SchemeChips from "./SchemeChips";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
 import "../../styles/core/SubjectPicker.scss";
@@ -17,11 +18,25 @@ function subjectLabel(subject) {
 function subjectDescription(subject) {
   const code = subject?.canonical_name?.trim();
   const name = subject?.full_name?.trim();
-  return code && name && code !== name ? code : "";
+  const schemes = (subject?.scheme_names ?? []).map(shortSchemeName).filter(Boolean).join(", ");
+  return [code && name && code !== name ? code : "", schemes].filter(Boolean).join(" · ");
+}
+
+// "2022 Scheme" → "2022", so students can tell two schemes' papers apart.
+export function shortSchemeName(name) {
+  const match = String(name ?? "").match(/(\d{4})/);
+  return match ? match[1] : String(name ?? "").replace(/\s*Scheme\s*$/i, "");
+}
+
+// Picking any semester shows both semesters of that academic year
+// (1&2, 3&4, 5&6, 7&8) — get_subject_options widens the list to the pair.
+function semesterYearLabel(value) {
+  const lo = Math.floor((Number(value) - 1) / 2) * 2 + 1;
+  return `Semester ${lo} & ${lo + 1}`;
 }
 
 function semesterOptionLabel(option) {
-  return `Semester ${option.value}`;
+  return semesterYearLabel(option.value);
 }
 
 function BookIcon(props) {
@@ -58,6 +73,8 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   const { profile } = useAuth();
   const { subject, setSubject, semester, setSemester } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
+  const [schemeFilter, setSchemeFilter] = useState("");
+  const [knownSchemes, setKnownSchemes] = useState([]);
   const [subjectFocusSignal, setSubjectFocusSignal] = useState(0);
 
   const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
@@ -65,10 +82,19 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     { skip: !profile?.branch_id },
   );
 
-  const semesterOptionObjects = useMemo(
-    () => semesterOptions.map((sem) => ({ value: sem })),
-    [semesterOptions],
-  );
+  // One option per academic year (1&2, 3&4, ...): the RPC returns every semester
+  // (1, 2, 3, ...) which would otherwise repeat the same year label twice.
+  const semesterOptionObjects = useMemo(() => {
+    const seen = new Set();
+    const options = [];
+    for (const sem of semesterOptions) {
+      const lo = Math.floor((Number(sem) - 1) / 2) * 2 + 1;
+      if (seen.has(lo)) continue;
+      seen.add(lo);
+      options.push({ value: lo });
+    }
+    return options;
+  }, [semesterOptions]);
 
   const fetchSemesterOptions = useCallback(
     async (search) => {
@@ -78,6 +104,13 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     },
     [semesterOptionObjects],
   );
+
+  // Scheme chips belong to the current academic year: reset them when the
+  // semester or branch changes so a scheme seen elsewhere can't linger.
+  useEffect(() => {
+    setSchemeFilter("");
+    setKnownSchemes([]);
+  }, [semester, profile?.branch_id, profile?.program_id]);
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
@@ -92,7 +125,12 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
           search,
         }).unwrap();
         setLoadError("");
-        return results;
+        setKnownSchemes((prev) => {
+          const names = new Set(prev);
+          for (const subject of results) for (const n of subject.scheme_names ?? []) names.add(n);
+          return [...names].sort((a, b) => shortSchemeName(a).localeCompare(shortSchemeName(b)));
+        });
+        return schemeFilter ? results.filter((subject) => (subject.scheme_names ?? []).includes(schemeFilter)) : results;
       } catch (err) {
         // Surface the real reason (e.g. a permission error) instead of
         // silently showing an empty list — that's indistinguishable
@@ -102,7 +140,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         return [];
       }
     },
-    [fetchSubjectOptions, profile, semester],
+    [fetchSubjectOptions, profile, semester, schemeFilter],
   );
 
   function handleSemesterChange(option) {
@@ -126,7 +164,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     onChange?.(nextSubject ?? null);
   }
 
-  const semesterDisplayValue = semester != null ? `Semester ${semester}` : "";
+  const semesterDisplayValue = semester != null ? semesterYearLabel(semester) : "";
   const semesterDisabled = !profile?.branch_id || semesterOptions.length === 0;
   const subjectDisabled = semester == null;
   const subjectPlaceholder = subjectDisabled ? "Pick a semester first" : "Search or pick a subject…";
@@ -183,6 +221,14 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
       ) : compact ? (
         <div className="subject-picker__compact">
           <SemesterField fieldClassName="global-filter-bar__semester-field" />
+          {semester != null && knownSchemes.length > 1 && (
+            <SchemeChips
+              className="mt-2"
+              value={schemeFilter}
+              onChange={(next) => { setSchemeFilter(next); if (subject) handleChange(null); }}
+              options={knownSchemes.map((name) => ({ value: name, label: shortSchemeName(name) }))}
+            />
+          )}
           <div className="subject-picker__subject-field">
             <SearchableSelect
               displayValue={subjectLabel(subject)}
@@ -204,6 +250,17 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             Semester
             <SemesterField fieldClassName="mt-1" />
           </label>
+          {semester != null && knownSchemes.length > 1 && (
+            <div className="mt-3">
+              <span className={`${FORM_LABEL} block`}>Scheme</span>
+              <SchemeChips
+                className="mt-1"
+                value={schemeFilter}
+                onChange={(next) => { setSchemeFilter(next); if (subject) handleChange(null); }}
+                options={knownSchemes.map((name) => ({ value: name, label: shortSchemeName(name) }))}
+              />
+            </div>
+          )}
           <label className={`${FORM_LABEL} mt-3 block`}>
             Subject
             <SearchableSelect
