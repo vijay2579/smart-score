@@ -19,6 +19,23 @@ import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 import { AI_SETTINGS_DEFAULTS, loadAiSettings, type AiSettings, type QuestionExtractionSettings } from "../_shared/ai-settings.ts";
 import { decideExtractionPlan, summarizeHistory, type ExtractionOutcome, type ExtractionPlan, type SubjectHistory } from "../_shared/ai-auto.ts";
+import {
+  NonRetryableProcessingError,
+  canonicalQuestionNumberKey as canonicalQuestionNumberKeyShared,
+  classifyProcessingError,
+  detectMarkGroupSumAnomalies,
+  ensureQuestionTopics,
+  extractMainQuestionNumber,
+  extractQuestionNumberParts,
+  findConflictingMarkGroups,
+  findMissingSubParts as findMissingSubPartsShared,
+  findMissingWholeNumbers as findMissingWholeNumbersShared,
+  isDeterministicDbError,
+  mergeQuestionsByNumber as mergeQuestionsByNumberShared,
+  normalizeMarks as normalizeMarksShared,
+  normalizeQuestionNumber as normalizeQuestionNumberShared,
+  type MarkGroupSumAnomaly,
+} from "../_shared/paper-processing-rules.ts";
 
 // ── Paper issue recording (self-contained for single-file deploy) ──
 type PaperIssueStage = "upload" | "extraction";
@@ -39,7 +56,9 @@ type PaperIssueCode =
   | "pdf_download_failed"
   | "extraction_failed"
   | "page_extraction_blocked"
-  | "question_numbers_missing";
+  | "question_numbers_missing"
+  | "marks_group_sum_anomaly"
+  | "topic_fallback_assigned";
 
 interface PaperIssueInput {
   questionPaperId?: string | null;
@@ -260,6 +279,68 @@ function buildLowQualityEscalationSkippedIssue(params: {
   };
 }
 
+function buildMarksGroupSumAnomalyIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  anomalies: MarkGroupSumAnomaly[];
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const summary = params.anomalies
+    .map((a) => `Q${a.mainNumber}=${a.sum} (expected ${a.expectedSum})`)
+    .join(", ");
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "marks_group_sum_anomaly",
+    title: "Question marks group total needs review",
+    message:
+      `Main question mark sum(s) differed from this paper's modal group total even after verification: ${summary}. ` +
+      "Please verify the printed marks column against the PDF.",
+    technicalDetail: summary,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
+function buildTopicFallbackIssue(params: {
+  questionPaperId: string;
+  storagePath: string;
+  fileName?: string | null;
+  questionNumbers: string[];
+  folderSubjectName?: string | null;
+  folderCanonicalName?: string | null;
+  year?: number | null;
+  session?: string | null;
+}): PaperIssueInput {
+  const list = params.questionNumbers.slice(0, 15).join(", ");
+  return {
+    questionPaperId: params.questionPaperId,
+    storagePath: params.storagePath,
+    fileName: params.fileName ?? fileNameFromPath(params.storagePath),
+    stage: "extraction",
+    outcome: "flagged",
+    issueCode: "topic_fallback_assigned",
+    title: "Fallback topic assigned to extracted question(s)",
+    message:
+      `Assigned fallback module/general topic to ${params.questionNumbers.length} question(s) (${list}) because extraction omitted topic_name. ` +
+      "Paper completed normally; review topic mapping if needed.",
+    technicalDetail: `fallback_topics:${list}`,
+    folderSubjectName: params.folderSubjectName ?? null,
+    folderCanonicalName: params.folderCanonicalName ?? null,
+    year: params.year ?? null,
+    session: params.session ?? null,
+  };
+}
+
 async function recordPaperIssue(supabase: any, issue: PaperIssueInput): Promise<void> {
   const { error } = await supabase.from("paper_processing_issue").insert({
     question_paper_id: issue.questionPaperId ?? null,
@@ -420,7 +501,12 @@ const MAX_ATTEMPTS = 2;
 // scans) are marked failed instead of hanging in "processing" forever, so
 // they show up on the admin Reprocess page with "Retry extraction".
 const MAX_PROCESSING_MS = 5 * 60_000;
-class PaperProcessingTimeout extends Error {}
+class PaperProcessingTimeout extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaperProcessingTimeout";
+  }
+}
 function withPaperDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -767,10 +853,10 @@ async function loadPriorQuestionEmbeddings(
 function logMissingOrAlternates(questions: any[]): void {
   const lettersByNumber = new Map<number, Set<string>>();
   for (const q of questions) {
-    const match = String(q.question_number ?? "").match(/^(\d+)([a-zA-Z]*)$/);
-    if (!match) continue;
-    const n = parseInt(match[1], 10);
-    const letter = match[2]?.toLowerCase() ?? "";
+    const parts = extractQuestionNumberParts(q.question_number, MAX_QUESTION_NUMBER);
+    if (!parts) continue;
+    const n = parts.main;
+    const letter = parts.subPart ?? "";
     if (!lettersByNumber.has(n)) lettersByNumber.set(n, new Set());
     if (letter) lettersByNumber.get(n)!.add(letter);
   }
@@ -829,7 +915,12 @@ function isRecord(value: unknown): value is Record<string, any> {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
-class PaperProcessingLimitError extends Error {}
+class PaperProcessingLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaperProcessingLimitError";
+  }
+}
 
 function asText(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -841,26 +932,15 @@ function limitedText(value: unknown, maxLength: number): string | null {
 
 /** undefined means invalid; null is the explicitly supported unscored value. */
 function normalizeMarks(raw: unknown): number | null | undefined {
-  if (raw === null) return null;
-  if (typeof raw !== "number" && !(typeof raw === "string" && raw.trim())) return undefined;
-  const marks = Number(raw);
-  return Number.isFinite(marks) && Number.isInteger(marks) && marks > 0 && marks <= MAX_QUESTION_MARKS
-    ? marks
-    : undefined;
+  return normalizeMarksShared(raw, MAX_QUESTION_MARKS);
 }
 
 function normalizeQuestionNumber(raw: unknown): string | null {
-  if (typeof raw === "number" && (!Number.isFinite(raw) || !Number.isInteger(raw))) return null;
-  const value = String(raw ?? "").trim();
-  const match = value.match(/^(?:Q(?:uestion)?[.\s:]*)?(\d{1,4})(?:\s*[.(\-]?\s*([a-z]{1,8})[).]?)?\.?$/i);
-  if (!match || !match[1]) return null;
-  const number = Number(match[1]);
-  return Number.isFinite(number) && number > 0 && number <= MAX_QUESTION_NUMBER ? value : null;
+  return normalizeQuestionNumberShared(raw, MAX_QUESTION_NUMBER);
 }
 
 function canonicalQuestionNumberKey(raw: unknown): string {
-  const normalized = normalizeQuestionNumber(raw);
-  return normalized?.toLowerCase().replace(/^q(?:uestion)?[.\s:]*/, "").replace(/[\s.()\-]/g, "") ?? "";
+  return canonicalQuestionNumberKeyShared(raw, MAX_QUESTION_NUMBER);
 }
 
 function normalizeTopicUnitNumber(raw: unknown): number | null {
@@ -939,7 +1019,7 @@ function normalizeQuestionTables(raw: unknown): QuestionContent["tables"] {
 }
 
 function normalizeQuestionNumberKey(raw: unknown): string {
-  return String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  return canonicalQuestionNumberKey(raw);
 }
 
 function parseGeminiJsonObject<T = Record<string, unknown>>(text: string): T {
@@ -2009,33 +2089,7 @@ function mergeQuestionEntries(existing: any, incoming: any): any {
 }
 
 function mergeQuestionsByNumber(allQuestions: any[]): any[] {
-  const byNumber = new Map<string, any>();
-
-  for (const q of allQuestions) {
-    const key = String(q.question_number ?? "").trim().toLowerCase();
-    if (!key) {
-      byNumber.set(`__anon_${byNumber.size}`, q);
-      continue;
-    }
-
-    const existing = byNumber.get(key);
-    if (!existing) {
-      byNumber.set(key, q);
-      continue;
-    }
-
-    if (normalizeMarks(existing.marks) !== normalizeMarks(q.marks)) {
-      // A reused number with a different mark allocation is not a
-      // harmless page-continuation duplicate. Preserve both entries.
-      log(`WARNING: question ${q.question_number} repeated with different marks (${existing.marks} vs ${q.marks}); keeping both entries`);
-      byNumber.set(`${key}__duplicate_${byNumber.size}`, q);
-      continue;
-    }
-    log(`WARNING: duplicate question number ${q.question_number}; merging page fragments using the richer entry (manual coverage check recommended)`);
-    byNumber.set(key, mergeQuestionEntries(existing, q));
-  }
-
-  return Array.from(byNumber.values());
+  return mergeQuestionsByNumberShared(allQuestions, mergeQuestionEntries, log);
 }
 
 // VTU papers number questions consecutively 1..N (each usually split
@@ -2074,10 +2128,17 @@ Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually
     .filter((n) => Number.isFinite(n) && n > 0 && n <= 30);
 }
 
-const SIMPLE_PAGE_EXTRACTION_PROMPT = (pageNumber: number, totalPages: number, numbers: number[]) => `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper (may include handwriting, low-quality scans and circuit figures).
+const SIMPLE_PAGE_EXTRACTION_PROMPT = (
+  pageNumber: number,
+  totalPages: number,
+  numbers: number[],
+  topicContext: string = "",
+) => `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper (may include handwriting, low-quality scans and circuit figures).
 Extract EVERY question printed on this page, including all a/b/c sub-parts, in reading order. The page contains question number(s) ${numbers.join(", ")} — they MUST all be included.
-Return JSON only: {"questions":[{"question_number":"Q5a","stem":"...","marks":null,"context":null,"instruction":null,"sub_parts":[],"visuals":[]}]}.
-- "question_number" = printed main number + sub-part letter, e.g. "Q.5 a.".
+${topicContext ? `${topicContext}\n` : ""}Return JSON only: {"questions":[{"question_number":"5a","stem":"...","marks":6,"topic_name":"exact matching topic name or concise new topic name","context":null,"instruction":null,"sub_parts":[],"visuals":[]}]}.
+- "question_number" = canonical main number + lowercase sub-part letter WITHOUT "Q." prefix or spaces, e.g. "5a", "5b", "10c".
+- "marks" = exact integer marks printed in the right margin for that question (e.g. 4, 5, 6, 7, 8, 10, 20); use null ONLY if no marks are printed anywhere for it.
+- "topic_name" = required non-empty topic name (reuse an exact name from the known topics list above whenever it fits).
 - Put the full question text in "stem" (keep normal English words separated by single spaces even when printed in italics/math; e.g. "at t = 0 after the network has attained a steady state").
 - Do not skip questions that have circuit figures.`;
 
@@ -2203,50 +2264,11 @@ function assessExtractionQuality(extraction: {
 // Sub-part holes the cheap model can leave, e.g. 4a present but 4b/4c gone,
 // or 4a/4b/4c next to an OR-alternate 5a/5c. Returns labels like "4b", "5b".
 function findMissingSubParts(questions: any[]): string[] {
-  const lettersByMain = new Map<number, Set<string>>();
-  for (const q of questions) {
-    const m = String(q?.question_number ?? "").trim().match(/^(\d+)\s*\.?\s*([a-z])\b/i);
-    if (!m) continue;
-    const main = parseInt(m[1], 10);
-    const set = lettersByMain.get(main) ?? new Set<string>();
-    set.add(m[2].toLowerCase());
-    lettersByMain.set(main, set);
-  }
-  const missing: string[] = [];
-  const mains = Array.from(lettersByMain.keys()).sort((a, b) => a - b);
-  for (const main of mains) {
-    const letters = Array.from(lettersByMain.get(main)!).sort();
-    // 1) letters must run a, b, c… without holes
-    const maxCode = letters[letters.length - 1].charCodeAt(0);
-    for (let code = 97; code <= maxCode; code++) {
-      const l = String.fromCharCode(code);
-      if (!letters.includes(l)) missing.push(`${main}${l}`);
-    }
-    // 2) odd/even OR-alternate pairs should list the same letters
-    const other = lettersByMain.get(main + 1);
-    if (main % 2 === 1 && other) {
-      const otherLetters = Array.from(other);
-      for (const l of letters) if (!otherLetters.includes(l)) missing.push(`${main + 1}${l}`);
-      for (const l of otherLetters) if (!letters.includes(l)) missing.push(`${main}${l}`);
-    }
-  }
-  return Array.from(new Set(missing));
+  return findMissingSubPartsShared(questions);
 }
 
 function findMissingWholeNumbers(questions: any[]): number[] {
-  const present = new Set<number>();
-  for (const q of questions) {
-    const match = String(q.question_number ?? "").trim().match(/^(\d+)/);
-    if (match) present.add(parseInt(match[1], 10));
-  }
-  if (present.size === 0) return [];
-
-  const maxN = Math.max(...present);
-  const missing: number[] = [];
-  for (let n = 1; n <= maxN; n++) {
-    if (!present.has(n)) missing.push(n);
-  }
-  return missing;
+  return findMissingWholeNumbersShared(questions);
 }
 
 async function extractQuestionsFromPdfPages(
@@ -2459,8 +2481,8 @@ async function extractQuestionsFromPdfPages(
           // Only accept genuinely-new numbers — don't let the recovery
           // pass overwrite first-pass entries with re-extractions.
           .filter((question) => {
-            const match = String(question.question_number ?? "").trim().match(/^(\d+)/);
-            return match && missingNumbers.includes(parseInt(match[1], 10));
+            const main = extractMainQuestionNumber(question.question_number, MAX_QUESTION_NUMBER);
+            return main !== null && missingNumbers.includes(main);
           });
 
         if (recovered.length > 0) {
@@ -2499,8 +2521,8 @@ async function extractQuestionsFromPdfPages(
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
         if (Number(q._source_page) !== pageNumber) continue;
-        const m = String(q.question_number ?? "").match(/^(\d+)/);
-        if (m) capturedOnPage.add(parseInt(m[1], 10));
+        const main = extractMainQuestionNumber(q.question_number, MAX_QUESTION_NUMBER);
+        if (main !== null) capturedOnPage.add(main);
       }
       const missingOnPage = Array.from(new Set(inventory)).filter((n) => !capturedOnPage.has(n));
       if (missingOnPage.length === 0) continue;
@@ -2508,15 +2530,15 @@ async function extractQuestionsFromPdfPages(
 
       const { result } = await generateWithModelFallback(usage, genAI, [
         { inlineData: { data: pageBase64, mimeType: "application/pdf" } },
-        { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage) },
+        { text: SIMPLE_PAGE_EXTRACTION_PROMPT(pageNumber, pageBase64List.length, missingOnPage, promptParams.topicContext) },
       ], { maxOutputTokens: 16384, temperature: 0.2 }, strong);
 
       const rawText = readModelResponse(result);
       const recovered = parseGeminiQuestionsResponse(rawText)
         .map((q: any) => ({ ...q, _source_page: pageNumber }))
         .filter((q: any) => {
-          const m = String(q.question_number ?? "").match(/^(\d+)/);
-          return m && missingOnPage.includes(parseInt(m[1], 10));
+          const main = extractMainQuestionNumber(q.question_number, MAX_QUESTION_NUMBER);
+          return main !== null && missingOnPage.includes(main);
         });
       if (recovered.length > 0) {
         const known = new Set(mergedQuestions.map((q) => normalizeQuestionNumberKey(String(q.question_number ?? ""))));
@@ -2546,6 +2568,170 @@ async function extractQuestionsFromPdfPages(
     totalPages: pageBase64List.length,
     missingQuestionNumbers: missingNumbers,
   };
+}
+
+// Finding 2: Before refusing persistence on conflicting duplicate marks,
+// run one focused single-page verification with the stronger fallback model.
+async function reconcileConflictingMarks(
+  usage: UsageCollector,
+  genAI: GoogleGenerativeAI,
+  pdfBytes: Uint8Array,
+  questions: any[],
+  models: ExtractionModels,
+): Promise<any[]> {
+  const conflicts = findConflictingMarkGroups(questions);
+  if (conflicts.length === 0) return questions;
+
+  const dropIndices = new Set<number>();
+  const replacements = new Map<number, any>();
+
+  for (const group of conflicts) {
+    const candidatePages = group.pages.length > 0 ? group.pages.slice(0, 2) : [1];
+    let resolvedMark: number | null = null;
+
+    for (const pageNum of candidatePages) {
+      try {
+        const pages = await splitPdfIntoPageBase64(pdfBytes, pageNum - 1);
+        const pageBase64 = pages[pageNum - 1];
+        if (!pageBase64) continue;
+        const prompt =
+          `Look carefully at question ${group.key} on this scanned exam paper page (page ${pageNum}).\n` +
+          `Earlier passes disagreed on its printed marks: ${group.distinctMarks.join(" vs ")}.\n` +
+          `Read the EXACT integer marks printed in the marks column for question ${group.key}.\n` +
+          `Return JSON only: {"found": true, "marks": <integer>} or {"found": false, "marks": null} if question ${group.key} is not on this page.`;
+        const result = await generateWithRetry(
+          usage,
+          genAI,
+          models.fallback,
+          [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
+          2,
+          { temperature: 0.0, maxOutputTokens: 256 },
+          models.thinking,
+        );
+        const parsed = parseGeminiJsonObject<{ found?: unknown; marks?: unknown }>(readModelResponse(result));
+        if (parsed.found === false) continue;
+        const m = normalizeMarks(parsed.marks);
+        if (typeof m === "number") {
+          resolvedMark = m;
+          break;
+        }
+      } catch (err) {
+        log(`WARNING: marks conflict verification failed for ${group.key} on page ${pageNum}: ${(err as Error).message}`);
+      }
+    }
+
+    if (resolvedMark === null) {
+      throw new NonRetryableProcessingError(
+        "marks_conflict",
+        `Conflicting marks for repeated question ${group.key} (${group.distinctMarks.join(" vs ")}; pages ${group.pages.join(",") || "unknown"}); refusing ambiguous persistence`,
+        422,
+      );
+    }
+
+    let merged = group.entries[0];
+    for (let idx = 1; idx < group.entries.length; idx++) {
+      merged = mergeQuestionEntries(merged, group.entries[idx]);
+    }
+    merged = {
+      ...merged,
+      question_number: group.key,
+      marks: resolvedMark,
+    };
+    replacements.set(group.indices[0], merged);
+    for (let idx = 1; idx < group.indices.length; idx++) {
+      dropIndices.add(group.indices[idx]);
+    }
+    log(`Marks conflict resolved for ${group.key} (${group.distinctMarks.join(" vs ")} -> verified ${resolvedMark} marks)`);
+  }
+
+  const reconciled: any[] = [];
+  questions.forEach((q, idx) => {
+    if (dropIndices.has(idx)) return;
+    reconciled.push(replacements.has(idx) ? replacements.get(idx) : q);
+  });
+  return reconciled;
+}
+
+// Finding 4: Detect VTU main-question groups whose sub-part marks sum deviates
+// from the paper's modal group total (e.g. Q10 summing to 22 vs modal 20) and
+// re-read the marks column on just that page with the stronger fallback model.
+async function verifyAnomalousMarkGroupSums(
+  usage: UsageCollector,
+  genAI: GoogleGenerativeAI,
+  pdfBytes: Uint8Array,
+  questions: any[],
+  models: ExtractionModels,
+): Promise<MarkGroupSumAnomaly[]> {
+  const initial = detectMarkGroupSumAnomalies(questions);
+  if (initial.anomalies.length === 0) return [];
+
+  log(
+    `WARNING: detected ${initial.anomalies.length} main question mark-sum anomaly(ies) vs modal ${initial.expectedSum} marks: ` +
+    initial.anomalies.map((a) => `Q${a.mainNumber}=${a.sum}`).join(", "),
+  );
+
+  // Bound verification calls to at most 3 anomalous groups per paper.
+  for (const anomaly of initial.anomalies.slice(0, 3)) {
+    const pageNum = anomaly.pages[0];
+    if (!pageNum) continue;
+    try {
+      const pages = await splitPdfIntoPageBase64(pdfBytes, pageNum - 1);
+      const pageBase64 = pages[pageNum - 1];
+      if (!pageBase64) continue;
+
+      const listing = anomaly.questions.map((item) => `${item.questionNumber}: ${item.marks}`).join(", ");
+      const prompt =
+        `Look carefully at main question Q${anomaly.mainNumber} on page ${pageNum} of this scanned exam paper.\n` +
+        `Our first pass read its sub-part marks as: ${listing} (sum = ${anomaly.sum}), whereas most other main questions on this paper sum to ${anomaly.expectedSum}.\n` +
+        `Re-read ONLY the exact printed integer marks in the right-hand marks column for each sub-part of Q${anomaly.mainNumber} (${anomaly.questions.map((q) => q.questionNumber).join(", ")}).\n` +
+        `Do not invent numbers — report only what is actually printed on the scan.\n` +
+        `Return JSON only: {"marks": {${anomaly.questions.map((q) => `"${q.questionNumber}": <integer>`).join(", ")}}}.`;
+
+      const result = await generateWithRetry(
+        usage,
+        genAI,
+        models.fallback,
+        [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
+        2,
+        { temperature: 0.0, maxOutputTokens: 512 },
+        models.thinking,
+      );
+      const parsed = parseGeminiJsonObject<{ marks?: Record<string, unknown> }>(readModelResponse(result));
+      if (!isRecord(parsed.marks)) continue;
+
+      const verified = new Map<number, number>();
+      let verifiedSum = 0;
+      let allValid = true;
+      for (const item of anomaly.questions) {
+        const rawVal = parsed.marks[item.questionNumber] ?? parsed.marks[`Q${item.questionNumber}`] ?? parsed.marks[`Q.${item.questionNumber}`];
+        const m = normalizeMarks(rawVal);
+        if (typeof m !== "number") {
+          allValid = false;
+          break;
+        }
+        verified.set(item.index, m);
+        verifiedSum += m;
+      }
+
+      if (allValid && verifiedSum === anomaly.expectedSum) {
+        const changes: string[] = [];
+        for (const item of anomaly.questions) {
+          const newMark = verified.get(item.index)!;
+          if (newMark !== item.marks) {
+            changes.push(`${item.questionNumber} ${item.marks}->${newMark}`);
+            questions[item.index].marks = newMark;
+          }
+        }
+        if (changes.length > 0) {
+          log(`Marks verification corrected Q${anomaly.mainNumber} (sum ${anomaly.sum}->${verifiedSum}): ${changes.join(", ")}`);
+        }
+      }
+    } catch (err) {
+      log(`WARNING: mark-sum verification failed for Q${anomaly.mainNumber} (non-fatal): ${(err as Error).message}`);
+    }
+  }
+
+  return detectMarkGroupSumAnomalies(questions).anomalies;
 }
 
 function paperIssueContextFromRow(paper: any, callerStoragePath?: string) {
@@ -2655,9 +2841,18 @@ async function processQuestionPaper(
 
   const claimed = claimResult === true || claimResult?.success === true;
   if (!claimed) {
+    const { data: existingStatus } = await supabase
+      .from("question_paper")
+      .select("processing_status")
+      .eq("id", paper_id)
+      .maybeSingle();
+    if (existingStatus?.processing_status === "completed") {
+      log(`IDEMPOTENT: paper_id=${paper_id} is already completed; returning 200.`);
+      return jsonResponse({ success: true, already_completed: true, paper_id }, 200);
+    }
     const msg = `paper_id=${paper_id} could not be claimed — it's likely already processing or completed. Skipping to avoid duplicate processing.`;
     log(`SKIPPED: ${msg}`);
-    return jsonResponse({ success: false, skipped: true, error: msg }, 409);
+    return jsonResponse({ success: false, retryable: false, skipped: true, error: msg }, 409);
   }
 
   const processingStartedAt = Date.now();
@@ -2687,7 +2882,7 @@ async function processQuestionPaper(
     .eq("id", paper_id)
     .single();
 
-  if (pErr || !paper) throw new Error(`Paper not found: ${pErr?.message}`);
+  if (pErr || !paper) throw new NonRetryableProcessingError("paper_not_found", `Paper not found: ${pErr?.message}`, 404);
 
   const alias = paper.subject_alias as any;
   const subject = alias.subject as any;
@@ -2711,12 +2906,12 @@ async function processQuestionPaper(
 
   if (dlErr || !fileData) throw new Error(`Download failed: ${dlErr?.message}`);
 
-  if (!fileData.size) throw new Error("Downloaded PDF is empty");
-  if (fileData.size > MAX_PDF_BYTES) throw new Error("PDF exceeds the 50 MB size limit");
+  if (!fileData.size) throw new NonRetryableProcessingError("invalid_pdf", "Downloaded PDF is empty", 422);
+  if (fileData.size > MAX_PDF_BYTES) throw new NonRetryableProcessingError("invalid_pdf", "PDF exceeds the 50 MB size limit", 422);
   const mimeType = (fileData.type ?? "").trim().toLowerCase();
-  if (!mimeType) throw new Error("Downloaded PDF MIME type is missing");
+  if (!mimeType) throw new NonRetryableProcessingError("invalid_pdf", "Downloaded PDF MIME type is missing", 422);
   if (!["application/pdf", "application/x-pdf", "application/octet-stream"].includes(mimeType)) {
-    throw new Error("Downloaded file MIME type is not a supported PDF type");
+    throw new NonRetryableProcessingError("invalid_pdf", "Downloaded file MIME type is not a supported PDF type", 422);
   }
   const pdfBytes = new Uint8Array(await fileData.arrayBuffer());
   if (!pdfBytes.length) throw new Error("Downloaded PDF is empty");
@@ -2854,7 +3049,8 @@ async function processQuestionPaper(
   } else if (qcfg.cheapFirstEnabled) {
     log(`Cheap-first skipped for text-heavy subject — using ${models.primary}`);
   }
-  const { questions, failedPages, totalPages, missingQuestionNumbers } = extraction;
+  const { failedPages, totalPages, missingQuestionNumbers } = extraction;
+  let questions = extraction.questions;
   const modelUsed = `${extraction.modelUsed}${escalated ? "+escalated" : ""}${escalationSkippedReason ? "+low-quality" : ""}`;
 
   log(`Extraction served by model: ${modelUsed}`);
@@ -2862,15 +3058,30 @@ async function processQuestionPaper(
   if (failedPages.length > 0) {
     log(`WARNING: ${failedPages.length} page(s) could not be extracted and were skipped — paper will still complete with the remaining questions.`);
   }
+
+  // Reconcile any duplicate-question marks conflicts via targeted single-page
+  // verification before failing as a non-retryable conflict (Finding 2).
+  questions = await reconcileConflictingMarks(usage, genAI, pdfBytes, questions, models);
+
+  // Verify any main-question mark-sum anomalies against the paper's modal
+  // group total (e.g. 22 vs 20 on standard VTU papers; Finding 4).
+  const unresolvedMarkSumAnomalies = await verifyAnomalousMarkGroupSums(usage, genAI, pdfBytes, questions, models);
+
   logMissingOrAlternates(questions);
 
   const marksByQuestionNumber = new Map<string, number | null>();
   for (const question of questions) {
     const key = canonicalQuestionNumberKey(question.question_number);
     const marks = normalizeMarks(question.marks);
-    if (marks === undefined) throw new Error("A question has invalid marks");
+    if (marks === undefined) {
+      throw new NonRetryableProcessingError("invalid_marks", `Question ${question.question_number ?? "?"} has invalid marks`, 422);
+    }
     if (marksByQuestionNumber.has(key) && marksByQuestionNumber.get(key) !== marks) {
-      throw new Error(`Conflicting marks for repeated question ${question.question_number}; refusing ambiguous persistence`);
+      throw new NonRetryableProcessingError(
+        "marks_conflict",
+        `Conflicting marks for repeated question ${question.question_number}; refusing ambiguous persistence`,
+        422,
+      );
     }
     marksByQuestionNumber.set(key, marks);
   }
@@ -2942,11 +3153,33 @@ async function processQuestionPaper(
   });
 
   // ── STEP 7: Build payload for RPC ─────────────────────────
+  // Finding 3: Guarantee every question carries a non-empty topic_name before
+  // calling process_question_paper so DB NOT NULL on question.topic_id never trips.
+  const topicRepair = ensureQuestionTopics(questions, topics);
+  if (topicRepair.inherited.length > 0) {
+    log(`Inherited sibling topic_name for ${topicRepair.inherited.length} question(s): ${topicRepair.inherited.join(", ")}`);
+  }
+  if (topicRepair.fallback.length > 0) {
+    log(`WARNING: assigned fallback topic_name for ${topicRepair.fallback.length} question(s): ${topicRepair.fallback.join(", ")}`);
+  }
+
   const enrichedQuestions = questions.map((q: any, i: number) => {
     const marks = normalizeMarks(q.marks);
     const questionNumber = normalizeQuestionNumber(q.question_number);
+    const topicName = typeof q.topic_name === "string" ? q.topic_name.trim() : "";
     if (marks === undefined || !questionNumber || !flattenedTexts[i]?.trim()) {
-      throw new Error("Refusing to persist a question with invalid text, marks or number");
+      throw new NonRetryableProcessingError(
+        "invalid_question_payload",
+        "Refusing to persist a question with invalid text, marks or number",
+        422,
+      );
+    }
+    if (!topicName) {
+      throw new NonRetryableProcessingError(
+        "missing_topic",
+        `Refusing to persist question ${questionNumber} with missing topic_name`,
+        422,
+      );
     }
     return {
       question_text: flattenedTexts[i],
@@ -2954,7 +3187,7 @@ async function processQuestionPaper(
       marks,
       question_type: q.question_type ?? null,
       topic_id: null,
-      topic_name: q.topic_name ?? null,
+      topic_name: topicName,
       topic_unit_number: normalizeTopicUnitNumber(q.topic_unit_number),
       concept: q.concept ?? null,
       keywords: q.keywords ?? [],
@@ -2981,7 +3214,11 @@ async function processQuestionPaper(
   );
 
   if (rpcErr) {
-    throw new Error(`RPC failed (fully rolled back, no partial data written): ${rpcErr.message}`);
+    const errMsg = `RPC failed (fully rolled back, no partial data written): ${rpcErr.message}`;
+    if (isDeterministicDbError(rpcErr)) {
+      throw new NonRetryableProcessingError("db_validation_error", errMsg, 422);
+    }
+    throw new Error(errMsg);
   }
 
   log(`Done — ${JSON.stringify(rpcResult)}`);
@@ -3040,6 +3277,38 @@ async function processQuestionPaper(
         cheapModel: plan.cheapModel,
         escalateModel: plan.escalateModel,
         extractedCount: questions.length,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
+  if (unresolvedMarkSumAnomalies.length > 0) {
+    await recordPaperIssue(
+      supabase,
+      buildMarksGroupSumAnomalyIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        anomalies: unresolvedMarkSumAnomalies,
+        folderSubjectName: issueContext.folderSubjectName,
+        folderCanonicalName: issueContext.folderCanonicalName,
+        year: issueContext.year,
+        session: issueContext.session,
+      }),
+    );
+  }
+
+  if (topicRepair.fallback.length > 0) {
+    await recordPaperIssue(
+      supabase,
+      buildTopicFallbackIssue({
+        questionPaperId: paper_id,
+        storagePath: issueContext.storagePath,
+        fileName: issueContext.fileName,
+        questionNumbers: topicRepair.fallback,
         folderSubjectName: issueContext.folderSubjectName,
         folderCanonicalName: issueContext.folderCanonicalName,
         year: issueContext.year,
@@ -3125,7 +3394,9 @@ Deno.serve(async (req) => {
   }
 
   try {
+  let attemptsRun = 0;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    attemptsRun = attempt;
     try {
       if (attempt > 1) {
         log(`Retrying paper_id=${paper_id} (attempt ${attempt}/${MAX_ATTEMPTS}) after ${PAPER_GAP_MS}ms gap…`);
@@ -3141,11 +3412,11 @@ Deno.serve(async (req) => {
     } catch (err) {
       lastError = err as Error;
       const msg = lastError.message;
-      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${msg}`);
+      const classification = classifyProcessingError(lastError);
+      const isTerminal = classification.nonRetryable || attempt >= MAX_ATTEMPTS;
+      log(`Attempt ${attempt}/${MAX_ATTEMPTS} failed (${classification.code}, retryable=${!classification.nonRetryable}): ${msg}`);
 
-      // Mark failed so claim_question_paper_for_processing can
-      // reclaim on the next attempt (it only accepts pending/failed).
-      if (paper_id) {
+      if (paper_id && isTerminal) {
         try {
           const { data: paperRow } = await supabase
             .from("question_paper")
@@ -3163,20 +3434,41 @@ Deno.serve(async (req) => {
         } catch (markErr) {
           log(`WARNING: failed to mark paper_id=${paper_id} as failed: ${(markErr as Error).message}`);
         }
+      } else if (paper_id) {
+        // Intermediate retryable failure: release processing lock back to
+        // "failed" so claim_question_paper_for_processing can reclaim on the
+        // next attempt, WITHOUT recording a duplicate paper_processing_issue.
+        try {
+          await supabase
+            .from("question_paper")
+            .update({
+              processing_status: "failed",
+              processing_error: safeDiagnostic(msg),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", paper_id)
+            .eq("processing_status", "processing");
+        } catch (resetErr) {
+          log(`WARNING: failed to reset paper_id=${paper_id} before retry: ${(resetErr as Error).message}`);
+        }
       }
 
-      // A timeout won't get faster on retry — fail straight away.
-      if (attempt >= MAX_ATTEMPTS || lastError instanceof PaperProcessingTimeout) break;
+      if (isTerminal) break;
     }
   }
 
   const msg = lastError?.message ?? "Unknown error";
-  log(`FATAL after ${MAX_ATTEMPTS} attempts: ${msg}`);
+  const finalClass = classifyProcessingError(lastError);
+  log(`FATAL after ${attemptsRun} attempt(s) [${finalClass.code}, http=${finalClass.httpStatus}]: ${msg}`);
   return jsonResponse({
     success: false,
-    error: "Question paper processing failed after retries. Please retry or contact support.",
-    attempts: MAX_ATTEMPTS,
-  }, 500);
+    retryable: !finalClass.nonRetryable,
+    error_code: finalClass.code,
+    error: finalClass.nonRetryable
+      ? safeDiagnostic(msg)
+      : "Question paper processing failed after retries. Please retry or contact support.",
+    attempts: attemptsRun,
+  }, finalClass.httpStatus);
   } finally {
     try {
       await supabase.rpc("release_paper_parse_slot", { p_slot: slot, p_paper_id: paper_id });

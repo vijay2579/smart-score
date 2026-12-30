@@ -507,3 +507,77 @@ test("appearance and paper-question reads preserve unknown similarity without ch
     assert.equal(result.json.meta.returned, samples.length, action);
   }
 });
+
+test("sanitizeAcademicContent and public paper reads preserve same-origin question-images and strip untrusted URLs", async () => {
+  const stagingUrl = "https://oxzejyvnegziudlolxow.supabase.co";
+  const validImageUrl = `${stagingUrl}/storage/v1/object/public/question-images/${paperId}/2b-diagram-0.png?v=df3f324d13`;
+  const rawContent = {
+    context: "For the figure shown below calculate the current in 2Ω resistor",
+    images: [
+      {
+        url: validImageUrl,
+        alt: "Circuit diagram with resistors and voltage sources",
+        type: "diagram",
+        hash: "df3f324d13b547484d992db8ca58d02a514939a941df1ad1c41daf459ad42585",
+        phash: "6ada9e1625ad0a4a",
+      },
+      { url: "https://evil.example.com/diagram.png", alt: "External", type: "diagram" },
+      { url: "javascript:alert(1)", alt: "XSS", type: "diagram" },
+      { url: `${stagingUrl}/storage/v1/object/public/question-papers/secret.pdf`, alt: "Wrong bucket", type: "diagram" },
+      { url: `${stagingUrl}/storage/v1/object/public/question-images/../question-papers/secret.pdf`, alt: "Traversal", type: "diagram" },
+    ],
+    visuals: [{ page: 1, box_2d: [0, 0, 100, 100], type: "diagram" }],
+    solution: "private",
+  };
+
+  // Fail closed when supabaseUrl is omitted
+  assert.deepEqual(sanitizeAcademicContent(rawContent), {
+    context: "For the figure shown below calculate the current in 2Ω resistor",
+  });
+
+  // Preserve only sanitized same-origin question-images entries when supabaseUrl is provided
+  assert.deepEqual(sanitizeAcademicContent(rawContent, stagingUrl), {
+    context: "For the figure shown below calculate the current in 2Ω resistor",
+    images: [
+      {
+        url: validImageUrl,
+        alt: "Circuit diagram with resistors and voltage sources",
+        type: "diagram",
+      },
+    ],
+  });
+
+  // End-to-end anonymous public paperQuestions, questions, and appearances reads include the diagram URL
+  const db = fixture({ paymentsEnabled: false });
+  db.tables.question[0].content = rawContent;
+  db.tables.question[0].topic = db.tables.topic[0];
+  db.tables.question_appearance[0].question_id = questionId;
+  db.tables.question_appearance[0].content = rawContent;
+  db.tables.question_appearance[0].question = db.tables.question[0];
+  db.tables.question_appearance[0].question_paper = db.tables.question_paper[0];
+
+  const paperResult = await call(db, { action: "paperQuestions", paperId });
+  assert.equal(paperResult.response.status, 200);
+  assert.deepEqual(paperResult.json.data[0].content.images, [
+    { url: validImageUrl, alt: "Circuit diagram with resistors and voltage sources", type: "diagram" },
+  ]);
+  assert.deepEqual(paperResult.json.data[0].question.content.images, [
+    { url: validImageUrl, alt: "Circuit diagram with resistors and voltage sources", type: "diagram" },
+  ]);
+  assert.equal(paperResult.json.data[0].content.images[0].hash, undefined);
+  assert.equal(paperResult.json.data[0].content.visuals, undefined);
+
+  const questionsResult = await call(db, { action: "questions", subjectId, pageKey: "mostAppeared", schemeIds: [] });
+  assert.equal(questionsResult.response.status, 200);
+  const diagramQuestion = questionsResult.json.data.find((q) => q.id === questionId);
+  assert.ok(diagramQuestion);
+  assert.deepEqual(diagramQuestion.content.images, [
+    { url: validImageUrl, alt: "Circuit diagram with resistors and voltage sources", type: "diagram" },
+  ]);
+
+  const appearancesResult = await call(db, { action: "appearances", questionId, pageKey: "mostAppeared", schemeIds: [] });
+  assert.equal(appearancesResult.response.status, 200);
+  assert.deepEqual(appearancesResult.json.data[0].content.images, [
+    { url: validImageUrl, alt: "Circuit diagram with resistors and voltage sources", type: "diagram" },
+  ]);
+});

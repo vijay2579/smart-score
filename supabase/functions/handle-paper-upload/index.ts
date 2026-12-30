@@ -59,6 +59,7 @@ import { createClient } from "npm:@supabase/supabase-js";
 import { PDFDocument } from "npm:pdf-lib";
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 import { resolveHeaderModels } from "../_shared/ai-auto.ts";
+import { shouldRetryParseTriggerResponse } from "../_shared/paper-processing-rules.ts";
 
 // Structured log line for Supabase function logs.
 function log(msg: unknown) {
@@ -2497,8 +2498,10 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     // parse-question-paper serialises work through a 2-slot queue and
     // answers 503 while busy, so retry a few times here.
     let triggerFailure = "";
+    let parseHandledFailure = false;
     const triggerParse = async (): Promise<void> => {
-      for (let attempt = 1; attempt <= 8; attempt++) {
+      const maxTriggerAttempts = 4;
+      for (let attempt = 1; attempt <= maxTriggerAttempts; attempt++) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), PARSE_TRIGGER_TIMEOUT_MS);
         try {
@@ -2512,20 +2515,29 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
             body: JSON.stringify({ paper_id: newPaper.id, storage_path: fullPath, pdf_url: publicUrl }),
           });
           log(`[async] parse-question-paper responded ${r.status} (attempt ${attempt})`);
-          if (![429, 500, 502, 503, 504, 546].includes(r.status)) {
-            if (!r.ok) {
-              await r.body?.cancel();
-              triggerFailure = `Automatic question extraction could not start (HTTP ${r.status}).`;
-              break;
-            }
-            const result = await readResponseJson(r);
+          const result = await readResponseJson(r);
+          if (r.ok) {
             if (result?.success === false) {
               triggerFailure = safeText(result.error ?? "Automatic question extraction could not start.", 1000);
               break;
             }
             return;
           }
-          await r.body?.cancel();
+          if (!shouldRetryParseTriggerResponse(r.status, result)) {
+            triggerFailure = safeText(
+              result?.error ?? `Automatic question extraction failed without retry (HTTP ${r.status}).`,
+              1000,
+            );
+            if (result?.retryable === false || r.status === 422 || r.status === 409) {
+              parseHandledFailure = true;
+            }
+            log(`[async] parse-question-paper non-retryable response (${r.status}); stopping retries.`);
+            break;
+          }
+          triggerFailure = safeText(
+            result?.error ?? `Automatic question extraction temporarily unavailable (HTTP ${r.status}).`,
+            1000,
+          );
         } catch (error) {
           triggerFailure = controller.signal.aborted
             ? "Automatic question extraction request timed out. Check processing status before retrying."
@@ -2534,7 +2546,23 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         } finally {
           clearTimeout(timer);
         }
-        await new Promise((res) => setTimeout(res, Math.min(10_000 * attempt, 60_000)));
+        if (attempt < maxTriggerAttempts) {
+          await new Promise((res) => setTimeout(res, Math.min(10_000 * attempt, 60_000)));
+        }
+      }
+      // If parse-question-paper already transitioned the paper to completed or
+      // failed and recorded its specific extraction issue, do not overwrite it
+      // with a duplicate generic parse_trigger_failed row.
+      const { data: currentPaper } = await supabase
+        .from("question_paper")
+        .select("processing_status")
+        .eq("id", newPaper.id)
+        .maybeSingle();
+      if (
+        currentPaper?.processing_status === "completed" ||
+        (parseHandledFailure && currentPaper?.processing_status === "failed")
+      ) {
+        return;
       }
       await recordPaperIssue(supabase, buildParseTriggerFailedIssue({
         storagePath: fullPath, questionPaperId: newPaper.id, folderSubjectName: subject.full_name,
@@ -2594,6 +2622,14 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
   // If the trigger fails, don't leave the row silently stuck at
   // "pending" forever — mark it so it's visible and eligible for retry.
   if (triggerFailed) {
+    const { data: currentPaper } = await supabase
+      .from("question_paper")
+      .select("processing_status")
+      .eq("id", newPaper.id)
+      .maybeSingle();
+    if (currentPaper?.processing_status === "completed") {
+      triggerFailed = false;
+    } else if (currentPaper?.processing_status !== "failed") {
     const triggerIssue = buildParseTriggerFailedIssue({
       storagePath: fullPath,
       questionPaperId: newPaper.id,
@@ -2606,6 +2642,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
     await recordPaperIssue(supabase, triggerIssue);
 
     await markUploadPaperFailed(supabase, newPaper.id, safeText(triggerResult?.error ?? triggerIssue.message, 1000));
+    }
   }
 
   if (bootstrapActions.length > 0) {

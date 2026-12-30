@@ -257,34 +257,72 @@ function boundedStrings(value: unknown, maxItems: number, maxLength: number): st
   }))].slice(0, maxItems);
 }
 
-function safeJsonValue(value: unknown, depth = 0): unknown {
+const QUESTION_IMAGES_PUBLIC_PREFIX = "/storage/v1/object/public/question-images/";
+
+function safeQuestionImageUrl(value: unknown, supabaseUrl: string | undefined): string | null {
+  const safe = safeOriginUrl(value, supabaseUrl);
+  if (!safe) return null;
+  try {
+    const parsed = new URL(safe);
+    if (!parsed.pathname.startsWith(QUESTION_IMAGES_PUBLIC_PREFIX)) return null;
+    if (parsed.pathname.includes("..")) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAcademicImages(value: unknown, supabaseUrl: string | undefined): RecordValue[] {
+  if (!Array.isArray(value)) return [];
+  const out: RecordValue[] = [];
+  const seen = new Set<string>();
+  for (const item of value.slice(0, 20)) {
+    if (!isRecord(item)) continue;
+    const url = safeQuestionImageUrl(item.url, supabaseUrl);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const clean: RecordValue = { url };
+    const alt = boundedString(item.alt, 300);
+    if (alt !== null) clean.alt = alt;
+    const type = boundedString(item.type, 40);
+    if (type !== null) clean.type = type;
+    out.push(clean);
+  }
+  return out;
+}
+
+function safeJsonValue(value: unknown, depth = 0, supabaseUrl?: string): unknown {
   if (depth > 5) return null;
   if (typeof value === "string") return value.slice(0, 16000);
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "boolean") return value;
-  if (Array.isArray(value)) return value.slice(0, 80).map((item) => safeJsonValue(item, depth + 1)).filter((item) => item !== null);
+  if (Array.isArray(value)) return value.slice(0, 80).map((item) => safeJsonValue(item, depth + 1, supabaseUrl)).filter((item) => item !== null);
   if (isRecord(value)) {
     const out: Record<string, unknown> = {};
     for (const key of ["stem", "context", "instruction", "sub_parts", "label", "text", "marks", "tables", "rows", "cells", "headers"]) {
       if (Object.hasOwn(value, key)) {
-        const clean = safeJsonValue(value[key], depth + 1);
+        const clean = safeJsonValue(value[key], depth + 1, supabaseUrl);
         if (clean !== null) out[key] = clean;
       }
+    }
+    if (depth === 0 && Object.hasOwn(value, "images")) {
+      const images = sanitizeAcademicImages(value.images, supabaseUrl);
+      if (images.length > 0) out.images = images;
     }
     return Object.keys(out).length ? out : null;
   }
   return null;
 }
 
-export function sanitizeAcademicContent(value: unknown): unknown {
-  return safeJsonValue(value);
+export function sanitizeAcademicContent(value: unknown, supabaseUrl?: string): unknown {
+  return safeJsonValue(value, 0, supabaseUrl);
 }
 
-export function sanitizeQuestionRow(row: RecordValue, topicName?: string): RecordValue {
+export function sanitizeQuestionRow(row: RecordValue, topicName?: string, supabaseUrl?: string): RecordValue {
   return {
     id: validUuid(row.id) ? row.id : null,
     question_text: boundedString(row.question_text, 16000),
-    content: sanitizeAcademicContent(row.content),
+    content: sanitizeAcademicContent(row.content, supabaseUrl),
     marks: boundedNumber(row.marks, 0, 1000),
     question_type: boundedString(row.question_type, 32),
     difficulty: boundedString(row.difficulty, 32),
@@ -298,7 +336,7 @@ export function sanitizeQuestionRow(row: RecordValue, topicName?: string): Recor
   };
 }
 
-type PredictionStatsSanitizeOptions = { questionLimit?: number };
+type PredictionStatsSanitizeOptions = { questionLimit?: number; supabaseUrl?: string };
 
 const PREDICTION_QUESTION_LIST_KEYS = [
   "ranked_prior_questions",
@@ -325,14 +363,14 @@ function sanitizePredictionPaper(value: unknown): RecordValue | null {
   return Object.keys(out).length ? out : null;
 }
 
-function sanitizePredictionQuestion(value: unknown): RecordValue | null {
+function sanitizePredictionQuestion(value: unknown, supabaseUrl?: string): RecordValue | null {
   if (!isRecord(value)) return null;
   const id = validUuid(value.id) ? value.id : validUuid(value.question_id) ? value.question_id : null;
   if (!id) return null;
   const out: RecordValue = {
     id,
     question_text: boundedString(value.question_text, 16000),
-    content: sanitizeAcademicContent(value.content),
+    content: sanitizeAcademicContent(value.content, supabaseUrl),
     marks: boundedNumber(value.marks, 0, 1000),
     question_type: boundedString(value.question_type, 32),
     topic_id: validUuid(value.topic_id) ? value.topic_id : null,
@@ -354,11 +392,12 @@ function sanitizePredictionQuestionList(
   value: unknown,
   state: { ids: Set<string>; modules: Map<number, number> },
   questionLimit: number,
+  supabaseUrl?: string,
 ): RecordValue[] {
   if (!Array.isArray(value)) return [];
   const out: RecordValue[] = [];
   for (const item of value) {
-    const row = sanitizePredictionQuestion(item);
+    const row = sanitizePredictionQuestion(item, supabaseUrl);
     if (!row || typeof row.id !== "string") continue;
     if (out.some((existing) => existing.id === row.id)) continue;
     if (!state.ids.has(row.id) && state.ids.size >= questionLimit) continue;
@@ -445,7 +484,7 @@ export function sanitizePredictionStats(value: unknown, options: PredictionStats
   if (priorPapers.length) out.prior_papers = priorPapers;
   const state = { ids: new Set<string>(), modules: new Map<number, number>() };
   for (const key of PREDICTION_QUESTION_LIST_KEYS) {
-    const rows = sanitizePredictionQuestionList(value[key], state, questionLimit);
+    const rows = sanitizePredictionQuestionList(value[key], state, questionLimit, options.supabaseUrl);
     if (Array.isArray(value[key])) out[key] = rows;
   }
   const predictedTopics = sanitizePredictionTopics(value.predicted_topics);
@@ -830,7 +869,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
       status: 200,
       body: {
         data: {
-          questions: authorizedRows.map((row) => sanitizeQuestionRow(row, typeof row.topic_name === "string" ? row.topic_name : undefined)),
+          questions: authorizedRows.map((row) => sanitizeQuestionRow(row, typeof row.topic_name === "string" ? row.topic_name : undefined, supabaseUrl)),
           totalQuestions: selected.length,
           returnedQuestions: authorizedRows.length,
           previewLimit: SYLLABUS_REPORT_PREVIEW_LIMIT,
@@ -877,7 +916,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
     const matchesSearch = (row: RecordValue) => !request.search || String(row.question_text ?? "").toLowerCase().includes(request.search.toLowerCase());
     const matching = ranked.filter(matchesSearch);
     const authorized = preview ? ranked.slice(0, cap).filter(matchesSearch) : matching.slice(0, cap);
-    const data = authorized.map((row) => sanitizeQuestionRow(row, typeof row.topic_name === "string" ? row.topic_name : undefined));
+    const data = authorized.map((row) => sanitizeQuestionRow(row, typeof row.topic_name === "string" ? row.topic_name : undefined, supabaseUrl));
     return { status: 200, body: { data, meta: { total: matching.length, returned: data.length, truncated: matching.length > data.length, preview } } };
   }
 
@@ -916,11 +955,11 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
         id: row.id,
         question_number: boundedString(row.question_number, 32),
         question_text: boundedString(row.question_text ?? child?.question_text, 16000),
-        content: sanitizeAcademicContent(row.content),
+        content: sanitizeAcademicContent(row.content, supabaseUrl),
         similarity_score: boundedSimilarityScore(row.similarity_score),
         question: validChild ? {
           id: validUuid(child.id) ? child.id : null,
-          content: sanitizeAcademicContent(child.content),
+          content: sanitizeAcademicContent(child.content, supabaseUrl),
           marks: boundedNumber(child.marks, 0, 1000),
           question_type: boundedString(child.question_type, 32),
           difficulty: boundedString(child.difficulty, 32),
@@ -951,7 +990,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
         id: row.id,
         question_number: boundedString(row.question_number, 32),
         question_text: boundedString(row.question_text, 16000),
-        content: sanitizeAcademicContent(row.content),
+        content: sanitizeAcademicContent(row.content, supabaseUrl),
         similarity_score: boundedSimilarityScore(row.similarity_score),
         scheme_year: boundedNumber(row.scheme_year, 1900, 2200),
         question_paper: sanitizePaper(paper, entitlement.entitled, supabaseUrl),
@@ -967,7 +1006,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
     const entitlement = await resolveEntitlement(db, request.subjectId, user, now);
     const { data, error } = await db.rpc("get_prediction_retrospective_analysis", { p_subject_id: request.subjectId, p_scheme_ids: request.schemeIds.length ? request.schemeIds : null });
     if (error) throw error;
-    const stats = sanitizePredictionStats(data, { questionLimit: entitlement.entitled ? 40 : Number(entitlement.paywall.free_question_limit) || 0 });
+    const stats = sanitizePredictionStats(data, { questionLimit: entitlement.entitled ? 40 : Number(entitlement.paywall.free_question_limit) || 0, supabaseUrl });
     const safeStats = isRecord(stats) ? { ...stats, preview: !entitlement.entitled } : { preview: !entitlement.entitled };
     return { status: 200, body: { data: safeStats, meta: { preview: !entitlement.entitled, questionLimit: Number(entitlement.paywall.free_question_limit) || 0 } } };
   }
