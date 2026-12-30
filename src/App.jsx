@@ -115,9 +115,9 @@ function AppRoutes() {
           <Route path={ROUTES.details} element={<GuestPersonalPage component={DetailsPage} title="Your profile details" description="Sign in to view and update your personal student details." />} />
           <Route path={ROUTES.subscriptions} element={<GuestPersonalPage component={SubscriptionsPage} title="Your subscriptions" description="Sign in to view your purchases and manage account access." />} />
           <Route path={ROUTES.bookmarks} element={<GuestPersonalPage component={BookmarksPage} title="Your starred questions" description="Sign in to save questions and revisit your personal study list." />} />
-          <Route path={ROUTES.insights} element={<GuestPersonalPage component={InsightsPage} title="Your predicted-question reports" description="Sign in to view reports created for your account." />} />
-          <Route path={`${ROUTES.insights}/:reportId`} element={<GuestPersonalPage component={InsightReportPage} title="Your report" description="Sign in to view this personal predicted-question report." />} />
-          <Route path={ROUTES.compareQuestionPaper} element={<GuestPersonalPage component={CompareQuestionPaperPage} title="Compare question papers" description="Sign in to use your account’s question-paper comparison history." />} />
+          <Route path={ROUTES.insights} element={<LazyPage component={InsightsPage} />} />
+          <Route path={`${ROUTES.insights}/:reportId`} element={<LazyPage component={InsightReportPage} />} />
+          <Route path={ROUTES.compareQuestionPaper} element={<LazyPage component={CompareQuestionPaperPage} />} />
           <Route path={ROUTES.vtuResults} element={<GuestPersonalPage component={VtuResultsPage} title="Your VTU results" description="Sign in to view result lookups saved to your account." />} />
 
           <Route path={ROUTES.mostAppeared} element={<LazyPage component={MostAppearedQuestionsPage} />} />

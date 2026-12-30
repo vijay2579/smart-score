@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
@@ -28,7 +28,62 @@ function getErrorMessage(error) {
   return error?.data?.error || error?.data?.message || error?.message || "Something went wrong. Please try again.";
 }
 
-export default function CompareQuestionPaperPage() {
+function PublicCompareQuestionPaperPage() {
+  const location = useLocation();
+  const signInPath = `${ROUTES.signIn}?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`;
+
+  return (
+    <PageShell>
+      <main data-testid="public-comparison-page" className="paper-compare">
+        <header className="paper-compare__page-heading">
+          <div>
+            <p className="paper-compare__eyebrow">Useful AI insight</p>
+            <h1>Compare question papers</h1>
+            <p>Check an exam paper against your saved predictions.</p>
+          </div>
+        </header>
+
+        <section className="paper-compare__empty" aria-labelledby="comparison-how-title">
+          <p className="paper-compare__eyebrow">How this page works</p>
+          <h2 id="comparison-how-title">Review a real paper against your own prediction report</h2>
+          <p>
+            The comparison workflow reads an uploaded PDF or image, checks each independently answerable question against a saved Predicted Questions report, and explains which report questions were matched. It does not predict an exam score.
+          </p>
+          <ol className="mt-4 grid gap-3 pl-5 text-sm leading-relaxed text-slate-700 marker:font-bold marker:text-blue-700">
+            <li><strong>Choose a saved report.</strong> The report supplies the prediction set and subject context.</li>
+            <li><strong>Add your paper.</strong> Upload processing is account-protected and accepts the supported PDF and image formats.</li>
+            <li><strong>Read the comparison.</strong> Matched and not-predicted questions are shown with the estimated covered marks disclaimer.</li>
+          </ol>
+        </section>
+
+        <section className="paper-compare__empty" aria-labelledby="comparison-access-title">
+          <p className="paper-compare__eyebrow">Protected actions</p>
+          <h2 id="comparison-access-title">Sign in when you are ready to compare</h2>
+          <p>
+            Visitors can read these instructions and explore study views, but this page does not load personal reports or credits, inspect URL comparison history, accept uploads, start processing, or run a comparison until you sign in.
+          </p>
+          <Link className="paper-compare__link-button" to={signInPath}>
+            Sign in to choose a report and upload a paper
+          </Link>
+        </section>
+
+        <section className="paper-compare__empty" aria-labelledby="comparison-explore-title">
+          <p className="paper-compare__eyebrow">Public study views</p>
+          <h2 id="comparison-explore-title">Explore before using comparison</h2>
+          <p>Browse the existing public study views first, then return here when you have a report to review.</p>
+          <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold" aria-label="Related public study views">
+            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.predicted}>Upcoming Paper Prediction</Link>
+            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.predictionAnalysis}>Previous Paper Prediction</Link>
+            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.syllabusSearch}>Predicted Questions</Link>
+            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.insights}>Predicted Questions Reports</Link>
+          </nav>
+        </section>
+      </main>
+    </PageShell>
+  );
+}
+
+function SignedInCompareQuestionPaperPage() {
   const { user } = useAuth();
   const { data: reports = [], isLoading: reportsLoading, error: reportsError } = useGetMySearchInsightsQuery(user?.id, {
 	skip: !user?.id,
@@ -605,16 +660,21 @@ export default function CompareQuestionPaperPage() {
 		)}
 			  {comparisonToDelete && (
 				<ConfirmDialog
-				  title="Remove this comparison report?"
-				  message="This permanently removes the saved comparison. You can compare the paper again later."
-				  confirmLabel="Remove report"
-				  danger
-				  loading={isDeletingComparison}
-				  onCancel={() => setComparisonToDelete(null)}
-				  onConfirm={handleDeleteComparison}
-				/>
-			  )}
-			</main>
-		  </PageShell>
-		);
-	  }
+					  title="Remove this comparison report?"
+					  message="This permanently removes the saved comparison. You can compare the paper again later."
+					  confirmLabel="Remove report"
+					  danger
+					  loading={isDeletingComparison}
+					  onCancel={() => setComparisonToDelete(null)}
+					  onConfirm={handleDeleteComparison}
+					/>
+				  )}
+				</main>
+			  </PageShell>
+			);
+		  }
+
+export default function CompareQuestionPaperPage() {
+  const { user } = useAuth();
+  return user ? <SignedInCompareQuestionPaperPage /> : <PublicCompareQuestionPaperPage />;
+}

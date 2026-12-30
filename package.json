@@ -11,6 +11,7 @@
     "test:semantic": "node --experimental-strip-types --test scripts/semantic-syllabus.test.mjs scripts/semantic-syllabus-sql.test.mjs scripts/semantic-syllabus-selection.test.mjs",
     "test:public-browse": "node --experimental-strip-types --test scripts/public-vtu-catalog.test.mjs scripts/public-route-policy.test.mjs scripts/public-vtu-browse-state.test.mjs scripts/supabase-target.test.mjs",
     "test:dashboard-ui": "python3 scripts/public-dashboard.e2e.py",
+    "test:student-scroll-ui": "python3 scripts/student-pages-scroll.e2e.py",
     "test:public-catalog-live": "node --test scripts/public-vtu-catalog-live.test.mjs",
     "test:public-academic-live": "node --test scripts/student-page-data-live.test.mjs",
     "test:sharing": "node --experimental-strip-types --test scripts/whatsapp-sharing.test.mjs scripts/report-share-sql.test.mjs",

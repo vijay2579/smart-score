@@ -92,7 +92,7 @@ class PublicDashboardTest(unittest.TestCase):
     def open_catalog(self, page):
         page.goto(f"{ORIGIN}/dashboard", wait_until="domcontentloaded")
         page.wait_for_selector(CARDS)
-        self.assertTrue(page.url.endswith("/dashboard"))
+        self.assertEqual(urlsplit(page.url).path.rstrip("/"), "/dashboard")
         self.assertEqual(page.locator("[role=alert]").count(), 0)
         selected = page.locator("#public-branch-select option:checked").inner_text()
         self.assertIn("CSE", selected)
@@ -222,7 +222,7 @@ class PublicDashboardTest(unittest.TestCase):
         page.get_by_role("button", name="Try again", exact=True).click()
         page.wait_for_selector(CARDS)
         self.assertEqual(page.get_by_role("alert").count(), 0)
-        self.assertTrue(page.url.endswith("/dashboard"))
+        self.assertEqual(urlsplit(page.url).path.rstrip("/"), "/dashboard")
         print("Student-friendly unavailable state and real staging retry passed.", flush=True)
 
     def test_04_real_subject_opens_questions_with_visitor_sidebar(self):
@@ -251,7 +251,7 @@ class PublicDashboardTest(unittest.TestCase):
 
     def test_05_personal_pages_are_reachable_but_never_load_another_users_records(self):
         page, _, _ = self.new_page()
-        for path in ["/bookmarks", "/insights", "/insights/00000000-0000-4000-8000-000000000001", "/compare-question-paper?comparison=00000000-0000-4000-8000-000000000001", "/subscriptions", "/details", "/results"]:
+        for path in ["/bookmarks", "/subscriptions", "/details", "/results"]:
             page.goto(f"{ORIGIN}{path}", wait_until="domcontentloaded")
             page.get_by_test_id("guest-account-state").wait_for()
             self.assertNotIn("/signin", page.url)
