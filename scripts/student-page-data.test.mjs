@@ -166,6 +166,38 @@ function fixture({ requireLogin = false, publicPages = [], paid = false, freeQue
   return db;
 }
 
+function reportId(number) {
+  return `00000000-0000-4000-8000-${number.toString(16).padStart(12, "0")}`;
+}
+
+function reportFixture({ signinRequired = true, completedPaperCount = 4, subjectName = "Computer Networks" } = {}) {
+  const db = fixture();
+  db.tables.subject[0].full_name = subjectName;
+  db.tables.syllabus_report_access = [{ id: 1, signin_required: signinRequired, updated_at: "2026-12-30T00:00:00.000Z" }];
+  const reportTopics = Array.from({ length: 6 }, (_, index) => ({
+    id: reportId(50 + index), subject_id: subjectId, name: `Module ${index + 1} cache`, unit_number: index + 1, is_active: true,
+  }));
+  db.tables.topic = reportTopics;
+  const reportQuestions = Array.from({ length: 48 }, (_, index) => ({
+    id: reportId(100 + index), topic_id: reportTopics[index % reportTopics.length].id,
+    university_id: universityId, question_text: `Cache memory networking question ${index + 1}`,
+    content: { stem: `Cache memory networking question ${index + 1}`, solution: "must not be returned" },
+    marks: 10, question_type: "theory", difficulty: "Medium", concept: "Cache memory",
+    keywords: ["cache", "memory", "networking"], occurrence_count: 100 - index, ai_importance_score: 5, is_active: true,
+  }));
+  db.tables.question = reportQuestions;
+  const basePaper = db.tables.question_paper[0];
+  const reportPapers = Array.from({ length: completedPaperCount }, (_, index) => ({
+    ...basePaper, id: reportId(200 + index), year: 2020 + index,
+  }));
+  db.tables.question_paper = reportPapers;
+  db.tables.question_appearance = reportPapers.flatMap((paper) => reportQuestions.map((question) => ({
+    id: reportId(400 + (paper.year - 2020) * 100 + Number(question.id.slice(-3))),
+    question_id: question.id, question_paper_id: paper.id,
+  })));
+  return db;
+}
+
 function request(body, headers = {}) {
   return new Request("https://student-page-data.test", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 }
@@ -334,4 +366,115 @@ test("scope validation, syllabus contract, and transport bounds fail closed", as
   assert.equal(options.status, 204);
   const method = await handleStudentPageDataRequest(new Request("https://test", { method: "GET" }), { db });
   assert.equal(method.status, 405);
+});
+
+test("syllabus report settings expose only the bounded public contract and fail closed when missing", async () => {
+  const db = reportFixture({ signinRequired: true });
+  const settings = await call(db, { action: "syllabusReportSettings" });
+  assert.equal(settings.response.status, 200);
+  assert.deepEqual(settings.json.data, {
+    signinRequired: true, previewLimit: 6, maxQuestions: 40, updatedAt: "2026-12-30T00:00:00.000Z",
+  });
+  delete db.tables.syllabus_report_access;
+  const unavailable = await call(db, { action: "syllabusReportSettings" });
+  assert.equal(unavailable.response.status, 503);
+  db.tables.syllabus_report_access = [{ id: 1, signin_required: "true", updated_at: "not-a-timestamp" }];
+  const malformed = await call(db, { action: "syllabusReportSettings" });
+  assert.equal(malformed.response.status, 503);
+});
+
+test("syllabus report preview locks only the guest slice and signed-in users receive the full selected set", async () => {
+  const db = reportFixture({ signinRequired: true });
+  const guest = await call(db, { action: "syllabusSearch", subjectId, text: "cache memory networking" });
+  assert.equal(guest.response.status, 200);
+  const { normalizeSyllabusSearchResponse } = await import("../src/lib/syllabusReportAccess.js");
+  const clientResult = normalizeSyllabusSearchResponse(guest.json.data);
+  assert.ok(clientResult, "actual server envelope must be consumable by the frontend normalizer");
+  assert.equal(clientResult.returnedQuestions, 6);
+  assert.equal(guest.json.data.questions.length, 6);
+  assert.equal(guest.json.data.totalQuestions, 40);
+  assert.equal(guest.json.data.returnedQuestions, 6);
+  assert.equal(guest.json.data.previewLocked, true);
+  assert.equal(guest.json.data.signinRequired, true);
+  assert.equal(guest.json.data.retrieval.mode, "keyword");
+  assert.equal(JSON.stringify(guest.json).includes("question 7"), false);
+  assert.equal(guest.json.data.questions.every((row) => row.content?.solution === undefined), true);
+
+  const signedIn = await call(db, { action: "syllabusSearch", subjectId, text: "cache memory networking" }, { Authorization: "Bearer valid-token" });
+  assert.equal(signedIn.response.status, 200);
+  assert.equal(signedIn.json.data.questions.length, 40);
+  assert.equal(signedIn.json.data.totalQuestions, 40);
+  assert.equal(signedIn.json.data.returnedQuestions, 40);
+  assert.equal(signedIn.json.data.previewLocked, false);
+  assert.equal(new Set(signedIn.json.data.questions.map((row) => row.id)).size, 40);
+  const modules = new Map();
+  for (const row of signedIn.json.data.questions) modules.set(row.unit_number, (modules.get(row.unit_number) ?? 0) + 1);
+  assert.ok([...modules.values()].every((count) => count <= 8));
+});
+
+test("admin report switch off unlocks guests but the whole-page policy and forged tokens still fail safely", async () => {
+  const open = reportFixture({ signinRequired: false });
+  const guest = await call(open, { action: "syllabusSearch", subjectId, text: "cache memory" }, { Authorization: "Bearer forged-token" });
+  assert.equal(guest.response.status, 200);
+  assert.equal(guest.json.data.questions.length, 40);
+  assert.equal(guest.json.data.previewLocked, false);
+
+  const protectedPage = reportFixture({ signinRequired: false });
+  protectedPage.tables.student_page_access = pageRows(true, []);
+  const denied = await call(protectedPage, { action: "syllabusSearch", subjectId, text: "cache memory" });
+  assert.equal(denied.response.status, 401);
+  const invalidToken = await call(protectedPage, { action: "syllabusSearch", subjectId, text: "cache memory" }, { Authorization: "Bearer forged-token" });
+  assert.equal(invalidToken.response.status, 401);
+});
+
+test("paid subject restrictions remain independent of report sign-in and do not expose hidden counts", async () => {
+  const db = reportFixture({ signinRequired: false });
+  db.tables.paywall_settings[0].free_question_limit = 2;
+  db.tables.subject_pricing = [{ subject_id: subjectId, is_active: true, base_amount: 99, currency: "INR", validity_days: 90 }];
+  const result = await call(db, { action: "syllabusSearch", subjectId, text: "cache memory" });
+  assert.equal(result.response.status, 200);
+  assert.equal(result.json.data.subscriptionRequired, true);
+  assert.equal(result.json.data.totalQuestions, 40);
+  assert.equal(result.json.data.returnedQuestions, 2);
+  assert.equal(result.json.data.previewLocked, false);
+  assert.equal(result.json.data.signinRequired, false);
+});
+
+test("syllabus report requires four completed papers, validates text and subject scope, and performs no RPC/write work", async () => {
+  const insufficient = reportFixture({ completedPaperCount: 3 });
+  const noCorpus = await call(insufficient, { action: "syllabusSearch", subjectId, text: "cache memory" });
+  assert.equal(noCorpus.response.status, 200);
+  assert.equal(noCorpus.json.data.totalQuestions, 0);
+  assert.match(noCorpus.json.data.message, /four completed papers/i);
+
+  assert.equal(parseStudentPageDataRequest({ action: "syllabusSearch", subjectId, text: "x".repeat(8001) }).ok, false);
+  assert.equal(parseStudentPageDataRequest({ action: "syllabusSearch", subjectId, text: "cache", pageKey: "syllabusSearch" }).ok, false);
+  assert.equal(parseStudentPageDataRequest({ action: "syllabusSearch", subjectId, text: "   " }).ok, false);
+
+  const unrelated = reportFixture();
+  const originalQuestionCount = unrelated.tables.question.length;
+  const originalPaperCount = unrelated.tables.question_paper.length;
+  let rpcCalls = 0;
+  unrelated.rpc = async () => { rpcCalls += 1; throw new Error("LLM/RPC must not be called"); };
+  const result = await call(unrelated, { action: "syllabusSearch", subjectId: otherSubjectId, text: "cache memory" });
+  assert.equal(result.response.status, 503);
+  assert.equal(rpcCalls, 0);
+  assert.equal(unrelated.tables.question.length, originalQuestionCount);
+  assert.equal(unrelated.tables.question_paper.length, originalPaperCount);
+});
+
+test("networking DLL matching is subject-specific and reports actual unmatched counts", async () => {
+  const networking = reportFixture({ signinRequired: false, subjectName: "Computer Networks" });
+  for (const question of networking.tables.question) question.keywords = ["data", "link", "layer", "dll"];
+  const dll = await call(networking, { action: "syllabusSearch", subjectId, text: "Data Link Layer DLL" });
+  assert.equal(dll.response.status, 200);
+  assert.equal(dll.json.data.retrieval.mode, "keyword");
+  assert.equal(dll.json.data.totalQuestions, 40);
+
+  const nonNetworking = reportFixture({ signinRequired: false, subjectName: "Operating Systems" });
+  const noMatch = await call(nonNetworking, { action: "syllabusSearch", subjectId, text: "Data Link Layer" });
+  assert.equal(noMatch.response.status, 200);
+  assert.equal(noMatch.json.data.totalQuestions, 0);
+  assert.equal(noMatch.json.data.returnedQuestions, 0);
+  assert.equal(noMatch.json.data.questions.length, 0);
 });

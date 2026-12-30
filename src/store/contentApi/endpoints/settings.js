@@ -6,6 +6,8 @@ import {
   normalizePageAccessResponse,
   validatePageAccessSettings,
 } from "./pageAccessValidation";
+import { studentPageRead } from "../../../utils/studentPageRead";
+import { normalizeSyllabusReportSettings } from "../../../lib/syllabusReportAccess";
 
 const PUBLIC_PAYWALL_FIELDS = [
   "payments_enabled",
@@ -28,6 +30,42 @@ function normalizePublicPaywallResponse(payload) {
 
 export function buildSettingsEndpoints(builder) {
   return {
+    getSyllabusReportSettings: builder.query({
+      async queryFn(_arg, api) {
+        const result = await studentPageRead(
+          { action: "syllabusReportSettings" },
+          api.signal,
+        );
+        if (result.error) return result;
+        const data = normalizeSyllabusReportSettings(result.data);
+        if (!data) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              message: "The syllabus report access policy returned an invalid response.",
+            },
+          };
+        }
+        return { data };
+      },
+      providesTags: [{ type: "SyllabusReportAccess", id: "POLICY" }],
+      keepUnusedDataFor: 30,
+    }),
+
+    saveSyllabusReportAccess: builder.mutation({
+      async queryFn({ signinRequired }) {
+        if (typeof signinRequired !== "boolean") {
+          return { error: { message: "Choose a valid syllabus report access setting." } };
+        }
+        const { error } = await supabase.rpc("save_syllabus_report_access", {
+          p_signin_required: signinRequired,
+        });
+        if (error) return { error };
+        return { data: { signinRequired } };
+      },
+      invalidatesTags: [{ type: "SyllabusReportAccess", id: "POLICY" }],
+    }),
+
     getPageAccessSettings: builder.query({
       async queryFn(_arg, api) {
         const result = await publicEdgeRequest("student-page-data", { action: "access" }, { signal: api.signal });

@@ -2,6 +2,11 @@ import {
   VTU_BE_PROGRAM_ID,
   VTU_UNIVERSITY_ID,
 } from "./public-vtu-catalog.ts";
+import {
+  SYLLABUS_REPORT_MAX_QUESTIONS,
+  SYLLABUS_REPORT_PREVIEW_LIMIT,
+  selectSyllabusReportQuestions,
+} from "./syllabus-report-preview.ts";
 
 export const STUDENT_PAGE_KEYS = Object.freeze([
   "dashboard",
@@ -43,6 +48,7 @@ export const MAX_QUESTION_ROWS = 1000;
 export const MAX_PAPER_ROWS = 100;
 export const MAX_TOPIC_IDS = 200;
 export const MAX_SCHEME_IDS = 32;
+export const MAX_SYLLABUS_REPORT_TEXT = 8000;
 
 export type StudentPageDataRequest =
   | { action: "access" }
@@ -57,7 +63,9 @@ export type StudentPageDataRequest =
   | { action: "appearances"; questionId: string; schemeIds: string[]; pageKey?: string }
   | { action: "predictionStats"; subjectId: string; schemeIds: string[] }
   | { action: "syllabusList"; scheme: number }
-  | { action: "syllabusContent"; id: string };
+  | { action: "syllabusContent"; id: string }
+  | { action: "syllabusReportSettings" }
+  | { action: "syllabusSearch"; subjectId: string; text: string };
 
 export type ParseResult =
   | { ok: true; request: StudentPageDataRequest }
@@ -100,8 +108,16 @@ export function parseStudentPageDataRequest(value: unknown): ParseResult {
   if (!isRecord(value) || typeof value.action !== "string") return { ok: false, error: "Invalid page-data request." };
   const action = value.action;
 
-  if (action === "access" || action === "publicSettings") {
+  if (action === "access" || action === "publicSettings" || action === "syllabusReportSettings") {
     return hasOnlyKeys(value, ["action"]) ? { ok: true, request: { action } } : { ok: false, error: "Invalid page-data request." };
+  }
+
+  if (action === "syllabusSearch") {
+    if (!hasOnlyKeys(value, ["action", "subjectId", "text"]) || !validUuid(value.subjectId) ||
+      typeof value.text !== "string" || value.text.trim().length === 0 || value.text.length > MAX_SYLLABUS_REPORT_TEXT) {
+      return { ok: false, error: "Enter syllabus text of at most 8000 characters for a valid subject." };
+    }
+    return { ok: true, request: { action, subjectId: value.subjectId, text: value.text.trim() } };
   }
 
   if (action === "subjectPricing") {
@@ -519,7 +535,7 @@ async function ensurePageAccess(
 }
 
 async function assertVtuSubject(db: any, subjectId: string): Promise<RecordValue> {
-  const subject = await one(db, "subject", "id, university_id, program_id, branch_id, is_active", [["eq", "id", subjectId]]);
+  const subject = await one(db, "subject", "id, university_id, program_id, branch_id, full_name, is_active", [["eq", "id", subjectId]]);
   if (!subject || subject.is_active !== true || subject.university_id !== VTU_UNIVERSITY_ID || subject.program_id !== VTU_BE_PROGRAM_ID) {
     throw new Error("Invalid VTU subject scope");
   }
@@ -545,6 +561,70 @@ async function loadPaywall(db: any): Promise<Record<string, number | boolean>> {
     free_questions_per_section: Math.max(0, Math.min(1000, Number(row?.free_questions_per_section ?? PAYWALL_DEFAULTS.free_questions_per_section))),
     free_papers_count: Math.max(0, Math.min(1000, Number(row?.free_papers_count ?? PAYWALL_DEFAULTS.free_papers_count))),
   };
+}
+
+type SyllabusReportAccess = { signinRequired: boolean; updatedAt: string | null };
+
+async function loadSyllabusReportAccess(db: any): Promise<SyllabusReportAccess | null> {
+  const row = await one(db, "syllabus_report_access", "id, signin_required, updated_at", [["eq", "id", 1]]);
+  if (!row || Number(row.id) !== 1 || typeof row.signin_required !== "boolean") return null;
+  if (row.updated_at !== null && typeof row.updated_at !== "string") return null;
+  if (typeof row.updated_at === "string" && !Number.isFinite(Date.parse(row.updated_at))) return null;
+  return { signinRequired: row.signin_required, updatedAt: row.updated_at ?? null };
+}
+
+async function loadSyllabusReportBank(db: any, subjectId: string): Promise<{ rows: RecordValue[]; sufficientPapers: boolean }> {
+  const aliases = await many(db, "subject_alias", "id, subject_id, scheme_id", (query) =>
+    query.eq("subject_id", subjectId).limit(100),
+  );
+  const schemeIds = aliases.map((row) => row.scheme_id).filter(validUuid);
+  if (schemeIds.length === 0) return { rows: [], sufficientPapers: false };
+
+  const schemes = await many(db, "scheme", "id, university_id, program_id", (query) =>
+    query.in("id", schemeIds).limit(MAX_SCHEME_IDS),
+  );
+  const validSchemeIds = new Set(schemes
+    .filter((row) => row.university_id === VTU_UNIVERSITY_ID && row.program_id === VTU_BE_PROGRAM_ID)
+    .map((row) => row.id)
+    .filter(validUuid));
+  const aliasIds = aliases
+    .filter((row) => validUuid(row.id) && validSchemeIds.has(row.scheme_id))
+    .map((row) => row.id)
+    .filter(validUuid);
+  if (aliasIds.length === 0) return { rows: [], sufficientPapers: false };
+
+  const papers = await many(db, "question_paper", "id, subject_alias_id, processing_status", (query) =>
+    query.in("subject_alias_id", aliasIds).eq("processing_status", "completed").limit(200),
+  );
+  const paperIds = [...new Set(papers
+    .filter((row) => validUuid(row.id) && aliasIds.includes(row.subject_alias_id))
+    .map((row) => row.id))];
+  if (paperIds.length < 4) return { rows: [], sufficientPapers: false };
+
+  const topics = await loadTopics(db, subjectId);
+  const topicIds = topics.map((row) => row.id).filter(validUuid);
+  if (topicIds.length === 0) return { rows: [], sufficientPapers: true };
+
+  // Only canonical questions that actually occur in this subject's completed
+  // paper set enter the public report. There is no unrelated-bank top-up.
+  const appearances = await many(db, "question_appearance", "question_id, question_paper_id", (query) =>
+    query.in("question_paper_id", paperIds).limit(20000),
+  );
+  const questionIds = [...new Set(appearances
+    .filter((row) => validUuid(row.question_id) && paperIds.includes(row.question_paper_id))
+    .map((row) => row.question_id))];
+  if (questionIds.length === 0) return { rows: [], sufficientPapers: true };
+
+  const topicById = new Map(topics.map((topic) => [topic.id, topic]));
+  const questionRows = await many(db, "question", `${questionColumns()}, university_id`, (query) =>
+    query.in("id", questionIds).in("topic_id", topicIds).eq("is_active", true).limit(5000),
+  );
+  const rows = questionRows.flatMap((row) => {
+    const topic = topicById.get(row.topic_id);
+    if (!topic || (row.university_id !== undefined && row.university_id !== VTU_UNIVERSITY_ID)) return [];
+    return [{ ...row, topic_name: topic.name, unit_number: topic.unit_number }];
+  });
+  return { rows, sufficientPapers: true };
 }
 
 async function resolveEntitlement(db: any, subjectId: string, user: { id: string } | null, now: Date): Promise<{ entitled: boolean; paywall: Record<string, number | boolean> }> {
@@ -662,7 +742,23 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
     return { status: 200, body: { data: paywall } };
   }
 
-  const pageKeys = policyPage ? [policyPage] : request.action === "topicUnits" || request.action === "schemes" ? [...ACADEMIC_PAGE_KEYS] : request.action === "topics" ? ["mostTopics", "mostKeywords", "mostAppeared", "predicted"] : request.action === "subjectPricing" ? [] : [
+  if (request.action === "syllabusReportSettings") {
+    const reportAccess = await loadSyllabusReportAccess(db);
+    if (!reportAccess) return errorResult(503);
+    return {
+      status: 200,
+      body: {
+        data: {
+          signinRequired: reportAccess.signinRequired,
+          previewLimit: SYLLABUS_REPORT_PREVIEW_LIMIT,
+          maxQuestions: SYLLABUS_REPORT_MAX_QUESTIONS,
+          updatedAt: reportAccess.updatedAt,
+        },
+      },
+    };
+  }
+
+  const pageKeys = policyPage ? [policyPage] : request.action === "syllabusSearch" ? ["syllabusSearch"] : request.action === "topicUnits" || request.action === "schemes" ? [...ACADEMIC_PAGE_KEYS] : request.action === "topics" ? ["mostTopics", "mostKeywords", "mostAppeared", "predicted"] : request.action === "subjectPricing" ? [] : [
     request.action === "predictionStats" ? "predictionAnalysis" :
       request.action === "syllabusList" || request.action === "syllabusContent" ? "syllabusSearch" :
         request.action === "paperQuestions" ? "browsePaper" :
@@ -695,6 +791,52 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
     for (const subjectId of subjectIds) await assertVtuSubject(db, subjectId);
     if (rows.length !== request.topicIds.length) return errorResult(404);
     return { status: 200, body: { data: rows.map((row) => ({ id: row.id, unit_number: boundedNumber(row.unit_number, 0, 100) })) } };
+  }
+
+  if (request.action === "syllabusSearch") {
+    const subject = await assertVtuSubject(db, request.subjectId);
+    const reportAccess = await loadSyllabusReportAccess(db);
+    if (!reportAccess) return errorResult(503);
+
+    const bank = await loadSyllabusReportBank(db, request.subjectId);
+    const selected = bank.sufficientPapers
+      ? selectSyllabusReportQuestions(bank.rows as Array<{ id: string; [key: string]: unknown }>, request.text, String(subject.full_name ?? ""))
+      : [];
+    const entitlement = await resolveEntitlement(db, request.subjectId, user, now);
+    const entitlementCap = entitlement.entitled
+      ? SYLLABUS_REPORT_MAX_QUESTIONS
+      : Math.min(SYLLABUS_REPORT_MAX_QUESTIONS, Math.max(0, Number(entitlement.paywall.free_question_limit) || 0));
+    const entitlementRows = selected.slice(0, entitlementCap);
+    const previewLocked = !user && reportAccess.signinRequired && entitlementRows.length > SYLLABUS_REPORT_PREVIEW_LIMIT;
+    const authorizedRows = previewLocked ? entitlementRows.slice(0, SYLLABUS_REPORT_PREVIEW_LIMIT) : entitlementRows;
+    const subscriptionRequired = !entitlement.entitled;
+    let message: string | null = null;
+    if (!bank.sufficientPapers) {
+      message = "At least four completed papers are required before a syllabus report can be previewed.";
+    } else if (selected.length === 0) {
+      message = "No keyword matches were found in the completed-paper question bank for this subject.";
+    } else if (subscriptionRequired) {
+      message = "A subject subscription is required to view the full available syllabus report.";
+    } else if (previewLocked) {
+      message = "Sign in to view all matching questions in this read-only syllabus report.";
+    }
+    return {
+      status: 200,
+      body: {
+        data: {
+          questions: authorizedRows.map((row) => sanitizeQuestionRow(row, typeof row.topic_name === "string" ? row.topic_name : undefined)),
+          totalQuestions: selected.length,
+          returnedQuestions: authorizedRows.length,
+          previewLimit: SYLLABUS_REPORT_PREVIEW_LIMIT,
+          maxQuestions: SYLLABUS_REPORT_MAX_QUESTIONS,
+          signinRequired: reportAccess.signinRequired,
+          previewLocked,
+          subscriptionRequired,
+          retrieval: { mode: "keyword" },
+          message,
+        },
+      },
+    };
   }
 
   if (request.action === "schemes") {

@@ -1,8 +1,39 @@
 import { invokeEdgeFunction, supabase } from "../../../utils/supabase";
 import { normalizeSearchInsightRow, normalizeSyllabusQuestion } from "../normalizers";
+import { studentPageRead } from "../../../utils/studentPageRead";
+import {
+  normalizeSyllabusSearchResponse,
+  validateSyllabusSearchInput,
+} from "../../../lib/syllabusReportAccess";
 
 export function buildSearchEndpoints(builder) {
   return {
+    publicSyllabusSearch: builder.mutation({
+      async queryFn(payload, api) {
+        const validation = validateSyllabusSearchInput(payload);
+        if (!validation.ok) return { error: { message: validation.message } };
+        const result = await studentPageRead(
+          {
+            action: "syllabusSearch",
+            subjectId: validation.value.subjectId,
+            text: validation.value.text,
+          },
+          api.signal,
+        );
+        if (result.error) return result;
+        const data = normalizeSyllabusSearchResponse(result.data);
+        if (!data) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              message: "The syllabus search returned an invalid response.",
+            },
+          };
+        }
+        return { data };
+      },
+    }),
+
     // Paste syllabus / topic notes → Gemini extracts topics/keywords,
     // then we match questions in this subject's bank. Consumes one
     // search credit on success.

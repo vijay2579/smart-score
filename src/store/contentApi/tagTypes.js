@@ -30,4 +30,5 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminAiSettings",
   "SubjectCatalog",
   "PageAccess",
+  "SyllabusReportAccess",
 ];
