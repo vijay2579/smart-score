@@ -54,7 +54,7 @@ function SyllabusSearchForm({ onBack }) {
   const { subject, branchId, universityId } = useSelectedSubject();
   const { data: subjectPapers = [], isLoading: papersLoading, isError: papersError } =
     useGetPapersForSubjectQuery(subject?.id, { skip: !subject?.id });
-  const { freeQuestionLimit, paymentsEnabled } = usePaywallSettings();
+  const { paymentsEnabled } = usePaywallSettings();
   const {
     hasAccess,
     isPaidSubject,
@@ -98,8 +98,9 @@ function SyllabusSearchForm({ onBack }) {
   const hasEnoughPapers = paperCount >= MIN_REPORT_PAPER_COUNT;
   const subjectLabel = subject?.full_name || subject?.canonical_name;
   const questions = result?.questions ?? EMPTY_QUESTIONS;
-  const isLocked = isPaidSubject && !hasAccess;
-  const previewLocked = isLocked;
+  const previewLocked = typeof result?.previewLocked === "boolean"
+    ? result.previewLocked
+    : paymentsEnabled && isPaidSubject && !hasAccess;
   const balance = credits?.balance ?? 0;
   const hasCredits = balance > 0;
   const openingPayment = buyStatus === "preparing";
@@ -110,10 +111,10 @@ function SyllabusSearchForm({ onBack }) {
   useEffect(() => () => dismissSubjectMismatch(), [dismissSubjectMismatch]);
 
   const workingQuestions = useMemo(
-    () => (isLocked ? questions.slice(0, freeQuestionLimit) : questions),
-    [isLocked, questions, freeQuestionLimit],
+    () => (previewLocked ? questions.slice(0, 6) : questions),
+    [previewLocked, questions],
   );
-  const reportQuestions = isLocked ? workingQuestions : questions;
+  const reportQuestions = workingQuestions;
 
   // Publish search results to the global filter bar only after a search has run.
   // Cleared on subject change, failed search, or leaving the page.

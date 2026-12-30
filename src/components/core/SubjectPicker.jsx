@@ -173,10 +173,10 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   const subjectDisabled = semester == null;
   const subjectPlaceholder = subjectDisabled ? "Pick a semester first" : "Search or pick a subject…";
 
-  function renderBranchField({ fieldClassName = "", inputClassName = "" } = {}) {
+  function renderBranchField({ fieldClassName = "", inputClassName = "", hideLabel = false } = {}) {
     return (
       <label className={`subject-picker__branch-field ${fieldClassName}`}>
-        <span>Branch</span>
+        <span className={hideLabel ? "subject-picker__sr-only" : undefined}>Branch</span>
         <select
           value={branchId ?? ""}
           onChange={handleBranchChange}
@@ -237,7 +237,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
             Subject
           </span>
           <div className="global-filter-bar__subject-cascade">
-            {renderBranchField({ inputClassName: "global-filter-bar__subject-input" })}
+            {renderBranchField({ hideLabel: true, inputClassName: "global-filter-bar__subject-input" })}
             {renderSemesterField({
               fieldClassName: "global-filter-bar__semester-field",
               inputClassName: "global-filter-bar__subject-input",
@@ -259,9 +259,9 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         </div>
       ) : compact ? (
         <div className="subject-picker__compact">
-          {renderBranchField()}
+          {renderBranchField({ hideLabel: true })}
           {renderSemesterField({ fieldClassName: "global-filter-bar__semester-field" })}
-          {schemeControl}
+          {schemeControl ? <div className="subject-picker__compact-schemes">{schemeControl}</div> : null}
           <div className="subject-picker__subject-field">
             <SearchableSelect
               displayValue={subjectLabel(subject)}

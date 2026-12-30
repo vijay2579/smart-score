@@ -1,10 +1,34 @@
 import { invokeEdgeFunction, supabase } from "../../../utils/supabase";
-import { normalizeSearchInsightRow, normalizeSyllabusQuestion } from "../normalizers";
+import {
+  normalizeSearchInsightListRow,
+  normalizeSearchInsightRow,
+  normalizeSyllabusQuestion,
+} from "../normalizers";
 import { studentPageRead } from "../../../utils/studentPageRead";
 import {
+  isUuid,
   normalizeSyllabusSearchResponse,
   validateSyllabusSearchInput,
 } from "../../../lib/syllabusReportAccess";
+
+const PERSONAL_REPORT_PAGE_SIZE = 100;
+
+function isPersonalReportDetailPayload(raw) {
+  return Boolean(
+    raw &&
+      typeof raw === "object" &&
+      !Array.isArray(raw) &&
+      isUuid(raw.id) &&
+      Array.isArray(raw.questions) &&
+      typeof raw.preview_locked === "boolean" &&
+      typeof raw.total_questions === "number" &&
+      typeof raw.returned_questions === "number" &&
+      typeof raw.preview_limit === "number" &&
+      typeof raw.max_questions === "number" &&
+      typeof raw.payments_enabled === "boolean" &&
+      typeof raw.subscription_required === "boolean"
+  );
+}
 
 export function buildSearchEndpoints(builder) {
   return {
@@ -72,6 +96,7 @@ export function buildSearchEndpoints(builder) {
         }
         if (data?.error) return { error: { message: data.error, status: data.status } };
         const rawQuestions = Array.isArray(data?.questions) ? data.questions : [];
+        const hasSavedReport = Boolean(data?.reportId ?? data?.report_id);
         return {
           data: {
             subjectMismatch: Boolean(data?.subjectMismatch),
@@ -86,6 +111,29 @@ export function buildSearchEndpoints(builder) {
             aiReport: data?.aiReport ?? null,
             reportId: data?.reportId ?? null,
             expiresAt: data?.expiresAt ?? null,
+            // A persisted report must carry server-authorized lock metadata;
+            // missing metadata fails closed.  Early/no-match responses have no
+            // report ID and remain unlocked because there is no saved payload.
+            previewLocked: hasSavedReport
+              ? typeof data?.previewLocked === "boolean"
+                ? data.previewLocked
+                : true
+              : Boolean(data?.previewLocked),
+            totalQuestions: Number(data?.totalQuestions ?? data?.total_questions ?? rawQuestions.length) || 0,
+            returnedQuestions: Number(data?.returnedQuestions ?? data?.returned_questions ?? rawQuestions.length) || 0,
+            previewLimit: Number(data?.previewLimit ?? data?.preview_limit ?? 6) || 6,
+            maxQuestions: Number(data?.maxQuestions ?? data?.max_questions ?? 40) || 40,
+            paymentsEnabled:
+              typeof data?.paymentsEnabled === "boolean"
+                ? data.paymentsEnabled
+                : typeof data?.payments_enabled === "boolean"
+                  ? data.payments_enabled
+                  : null,
+            subscriptionRequired: hasSavedReport
+              ? typeof (data?.subscriptionRequired ?? data?.subscription_required) === "boolean"
+                ? (data.subscriptionRequired ?? data.subscription_required)
+                : true
+              : Boolean(data?.subscriptionRequired ?? data?.subscription_required),
             retrieval: data?.retrieval ?? data?.aiReport?.retrieval ?? null,
           },
         };
@@ -164,73 +212,69 @@ export function buildSearchEndpoints(builder) {
       async queryFn(userId) {
         if (!userId) return { data: [] };
 
-        await supabase.rpc("deactivate_expired_syllabus_search_reports");
-
-        const { data, error } = await supabase
-          .from("syllabus_search_report")
-          .select(
-            "id, subject_id, subject_name, headline, question_count, extracted_topics, extracted_keywords, ai_report, expires_at, created_at, share_token, share_expires_at",
-          )
-          .eq("user_id", userId)
-          .eq("is_active", true)
-          .or(`expires_at.gt.${new Date().toISOString()},and(share_token.not.is.null,share_expires_at.is.null)`)
-          .order("created_at", { ascending: false });
-
-        if (error) return { error };
-
+        const rows = [];
+        for (let offset = 0; ; offset += PERSONAL_REPORT_PAGE_SIZE) {
+          const { data, error } = await supabase.rpc("get_my_syllabus_search_reports", {
+            p_limit: PERSONAL_REPORT_PAGE_SIZE,
+            p_offset: offset,
+          });
+          if (error) return { error };
+          const page = Array.isArray(data) ? data : [];
+          rows.push(...page);
+          if (page.length < PERSONAL_REPORT_PAGE_SIZE) break;
+        }
         return {
-          data: (data ?? []).map((row) => {
-            const aiReport = row.ai_report ?? {};
-            const questionPriorities = Array.isArray(aiReport.questionPriorities)
-              ? aiReport.questionPriorities
-              : [];
-            const priorityTopics = Array.isArray(aiReport.priorityTopics)
-              ? aiReport.priorityTopics
-              : [];
-
-            return {
-              id: row.id,
-              subjectId: row.subject_id,
-              subjectName: row.subject_name,
-              headline: row.headline || aiReport.headline || null,
-              summary: aiReport.summary || null,
-              scoreOutlook: aiReport.scoreOutlook || null,
-              questionCount: Number(row.question_count) || 0,
-              extractedTopics: row.extracted_topics ?? [],
-              extractedKeywords: row.extracted_keywords ?? [],
-              priorityTopicLabels: priorityTopics.slice(0, 3).map((item) => item.topic).filter(Boolean),
-              highPriorityCount: questionPriorities.filter((item) => item.tier === "high").length,
-              expiresAt: row.expires_at,
-              keptWhileShared: Boolean(row.share_token && row.share_expires_at == null),
-              createdAt: row.created_at,
-            };
-          }),
+          data: rows
+            .map(normalizeSearchInsightListRow)
+            .filter(Boolean),
         };
       },
-      providesTags: [{ type: "SearchInsights", id: "LIST" }],
+      // The user ID is a cache scope only; ownership is always auth.uid() in
+      // the RPC.  The generic tag lets payment/policy changes clear all
+      // account-scoped report caches without leaking rows between accounts.
+      providesTags: (result, _error, userId) => [
+        { type: "SearchInsights", id: "LIST" },
+        { type: "SearchInsights", id: `LIST:${userId || "none"}` },
+        { type: "PaywallSettings", id: "CONFIG" },
+        ...Array.from(new Set((result ?? []).map((row) => row.subjectId).filter(Boolean))).map(
+          (subjectId) => ({ type: "Subscription", id: subjectId }),
+        ),
+      ],
     }),
 
     getSearchInsightById: builder.query({
       async queryFn({ userId, reportId }) {
-        if (!userId || !reportId) return { error: { message: "Report not found" } };
+        if (!userId || !isUuid(reportId)) return { error: { message: "Report not found" } };
 
-        await supabase.rpc("deactivate_expired_syllabus_search_reports");
-
-        const { data, error } = await supabase
-          .from("syllabus_search_report")
-          .select("*")
-          .eq("id", reportId)
-          .eq("user_id", userId)
-          .eq("is_active", true)
-          .or(`expires_at.gt.${new Date().toISOString()},and(share_token.not.is.null,share_expires_at.is.null)`)
-          .maybeSingle();
-
+        const { data, error } = await supabase.rpc("get_my_syllabus_search_report", {
+          p_report_id: reportId,
+        });
         if (error) return { error };
         if (!data) return { error: { message: "Report not found or expired" } };
-
-        return { data: normalizeSearchInsightRow(data) };
+        if (!isPersonalReportDetailPayload(data)) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              message: "The saved report response was invalid.",
+            },
+          };
+        }
+        const normalized = normalizeSearchInsightRow(data);
+        return normalized
+          ? { data: normalized }
+          : {
+              error: {
+                status: "CUSTOM_ERROR",
+                message: "The saved report response was invalid.",
+              },
+            };
       },
-      providesTags: (_result, _error, arg) => [{ type: "SearchInsights", id: arg.reportId }],
+      providesTags: (result, _error, arg) => [
+        { type: "SearchInsights", id: "LIST" },
+        { type: "SearchInsights", id: arg.reportId },
+        { type: "PaywallSettings", id: "CONFIG" },
+        ...(result?.subjectId ? [{ type: "Subscription", id: result.subjectId }] : []),
+      ],
     }),
 
     deleteMySearchInsight: builder.mutation({

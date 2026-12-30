@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronIcon } from "../icons";
 import { RepeatIcon } from "../icons/sidebar";
@@ -12,102 +12,115 @@ import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import { formatPaperLabel } from "../../utils/examVariant";
 import "../../styles/core/QuestionCard.scss";
 
-const POPOVER_WIDTH = 512;
-const POPOVER_GAP = 12;
-
 const paperLabel = formatPaperLabel;
 
 function HistoryChevron({ open }) {
   return <ChevronIcon className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />;
 }
 
-function HistoryLabel({ open, showChevron = true, iconOnly = false }) {
-  if (iconOnly) {
+function HistoryLabel({ open }) {
+  return (
+    <>
+      <RepeatIcon className="previous-appearances__history-icon" />
+      <span className="previous-appearances__history-label">Previous appearances</span>
+      <HistoryChevron open={open} />
+    </>
+  );
+}
+
+function metadataValue(value) {
+  if (value == null || value === "") return null;
+  return String(value);
+}
+
+function appearanceMetadata(appearance, question) {
+  const paper = appearance.question_paper;
+  const exam = metadataValue(paperLabel(paper));
+  const date = metadataValue(paper?.exam_date ?? paper?.examDate ?? paper?.date);
+  const questionNumber = metadataValue(appearance.question_number);
+  const scheme = metadataValue(appearance.scheme_year);
+  const marks = metadataValue(question.marks);
+  const match = appearance.similarity_score == null
+    ? null
+    : `${Math.round(appearance.similarity_score * 100)}%`;
+
+  return [
+    exam && { label: "Exam", value: exam },
+    date && { label: "Date", value: date },
+    questionNumber && { label: "Question", value: questionNumber },
+    scheme && { label: "Scheme", value: `${scheme} scheme` },
+    marks && { label: "Marks", value: marks },
+    match && { label: "Match", value: match },
+  ].filter(Boolean);
+}
+
+function AppearanceHistory({ question, appearances, isFetching, isError, onRetry }) {
+  if (isFetching) {
     return (
-      <>
-        <RepeatIcon className="previous-appearances__history-icon" />
-        {showChevron && <HistoryChevron open={open} />}
-      </>
+      <div className="previous-appearances__state" role="status" aria-live="polite">
+        <Loader size="sm" label="Loading exam history…" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="previous-appearances__state previous-appearances__state--error" role="alert">
+        <strong>We couldn’t load previous appearances.</strong>
+        <p>Please try again. Your question access has not changed.</p>
+        <button type="button" className="previous-appearances__retry" onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (appearances.length === 0) {
+    return (
+      <p className="previous-appearances__state question-card__history-empty">
+        No paper-level history recorded yet.
+      </p>
     );
   }
 
   return (
-    <>
-      <span className="previous-appearances__history-label">Previous appearances</span>
-      {showChevron && <HistoryChevron open={open} />}
-    </>
-  );
-}
-
-function useIsMobile() {
-  const query = "(max-width: 639px)";
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia(query).matches : false,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const onChange = (event) => setIsMobile(event.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-
-  return isMobile;
-}
-
-function AppearanceHistory({ question, appearances, isFetching }) {
-  return (
-    <>
-      {isFetching && <Loader size="sm" label="Loading exam history…" />}
-      {!isFetching && appearances.length === 0 && (
-        <p className="question-card__history-empty">No paper-level history recorded yet.</p>
-      )}
-      {!isFetching &&
-        appearances.map((appearance) => (
-          <div key={appearance.id} className="question-card__history-item">
-            <div className="question-card__history-meta">
-              <div className="question-card__history-chips">
-                {paperLabel(appearance.question_paper) && (
-                  <span className="question-card__history-chip">{paperLabel(appearance.question_paper)}</span>
-                )}
-                {appearance.question_number && (
-                  <span className="question-card__history-chip">Q. {appearance.question_number}</span>
-                )}
-                {appearance.scheme_year != null && (
-                  <span className="question-card__history-chip">{appearance.scheme_year} scheme</span>
-                )}
-                {appearance.question_paper?.exam_variant &&
-                  appearance.question_paper.exam_variant !== "REGULAR" && (
-                    <span className="question-card__history-chip">
-                      {appearance.question_paper.exam_variant === "MAKEUP"
-                        ? "Make-up"
-                        : appearance.question_paper.exam_variant === "SUPPLEMENTARY"
-                          ? "Supplementary"
-                          : appearance.question_paper.exam_variant}
-                    </span>
-                  )}
-                {question.marks != null && (
-                  <span className="question-card__history-chip">{question.marks} marks</span>
-                )}
-                {appearance.similarity_score != null && (
-                  <span className="question-card__history-chip">
-                    {Math.round(appearance.similarity_score * 100)}% match
-                  </span>
-                )}
-              </div>
+    <div className="previous-appearances__list">
+      {appearances.map((appearance, index) => {
+        const metadata = appearanceMetadata(appearance, question);
+        return (
+          <article key={appearance.id ?? `${appearance.question_paper_id ?? "appearance"}-${index}`} className="question-card__history-item">
+            {metadata.length > 0 && (
+              <dl className="question-card__history-meta" aria-label={`Appearance ${index + 1} metadata`}>
+                {metadata.map((item) => (
+                  <div className="question-card__history-field" key={`${item.label}-${item.value}`}>
+                    <dt>{item.label}</dt>
+                    <dd>{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="question-card__history-wording">
+              <span className="question-card__history-wording-label">Question wording</span>
+              <QuestionText
+                text={appearance.question_text || question.question_text}
+                content={appearance.content}
+                marks={question.marks}
+                size="xs"
+                showFigures
+                className="question-card__history-text"
+              />
             </div>
-            <QuestionText
-              text={appearance.question_text || question.question_text}
-              content={appearance.content}
-              marks={question.marks}
-              size="xs"
-              showFigures
-              className="question-card__history-text"
-            />
-          </div>
-        ))}
-    </>
+          </article>
+        );
+      })}
+    </div>
   );
+}
+
+function focusableElements(container) {
+  return [...container.querySelectorAll(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )];
 }
 
 export default function PreviousAppearances({
@@ -115,7 +128,6 @@ export default function PreviousAppearances({
   showOccurrenceCount = true,
   chipClassName = "question-card__chip",
   historyChipClassName = "question-card__chip question-card__chip--interactive question-card__chip--history",
-  mobileHistoryClassName = "question-card__mobile-history",
   schemeIds,
 }) {
   const { subject } = useSelectedSubject();
@@ -123,61 +135,144 @@ export default function PreviousAppearances({
   const subjectId = question?.subject_id ?? subject?.id;
   const { hasAccess, isPaidSubject } = useSubjectAccess(subjectId);
   const previewLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
-  const isMobile = useIsMobile();
-  const [hovering, setHovering] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [popoverPosition, setPopoverPosition] = useState(null);
-  const closeTimeoutRef = useRef(null);
+  const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const dialogRef = useRef(null);
+  const wasOpenRef = useRef(false);
+  const titleId = useId();
+  const dialogId = useId();
+  const dialogOpen = open && !previewLocked;
 
-  const shouldLoadAppearances = !previewLocked && (isMobile ? mobileOpen : hovering);
-
-  const { data: appearances = [], isFetching } = useGetQuestionAppearancesQuery(
+  const { data, isFetching, isError, refetch } = useGetQuestionAppearancesQuery(
     { questionId: question?.id, schemeIds },
-    { skip: !question?.id || !shouldLoadAppearances },
+    { skip: !question?.id || !dialogOpen },
   );
+  const appearances = Array.isArray(data) ? data : [];
 
-  function openPopover() {
-    setMobileOpen(false);
+  const closeHistory = useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }, []);
 
-    if (closeTimeoutRef.current) {
-      clearTimeout(closeTimeoutRef.current);
-      closeTimeoutRef.current = null;
-    }
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const fitsRight = rect.right + POPOVER_GAP + POPOVER_WIDTH <= window.innerWidth - 16;
-      setPopoverPosition({
-        top: rect.top + rect.height / 2,
-        left: fitsRight ? rect.right + POPOVER_GAP : Math.max(16, rect.left - POPOVER_WIDTH - POPOVER_GAP),
-      });
-    }
-    setHovering(true);
-  }
-
-  function scheduleClosePopover() {
-    closeTimeoutRef.current = setTimeout(() => setHovering(false), 200);
-  }
+  const openHistory = useCallback(() => {
+    wasOpenRef.current = true;
+    setOpen(true);
+  }, []);
 
   useEffect(() => {
-    if (!isMobile) setMobileOpen(false);
-  }, [isMobile]);
+    if (!dialogOpen) return undefined;
 
-  useEffect(
-    () => () => {
-      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
-    },
-    [],
-  );
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusTimer = requestAnimationFrame(() => closeButtonRef.current?.focus());
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeHistory();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = focusableElements(dialogRef.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [closeHistory, dialogOpen]);
+
+  useEffect(() => {
+    if (!open && wasOpenRef.current) {
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  }, [open]);
 
   if (!question?.id) return null;
 
+  const dialog = dialogOpen && typeof document !== "undefined"
+    ? createPortal(
+        <div
+          className="previous-appearances__overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeHistory();
+          }}
+        >
+          <section
+            ref={dialogRef}
+            id={dialogId}
+            className="previous-appearances__dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header className="previous-appearances__dialog-header">
+              <div className="previous-appearances__dialog-heading">
+                <p className="previous-appearances__eyebrow">Exam history</p>
+                <h2 id={titleId}>Previous appearances</h2>
+                <p>See when this question appeared, with its exam, scheme and marks.</p>
+              </div>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                className="previous-appearances__close"
+                aria-label="Close previous appearances"
+                onClick={closeHistory}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </header>
+
+            <div className="previous-appearances__question">
+              <span className="previous-appearances__question-label">Question</span>
+              <QuestionText
+                text={question.question_text}
+                content={question.content}
+                marks={question.marks}
+                size="sm"
+                showFigures={false}
+                className="previous-appearances__question-text"
+              />
+            </div>
+
+            <div className="previous-appearances__body">
+              <AppearanceHistory
+                question={question}
+                appearances={appearances}
+                isFetching={isFetching}
+                isError={isError}
+                onRetry={refetch}
+              />
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )
+    : null;
+
   return (
-    // A real Fragment (not a wrapping <div className="previous-appearances">
-    // with display:contents) so the chip row and mobile-history panel below
-    // are true siblings of the other meta chips — some browsers don't size
-    // percentage-width flex children correctly through a display:contents
-    // ancestor, which was clipping the mobile history panel's width.
     <Fragment>
       <span className="previous-appearances__chips">
         {showOccurrenceCount && question.occurrence_count != null && (
@@ -196,73 +291,24 @@ export default function PreviousAppearances({
             className={historyChipClassName}
             aria-label="Unlock to view previous appearances"
           >
-            <RepeatIcon className="previous-appearances__history-icon" />
-            <span className="previous-appearances__history-label">Previous appearances · Unlock</span>
-          </button>
-        ) : isMobile ? (
-          <button
-            type="button"
-            onClick={() => setMobileOpen((value) => !value)}
-            aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? "Hide previous appearances" : "Show previous appearances"}
-            className={`${historyChipClassName}${mobileOpen ? " previous-appearances__trigger--open" : ""}`}
-          >
-            <HistoryLabel open={mobileOpen} showChevron={false} iconOnly />
+            <HistoryLabel open={false} />
+            <span className="previous-appearances__unlock-label">Unlock</span>
           </button>
         ) : (
-          <div
+          <button
             ref={triggerRef}
-            className="question-card__history-trigger-wrap"
-            onMouseEnter={openPopover}
-            onMouseLeave={scheduleClosePopover}
+            type="button"
+            onClick={dialogOpen ? closeHistory : openHistory}
+            aria-expanded={dialogOpen}
+            aria-controls={dialogId}
+            aria-label={dialogOpen ? "Hide previous appearances" : "Show previous appearances"}
+            className={`${historyChipClassName}${dialogOpen ? " previous-appearances__trigger--open" : ""}`}
           >
-            <span className={historyChipClassName}>
-              <HistoryLabel open={hovering} />
-            </span>
-
-            {hovering &&
-              popoverPosition &&
-              createPortal(
-                <div
-                  className="question-card__popover"
-                  style={{ top: popoverPosition.top, left: popoverPosition.left }}
-                  onMouseEnter={openPopover}
-                  onMouseLeave={scheduleClosePopover}
-                >
-                  <AppearanceHistory
-                    question={question}
-                    appearances={appearances}
-                    isFetching={isFetching}
-                  />
-                </div>,
-                document.body,
-              )}
-          </div>
+            <HistoryLabel open={dialogOpen} />
+          </button>
         )}
       </span>
-
-      {isMobile && mobileOpen && !previewLocked && (
-        <div className={`previous-appearances__mobile-history ${mobileHistoryClassName}`}>
-          <div className="previous-appearances__mobile-history-head">
-            <span className="previous-appearances__mobile-history-title">Previous appearances</span>
-            <button
-              type="button"
-              className="previous-appearances__mobile-history-close"
-              aria-label="Close previous appearances"
-              onClick={() => setMobileOpen(false)}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path d="M18 6L6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-          <AppearanceHistory
-            question={question}
-            appearances={appearances}
-            isFetching={isFetching}
-          />
-        </div>
-      )}
+      {dialog}
     </Fragment>
   );
 }

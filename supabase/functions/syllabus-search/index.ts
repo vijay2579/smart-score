@@ -1,5 +1,6 @@
 import { loadAiSettings, thinkingConfigFor } from "../_shared/ai-settings.ts";
 import { resolveReportModel } from "../_shared/ai-auto.ts";
+import { readGeneratedReportProjection } from "../_shared/personal-report-response.ts";
 // Three-step syllabus search:
 //   1. Gemini extracts topics + keywords from the student's paste
 //      (open-ended — no catalog in the prompt).
@@ -1133,13 +1134,14 @@ Deno.serve(async (req) => {
       throw saveErr;
     }
 
+    const authorizedReport = await readGeneratedReportProjection(userClient, reportId);
+
     return jsonResponse({
       extractedTopics,
       extractedKeywords,
       topics: matchedTopicNames,
       keywords: matchedKeywords,
-      questions: matchedQuestions,
-      aiReport,
+      ...authorizedReport,
       reportId,
       expiresAt,
       creditsRemaining,
