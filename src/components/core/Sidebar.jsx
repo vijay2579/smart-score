@@ -9,6 +9,7 @@ import {
   AI_INSIGHT_NAV_ITEMS,
   AI_INSIGHT_PATHS,
   BookOpenIcon,
+  CGPA_CALCULATOR_NAV_ITEM,
   GlobeIcon,
   OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
@@ -307,6 +308,14 @@ function SidebarPanel({
           onClose={onClose}
           collapsed={collapsed}
           dataTour="sidebar-vtu-results"
+        />
+        <SidebarNavLink
+          to={CGPA_CALCULATOR_NAV_ITEM.to}
+          icon={CGPA_CALCULATOR_NAV_ITEM.icon}
+          label={CGPA_CALCULATOR_NAV_ITEM.label}
+          onClose={onClose}
+          collapsed={collapsed}
+          dataTour="sidebar-cgpa-calculator"
         />
         <SidebarNavLink
           to={PROFILE_NAV_ITEM.to}

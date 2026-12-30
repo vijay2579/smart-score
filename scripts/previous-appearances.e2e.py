@@ -143,6 +143,9 @@ class PreviousAppearancesTest(dashboard.PublicDashboardTest):
             with self.subTest(viewport=f"{width}x{height}"):
                 page, context, _ = self.new_page(width, height, touch)
                 self.choose_bcs302(page)
+                toggle = page.get_by_test_id("mobile-filter-toggle")
+                if toggle.is_visible() and toggle.get_attribute("aria-expanded") == "false":
+                    toggle.click()
                 cascade = page.locator(".global-filter-bar__subject-cascade:visible").first
                 cascade.wait_for()
                 cascade_box = cascade.bounding_box()

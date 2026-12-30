@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import AppButton from "./AppButton";
 import MultiSelectFilter from "./MultiSelectFilter";
@@ -59,7 +59,7 @@ export default function GlobalFilterBar() {
   const { pathname: locationPathname } = useLocation();
   const pathname = normalizeStudentPathname(locationPathname);
   const { user } = useAuth();
-  const { subject, selectionReady } = useSelectedSubject();
+  const { branchId, semester, subject, selectionReady } = useSelectedSubject();
   const { freeQuestionLimit } = usePaywallSettings();
   const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
   const {
@@ -79,6 +79,9 @@ export default function GlobalFilterBar() {
   const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
   const subjectAnchorRef = useRef(null);
+  const mobileFilterToggleRef = useRef(null);
+  const mobileFilterPanelId = useId();
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(null);
   const [sessionFocusRequest, setSessionFocusRequest] = useState(0);
   const { subjectMismatchMessage, dismissSubjectMismatch } = useSyllabusSearchAlert();
 
@@ -89,6 +92,7 @@ export default function GlobalFilterBar() {
   const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
   const isTopicsPage = pathname === ROUTES.mostTopics;
   const isKeywordsPage = pathname === ROUTES.mostKeywords;
+  const isTopQuestionsPage = pathname === ROUTES.mostAppeared;
   // Facet dropdowns (Marks/Topic/Type/Appearance) need the Top Questions bank.
   const needsMostAppearedForFacets =
     pathname === ROUTES.mostAppeared || isTopicsPage || isKeywordsPage;
@@ -191,12 +195,34 @@ export default function GlobalFilterBar() {
     [selectedSchemeIds, schemeLabelById, setSelectedSchemeIds],
   );
   const allChips = useMemo(() => [...schemeChips, ...chips], [schemeChips, chips]);
+  const activeFilterCount = allChips.length;
+  const compactMobileFiltersOpen = mobileFiltersOpen ?? !subject;
+  const mobileDisclosureClosed = isTopQuestionsPage && !compactMobileFiltersOpen;
+  const subjectCode = subject?.canonical_name?.trim();
+  const subjectName = subject?.full_name?.trim() || subjectCode;
+  const subjectSummary = subjectName
+    ? subjectName
+    : "Choose a subject";
+  const contextSummary = [
+    branchId ? (subject?.branch_name || subject?.branch?.name || "Branch selected") : "Choose a branch",
+    semester != null ? `Semester ${semester}` : "Choose a semester",
+  ].join(" · ");
 
   const filtersLocked = isLocked && !isSubjectOnlyBar;
   const showFilters =
     selectionReady && Boolean(subject) && !isSubjectOnlyBar && (!isSyllabusSearchPage || hasSyllabusSearchResults);
   // Prediction Analysis is subject-only; Topics/Keywords use the same facets as Top Questions.
   const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
+
+  function handleMobileDisclosureToggle() {
+    const nextOpen = !(mobileFiltersOpen ?? !subject);
+    setMobileFiltersOpen(nextOpen);
+    if (!nextOpen) {
+      window.requestAnimationFrame(() => {
+        mobileFilterToggleRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }
 
   return (
     <section
@@ -208,11 +234,49 @@ export default function GlobalFilterBar() {
         isSyllabusSearchPage && !hasSyllabusSearchResults
           ? " global-filter-bar--syllabus-prefill"
           : ""
+      }${isTopQuestionsPage ? " global-filter-bar--mobile-disclosure" : ""}${
+        mobileDisclosureClosed ? " global-filter-bar--filters-collapsed" : ""
       }`}
       aria-label="Subject and question filters"
       data-selection-ready={selectionReady ? "true" : "false"}
     >
       <div className="global-filter-bar__inner">
+        {isTopQuestionsPage && (
+          <div className="global-filter-bar__mobile-summary">
+            <div className="global-filter-bar__mobile-summary-copy">
+              <span className="global-filter-bar__mobile-summary-kicker">Question context</span>
+              <strong className="global-filter-bar__mobile-summary-subject" title={subjectSummary}>
+                {subjectSummary}
+              </strong>
+              <span className="global-filter-bar__mobile-summary-context">{contextSummary}</span>
+              <span className="global-filter-bar__mobile-summary-count" aria-live="polite">
+                {activeFilterCount > 0
+                  ? `${activeFilterCount} active filter${activeFilterCount === 1 ? "" : "s"}`
+                  : "No facet filters"}
+              </span>
+            </div>
+            <button
+              ref={mobileFilterToggleRef}
+              type="button"
+              className="global-filter-bar__mobile-toggle"
+              aria-expanded={compactMobileFiltersOpen}
+              aria-controls={mobileFilterPanelId}
+              data-testid="mobile-filter-toggle"
+              onClick={handleMobileDisclosureToggle}
+            >
+              <span>{compactMobileFiltersOpen ? "Hide filters" : subject ? "Filters" : "Choose subject"}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d={compactMobileFiltersOpen ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        <div
+          id={isTopQuestionsPage ? mobileFilterPanelId : undefined}
+          className={`global-filter-bar__disclosure${mobileDisclosureClosed ? " global-filter-bar__disclosure--closed" : ""}`}
+          data-testid={isTopQuestionsPage ? "mobile-filter-panel" : undefined}
+        >
         <div className="global-filter-bar__row">
           <div
             ref={subjectAnchorRef}
@@ -355,8 +419,19 @@ export default function GlobalFilterBar() {
             <AppButton type="button" variant="secondary" size="xs" className="global-filter-bar__clear" onClick={clearAll}>
               Clear all
             </AppButton>
-          </div>
+            </div>
+          )}
+        {isTopQuestionsPage && (
+          <button
+            type="button"
+            className="global-filter-bar__collapse-action"
+            aria-controls={mobileFilterPanelId}
+            onClick={handleMobileDisclosureToggle}
+          >
+            Back to questions
+          </button>
         )}
+        </div>
       </div>
     </section>
   );

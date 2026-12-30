@@ -135,6 +135,10 @@ class StudentPolishTest(unittest.TestCase):
             page.screenshot(path=f"/tmp/smartscore-polish-overview-{width}.png")
             self.choose_bcs302(page)
             self.assert_surface_fits(page, width, height)
+            toggle = page.get_by_test_id("mobile-filter-toggle")
+            if toggle.is_visible() and toggle.get_attribute("aria-expanded") == "false":
+                self.assertLess(page.locator(".global-filter-bar").bounding_box()["height"], 150)
+                toggle.click()
             cascade = page.locator(".global-filter-bar__subject-cascade")
             controls = cascade.evaluate("e=>({width:e.clientWidth,children:[...e.children].slice(0,3).map(n=>{const r=n.getBoundingClientRect();return {width:r.width,top:r.top,bottom:r.bottom}})})")
             if width < 768:

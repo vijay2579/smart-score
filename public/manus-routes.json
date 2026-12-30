@@ -20,6 +20,7 @@
     { "path": "/share/:token", "title": "Shared predicted questions" },
     { "path": "/compare-question-paper", "title": "Compare Question Paper" },
     { "path": "/results", "title": "VTU Results" },
+    { "path": "/cgpa-calculator", "title": "CGPA Calculator" },
     { "path": "/admin", "title": "Administration" },
     { "path": "/admin/users", "title": "Admin users" },
     { "path": "/admin/payments", "title": "Admin payments" },
