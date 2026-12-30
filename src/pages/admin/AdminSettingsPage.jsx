@@ -7,6 +7,7 @@ import DonationQrSettingsCard from "../../components/admin/DonationQrSettingsCar
 import PaperContributionSettingsCard from "../../components/admin/PaperContributionSettingsCard";
 import ReportShareSettingsCard from "../../components/admin/ReportShareSettingsCard";
 import PageAccessSettingsCard from "../../components/admin/PageAccessSettingsCard";
+import SyllabusReportAccessSettingsCard from "../../components/admin/SyllabusReportAccessSettingsCard";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
@@ -180,8 +181,9 @@ export default function AdminSettingsPage() {
   return (
     <div className="flex h-full min-h-0 flex-col text-[12px] leading-snug">
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 lg:px-5">
-        <div className="mx-auto max-w-5xl">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-2 lg:grid-cols-2 lg:items-start">
           <PageAccessSettingsCard />
+          <SyllabusReportAccessSettingsCard />
         </div>
         <Banner>{hasError ? "Couldn't load settings. Please refresh the page." : null}</Banner>
 

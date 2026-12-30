@@ -36,6 +36,7 @@ import SyllabusSearchCreditsPanel from "../components/syllabus/SyllabusSearchCre
 import VtuSyllabusPicker from "../components/syllabus/VtuSyllabusPicker";
 import { cutAtBoundary } from "../utils/vtuSyllabusText";
 import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
+import PublicSyllabusSearch from "../components/syllabus/PublicSyllabusSearch";
 import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
@@ -45,7 +46,7 @@ const MIN_REPORT_PAPER_COUNT = 4;
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
 
-function SyllabusSearchForm() {
+function SyllabusSearchForm({ onBack }) {
   const navigate = useNavigate();
   const { profile, user } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
@@ -261,6 +262,14 @@ function SyllabusSearchForm() {
 
   return (
     <PageShell className="syllabus-search-page">
+      {onBack ? (
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold text-slate-500">Separate signed-in AI report generator</p>
+          <AppButton type="button" variant="secondary" size="xs" onClick={onBack}>
+            Back to public search
+          </AppButton>
+        </div>
+      ) : null}
       {verifyingPayment && (
         <PaymentProcessingOverlay
           label="Confirming your payment…"
@@ -592,7 +601,18 @@ function SyllabusSearchForm() {
 }
 
 export default function SyllabusSearchPage() {
-  const { subject } = useSelectedSubject();
   const { user } = useAuth();
-  return <SyllabusSearchForm key={`${user?.id ?? "visitor"}:${subject?.id ?? "none"}`} />;
+  const { subject } = useSelectedSubject();
+  const [showPaidForm, setShowPaidForm] = useState(false);
+
+  if (showPaidForm && user?.id) {
+    return (
+      <SyllabusSearchForm
+        key={`paid:${user.id}:${subject?.id ?? "none"}`}
+        onBack={() => setShowPaidForm(false)}
+      />
+    );
+  }
+
+  return <PublicSyllabusSearch onOpenPaid={() => setShowPaidForm(true)} />;
 }

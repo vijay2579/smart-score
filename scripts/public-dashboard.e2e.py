@@ -19,7 +19,7 @@ ORIGIN = os.environ.get("DASHBOARD_TEST_ORIGIN", "http://127.0.0.1:3000").rstrip
 STAGING_HOST = "oxzejyvnegziudlolxow.supabase.co"
 CATALOG_PATH = "/functions/v1/public-vtu-catalog"
 STUDENT_PATH = "/functions/v1/student-page-data"
-READ_ACTIONS = {"access", "publicSettings", "questions", "topics", "topicUnits", "schemes", "papers", "paperQuestions", "appearances", "predictionStats", "subjectPricing", "syllabusList", "syllabusContent"}
+READ_ACTIONS = {"access", "publicSettings", "questions", "topics", "topicUnits", "schemes", "papers", "paperQuestions", "appearances", "predictionStats", "subjectPricing", "syllabusList", "syllabusContent", "syllabusReportSettings", "syllabusSearch"}
 ROOT = ".public-overview"
 CARDS = ".public-overview__subject-list article"
 
@@ -283,8 +283,9 @@ class PublicDashboardTest(unittest.TestCase):
         syllabus.fill("MODULE-1: Digital logic, bus arbitration and memory organization.")
         self.assertIn("bus arbitration", syllabus.input_value())
         self.assertIn("without login", page.locator("body").inner_text())
-        self.assertEqual(page.locator('#syllabus-search-form button[type="submit"]').count(), 0)
-        print("Historical summary and questions, read-only upcoming shortlist, and guest syllabus text passed without generation or credit calls.", flush=True)
+        page.get_by_test_id("syllabus-preview-search-button").wait_for()
+        page.wait_for_function("!document.querySelector('[data-testid=syllabus-preview-search-button]').disabled")
+        print("Historical summary, existing-question shortlist and functional guest syllabus form passed without generation or credit calls.", flush=True)
 
     def test_07_admin_policy_is_obeyed_and_unavailable_policy_fails_closed(self):
         page, context, _ = self.new_page()
