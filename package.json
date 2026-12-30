@@ -24,6 +24,7 @@
     "test:cgpa": "node --test scripts/cgpa.test.mjs scripts/cgpa-navigation.test.mjs",
     "test:mobile-filter-disclosure": "node --test scripts/mobile-filter-disclosure.test.mjs",
     "test:cgpa-mobile-ui": "python3 scripts/cgpa-mobile.e2e.py",
+    "test:study-controls-ui": "python3 scripts/shared-filters-cgpa-refinement.e2e.py",
     "test:vtu-syllabus": "node --test scripts/vtu-syllabus-picker.test.mjs scripts/vtu-syllabus-provenance.test.mjs",
     "test:vtu-syllabus-ui": "python3 scripts/vtu-syllabus-picker.e2e.py",
     "test:personal-reports": "node --experimental-strip-types --test scripts/personal-report-*.test.mjs",

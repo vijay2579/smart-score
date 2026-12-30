@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import AppButton from "./AppButton";
 import MultiSelectFilter from "./MultiSelectFilter";
 import PaperPicker from "./PaperPicker";
+import ResponsiveFilterDisclosure from "./ResponsiveFilterDisclosure";
 import SubjectAccessBadge from "./SubjectAccessBadge";
 import SubjectPicker from "./SubjectPicker";
 import FilterLockOverlay from "./FilterLockOverlay";
@@ -21,6 +22,7 @@ import {
 import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
 import { normalizeStudentPathname } from "../../utils/filterBarRoutes";
+import { formatPaperLabel } from "../../utils/examVariant";
 import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
 import SubjectMismatchPopover from "../syllabus/SubjectMismatchPopover";
 import "../../styles/core/GlobalFilterBar.scss";
@@ -79,9 +81,6 @@ export default function GlobalFilterBar() {
   const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
   const subjectAnchorRef = useRef(null);
-  const mobileFilterToggleRef = useRef(null);
-  const mobileFilterPanelId = useId();
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(null);
   const [sessionFocusRequest, setSessionFocusRequest] = useState(0);
   const { subjectMismatchMessage, dismissSubjectMismatch } = useSyllabusSearchAlert();
 
@@ -92,7 +91,6 @@ export default function GlobalFilterBar() {
   const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
   const isTopicsPage = pathname === ROUTES.mostTopics;
   const isKeywordsPage = pathname === ROUTES.mostKeywords;
-  const isTopQuestionsPage = pathname === ROUTES.mostAppeared;
   // Facet dropdowns (Marks/Topic/Type/Appearance) need the Top Questions bank.
   const needsMostAppearedForFacets =
     pathname === ROUTES.mostAppeared || isTopicsPage || isKeywordsPage;
@@ -196,8 +194,6 @@ export default function GlobalFilterBar() {
   );
   const allChips = useMemo(() => [...schemeChips, ...chips], [schemeChips, chips]);
   const activeFilterCount = allChips.length;
-  const compactMobileFiltersOpen = mobileFiltersOpen ?? !subject;
-  const mobileDisclosureClosed = isTopQuestionsPage && !compactMobileFiltersOpen;
   const subjectCode = subject?.canonical_name?.trim();
   const subjectName = subject?.full_name?.trim() || subjectCode;
   const subjectSummary = subjectName
@@ -214,15 +210,13 @@ export default function GlobalFilterBar() {
   // Prediction Analysis is subject-only; Topics/Keywords use the same facets as Top Questions.
   const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
 
-  function handleMobileDisclosureToggle() {
-    const nextOpen = !(mobileFiltersOpen ?? !subject);
-    setMobileFiltersOpen(nextOpen);
-    if (!nextOpen) {
-      window.requestAnimationFrame(() => {
-        mobileFilterToggleRef.current?.focus({ preventScroll: true });
-      });
-    }
-  }
+  const requiredSelectionComplete = Boolean(subject) && (!isPaperArchivePage || Boolean(paper) || isLocked);
+  const disclosureSelectionKey = `${pathname}:${subject?.id ?? "none"}:${isPaperArchivePage ? paper?.id ?? "none" : ""}`;
+  const returnLabel = isPaperArchivePage ? "Back to paper"
+    : isTopicsPage ? "Back to topics"
+      : isKeywordsPage ? "Back to keywords"
+        : isBookmarksPage ? "Back to starred questions"
+          : isSyllabusSearchPage ? "Back to report" : "Back to questions";
 
   return (
     <section
@@ -234,49 +228,25 @@ export default function GlobalFilterBar() {
         isSyllabusSearchPage && !hasSyllabusSearchResults
           ? " global-filter-bar--syllabus-prefill"
           : ""
-      }${isTopQuestionsPage ? " global-filter-bar--mobile-disclosure" : ""}${
-        mobileDisclosureClosed ? " global-filter-bar--filters-collapsed" : ""
       }`}
       aria-label="Subject and question filters"
       data-selection-ready={selectionReady ? "true" : "false"}
     >
       <div className="global-filter-bar__inner">
-        {isTopQuestionsPage && (
-          <div className="global-filter-bar__mobile-summary">
-            <div className="global-filter-bar__mobile-summary-copy">
-              <span className="global-filter-bar__mobile-summary-kicker">Question context</span>
-              <strong className="global-filter-bar__mobile-summary-subject" title={subjectSummary}>
-                {subjectSummary}
-              </strong>
-              <span className="global-filter-bar__mobile-summary-context">{contextSummary}</span>
-              <span className="global-filter-bar__mobile-summary-count" aria-live="polite">
-                {activeFilterCount > 0
-                  ? `${activeFilterCount} active filter${activeFilterCount === 1 ? "" : "s"}`
-                  : "No facet filters"}
-              </span>
-            </div>
-            <button
-              ref={mobileFilterToggleRef}
-              type="button"
-              className="global-filter-bar__mobile-toggle"
-              aria-expanded={compactMobileFiltersOpen}
-              aria-controls={mobileFilterPanelId}
-              data-testid="mobile-filter-toggle"
-              onClick={handleMobileDisclosureToggle}
-            >
-              <span>{compactMobileFiltersOpen ? "Hide filters" : subject ? "Filters" : "Choose subject"}</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d={compactMobileFiltersOpen ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
-              </svg>
-            </button>
-          </div>
-        )}
-
-        <div
-          id={isTopQuestionsPage ? mobileFilterPanelId : undefined}
-          className={`global-filter-bar__disclosure${mobileDisclosureClosed ? " global-filter-bar__disclosure--closed" : ""}`}
-          data-testid={isTopQuestionsPage ? "mobile-filter-panel" : undefined}
+        <ResponsiveFilterDisclosure
+          title={subjectSummary}
+          context={contextSummary}
+          detail={isPaperArchivePage ? paper ? formatPaperLabel(paper) : "Choose an exam session" : null}
+          kicker={isPaperArchivePage ? "Paper filters" : "Study filters"}
+          activeFilterCount={activeFilterCount}
+          showFilterCount={showFilters && !isPredictionCompactBar}
+          selectionComplete={requiredSelectionComplete}
+          selectionKey={disclosureSelectionKey}
+          closedLabel={!subject ? "Choose subject" : isPaperArchivePage && !paper ? "Choose session" : "Filters"}
+          returnLabel={returnLabel}
         >
+        {({ panelVisible }) => (
+        <>
         <div className="global-filter-bar__row">
           <div
             ref={subjectAnchorRef}
@@ -317,7 +287,7 @@ export default function GlobalFilterBar() {
                   onChange={setPaper}
                   locked={isLocked && Boolean(subject)}
                   className="w-full"
-                  focusRequest={sessionFocusRequest}
+                  focusRequest={panelVisible ? sessionFocusRequest : 0}
                   menuClassName="searchable-select__menu--sessions"
                 />
               </div>
@@ -421,17 +391,9 @@ export default function GlobalFilterBar() {
             </AppButton>
             </div>
           )}
-        {isTopQuestionsPage && (
-          <button
-            type="button"
-            className="global-filter-bar__collapse-action"
-            aria-controls={mobileFilterPanelId}
-            onClick={handleMobileDisclosureToggle}
-          >
-            Back to questions
-          </button>
+        </>
         )}
-        </div>
+        </ResponsiveFilterDisclosure>
       </div>
     </section>
   );
