@@ -42,6 +42,7 @@ const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
 const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
 const CompareQuestionPaperPage = lazy(() => import("./pages/CompareQuestionPaperPage"));
 const VtuResultsPage = lazy(() => import("./pages/VtuResultsPage"));
+const CgpaCalculatorPage = lazy(() => import("./pages/CgpaCalculatorPage"));
 const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
 const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
@@ -120,6 +121,7 @@ function AppRoutes() {
           <Route path={ROUTES.compareQuestionPaper} element={<LazyPage component={CompareQuestionPaperPage} />} />
           <Route path={ROUTES.vtuResults} element={<GuestPersonalPage component={VtuResultsPage} title="Your VTU results" description="Sign in to view result lookups saved to your account." />} />
 
+          <Route path={ROUTES.cgpaCalculator} element={<LazyPage component={CgpaCalculatorPage} />} />
           <Route path={ROUTES.mostAppeared} element={<LazyPage component={MostAppearedQuestionsPage} />} />
           <Route path={ROUTES.predictionAnalysis} element={<LazyPage component={PredictionAnalysisPage} />} />
           <Route path={ROUTES.mostTopics} element={<LazyPage component={MostAskedTopicsPage} />} />

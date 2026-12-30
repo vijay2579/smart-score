@@ -16,6 +16,7 @@ import {
   ChartIcon,
   CoinIcon,
   DashboardIcon,
+  CalculatorIcon,
   GlobeIcon,
   KeywordIcon,
   PaperIcon,
@@ -36,6 +37,7 @@ import {
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
 export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
 export const PROFILE_NAV_ITEM = { to: ROUTES.details, label: "Profile", icon: UsersIcon };
+export const CGPA_CALCULATOR_NAV_ITEM = { to: ROUTES.cgpaCalculator, label: "CGPA Calculator", icon: CalculatorIcon };
 export const VTU_RESULTS_NAV_ITEM = {
   to: ROUTES.vtuResults,
   label: VTU_RESULTS_LABEL,

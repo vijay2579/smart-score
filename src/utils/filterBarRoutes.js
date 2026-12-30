@@ -1,4 +1,4 @@
-import { ROUTES } from "../routes/paths";
+import { ROUTES } from "../routes/paths.js";
 
 const FILTER_BAR_ROUTES = new Set([
   ROUTES.mostAppeared,

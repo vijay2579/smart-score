@@ -28,6 +28,14 @@ export const DashboardIcon = strokeIcon(
   "DashboardIcon",
 );
 
+export const CalculatorIcon = strokeIcon(
+  <>
+    <rect x="5" y="2" width="14" height="20" rx="2" />
+    <path d="M8 6h8v4H8zM8 14h1m3 0h1m3 0h.01M8 18h1m3 0h1m3 0h.01" />
+  </>,
+  "CalculatorIcon",
+);
+
 export const LogoutIcon = strokeIcon(
   <>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

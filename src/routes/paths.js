@@ -18,6 +18,7 @@ export const ROUTES = {
   insights: "/insights",
   compareQuestionPaper: "/compare-question-paper",
   vtuResults: "/results",
+  cgpaCalculator: "/cgpa-calculator",
   adminUsers: "/admin/users",
   adminPayments: "/admin/payments",
   adminCreditPayments: "/admin/credit-payments",

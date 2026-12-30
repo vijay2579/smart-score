@@ -1,6 +1,7 @@
 import {
   ADMIN_NAV_SECTIONS,
   AI_INSIGHT_NAV_ITEMS,
+  CGPA_CALCULATOR_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
 } from "../config/sidebarNav";
 import { AI_INSIGHTS_NAV_LABEL, PAST_PAPERS_NAV_LABEL } from "../routes/paths";
@@ -67,6 +68,7 @@ export function measureExpandedSidebarWidthPx({
 
   topLevel(AI_INSIGHTS_NAV_LABEL, { weight: "700", withChevron: true });
   topLevel(PAST_PAPERS_NAV_LABEL, { weight: "700", withChevron: true });
+  topLevel(CGPA_CALCULATOR_NAV_ITEM.label);
   topLevel("Sign out");
 
   for (const item of AI_INSIGHT_NAV_ITEMS) {

@@ -103,9 +103,15 @@ class FiltersReloadTest(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errors, [], "Frontend runtime exception"))
         return page
 
+    def open_filter_controls(self, page):
+        toggle = page.get_by_test_id("mobile-filter-toggle")
+        if toggle.is_visible() and toggle.get_attribute("aria-expanded") == "false":
+            toggle.click()
+
     def wait_for_empty_selector(self, page):
         page.goto(f"{ORIGIN}/questions/most-appeared/", wait_until="domcontentloaded")
         page.wait_for_selector(BAR)
+        self.open_filter_controls(page)
         page.wait_for_selector('select[aria-label="Branch"]')
         page.wait_for_selector('input[placeholder="Semester"]')
         page.wait_for_selector(SUBJECT_INPUT)
@@ -162,8 +168,8 @@ class FiltersReloadTest(unittest.TestCase):
                 self.wait_for_empty_selector(page)
                 self.select_real_subject(page)
 
+                self.open_filter_controls(page)
                 before_subject = page.locator(SUBJECT_INPUT).input_value()
-                before_bar = page.locator(BAR).inner_text()
                 page.reload(wait_until="domcontentloaded")
                 page.wait_for_selector(BAR)
                 page.wait_for_function("document.querySelector('.global-filter-bar')?.dataset.selectionReady === 'true'")
@@ -172,10 +178,15 @@ class FiltersReloadTest(unittest.TestCase):
                     arg=before_subject,
                 )
                 page.wait_for_function("document.querySelectorAll('select[aria-label=\\\"Branch\\\"] option').length > 1")
-                after_bar = page.locator(BAR).inner_text()
                 self.assertTrue(before_subject.strip())
-                self.assertIn("SUBJECT", after_bar.upper())
-                self.assertGreaterEqual(len(after_bar), len(before_bar) - 80)
+                toggle = page.get_by_test_id("mobile-filter-toggle")
+                if toggle.is_visible():
+                    self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+                    self.assertLess(page.locator(BAR).bounding_box()["height"], 150)
+                    self.assertFalse(page.locator(SUBJECT_INPUT).is_visible())
+                self.open_filter_controls(page)
+                page.wait_for_selector(SUBJECT_INPUT)
+                self.assertEqual(page.locator(SUBJECT_INPUT).input_value(), before_subject)
                 self.assertTrue(page.locator(".global-filter-bar__filters").is_visible())
                 print(
                     json.dumps(
@@ -184,6 +195,7 @@ class FiltersReloadTest(unittest.TestCase):
                             "subject": before_subject,
                             "reload_restored": True,
                             "facets_visible": True,
+                            "compact_mobile_entry": toggle.is_visible(),
                         }
                     ),
                     flush=True,
