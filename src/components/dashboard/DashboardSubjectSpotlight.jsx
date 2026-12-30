@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Loader from "../core/Loader";
 import { PaperIcon, RepeatIcon, TopicIcon } from "../icons/sidebar";
@@ -77,15 +76,12 @@ function TopicBars({ topics }) {
   );
 }
 
-const PREVIEW_PAPER_COUNT = 4;
-
 export default function DashboardSubjectSpotlight({ subject }) {
   const { setSubject, setSemester } = useSelectedSubject();
   const { setPaper } = usePaperArchive();
   const { freePapersCount, freeTopicsCount } = usePaywallSettings();
   const { hasAccess, isPaidSubject } = useSubjectAccess(subject?.id);
   const isLocked = isSubjectPreviewLocked({ isPaidSubject, hasAccess });
-  const [showAllPapers, setShowAllPapers] = useState(false);
   const { data: papers = [], isFetching: papersLoading } = useGetPapersForSubjectQuery(subject?.id, {
     skip: !subject?.id,
   });
@@ -93,12 +89,6 @@ export default function DashboardSubjectSpotlight({ subject }) {
     { subjectId: subject?.id },
     { skip: !subject?.id },
   );
-
-  useEffect(() => {
-    // Keep the existing subject-scoped expansion reset when browsing changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShowAllPapers(false);
-  }, [subject?.id]);
 
   if (!subject) {
     return (
@@ -111,9 +101,8 @@ export default function DashboardSubjectSpotlight({ subject }) {
   }
 
   const name = subjectDisplayName(subject);
-  const previewPaperCount = isLocked ? freePapersCount : PREVIEW_PAPER_COUNT;
-  const hiddenPaperCount = Math.max(papers.length - previewPaperCount, 0);
-  const visiblePapers = showAllPapers ? papers : papers.slice(0, previewPaperCount);
+  const visiblePapers = isLocked ? papers.slice(0, freePapersCount) : papers;
+  const hiddenPaperCount = Math.max(papers.length - visiblePapers.length, 0);
   const totalQuestions = topics.reduce((sum, topic) => sum + topic.questionCount, 0);
   const statValues = {
     papers: papers.length,
@@ -166,9 +155,9 @@ export default function DashboardSubjectSpotlight({ subject }) {
             <p className="dashboard-spotlight__muted">No processed papers yet.</p>
           ) : (
             <ul
-              className={`dashboard-spotlight__papers${
-                showAllPapers ? " dashboard-spotlight__papers--scroll" : ""
-              }`}
+              className="dashboard-spotlight__papers dashboard-spotlight__papers--scroll"
+              aria-label="Available past paper sessions"
+              tabIndex={0}
             >
               {visiblePapers.map((paper) => (
                 <li key={paper.id}>
@@ -187,16 +176,7 @@ export default function DashboardSubjectSpotlight({ subject }) {
               ))}
             </ul>
           )}
-          {!showAllPapers && hiddenPaperCount > 0 && !isLocked && (
-            <button
-              type="button"
-              onClick={() => setShowAllPapers(true)}
-              className="dashboard-spotlight__more-link"
-            >
-              + {hiddenPaperCount} more in archive
-            </button>
-          )}
-          {!showAllPapers && hiddenPaperCount > 0 && isLocked && (
+          {hiddenPaperCount > 0 && isLocked && (
             <p className="dashboard-spotlight__muted dashboard-spotlight__lock-note">
               {hiddenPaperCount} more session{hiddenPaperCount === 1 ? "" : "s"} in the archive.
             </p>

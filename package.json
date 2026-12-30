@@ -11,6 +11,7 @@
     "test:semantic": "node --experimental-strip-types --test scripts/semantic-syllabus.test.mjs scripts/semantic-syllabus-sql.test.mjs scripts/semantic-syllabus-selection.test.mjs",
     "test:public-browse": "node --experimental-strip-types --test scripts/public-vtu-catalog.test.mjs scripts/public-route-policy.test.mjs scripts/public-vtu-browse-state.test.mjs scripts/supabase-target.test.mjs",
     "test:dashboard-ui": "python3 scripts/public-dashboard.e2e.py",
+    "test:overview-overflow-ui": "python3 scripts/overview-overflow.e2e.py",
     "test:student-scroll-ui": "python3 scripts/student-pages-scroll.e2e.py",
     "test:appearances-ui": "python3 scripts/previous-appearances.e2e.py",
     "test:question-metadata-ui": "python3 scripts/question-metadata.e2e.py",

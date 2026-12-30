@@ -499,13 +499,25 @@
     gap: 0.35rem;
 
     &--scroll {
-      max-height: 14rem;
+      max-height: min(18rem, 48dvh);
+      min-height: 0;
+      overflow-x: hidden;
       overflow-y: auto;
       margin-right: -0.15rem;
       padding-right: 0.35rem;
       scrollbar-gutter: stable;
       scrollbar-width: thin;
       scrollbar-color: rgba(37, 99, 235, 0.45) rgba(226, 232, 240, 0.9);
+
+      > li {
+        flex-shrink: 0;
+      }
+
+      &:focus-visible {
+        outline: 3px solid rgba(v.$blue-400, 0.65);
+        outline-offset: 2px;
+        border-radius: 0.5rem;
+      }
 
       &::-webkit-scrollbar {
         width: 0.5rem;
@@ -533,6 +545,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    min-height: 2.75rem;
     border-radius: 0.5rem;
     padding: 0.35rem 0.45rem;
     font-size: 0.8125rem;
@@ -547,6 +560,7 @@
   }
 
   &__paper-meta {
+    flex-shrink: 0;
     font-size: 0.6875rem;
     font-weight: 700;
     color: v.$blue-600;
