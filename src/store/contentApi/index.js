@@ -13,6 +13,7 @@ import { buildVtuResultsEndpoints } from "./endpoints/vtuResults";
 import { buildContributionEndpoints } from "./endpoints/contributions";
 import { buildVtuSyllabusEndpoints } from "./endpoints/vtuSyllabus";
 import { buildCommonSubjectEndpoints } from "./endpoints/commonSubjects";
+import { buildPublicVtuCatalogEndpoints } from "./endpoints/publicVtuCatalog";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
@@ -39,6 +40,7 @@ export const contentApi = createApi({
     ...buildContributionEndpoints(builder),
     ...buildVtuSyllabusEndpoints(builder),
     ...buildCommonSubjectEndpoints(builder),
+    ...buildPublicVtuCatalogEndpoints(builder),
   }),
 });
 
@@ -164,4 +166,7 @@ export const {
   useGetAdminCommonSubjectsQuery,
   useSaveAdminSubjectBranchesMutation,
   useMergeAdminSubjectsMutation,
+  useGetPublicVtuBranchesQuery,
+  useGetPublicVtuSemestersQuery,
+  useGetPublicVtuSubjectsQuery,
 } = contentApi;

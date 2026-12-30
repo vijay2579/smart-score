@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:semantic": "node --experimental-strip-types --test scripts/semantic-syllabus.test.mjs scripts/semantic-syllabus-sql.test.mjs scripts/semantic-syllabus-selection.test.mjs",
+    "test:public-browse": "node --experimental-strip-types --test scripts/public-vtu-catalog.test.mjs scripts/public-route-policy.test.mjs",
     "check:backend": "tsc -p supabase/tsconfig.json --pretty false",
     "backtest:semantic": "node --experimental-strip-types scripts/backtest-semantic-syllabus.mjs"
   },
