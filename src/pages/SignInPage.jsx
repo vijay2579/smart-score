@@ -28,7 +28,7 @@ function GoogleIcon(props) {
   );
 }
 
-export default function SignInPage() {
+export default function SignInPage({ administratorOnly = false }) {
   const { signInWithGoogle, signInWithPassword, error, clearError } = useAuth();
   const passwordLoginEnabled = import.meta.env.VITE_ENABLE_PASSWORD_LOGIN === "true";
   const [email, setEmail] = useState("");
@@ -75,6 +75,11 @@ export default function SignInPage() {
 
   return (
     <div className="login-form">
+      <p className="mb-4 text-sm leading-relaxed text-slate-600">
+        {administratorOnly
+          ? "Administrator access only. Student catalog browsing is available without signing in."
+          : "Signing in is optional for account-only features. You can browse the VTU catalog without an account."}
+      </p>
       <Banner>{displayError}</Banner>
 
       <button

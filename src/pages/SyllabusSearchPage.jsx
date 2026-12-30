@@ -452,6 +452,13 @@ export default function SyllabusSearchPage() {
 
           {!isLoading && result && (
             <div className="syllabus-search__results mt-4">
+              {result.retrieval && (
+                <p className="syllabus-search__saved" role="status">
+                  {result.retrieval.mode === "hybrid"
+                    ? "Search used semantic similarity and keyword matching."
+                    : "Search used keywords only; semantic matching is temporarily unavailable."}
+                </p>
+              )}
               {showReportSections && (
                 <div
                   ref={reportContainerRef}

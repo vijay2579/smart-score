@@ -108,7 +108,7 @@ export default function Header({ onToggleSidebar }) {
   async function handleSignOut() {
     setMenuOpen(false);
     await signOut();
-    navigate(ROUTES.signIn, { replace: true });
+    navigate(ROUTES.dashboard, { replace: true });
   }
 
   function goToProfile() {

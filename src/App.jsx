@@ -11,14 +11,13 @@ import { FeedbackProvider } from "./context/FeedbackContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
-import { useAuth } from "./context/AuthContext";
 import ConnectivityListener from "./components/core/ConnectivityListener";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import LegalLayout from "./layouts/LegalLayout";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
-import DashboardPage from "./pages/DashboardPage";
+import PublicOverviewPage from "./pages/PublicOverviewPage";
 import SubscriptionsPage from "./pages/SubscriptionsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import LoadingScreen from "./components/core/LoadingScreen";
@@ -68,21 +67,15 @@ const TermsPage = lazy(() => import("./pages/TermsPage"));
 const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
 
 function HomeRedirect() {
-  const { session, loading } = useAuth();
-
-  if (loading) {
-    return <LoadingScreen />;
-  }
-
-  return (
-    <Navigate to={session ? ROUTES.dashboard : ROUTES.signIn} replace />
-  );
+  return <Navigate to={ROUTES.dashboard} replace />;
 }
 
 function AppRoutes() {
   return (
     <Routes>
       <Route path={ROUTES.home} element={<HomeRedirect />} />
+      <Route path={ROUTES.dashboard} element={<PublicOverviewPage />} />
+      <Route path={ROUTES.legacySignIn} element={<Navigate to={ROUTES.dashboard} replace />} />
 
       {/* Public legal pages — accessible whether signed in or not
           (Razorpay/compliance requires these to be reachable without
@@ -126,6 +119,7 @@ function AppRoutes() {
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>
           <Route path={ROUTES.signIn} element={<SignInPage />} />
+          <Route path={ROUTES.adminSignIn} element={<SignInPage administratorOnly />} />
         </Route>
       </Route>
 
@@ -134,7 +128,6 @@ function AppRoutes() {
           <Route path={ROUTES.details} element={<DetailsPage />} />
 
           <Route element={<RequireCompleteDetails />}>
-            <Route path={ROUTES.dashboard} element={<DashboardPage />} />
             <Route path={ROUTES.subscriptions} element={<SubscriptionsPage />} />
             <Route
               path={ROUTES.mostAppeared}

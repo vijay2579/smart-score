@@ -1,4 +1,5 @@
 import { supabase } from "../utils/supabase";
+import { ROUTES } from "../routes/paths";
 
 const PROFILE_SELECT = `
   *,
@@ -10,12 +11,15 @@ const PROFILE_SELECT = `
 
 // eslint-disable-next-line no-unused-vars
 export async function signInWithGoogle(_nextPath) {
-  // OAuth always lands back on /signin (an allow-listed URL); GuestRoute
-  // then forwards to `next` (kept in sessionStorage) once the session exists.
+  // Keep administrator and optional account sign-in callbacks separate;
+  // GuestRoute then forwards to `next` once the session exists.
+  const callbackPath = window.location.pathname === ROUTES.adminSignIn
+    ? ROUTES.adminSignIn
+    : ROUTES.signIn;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${window.location.origin}/signin`,
+      redirectTo: `${window.location.origin}${callbackPath}`,
     },
   });
 

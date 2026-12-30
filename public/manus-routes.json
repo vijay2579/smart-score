@@ -2,11 +2,19 @@
   "routes": [
     {
       "path": "/",
-      "title": "Home"
+      "title": "Overview"
     },
     {
       "path": "/signin",
-      "title": "Sign in"
+      "title": "Overview redirect"
+    },
+    {
+      "path": "/account/signin",
+      "title": "Account sign in"
+    },
+    {
+      "path": "/admin/signin",
+      "title": "Administrator sign in"
     },
     {
       "path": "/details",
@@ -14,7 +22,7 @@
     },
     {
       "path": "/dashboard",
-      "title": "Dashboard"
+      "title": "VTU Overview"
     },
     {
       "path": "/subscriptions",

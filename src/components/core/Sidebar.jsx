@@ -277,7 +277,7 @@ function SidebarPanel({
 
   async function handleSignOut() {
     await signOut();
-    navigate(ROUTES.signIn, { replace: true });
+    navigate(ROUTES.dashboard, { replace: true });
   }
 
   return (

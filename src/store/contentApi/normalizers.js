@@ -26,7 +26,9 @@ export function normalizeSearchInsightRow(row) {
     questionCount: Number(row.question_count) || rawQuestions.length,
     questions: rawQuestions.map(normalizeSyllabusQuestion),
     aiReport,
+    retrieval: aiReport?.retrieval ?? null,
     expiresAt: row.expires_at,
+    keptWhileShared: Boolean(row.share_token && row.share_expires_at == null),
     createdAt: row.created_at,
     modelUsed: row.model_used ?? null,
   };

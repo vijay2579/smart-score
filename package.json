@@ -7,7 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:semantic": "node --experimental-strip-types --test scripts/semantic-syllabus.test.mjs scripts/semantic-syllabus-sql.test.mjs scripts/semantic-syllabus-selection.test.mjs",
+    "test:public-browse": "node --experimental-strip-types --test scripts/public-vtu-catalog.test.mjs scripts/public-route-policy.test.mjs",
+    "test:sharing": "node --experimental-strip-types --test scripts/whatsapp-sharing.test.mjs scripts/report-share-sql.test.mjs",
+    "check:backend": "tsc -p supabase/tsconfig.json --pretty false",
+    "backtest:semantic": "node --experimental-strip-types scripts/backtest-semantic-syllabus.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.12.0",
@@ -27,6 +32,7 @@
     "tailwindcss": "^4.3.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -35,6 +41,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "typescript": "6.0.3",
     "vite": "^8.0.12"
   }
 }

@@ -17,6 +17,7 @@ import { useDeleteMySearchInsightMutation, useGetReportShareSettingsQuery, useGe
 import { useToast } from "../context/ToastContext";
 import { daysUntil, formatDate } from "../utils/date";
 import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
+import { revokeReportShareLink } from "../utils/reportShare";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/DashboardOverview.scss";
@@ -48,12 +49,13 @@ export default function InsightReportPage() {
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
+  const [isStoppingShare, setIsStoppingShare] = useState(false);
   const { showToast } = useToast();
   const { data: reportShareSettings } = useGetReportShareSettingsQuery();
   const [deleteError, setDeleteError] = useState("");
-  const { data: report, isLoading, error } = useGetSearchInsightByIdQuery(
+  const { data: report, isLoading, error, refetch } = useGetSearchInsightByIdQuery(
     { userId: user?.id, reportId },
-    { skip: !user?.id || !reportId },
+    { skip: !user?.id || !reportId, refetchOnMountOrArgChange: true },
   );
 
   const insightSubject = useMemo(() => buildInsightSubject(report), [report]);
@@ -75,7 +77,9 @@ export default function InsightReportPage() {
   const reportMeta = report
     ? [
         formatDate(report.createdAt),
-        daysLeft != null
+        report.keptWhileShared
+          ? "No expiry while shared"
+          : daysLeft != null
           ? daysLeft === 0
             ? "expires today"
             : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
@@ -92,6 +96,19 @@ export default function InsightReportPage() {
     } catch (deleteRequestError) {
       setDeleteError(deleteRequestError?.data?.message || deleteRequestError?.message || "Could not remove this report. Please try again.");
       setShowDeleteDialog(false);
+    }
+  }
+
+  async function handleStopSharing() {
+    setIsStoppingShare(true);
+    try {
+      await revokeReportShareLink(reportId);
+      showToast("Sharing stopped. The old link no longer works.");
+      navigate(ROUTES.insights);
+    } catch (shareError) {
+      showToast(shareError.message || "Could not stop sharing.", { type: "error" });
+    } finally {
+      setIsStoppingShare(false);
     }
   }
 
@@ -113,6 +130,11 @@ export default function InsightReportPage() {
                 }}>
                 Share questions
               </AppButton>
+              {report.keptWhileShared && (
+                <AppButton type="button" variant="secondary" size="sm" disabled={isStoppingShare} onClick={handleStopSharing}>
+                  {isStoppingShare ? "Stopping…" : "Stop sharing"}
+                </AppButton>
+              )}
               <AppButton type="button" variant="danger" size="sm" onClick={() => setShowDeleteDialog(true)}>
                 Remove report
               </AppButton>
@@ -131,7 +153,7 @@ export default function InsightReportPage() {
           <div className={EMPTY_STATE}>
             <p>{errorMessage}</p>
             <p className="insights-page__empty-hint">
-              Predicted Questions Reports expire after 30 days. Run a new search to generate a fresh one.
+              Unshared reports expire after 30 days. Actively shared reports remain available until sharing stops or the report is removed.
             </p>
           </div>
         )}
@@ -193,7 +215,7 @@ export default function InsightReportPage() {
           </div>
         )}
         {showShareDialog && report && (
-          <ShareReportDialog reportId={report.id} onClose={() => setShowShareDialog(false)} />
+          <ShareReportDialog reportId={report.id} onClose={() => { setShowShareDialog(false); refetch(); }} />
         )}
         {showDeleteDialog && (
           <ConfirmDialog

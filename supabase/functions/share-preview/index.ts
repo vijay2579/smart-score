@@ -1,21 +1,17 @@
-// Public link-preview page for shared predicted-question reports.
-//
-// GET /functions/v1/share-preview?t=<share_token>
-//
-// WhatsApp / Telegram / Facebook / LinkedIn / X crawlers do not run JavaScript,
-// so a client-rendered SPA route can never show a rich preview. This function
-// returns plain HTML with per-report Open Graph tags (no JS needed to read them)
-// and immediately forwards real visitors to the app's /share/:token page.
-//
-// Env (optional): APP_URL (default: published Smart Score site),
-//                 OG_IMAGE_URL (default: OG image on the published site).
+// WhatsApp / Telegram / Facebook / LinkedIn / X crawlers need server-rendered
+// Open Graph metadata. Human clicks are forwarded to the Smart Score app route.
+import {
+  buildShareAppUrl,
+  isValidReportShareToken,
+  normalizeShareAppBase,
+} from "../_shared/report-share.ts";
 
 const DEFAULT_APP_URL = "https://smtscore-fmjpyw9k.manus.space";
 const DEFAULT_OG_IMAGE = "https://smtscore-fmjpyw9k.manus.space/og/share-predicted.png";
-
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
 
 function esc(value: unknown): string {
@@ -32,10 +28,21 @@ function clip(text: string, max: number): string {
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
 }
 
+function safeImageUrl(value: string | undefined): string {
+  const candidate = value || DEFAULT_OG_IMAGE;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch {
+    // Use the fixed trusted image URL below.
+  }
+  return DEFAULT_OG_IMAGE;
+}
+
 async function loadShare(token: string) {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_ANON_KEY");
-  if (!url || !key || !token) return null;
+  if (!url || !key || !isValidReportShareToken(token)) return null;
   const res = await fetch(`${url}/rest/v1/rpc/get_shared_syllabus_report`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -44,12 +51,18 @@ async function loadShare(token: string) {
   if (!res.ok) return null;
   const data = await res.json();
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row) return null;
-  return {
-    subjectName: String(row.subject_name || "Subject").trim(),
-    questionCount: Number(row.question_count) || 0,
-    scheme: row.scheme || row.scheme_year || "",
-  };
+  if (!row || typeof row !== "object") return null;
+  const subjectName = typeof row.subject_name === "string" ? row.subject_name.trim() : "";
+  const questionCount = Number(row.question_count);
+  if (!subjectName || subjectName.length > 160 || !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 40) {
+    return null;
+  }
+  const scheme = typeof row.scheme === "string" && row.scheme.length <= 80
+    ? row.scheme.trim()
+    : typeof row.scheme_year === "string" && row.scheme_year.length <= 80
+      ? row.scheme_year.trim()
+      : "";
+  return { subjectName, questionCount, scheme };
 }
 
 function page({ title, description, appUrl, image, ok }: { title: string; description: string; appUrl: string; image: string; ok: boolean }) {
@@ -81,8 +94,8 @@ ${ok ? "" : '<meta name="robots" content="noindex" />'}
 <body>
 <main>
   <h1 style="font-size:1.35rem;margin:0 0 6px">${esc(title)}</h1>
-  <p style="margin:0;color:#94a3b8">Opening Smart Score…</p>
-  <a href="${esc(appUrl)}">Open predicted questions</a>
+  <p style="margin:0;color:#94a3b8">Opening the shared page in Smart Score…</p>
+  <a href="${esc(appUrl)}">Open shared questions</a>
 </main>
 <script>location.replace(${JSON.stringify(appUrl)});</script>
 </body>
@@ -91,25 +104,30 @@ ${ok ? "" : '<meta name="robots" content="noindex" />'}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  const appBase = (Deno.env.get("APP_URL") || DEFAULT_APP_URL).replace(/\/+$/, "");
-  const image = Deno.env.get("OG_IMAGE_URL") || DEFAULT_OG_IMAGE;
-  const token = new URL(req.url).searchParams.get("t")?.trim().slice(0, 128) || "";
+  if (req.method !== "GET") return new Response("Method not allowed.", { status: 405, headers: CORS });
 
-  let share = null;
-  try {
-    share = await loadShare(token);
-  } catch (_) {
-    share = null;
+  const appBase = normalizeShareAppBase(Deno.env.get("APP_URL"), DEFAULT_APP_URL);
+  const image = safeImageUrl(Deno.env.get("OG_IMAGE_URL"));
+  const tokenParams = new URL(req.url).searchParams.getAll("t");
+  const suppliedToken = tokenParams.length === 1 ? tokenParams[0] : "";
+  const token = isValidReportShareToken(suppliedToken) ? suppliedToken.toLowerCase() : "";
+
+  let share: Awaited<ReturnType<typeof loadShare>> = null;
+  if (token) {
+    try {
+      share = await loadShare(token);
+    } catch {
+      share = null;
+    }
   }
 
-  const appUrl = token ? `${appBase}/share/${encodeURIComponent(token)}` : appBase;
+  const appUrl = token ? buildShareAppUrl(appBase, token) : `${appBase}/dashboard`;
   let title = "Smart Score · VTU Predicted Questions";
-  let description = "Top predicted questions from VTU 2022 & 2025 past papers, module-wise, with model papers A & B.";
+  let description = "Preview selected predicted questions, then open the shared page in Smart Score.";
   if (share) {
-    const n = share.questionCount || 40;
-    title = clip(`${share.subjectName} · ${n} Predicted Questions`, 70);
+    title = clip(`${share.subjectName} · ${share.questionCount} Predicted Questions`, 70);
     description = clip(
-      `Module-wise top ${n} predicted questions for ${share.subjectName}${share.scheme ? ` (${share.scheme} scheme)` : ""} from VTU past papers, with 2 model papers. Free preview — log in to see all.`,
+      `Preview selected predicted questions for ${share.subjectName}${share.scheme ? ` (${share.scheme} scheme)` : ""}. Tap to open the shared report in Smart Score.`,
       160,
     );
   }
@@ -119,7 +137,9 @@ Deno.serve(async (req) => {
     headers: {
       ...CORS,
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
     },
   });
 });

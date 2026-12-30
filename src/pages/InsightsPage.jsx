@@ -46,7 +46,7 @@ function buildInsightsOverview(reports) {
   }
 
   const soonestExpiry = reports.reduce((earliest, report) => {
-    if (!report.expiresAt) return earliest;
+    if (report.keptWhileShared || !report.expiresAt) return earliest;
     if (!earliest) return report.expiresAt;
     return new Date(report.expiresAt) < new Date(earliest) ? report.expiresAt : earliest;
   }, null);
@@ -81,7 +81,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
             <Link to={ROUTES.syllabusSearch} className="insights-page__link">
               {UNIT_SEARCH_LABEL}
             </Link>{" "}
-            — internals, unit tests, or finals — and your full analytics report is saved here for one week.
+            — internals, unit tests, or finals — and your full analytics report is saved here for 30 days, or longer while shared.
           </p>
         </div>
 
@@ -99,7 +99,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
 
   const expiryLabel =
     overview.daysToSoonest == null
-      ? "30-day window"
+      ? "Kept while shared"
       : overview.daysToSoonest === 0
         ? "Next expires today"
         : `Next expires in ${overview.daysToSoonest}d`;
@@ -109,7 +109,7 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
       <span className="insights-page__accent" aria-hidden="true" />
       <div>
         <p className="insights-page__eyebrow">
-          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · auto-expire after 30 days
+          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · unshared reports expire after 30 days
         </p>
         <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
         <p className="insights-page__lead">
@@ -203,7 +203,7 @@ function InsightCard({ report, onRemove }) {
       }),
   );
   const outlook = scoreOutlookMeta(report.scoreOutlook);
-  const daysLeft = daysUntil(report.expiresAt);
+  const daysLeft = report.keptWhileShared ? null : daysUntil(report.expiresAt);
   const expiryPct =
     daysLeft == null ? null : Math.max(Math.min(Math.round((daysLeft / 30) * 100), 100), 4);
 
@@ -275,6 +275,7 @@ function InsightCard({ report, onRemove }) {
           </div>
         )}
 
+        {report.keptWhileShared && <p className="insights-card__expiry">No expiry while shared · stop sharing or remove the report anytime</p>}
         {daysLeft != null && (
           <p className="insights-card__expiry">
             {daysLeft === 0
@@ -299,6 +300,7 @@ export default function InsightsPage() {
   const { paymentsEnabled } = usePaywallSettings();
   const { data: reports = [], isLoading, error } = useGetMySearchInsightsQuery(user?.id, {
     skip: !user?.id,
+    refetchOnMountOrArgChange: true,
   });
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [reportToDelete, setReportToDelete] = useState(null);
@@ -359,7 +361,7 @@ export default function InsightsPage() {
               <Link to={ROUTES.syllabusSearch} className="insights-page__link">
                 {UNIT_SEARCH_LABEL}
               </Link>{" "}
-              — your priority list, coverage, and breakdown will appear here for 30 days.
+              — your priority list, coverage, and breakdown will appear here for 30 days, or longer while shared.
             </p>
           </div>
         )}
