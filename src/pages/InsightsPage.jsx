@@ -4,6 +4,7 @@ import { SparkleIcon } from "../components/icons";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import GuestAccountState from "../components/core/GuestAccountState";
 import AppButton from "../components/core/AppButton";
 import { useAuth } from "../context/AuthContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
@@ -174,40 +175,10 @@ function PublicInsightsPage() {
   return (
     <PageShell>
       <main data-testid="public-insights-page" className="insights-page">
-        <InsightsHero overview={null} />
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="public-insights-explore-title">
-          <p className="insights-page__eyebrow">Browse the study tools</p>
-          <h2 id="public-insights-explore-title" className="text-lg font-extrabold tracking-tight text-slate-900">
-            Explore useful AI insights without an account
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-            Start with public study views for your selected VTU subject. Sign-in is only needed when a tool saves personal reports, uses an upload, or performs a paid account action.
-          </p>
-          <nav className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Public AI insight views">
-            <Link className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100" to={ROUTES.mostAppeared}>
-              Most-appeared questions
-              <span className="mt-1 block text-xs font-medium text-slate-600">Browse ranked questions from the selected subject.</span>
-            </Link>
-            <Link className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100" to={ROUTES.compareQuestionPaper}>
-              Compare question paper
-              <span className="mt-1 block text-xs font-medium text-slate-600">Read how the protected upload workflow works.</span>
-            </Link>
-          </nav>
-        </section>
-
-        <section className="rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5" aria-labelledby="public-insights-private-title">
-          <p className="insights-page__eyebrow">Your account stays private</p>
-          <h2 id="public-insights-private-title" className="text-lg font-extrabold tracking-tight text-slate-900">
-            Saved report history is personal
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
-            This page does not load or invent reports for visitors. After you generate a Predicted Questions report, sign in to revisit its questions, coverage, breakdown, sharing controls, and retention details.
-          </p>
-          <Link className="mt-4 inline-flex rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-blue-700" to={ROUTES.syllabusSearch}>
-            Open Predicted Questions
-          </Link>
-        </section>
+        <GuestAccountState
+          title="Sign in to view your reports"
+          description="Your saved Predicted Questions reports are linked to your account."
+        />
       </main>
     </PageShell>
   );
@@ -367,14 +338,6 @@ function SignedInInsightsPage() {
     <PageShell>
       <div className="insights-page">
         {!isLoading && <InsightsHero overview={overview} paymentsEnabled={paymentsEnabled} />}
-        {!isLoading && (
-          <Link
-            to={ROUTES.compareQuestionPaper}
-            className="inline-flex w-fit items-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 transition hover:bg-blue-100"
-          >
-            Compare an uploaded question paper
-          </Link>
-        )}
 
         {isLoading && (
           <header className="insights-page__hero insights-page__hero--loading">

@@ -15,20 +15,20 @@ export default function GuestAccountState({ title = "Sign in to continue", descr
   const next = encodeURIComponent(`${location.pathname}${location.search}${location.hash}`);
 
   return (
-    <div data-testid="guest-account-state" className="flex min-h-full items-center justify-center px-4 py-12">
-      <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true">
+    <div data-testid="guest-account-state" className="guest-account-state flex min-h-full items-center justify-center px-4 py-12">
+      <div className="guest-account-state__card max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <div className="guest-account-state__icon mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
             <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
             <path d="M4 21a8 8 0 0 1 16 0" />
           </svg>
         </div>
-        <h1 className="mt-3 text-base font-bold text-slate-900">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
+        <h1 className="guest-account-state__title mt-3 text-base font-bold text-slate-900">{title}</h1>
+        <p className="guest-account-state__description mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
         <AppButton
           type="button"
           size="sm"
-          className="mt-4"
+          className="guest-account-state__action mt-4"
           onClick={() => navigate(`${ROUTES.signIn}?next=${next}`)}
         >
           Sign in

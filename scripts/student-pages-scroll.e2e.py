@@ -90,8 +90,6 @@ class StudentPageScrollTest(dashboard.PublicDashboardTest):
         public_insights = {
             "/questions/predicted": "public-prediction-view",
             "/questions/prediction-analysis": "public-prediction-view",
-            "/insights": "public-insights-page",
-            "/insights/00000000-0000-4000-8000-000000000001": "public-insight-report-page",
             "/compare-question-paper?comparison=00000000-0000-4000-8000-000000000001": "public-comparison-page",
         }
         for width, height, touch in [(1440, 900, False), (390, 844, True), (844, 390, True)]:
@@ -109,6 +107,9 @@ class StudentPageScrollTest(dashboard.PublicDashboardTest):
                     if path in public_insights:
                         page.get_by_test_id(public_insights[path]).wait_for()
                         self.assertEqual(page.get_by_test_id("guest-account-state").count(), 0)
+                    if path == "/insights" or path.startswith("/insights/"):
+                        page.get_by_test_id("guest-account-state").wait_for()
+                        self.assertEqual(page.get_by_test_id("guest-account-state").count(), 1)
                     if path == "/search/syllabus":
                         page.get_by_label("Syllabus content", exact=True).wait_for()
                         self.assertEqual(page.get_by_test_id("guest-account-state").count(), 0)

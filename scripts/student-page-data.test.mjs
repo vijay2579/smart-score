@@ -478,3 +478,32 @@ test("networking DLL matching is subject-specific and reports actual unmatched c
   assert.equal(noMatch.json.data.returnedQuestions, 0);
   assert.equal(noMatch.json.data.questions.length, 0);
 });
+
+
+test("appearance and paper-question reads preserve unknown similarity without changing real scores", async () => {
+  const samples = [
+    [undefined, null], [null, null], ["", null], ["   ", null],
+    [false, null], [true, null], [[], null], [{}, null],
+    ["invalid", null], [-0.1, null], [1.01, null], [Infinity, null],
+    [0, 0], [0.93, 0.93], [1, 1], ["0.93", 0.93],
+  ];
+  for (const action of ["appearances", "paperQuestions"]) {
+    const db = fixture({ paymentsEnabled: false });
+    db.tables.question[0].topic = db.tables.topic[0];
+    const base = db.tables.question_appearance[0];
+    db.tables.question_appearance = samples.map(([score], index) => ({
+      ...base,
+      id: reportId(900 + index),
+      question_id: questionId,
+      question_paper: db.tables.question_paper[0],
+      similarity_score: score,
+    }));
+    const body = action === "appearances"
+      ? { action, questionId, pageKey: "mostAppeared", schemeIds: [] }
+      : { action, paperId };
+    const result = await call(db, body);
+    assert.equal(result.response.status, 200, action);
+    assert.deepEqual(result.json.data.map((row) => row.similarity_score), samples.map(([, expected]) => expected), action);
+    assert.equal(result.json.meta.returned, samples.length, action);
+  }
+});

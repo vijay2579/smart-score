@@ -243,6 +243,12 @@ function boundedNumber(value: unknown, min = -Infinity, max = Infinity): number 
   return Number.isFinite(number) && number >= min && number <= max ? number : null;
 }
 
+function boundedSimilarityScore(value: unknown): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  return boundedNumber(value, 0, 1);
+}
+
 function boundedStrings(value: unknown, maxItems: number, maxLength: number): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.flatMap((item) => {
@@ -911,7 +917,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
         question_number: boundedString(row.question_number, 32),
         question_text: boundedString(row.question_text ?? child?.question_text, 16000),
         content: sanitizeAcademicContent(row.content),
-        similarity_score: boundedNumber(row.similarity_score, 0, 1),
+        similarity_score: boundedSimilarityScore(row.similarity_score),
         question: validChild ? {
           id: validUuid(child.id) ? child.id : null,
           content: sanitizeAcademicContent(child.content),
@@ -946,7 +952,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
         question_number: boundedString(row.question_number, 32),
         question_text: boundedString(row.question_text, 16000),
         content: sanitizeAcademicContent(row.content),
-        similarity_score: boundedNumber(row.similarity_score, 0, 1),
+        similarity_score: boundedSimilarityScore(row.similarity_score),
         scheme_year: boundedNumber(row.scheme_year, 1900, 2200),
         question_paper: sanitizePaper(paper, entitlement.entitled, supabaseUrl),
       }];

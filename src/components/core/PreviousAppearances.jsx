@@ -10,6 +10,7 @@ import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
 import { formatPaperLabel } from "../../utils/examVariant";
+import { getAppearanceMatchScore } from "../../utils/appearanceMatch";
 import "../../styles/core/QuestionCard.scss";
 
 const paperLabel = formatPaperLabel;
@@ -40,9 +41,10 @@ function appearanceMetadata(appearance, question) {
   const questionNumber = metadataValue(appearance.question_number);
   const scheme = metadataValue(appearance.scheme_year);
   const marks = metadataValue(question.marks);
-  const match = appearance.similarity_score == null
+  const matchScore = getAppearanceMatchScore(appearance, question);
+  const match = matchScore == null
     ? null
-    : `${Math.round(appearance.similarity_score * 100)}%`;
+    : `${Math.round(matchScore * 100)}%`;
 
   return [
     exam && { label: "Exam", value: exam },

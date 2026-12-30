@@ -11,7 +11,11 @@ const FILTER_BAR_ROUTES = new Set([
   ROUTES.syllabusSearch,
 ]);
 
+export function normalizeStudentPathname(pathname) {
+  return typeof pathname === "string" ? pathname.replace(/\/+$/, "") || "/" : "";
+}
+
 /** Question filters on syllabus search stay hidden until a report exists (see GlobalFilterBar). */
 export function showsGlobalFilterBar(pathname) {
-  return FILTER_BAR_ROUTES.has(pathname);
+  return FILTER_BAR_ROUTES.has(normalizeStudentPathname(pathname));
 }
