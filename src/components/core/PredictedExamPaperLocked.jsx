@@ -1,11 +1,10 @@
-import { Link } from "react-router-dom";
 import SubjectPaywall from "./SubjectPaywall";
 import PredictedExamPaperProofSection from "./PredictedExamPaperProofSection";
 import PredictedExamNextSection from "./PredictedExamNextSection";
 import { useAuth } from "../../context/AuthContext";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { useGetPapersForSubjectQuery, useGetPredictionRetrospectiveAnalysisQuery } from "../../store/contentApi";
-import { PREDICTION_ANALYSIS_LABEL, ROUTES } from "../../routes/paths";
+import { PREDICTION_ANALYSIS_LABEL } from "../../routes/paths";
 import {
   buildPredictedExamInsufficientDataMessage,
   hasEnoughDataForPredictedExam,
@@ -79,9 +78,6 @@ export default function PredictedExamPaperLocked({ subject, pricing }) {
             Generate your {PREDICTION_ANALYSIS_LABEL} report for this subject first — predicted questions unlock here
             once that report is ready.
           </p>
-          <Link to={ROUTES.predictionAnalysis} className="app-btn app-btn--primary app-btn--sm mt-3">
-            Open {PREDICTION_ANALYSIS_LABEL}
-          </Link>
         </div>
       )}
 

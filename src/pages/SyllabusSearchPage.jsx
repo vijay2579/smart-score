@@ -331,7 +331,8 @@ function SyllabusSearchForm({ onBack }) {
                 <button
                   type="button"
                   onClick={() => setShowSyllabusPicker(true)}
-                  className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 active:bg-indigo-100"
+                  aria-label="Load VTU syllabus"
+                  className="vtu-syllabus-trigger"
                 >
                   Load VTU syllabus
                 </button>

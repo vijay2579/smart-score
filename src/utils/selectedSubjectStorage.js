@@ -1,8 +1,13 @@
 const STORAGE_PREFIX = "smart-score-selected-subject-v1";
 const GUEST_STORAGE_KEY = `${STORAGE_PREFIX}-guest`;
+const ACCOUNT_LATEST_SUFFIX = "-latest";
 
 function storageKey(userId, branchId) {
   return `${STORAGE_PREFIX}-${userId}-${branchId}`;
+}
+
+function latestStorageKey(userId) {
+  return `${STORAGE_PREFIX}-${userId}${ACCOUNT_LATEST_SUFFIX}`;
 }
 
 function normalizeId(value) {
@@ -64,11 +69,13 @@ function write(key, selection) {
     const normalized = normalizeSelection(selection);
     if (!normalized) {
       localStorage.removeItem(key);
-      return;
+      return null;
     }
     localStorage.setItem(key, JSON.stringify(normalized));
+    return normalized;
   } catch {
     // Ignore storage failures (private browsing, quota, or disabled storage).
+    return null;
   }
 }
 
@@ -78,9 +85,19 @@ export function loadSelectedSubject(userId, branchId) {
   return read(storageKey(userId, branchId));
 }
 
+/** Return the last non-empty academic selection for this account only. */
+export function loadLatestSelectedSubject(userId) {
+  if (!userId) return null;
+  return read(latestStorageKey(userId));
+}
+
 export function saveSelectedSubject(userId, branchId, selection) {
   if (!userId || !branchId) return;
-  write(storageKey(userId, branchId), selection);
+  const normalized = write(storageKey(userId, branchId), {
+    ...selection,
+    branchId,
+  });
+  if (normalized) write(latestStorageKey(userId), normalized);
 }
 
 export function clearSelectedSubject(userId, branchId) {

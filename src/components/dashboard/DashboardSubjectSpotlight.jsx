@@ -6,7 +6,7 @@ import { usePaperArchive } from "../../context/PaperArchiveContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { AI_PREDICTED_QUESTIONS_LABEL, ROUTES } from "../../routes/paths";
+import { ROUTES } from "../../routes/paths";
 import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import { formatPaperLabel } from "../../utils/examVariant";
@@ -95,6 +95,8 @@ export default function DashboardSubjectSpotlight({ subject }) {
   );
 
   useEffect(() => {
+    // Keep the existing subject-scoped expansion reset when browsing changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setShowAllPapers(false);
   }, [subject?.id]);
 
@@ -219,9 +221,6 @@ export default function DashboardSubjectSpotlight({ subject }) {
         </Link>
         <Link to={ROUTES.syllabusSearch} className="dashboard-spotlight__action dashboard-spotlight__action--ai">
           AI syllabus search
-        </Link>
-        <Link to={ROUTES.predicted} className="dashboard-spotlight__action">
-          {AI_PREDICTED_QUESTIONS_LABEL}
         </Link>
       </div>
     </div>

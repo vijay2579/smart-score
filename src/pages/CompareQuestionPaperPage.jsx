@@ -72,8 +72,6 @@ function PublicCompareQuestionPaperPage() {
           <h2 id="comparison-explore-title">Explore before using comparison</h2>
           <p>Browse the existing public study views first, then return here when you have a report to review.</p>
           <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold" aria-label="Related public study views">
-            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.predicted}>Upcoming Paper Prediction</Link>
-            <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.predictionAnalysis}>Previous Paper Prediction</Link>
             <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.syllabusSearch}>Predicted Questions</Link>
             <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.insights}>Predicted Questions Reports</Link>
           </nav>

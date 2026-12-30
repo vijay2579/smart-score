@@ -205,7 +205,7 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
             </div>
             <div className="flex items-center justify-between gap-3">
               <label className="syllabus-search__label" htmlFor="syllabus-paste">Syllabus content</label>
-              {subject ? <button type="button" onClick={() => setPickerOpen(true)} className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700">Load VTU syllabus</button> : null}
+              {subject ? <button type="button" aria-label="Load VTU syllabus" onClick={() => setPickerOpen(true)} className="vtu-syllabus-trigger">Load VTU syllabus</button> : null}
             </div>
             {!selectionReady ? <p className="py-4 text-sm text-slate-500" role="status">Loading subject choices…</p> : null}
             {selectionReady && !subject ? <p className="py-3 text-sm text-slate-600" role="status">Choose a subject from the picker above to search its question bank.</p> : null}
