@@ -14,17 +14,19 @@ import { useOnboardingTour } from "../context/OnboardingTourContext";
 import { isDetailsComplete } from "../lib/auth";
 import { clearPendingTour, hasCompletedTour } from "../lib/onboardingTour";
 import { ROUTES } from "../routes/paths";
-import { showsGlobalFilterBar } from "../utils/filterBarRoutes";
+import { normalizeStudentPathname, showsGlobalFilterBar } from "../utils/filterBarRoutes";
 import "../styles/core/AppLayout.scss";
 import "../styles/core/PageActionFooter.scss";
 import "../styles/core/StudentMobileType.scss";
+import "../styles/core/StudentDesign.scss";
 
 // Shared application shell: public student pages use the same navigation,
 // while account-only widgets remain absent until a real user session exists.
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } = useSidebarCollapsed();
-  const { pathname, state: locationState } = useLocation();
+  const { pathname: locationPathname, state: locationState } = useLocation();
+  const pathname = normalizeStudentPathname(locationPathname);
   const navigate = useNavigate();
   const { user, profile, loading } = useAuth();
   const { startTour, active, registerSidebarOpener } = useOnboardingTour();
@@ -73,7 +75,7 @@ export default function AppLayout() {
   ]);
 
   return (
-    <div className="app-layout flex flex-col bg-slate-50">
+    <div className={`app-layout flex flex-col bg-slate-50${isAdminRoute ? "" : " app-layout--student"}`}>
       <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
       <div className="app-layout__body relative flex min-h-0 min-w-0 flex-1">
         <Sidebar

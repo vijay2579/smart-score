@@ -104,7 +104,7 @@ class FiltersReloadTest(unittest.TestCase):
         return page
 
     def wait_for_empty_selector(self, page):
-        page.goto(f"{ORIGIN}/questions/most-appeared", wait_until="domcontentloaded")
+        page.goto(f"{ORIGIN}/questions/most-appeared/", wait_until="domcontentloaded")
         page.wait_for_selector(BAR)
         page.wait_for_selector('select[aria-label="Branch"]')
         page.wait_for_selector('input[placeholder="Semester"]')

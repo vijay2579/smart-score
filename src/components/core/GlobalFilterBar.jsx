@@ -20,6 +20,7 @@ import {
 } from "../../store/contentApi";
 import { ROUTES } from "../../routes/paths";
 import { normalizeBookmarkQuestion } from "../../utils/bookmarks";
+import { normalizeStudentPathname } from "../../utils/filterBarRoutes";
 import { useSyllabusSearchAlert } from "../../context/SyllabusSearchAlertContext";
 import SubjectMismatchPopover from "../syllabus/SubjectMismatchPopover";
 import "../../styles/core/GlobalFilterBar.scss";
@@ -55,7 +56,8 @@ function FilterChip({ label, onRemove }) {
 // analytics page. Filter selections live in QuestionFiltersContext so
 // they persist while navigating between Top Questions, Starred questions, etc.
 export default function GlobalFilterBar() {
-  const { pathname } = useLocation();
+  const { pathname: locationPathname } = useLocation();
+  const pathname = normalizeStudentPathname(locationPathname);
   const { user } = useAuth();
   const { subject, selectionReady } = useSelectedSubject();
   const { freeQuestionLimit } = usePaywallSettings();

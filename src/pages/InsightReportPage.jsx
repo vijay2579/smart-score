@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
+import GuestAccountState from "../components/core/GuestAccountState";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
@@ -29,12 +30,6 @@ const PAYWALL_TITLE = (subject) => `Unlock full AI reports for ${subjectDisplayN
 const PAYWALL_DESCRIPTION =
   "See priority questions, coverage, and breakdown charts for this subject.";
 
-const PUBLIC_REPORT_FEATURES = [
-  { label: "Must-do list", detail: "High / medium / low priority questions" },
-  { label: "Coverage map", detail: "How much exam you cover with less study" },
-  { label: "Breakdown", detail: "Marks, types, and topics in your set" },
-];
-
 function buildInsightSubject(report) {
   if (!report?.subjectId) return null;
   return {
@@ -45,65 +40,13 @@ function buildInsightSubject(report) {
 }
 
 function PublicInsightReportPage() {
-  const location = useLocation();
-  const signInPath = `${ROUTES.signIn}?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`;
-
   return (
     <PageShell>
       <main data-testid="public-insight-report-page" className="insights-page insights-page--detail">
-        <div className="insights-page__detail-actions">
-          <Link to={ROUTES.insights} className="insights-page__back">
-            ← Back to {INSIGHTS_TITLE}
-          </Link>
-        </div>
-
-        <header className="insights-page__hero">
-          <span className="insights-page__accent" aria-hidden="true" />
-          <div>
-            <p className="insights-page__eyebrow">AI study report</p>
-            <h1 className="insights-page__title">Predicted Questions report</h1>
-            <p className="insights-page__lead">
-              A saved report brings your syllabus search together with a focused revision plan. The report address is personal, so its questions and subject details are only shown after you sign in to the owning account.
-            </p>
-          </div>
-          <div className="insights-page__features" aria-label="What each report includes">
-            {PUBLIC_REPORT_FEATURES.map((feature) => (
-              <article key={feature.label} className="insights-page__feature">
-                <strong>{feature.label}</strong>
-                <span>{feature.detail}</span>
-              </article>
-            ))}
-          </div>
-        </header>
-
-        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5" aria-labelledby="private-report-title">
-          <p className="insights-page__eyebrow">Personal report contents</p>
-          <h2 id="private-report-title" className="text-lg font-extrabold tracking-tight text-slate-900">
-            Sign in to view this saved report
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
-            No report lookup runs for visitors. Sign in to the account that created this report to view its saved questions, analytics, sharing controls, and expiry state. If it is no longer available, you can create a fresh report from the syllabus search.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link className="inline-flex rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-blue-700" to={signInPath}>
-              Sign in to view report
-            </Link>
-            <Link className="inline-flex rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-bold text-blue-700 transition hover:bg-blue-50" to={ROUTES.syllabusSearch}>
-              Start a new Predicted Questions search
-            </Link>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="report-navigation-title">
-          <p className="insights-page__eyebrow">Keep studying</p>
-          <h2 id="report-navigation-title" className="text-lg font-extrabold tracking-tight text-slate-900">
-            Explore public study views
-          </h2>
-          <nav className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold" aria-label="Related public study views">
-            <Link className="insights-page__link" to={ROUTES.compareQuestionPaper}>Compare question paper</Link>
-            <Link className="insights-page__link" to={ROUTES.dashboard}>Choose another subject</Link>
-          </nav>
-        </section>
+        <GuestAccountState
+          title="Sign in to view this report"
+          description="Sign in to the account that created this report to view it."
+        />
       </main>
     </PageShell>
   );

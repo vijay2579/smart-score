@@ -24,7 +24,7 @@ test("student sidebar omits both hidden prediction destinations", async () => {
   assert.doesNotMatch(nav, /AI_PREDICTED_QUESTIONS_LABEL/);
   assert.doesNotMatch(nav, /PREDICTION_ANALYSIS_LABEL/);
   assert.match(nav, /ROUTES\.syllabusSearch/);
-  assert.match(nav, /ROUTES\.compareQuestionPaper/);
+  assert.doesNotMatch(nav, /ROUTES\.compareQuestionPaper/);
 });
 
 test("onboarding directions do not target or name the hidden destinations", async () => {
@@ -33,6 +33,7 @@ test("onboarding directions do not target or name the hidden destinations", asyn
   assert.doesNotMatch(tour, /sidebar-predicted-exam-paper/);
   assert.doesNotMatch(tour, /Upcoming Paper Prediction/);
   assert.doesNotMatch(tour, /Previous Paper Prediction/);
+  assert.doesNotMatch(tour, /Compare question paper|compareQuestionPaper/);
   assert.match(tour, /sidebar-ai-insights/);
   assert.match(tour, /Predicted Questions/);
 });
@@ -59,8 +60,8 @@ test("student promotional and crosslink surfaces omit both hidden destinations",
   assert.doesNotMatch(insights, /Upcoming Paper Prediction|Previous Paper Prediction/);
   assert.doesNotMatch(report, /Upcoming Paper Prediction|Previous Paper Prediction/);
   assert.doesNotMatch(compare, /Upcoming Paper Prediction|Previous Paper Prediction/);
-  assert.match(insights, /ROUTES\.compareQuestionPaper/);
-  assert.match(report, /ROUTES\.compareQuestionPaper/);
+  assert.doesNotMatch(insights, /ROUTES\.compareQuestionPaper/);
+  assert.doesNotMatch(report, /ROUTES\.compareQuestionPaper/);
   assert.match(compare, /ROUTES\.syllabusSearch/);
 });
 
@@ -74,6 +75,7 @@ test("legacy prediction paths and admin controls remain declared", async () => {
   assert.match(paths, /predicted:\s*"\/questions\/predicted"/);
   assert.match(app, /path=\{ROUTES\.predictionAnalysis\}/);
   assert.match(app, /path=\{ROUTES\.predicted\}/);
+  assert.match(app, /path=\{ROUTES\.compareQuestionPaper\}/);
   assert.match(pageAccess, /key: "predictionAnalysis"/);
   assert.match(pageAccess, /key: "predicted"/);
   assert.match(sidebar, /ROUTES\.adminPaperPredictions/);
