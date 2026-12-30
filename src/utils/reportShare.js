@@ -1,20 +1,22 @@
 import { supabase } from "./supabase";
-import { normalizeSyllabusQuestion } from "../store/contentApi/normalizers";
+import { isValidReportId, isValidShareToken, sanitizeSharedReport } from "./shareValidation";
 
 export { groupQuestionsByModule, splitModelPapers, unitLabel } from "./reportModules";
 
 /** Owner: create (or re-use) a public share token for a saved report. */
 export async function createReportShareLink(reportId) {
+  if (!isValidReportId(reportId)) throw new Error("This report cannot be shared.");
   const { data, error } = await supabase.rpc("create_syllabus_search_share", {
     p_report_id: reportId,
   });
   if (error) throw error;
-  if (!data) throw new Error("Could not create a share link for this report.");
-  return data;
+  if (!isValidShareToken(data)) throw new Error("The share service returned an invalid link.");
+  return data.toLowerCase();
 }
 
 /** Owner: turn the existing share link off. */
 export async function revokeReportShareLink(reportId) {
+  if (!isValidReportId(reportId)) throw new Error("This report cannot be updated.");
   const { data, error } = await supabase.rpc("revoke_syllabus_search_share", {
     p_report_id: reportId,
   });
@@ -28,31 +30,18 @@ export async function revokeReportShareLink(reportId) {
  * Signed in -> the full question set.
  */
 export async function fetchSharedReport(token) {
+  if (!isValidShareToken(token)) return null;
   const { data, error } = await supabase.rpc("get_shared_syllabus_report", {
-    p_token: token,
+    p_token: token.toLowerCase(),
   });
   if (error) throw error;
   if (!data) return null;
-
-  return {
-    reportId: data.report_id,
-    subjectId: data.subject_id,
-    subjectName: data.subject_name,
-    headline: data.headline || null,
-    questionCount: Number(data.question_count) || 0,
-    createdAt: data.created_at,
-    expiresAt: data.expires_at,
-    shareExpiresAt: data.share_expires_at || null,
-    locked: Boolean(data.locked),
-    questions: (Array.isArray(data.questions) ? data.questions : []).map((q) => ({
-      ...normalizeSyllabusQuestion(q),
-      unit: Number(q.unit) || 0,
-    })),
-  };
+  return sanitizeSharedReport(data);
 }
 
 export function reportSharePath(token) {
-  return `/share/${token}`;
+  if (!isValidShareToken(token)) throw new Error("Invalid share link.");
+  return `/share/${token.toLowerCase()}`;
 }
 
 /**
@@ -61,8 +50,26 @@ export function reportSharePath(token) {
  * the share-preview function for per-subject previews when a proper HTML host exists.
  */
 export function reportShareUrl(token) {
-  const appLink = `${window.location.origin}${reportSharePath(token)}`;
-  const base = import.meta.env.VITE_SHARE_PREVIEW_URL;
+  const appOrigin = new URL(window.location.origin);
+  const localHttp = appOrigin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(appOrigin.hostname);
+  if ((appOrigin.protocol !== "https:" && !localHttp) || appOrigin.username || appOrigin.password) {
+    throw new Error("Sharing is unavailable on this app URL.");
+  }
+  const appLink = new URL(reportSharePath(token), appOrigin).href;
+  const base = String(import.meta.env.VITE_SHARE_PREVIEW_URL || "").trim();
   if (!base) return appLink;
-  return `${String(base).replace(/\/+$/, "")}?t=${encodeURIComponent(token)}`;
+
+  let previewUrl;
+  try {
+    previewUrl = new URL(base);
+  } catch {
+    throw new Error("The share preview URL is invalid.");
+  }
+  const previewLocalHttp = previewUrl.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(previewUrl.hostname);
+  if (
+    (previewUrl.protocol !== "https:" && !previewLocalHttp) ||
+    previewUrl.username || previewUrl.password || previewUrl.search || previewUrl.hash
+  ) throw new Error("The share preview URL is not a safe HTTPS endpoint.");
+  previewUrl.searchParams.set("t", token.toLowerCase());
+  return previewUrl.href;
 }

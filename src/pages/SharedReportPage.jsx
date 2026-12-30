@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import Loader from "../components/core/Loader";
-import ReportPdfActions from "../components/report/ReportPdfActions";
 import { useAuth } from "../context/AuthContext";
 import { ROUTES } from "../routes/paths";
 import { setPostLoginPath } from "../utils/postLoginPath";
@@ -119,7 +118,7 @@ export default function SharedReportPage() {
         {!loading && state.error === "notfound" && (
           <div className="share-page__empty">
             <h1>Link unavailable</h1>
-            <p>This shared link is invalid, has expired (links last 24 hours), was turned off by its owner, or the report has expired.</p>
+            <p>This shared link is invalid, was turned off by its owner, or the shared report is unavailable.</p>
           </div>
         )}
 
@@ -146,16 +145,12 @@ export default function SharedReportPage() {
               <section className="share-page__cta">
                 <div>
                   <h2>Unlock all {data.questionCount} questions</h2>
-                  <p>Sign in to Smart Score to see every module question and download the PDFs.</p>
+                  <p>Sign in to Smart Score to open the full shared question set in the app.</p>
                 </div>
                 <button type="button" className="share-page__cta-btn" onClick={goSignIn}>
                   Login to view all {data.questionCount}
                 </button>
               </section>
-            )}
-
-            {!locked && (
-              <ReportPdfActions subjectName={data.subjectName} questions={data.questions} />
             )}
 
             <div className="share-modules" role="tablist" aria-label="Modules">
@@ -178,7 +173,7 @@ export default function SharedReportPage() {
                 <h2 className="share-module__title">{activeGroup.label}</h2>
                 <ol className="share-module__list" start={1}>
                   {activeGroup.items.map((q, i) => (
-                    <QuestionCard key={q.id || `${activeGroup.unit}-${i}`} q={q} number={i + 1} locked={false} />
+                    <QuestionCard key={q.id || `${activeGroup.unit}-${i}`} q={q} number={i + 1} locked={locked} />
                   ))}
                 </ol>
                 {locked && (

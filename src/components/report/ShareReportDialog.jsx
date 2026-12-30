@@ -8,6 +8,7 @@ import {
   reportShareUrl,
   revokeReportShareLink,
 } from "../../utils/reportShare";
+import { isValidReportId } from "../../utils/shareValidation";
 import "../../styles/component/SharedReport.scss";
 
 async function copyText(text) {
@@ -33,12 +34,6 @@ async function copyText(text) {
   }
 }
 
-function formatShareExpiry(value) {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
 export default function ShareReportDialog({ reportId, onClose }) {
   const { showToast } = useToast();
   const [url, setUrl] = useState("");
@@ -50,20 +45,24 @@ export default function ShareReportDialog({ reportId, onClose }) {
   useEffect(() => {
     let cancelled = false;
     async function checkExisting() {
+      if (!isValidReportId(reportId)) {
+        setError("This report cannot be shared.");
+        setLoading(false);
+        return;
+      }
       try {
         // Re-creating is idempotent: the RPC re-uses an existing token.
         const token = await createReportShareLink(reportId);
         const shared = await fetchSharedReport(token);
         if (cancelled) return;
-        if (shared) {
+        if (shared && shared.reportId.toLowerCase() === reportId.toLowerCase() && !shared.locked) {
           setUrl(reportShareUrl(token));
           setShare({
             subjectName: shared.subjectName,
             count: shared.questionCount || shared.questions.length || 40,
-            expiresAt: shared.shareExpiresAt,
           });
         }
-        else setError("This report can no longer be shared (expired).");
+        else setError("This report is unavailable for sharing.");
       } catch (err) {
         if (!cancelled) setError(err.message || "Could not create a share link.");
       } finally {
@@ -85,22 +84,26 @@ export default function ShareReportDialog({ reportId, onClose }) {
   }, [onClose, working]);
 
   async function handleCopy() {
+    if (!url || !share) return;
     const ok = await copyText(url);
     if (ok) showToast("Share link copied");
     else showToast("Couldn't copy automatically — long-press the link to copy it.", { type: "error" });
   }
 
-  const shareExpired = Boolean(share?.expiresAt && new Date(share.expiresAt).getTime() <= Date.now());
   const message = share
-    ? `🎯 ${share.subjectName} – ${share.count} Predicted Questions (VTU)\nTop questions module-wise from past papers, plus 2 model papers (A & B).\nFree preview — sign in to see all 👇`
+    ? `Preview ${share.subjectName}: ${share.count} predicted questions on Smart Score. Tap the link to open the shared report in the app.`
     : "";
   const shareText = url ? `${message}\n${url}` : "";
 
   function handleWhatsApp() {
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank", "noopener");
+    if (!url || !shareText || !share) return;
+    const target = new URL("https://wa.me/");
+    target.searchParams.set("text", shareText);
+    window.open(target.href, "_blank", "noopener,noreferrer");
   }
 
   async function handleCopyMessage() {
+    if (!shareText || !share) return;
     const ok = await copyText(shareText);
     showToast(ok ? "Message + link copied — paste it in WhatsApp, Telegram or any chat" : "Couldn't copy automatically — long-press the link to copy it.", ok ? undefined : { type: "error" });
   }
@@ -129,9 +132,11 @@ export default function ShareReportDialog({ reportId, onClose }) {
       <div className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
         <h2 id="share-dialog-title" className="share-dialog__title">Share predicted questions</h2>
         <p className="share-dialog__text">
-          Anyone with this link sees a preview (2 questions per module) and a sign-in prompt. Signed-in
-          students on Smart Score see all the questions and can download the PDFs. Links stop working
-          24 hours after they are created — share a new link after that.
+          Anyone with this link sees a limited preview. Opening it takes them to the shared page in Smart Score;
+          signing in is required to view the full report. This shares a link only—no PDFs or question papers are
+          attached or downloaded. The current report link contains questions only, not model-answer text. It has
+          no automatic expiry; anyone with the link can access it until you stop sharing. The shared report remains
+          available beyond its normal report-history window while sharing is active.
         </p>
 
         {loading ? (
@@ -144,7 +149,7 @@ export default function ShareReportDialog({ reportId, onClose }) {
                 <div className="share-dialog__preview-body">
                   <p className="share-dialog__preview-title">{share.subjectName} · {share.count} Predicted Questions</p>
                   <p className="share-dialog__preview-desc">
-                    Module-wise top {share.count} predicted questions from VTU past papers, with 2 model papers. Free preview — log in to see all.
+                    Preview selected questions, then open the shared report in Smart Score. Sign in to view the full set.
                   </p>
                   <p className="share-dialog__preview-domain">smtscore</p>
                 </div>
@@ -152,16 +157,11 @@ export default function ShareReportDialog({ reportId, onClose }) {
             )}
             <div className="share-dialog__link">
               <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Share link" />
-              <AppButton size="sm" onClick={handleCopy}>Copy link</AppButton>
+              <AppButton size="sm" disabled={!share} onClick={handleCopy}>Copy link</AppButton>
             </div>
-            {share?.expiresAt && !shareExpired ? (
-              <p className="share-dialog__text share-dialog__muted">
-                This link expires on {formatShareExpiry(share.expiresAt)} (24 hours after it was created).
-              </p>
-            ) : null}
             <div className="share-dialog__row">
-              <AppButton size="sm" variant="secondary" onClick={handleWhatsApp}>Share on WhatsApp</AppButton>
-              <AppButton size="sm" variant="outline" onClick={handleCopyMessage}>Copy message + link</AppButton>
+              <AppButton size="sm" variant="secondary" disabled={!share} onClick={handleWhatsApp}>Share on WhatsApp</AppButton>
+              <AppButton size="sm" variant="outline" disabled={!share} onClick={handleCopyMessage}>Copy message + link</AppButton>
             </div>
           </>
         ) : null}

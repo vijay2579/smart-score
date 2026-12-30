@@ -138,11 +138,11 @@ export function buildSearchEndpoints(builder) {
         const { data, error } = await supabase
           .from("syllabus_search_report")
           .select(
-            "id, subject_id, subject_name, headline, question_count, extracted_topics, extracted_keywords, ai_report, expires_at, created_at",
+            "id, subject_id, subject_name, headline, question_count, extracted_topics, extracted_keywords, ai_report, expires_at, created_at, share_token, share_expires_at",
           )
           .eq("user_id", userId)
           .eq("is_active", true)
-          .gt("expires_at", new Date().toISOString())
+          .or(`expires_at.gt.${new Date().toISOString()},and(share_token.not.is.null,share_expires_at.is.null)`)
           .order("created_at", { ascending: false });
 
         if (error) return { error };
@@ -170,6 +170,7 @@ export function buildSearchEndpoints(builder) {
               priorityTopicLabels: priorityTopics.slice(0, 3).map((item) => item.topic).filter(Boolean),
               highPriorityCount: questionPriorities.filter((item) => item.tier === "high").length,
               expiresAt: row.expires_at,
+              keptWhileShared: Boolean(row.share_token && row.share_expires_at == null),
               createdAt: row.created_at,
             };
           }),
@@ -190,7 +191,7 @@ export function buildSearchEndpoints(builder) {
           .eq("id", reportId)
           .eq("user_id", userId)
           .eq("is_active", true)
-          .gt("expires_at", new Date().toISOString())
+          .or(`expires_at.gt.${new Date().toISOString()},and(share_token.not.is.null,share_expires_at.is.null)`)
           .maybeSingle();
 
         if (error) return { error };

@@ -24,9 +24,7 @@ function linkStatus(row) {
   const now = new Date();
   const expired =
     !row.report_is_active ||
-    (row.report_expires_at && new Date(row.report_expires_at) <= now) ||
-    !row.share_expires_at ||
-    new Date(row.share_expires_at) <= now;
+    (row.share_expires_at && new Date(row.share_expires_at) <= now);
   return expired ? "expired" : "active";
 }
 
@@ -182,7 +180,7 @@ export default function AdminShareLinksPage() {
                           {STATUS_LABEL[st]}
                         </span>
                         <p className="mt-0.5 truncate text-[10px] text-slate-400">
-                          link exp. {formatDateTimeOrDash(row.share_expires_at)}
+                          {row.share_expires_at ? `Link expired ${formatDateTimeOrDash(row.share_expires_at)}` : "No automatic link expiry"}
                         </p>
                       </td>
                       <td className="hidden px-3 py-2 text-[11px] text-slate-500 md:table-cell">

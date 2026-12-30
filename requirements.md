@@ -8,6 +8,8 @@ The student entry point is the Overview at `/` and `/dashboard`; a student must 
 
 Keep user-specific, paid, AI-report, payment/credit, bookmark, contribution, result-lookup, and admin actions behind their existing authentication/authorization checks. Public browsing must not create Supabase anonymous users or profiles. `/signin` must not be the student landing route; preserve a separate administrator sign-in route for admin access.
 
+WhatsApp sharing uses a strictly validated app link for an existing predicted-question report with no automatic share-token expiry. The owner or an administrator can revoke it; while active, a shared report remains viewable beyond the normal 30-day personal report-history window. The share message contains only a short subject/count preview and the link—never a paper, PDF, answer payload, arbitrary URL, or file attachment. Recipients open a limited in-app preview; full report viewing follows the existing sign-in behavior. The current share RPC exposes predicted questions only, not stored model answers; do not invent or broaden answer access without a separately approved, entitlement-safe contract.
+
 Public catalog reads must use a narrow server-side endpoint with a fixed VTU/BE scope and a whitelist response. Never expose the service-role key or query private tables directly from the browser. Do not expand this first public-browse scope to question or PDF delivery; that would require separate authorization and server-side entitlement enforcement.
 
 Keep the question-bank scope tied to the authorized subject and university, preserve the current maximum of 40 distinct questions and 8 per module, and keep semantic search's existing authentication, credits, report-generation validation, and retention behavior. Semantic-only candidates must be accepted without keyword overlap. Preserve lexical retrieval when embedding generation is unavailable, and label the fallback rather than claiming semantic search succeeded.
@@ -20,13 +22,14 @@ The previous-paper top-40 predictor and syllabus-search retrieval are separate p
 
 ## Safety boundaries
 
-- The test copy and all read-only database inspection target only Supabase `oxzejyvnegziudlolxow`. Never connect to former live Supabase `mbayhttlfcjixhkbmpoc`.
-- Do not apply migrations, deploy functions, change database/auth settings, create reports, consume search credits, modify user/paper data, or invoke database-writing application flows during implementation or testing.
-- The prepared pgvector retrieval migration remains unapplied. Do not edit or apply old migrations.
+- The test copy and all database access target only staging Supabase `oxzejyvnegziudlolxow`. Never connect to former live Supabase `mbayhttlfcjixhkbmpoc`.
+- A narrowly scoped forward migration for share-link RPCs, share-token metadata, and the owner-only report retention/cleanup exception is authorized to remove automatic share expiry. Owners must retain a way to revoke/delete permanently shared reports after the normal history window. Do not copy/migrate users, PDF papers, question-bank rows, extracted questions, embeddings, or any other PDF-processing data into staging. Do not create staging reports, consume search credits, or invoke staging share-token creation during implementation/tests; isolated synthetic test fixtures are permitted.
+- The prepared pgvector retrieval migration remains unapplied. Do not edit/apply old migrations or deploy functions/change Auth settings as part of this work.
 - The current staging catalog/question RLS policies are authenticated-only. Do not work around them with Supabase anonymous Auth: its JWT has the authenticated role, creates Auth rows, and could expose paid question/paper data through existing policies.
 - Work only in the separate Manus feature branch based on GitHub main `c4757adf56c176cfcb7e4cef873516465f6a1483`. Do not push to GitHub, modify the original GitHub checkout, alter AWS/Amplify/custom-domain settings, checkpoint to main, or publish.
 - Do not add or alter `.env` files or store keys, access tokens, or service-role credentials in source files or artifacts. Use protected runtime inputs only.
 - Keep administrator authorization and all existing account/paid-content protections intact.
+- Share links must use validated report UUIDs and 32-hex tokens, have no automatic expiry, remain revocable by the owner/admin, reject malformed RPC data and already-expired legacy tokens, return only allowlisted preview fields, and never offer PDF or question-paper downloads on the shared route.
 
 ## Verification and delivery
 
