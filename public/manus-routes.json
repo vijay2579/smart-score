@@ -1,100 +1,46 @@
 {
   "routes": [
-    {
-      "path": "/",
-      "title": "Overview"
-    },
-    {
-      "path": "/signin",
-      "title": "Overview redirect"
-    },
-    {
-      "path": "/account/signin",
-      "title": "Account sign in"
-    },
-    {
-      "path": "/admin/signin",
-      "title": "Administrator sign in"
-    },
-    {
-      "path": "/details",
-      "title": "Details"
-    },
-    {
-      "path": "/dashboard",
-      "title": "VTU Overview"
-    },
-    {
-      "path": "/subscriptions",
-      "title": "Subscriptions"
-    },
-    {
-      "path": "/questions/most-appeared",
-      "title": "Most appeared"
-    },
-    {
-      "path": "/questions/prediction-analysis",
-      "title": "Prediction analysis"
-    },
-    {
-      "path": "/questions/most-asked-topics",
-      "title": "Most asked topics"
-    },
-    {
-      "path": "/questions/most-asked-keywords",
-      "title": "Most asked keywords"
-    },
-    {
-      "path": "/questions/predicted",
-      "title": "Predicted questions"
-    },
-    {
-      "path": "/questions/browse-paper",
-      "title": "Browse paper"
-    },
-    {
-      "path": "/bookmarks",
-      "title": "Bookmarks"
-    },
-    {
-      "path": "/search/syllabus",
-      "title": "Syllabus search"
-    },
-    {
-      "path": "/insights",
-      "title": "Insights"
-    },
-    {
-      "path": "/share/:token",
-      "title": "Shared predicted questions"
-    },
-    {
-      "path": "/insights/:reportId",
-      "title": "Insight report"
-    },
-    {
-      "path": "/compare-question-paper",
-      "title": "Compare question paper"
-    },
-    {
-      "path": "/results",
-      "title": "Results"
-    },
-    {
-      "path": "/feedback",
-      "title": "Feedback"
-    },
-    {
-      "path": "/privacy-policy",
-      "title": "Privacy policy"
-    },
-    {
-      "path": "/terms",
-      "title": "Terms"
-    },
-    {
-      "path": "/refund-policy",
-      "title": "Refund policy"
-    }
+    { "path": "/", "title": "Overview" },
+    { "path": "/dashboard", "title": "VTU Overview" },
+    { "path": "/signin", "title": "Overview redirect" },
+    { "path": "/account/signin", "title": "Account sign in" },
+    { "path": "/admin/signin", "title": "Administrator sign in" },
+    { "path": "/details", "title": "Profile" },
+    { "path": "/subscriptions", "title": "Subscriptions" },
+    { "path": "/questions/most-appeared", "title": "Top Questions" },
+    { "path": "/questions/prediction-analysis", "title": "Previous Paper Prediction" },
+    { "path": "/questions/most-asked-topics", "title": "AI Key Topics" },
+    { "path": "/questions/most-asked-keywords", "title": "AI Keyword Trends" },
+    { "path": "/questions/predicted", "title": "Upcoming Paper Prediction" },
+    { "path": "/questions/browse-paper", "title": "Paper Archive" },
+    { "path": "/bookmarks", "title": "Starred questions" },
+    { "path": "/search/syllabus", "title": "Predicted Questions" },
+    { "path": "/insights", "title": "Predicted Questions Reports" },
+    { "path": "/insights/:reportId", "title": "Personal report detail" },
+    { "path": "/share/:token", "title": "Shared predicted questions" },
+    { "path": "/compare-question-paper", "title": "Compare Question Paper" },
+    { "path": "/results", "title": "VTU Results" },
+    { "path": "/admin", "title": "Administration" },
+    { "path": "/admin/users", "title": "Admin users" },
+    { "path": "/admin/payments", "title": "Admin payments" },
+    { "path": "/admin/credit-payments", "title": "Admin credit payments" },
+    { "path": "/admin/ai-tools", "title": "Admin AI tools" },
+    { "path": "/admin/paper-predictions", "title": "Admin paper predictions" },
+    { "path": "/admin/insights", "title": "Admin insights" },
+    { "path": "/admin/settings", "title": "Admin settings" },
+    { "path": "/admin/feedback", "title": "Admin feedback" },
+    { "path": "/admin/paper-issues", "title": "Admin paper issues" },
+    { "path": "/admin/reprocess-queue", "title": "Admin reprocess queue" },
+    { "path": "/admin/ai-models", "title": "Admin AI models" },
+    { "path": "/admin/paper-coverage", "title": "Admin paper coverage" },
+    { "path": "/admin/import-papers", "title": "Admin import papers" },
+    { "path": "/admin/paper-contributions", "title": "Admin paper contributions" },
+    { "path": "/admin/security-events", "title": "Admin security events" },
+    { "path": "/admin/share-links", "title": "Admin share links" },
+    { "path": "/admin/user-activity", "title": "Admin user activity" },
+    { "path": "/admin/common-subjects", "title": "Admin common subjects" },
+    { "path": "/privacy-policy", "title": "Privacy policy" },
+    { "path": "/terms", "title": "Terms" },
+    { "path": "/refund-policy", "title": "Refund policy" }
   ]
 }

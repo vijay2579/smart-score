@@ -1,9 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
-import { usePaywallSettings } from "../../context/PaywallSettingsContext";
-import { useGetPaperContributionSettingsQuery } from "../../store/contentApi";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
 import "../../styles/core/Sidebar.scss";
 import {
@@ -15,6 +13,7 @@ import {
   OVERVIEW_NAV_ITEM,
   PAST_PAPER_NAV_ITEMS,
   PAST_PAPER_PATHS,
+  PROFILE_NAV_ITEM,
   SUBSCRIPTIONS_NAV_ITEM,
   VTU_RESULTS_NAV_ITEM,
 } from "../../config/sidebarNav";
@@ -23,7 +22,7 @@ import {
   LogoutIcon,
   SidebarSectionChevron,
 } from "../icons/sidebar";
-import { SIDEBAR_COLLAPSED_WIDTH, syncExpandedSidebarWidthCssVar } from "../../utils/sidebarWidth";
+import { syncExpandedSidebarWidthCssVar } from "../../utils/sidebarWidth";
 
 function SidebarNavLink({
   to,
@@ -97,10 +96,6 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
     closeTimer.current = setTimeout(() => setFlyoutOpen(false), 120);
   }
 
-  useEffect(() => {
-    if (!collapsed) setFlyoutOpen(false);
-  }, [collapsed]);
-
   // Positioned in a portal with fixed viewport coordinates (like
   // HoverPopover) rather than absolute-inside-the-sidebar — the sidebar
   // sits inside AppLayout's `overflow-hidden` sidebar+content row, which
@@ -149,6 +144,7 @@ function NavSection({ id, label, icon: Icon, items, open, onToggle, onClose, col
           if (collapsed) {
             setFlyoutOpen((current) => !current);
           } else {
+            setFlyoutOpen(false);
             onToggle(id);
           }
         }}
@@ -232,17 +228,13 @@ function SidebarPanel({
   collapsed = false,
   onToggleCollapse,
   showCollapseToggle = false,
-  isMobile = false,
   ...rest
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
-  const { paymentsEnabled } = usePaywallSettings();
-  const { data: contributionSettings } = useGetPaperContributionSettingsQuery(undefined, { skip: !profile || Boolean(profile.is_admin) });
-  // Students who can earn credits from uploads also need this page, even
-  // when payments are switched off.
-  const showSubscriptions = !profile?.is_admin && (Boolean(paymentsEnabled) || Boolean(contributionSettings?.enabled));
+  // Page visibility is separate from paid actions and personal-record access.
+  const showSubscriptions = !profile?.is_admin;
   const [openSections, setOpenSections] = useState({
     "ai-insights": true,
     "past-papers": true,
@@ -250,20 +242,6 @@ function SidebarPanel({
     "admin-content": true,
     "admin-people": true,
   });
-
-  useEffect(() => {
-    setOpenSections((current) => {
-      const next = { ...current };
-      if (AI_INSIGHT_PATHS.includes(pathname)) next["ai-insights"] = true;
-      if (PAST_PAPER_PATHS.includes(pathname)) next["past-papers"] = true;
-      for (const section of ADMIN_NAV_SECTIONS) {
-        if (section.items.some((item) => item.to === pathname)) {
-          next[section.id] = true;
-        }
-      }
-      return next;
-    });
-  }, [pathname]);
 
   useLayoutEffect(() => {
     syncExpandedSidebarWidthCssVar({
@@ -273,6 +251,14 @@ function SidebarPanel({
 
   function toggleSection(id) {
     setOpenSections((current) => ({ ...current, [id]: !current[id] }));
+  }
+
+  function sectionIsOpen(id) {
+    if (id === "ai-insights" && AI_INSIGHT_PATHS.includes(pathname)) return true;
+    if (id === "past-papers" && PAST_PAPER_PATHS.includes(pathname)) return true;
+    const adminSection = ADMIN_NAV_SECTIONS.find((section) => section.id === id);
+    if (adminSection?.items.some((item) => item.to === pathname)) return true;
+    return Boolean(openSections[id]);
   }
 
   async function handleSignOut() {
@@ -295,39 +281,16 @@ function SidebarPanel({
       )}
 
       <nav className="sidebar__nav flex-1 space-y-0.5 overflow-y-auto overflow-x-clip px-2.5 pb-3">
-        {isMobile ? (
-          <>
-            <SidebarNavLink
-              to={OVERVIEW_NAV_ITEM.to}
-              icon={OVERVIEW_NAV_ITEM.icon}
-              label={OVERVIEW_NAV_ITEM.label}
-              onClose={onClose}
-              collapsed={collapsed}
-              end
-              dataTour="sidebar-overview"
-            />
-            {showSubscriptions ? (
-              <SidebarNavLink
-                to={SUBSCRIPTIONS_NAV_ITEM.to}
-                icon={SUBSCRIPTIONS_NAV_ITEM.icon}
-                label={SUBSCRIPTIONS_NAV_ITEM.label}
-                onClose={onClose}
-                collapsed={collapsed}
-                dataTour="sidebar-subscriptions"
-              />
-            ) : null}
-            <SidebarNavLink
-              to={VTU_RESULTS_NAV_ITEM.to}
-              icon={VTU_RESULTS_NAV_ITEM.icon}
-              label={VTU_RESULTS_NAV_ITEM.label}
-              onClose={onClose}
-              collapsed={collapsed}
-              dataTour="sidebar-vtu-results"
-            />
-          </>
-        ) : null}
-
-        {!isMobile && showSubscriptions ? (
+        <SidebarNavLink
+          to={OVERVIEW_NAV_ITEM.to}
+          icon={OVERVIEW_NAV_ITEM.icon}
+          label={OVERVIEW_NAV_ITEM.label}
+          onClose={onClose}
+          collapsed={collapsed}
+          end
+          dataTour="sidebar-overview"
+        />
+        {showSubscriptions ? (
           <SidebarNavLink
             to={SUBSCRIPTIONS_NAV_ITEM.to}
             icon={SUBSCRIPTIONS_NAV_ITEM.icon}
@@ -337,13 +300,28 @@ function SidebarPanel({
             dataTour="sidebar-subscriptions"
           />
         ) : null}
+        <SidebarNavLink
+          to={VTU_RESULTS_NAV_ITEM.to}
+          icon={VTU_RESULTS_NAV_ITEM.icon}
+          label={VTU_RESULTS_NAV_ITEM.label}
+          onClose={onClose}
+          collapsed={collapsed}
+          dataTour="sidebar-vtu-results"
+        />
+        <SidebarNavLink
+          to={PROFILE_NAV_ITEM.to}
+          icon={PROFILE_NAV_ITEM.icon}
+          label={PROFILE_NAV_ITEM.label}
+          onClose={onClose}
+          collapsed={collapsed}
+        />
 
         <NavSection
           id="ai-insights"
           label={AI_INSIGHTS_NAV_LABEL}
           icon={BookOpenIcon}
           items={AI_INSIGHT_NAV_ITEMS}
-          open={Boolean(openSections["ai-insights"])}
+          open={sectionIsOpen("ai-insights")}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}
@@ -354,7 +332,7 @@ function SidebarPanel({
           label={PAST_PAPERS_NAV_LABEL}
           icon={GlobeIcon}
           items={PAST_PAPER_NAV_ITEMS}
-          open={Boolean(openSections["past-papers"])}
+          open={sectionIsOpen("past-papers")}
           onToggle={toggleSection}
           onClose={onClose}
           collapsed={collapsed}
@@ -371,7 +349,7 @@ function SidebarPanel({
                   label={section.label}
                   icon={section.icon}
                   items={section.items}
-                  open={Boolean(openSections[section.id])}
+                  open={sectionIsOpen(section.id)}
                   onToggle={toggleSection}
                   onClose={onClose}
                   collapsed={collapsed}
@@ -384,20 +362,32 @@ function SidebarPanel({
       </nav>
 
       <div className="sidebar__footer">
-        {!collapsed && user?.email ? (
+        {user?.email && !collapsed ? (
           <p className="sidebar__email" title={user.email}>
             {user.email}
           </p>
         ) : null}
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="sidebar-signout"
-          title={collapsed ? "Sign out" : undefined}
-        >
-          <LogoutIcon className="sidebar-signout__icon" aria-hidden="true" />
-          <span className="sidebar__text">Sign out</span>
-        </button>
+        {user ? (
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="sidebar-signout"
+            title={collapsed ? "Sign out" : undefined}
+          >
+            <LogoutIcon className="sidebar-signout__icon" aria-hidden="true" />
+            <span className="sidebar__text">Sign out</span>
+          </button>
+        ) : (
+          <NavLink
+            to={ROUTES.signIn}
+            onClick={onClose}
+            className="sidebar-link"
+            title={collapsed ? "Sign in" : undefined}
+          >
+            <LogoutIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="sidebar__text">Sign in</span>
+          </NavLink>
+        )}
       </div>
     </aside>
   );
@@ -416,7 +406,6 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
 
           <SidebarPanel
             onClose={onClose}
-            isMobile
             className={`sidebar sidebar--mobile${isOpen ? " sidebar--open" : ""}`}
             aria-hidden={!isOpen}
           />

@@ -1,9 +1,9 @@
 @use "../variables" as v;
 
 .public-overview {
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   min-height: 0;
+  container: public-catalog / inline-size;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -81,6 +81,7 @@
   }
 
   &__main {
+    min-height: 0;
     padding-top: clamp(1.5rem, 3vw, 2.4rem);
   }
 
@@ -526,6 +527,32 @@
     }
   }
 
+  &__subject-actions {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: auto;
+  }
+
+  &__view-questions {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    border: 1px solid #bfdbfe;
+    border-radius: 0.6rem;
+    background: #eff6ff;
+    padding: 0.45rem 0.65rem;
+    color: #1d4ed8;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-decoration: none;
+
+    &:hover {
+      border-color: #60a5fa;
+      background: #dbeafe;
+    }
+  }
+
   &__subject--skeleton {
     display: block;
     border-color: #e2e8f0;
@@ -657,7 +684,9 @@
     outline-offset: 2px;
   }
 
-  @media (max-width: 760px) {
+  // The sidebar consumes viewport width on tablets; use the catalog's own
+  // available width rather than treating a 768px viewport as a wide workspace.
+  @container public-catalog (max-width: 760px) {
     &__intro {
       align-items: flex-start;
       flex-direction: column;
@@ -696,7 +725,9 @@
   @media (max-width: 560px) {
     padding-right: 0.85rem;
     padding-left: 0.85rem;
+  }
 
+  @container public-catalog (max-width: 560px) {
     &__header {
       min-height: 4rem;
     }

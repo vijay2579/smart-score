@@ -1,4 +1,5 @@
 import { useAuth } from "../../context/AuthContext";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "../../context/ToastContext";
 import { STARRED_QUESTIONS_LABEL } from "../../routes/paths";
 import {
@@ -35,6 +36,8 @@ export default function BookmarkButton({
   variant = "inline",
 }) {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const { data: bookmarks = [] } = useGetBookmarksQuery(user?.id, { skip: !user?.id });
   const [addBookmark, { isLoading: adding }] = useAddBookmarkMutation();
@@ -44,7 +47,12 @@ export default function BookmarkButton({
   const busy = adding || removing;
 
   async function toggle() {
-    if (!user?.id || busy || !questionId) return;
+    if (!questionId || busy) return;
+    if (!user?.id) {
+      const next = encodeURIComponent(`${location.pathname}${location.search}${location.hash}`);
+      navigate(`/account/signin?next=${next}`);
+      return;
+    }
     try {
       if (isBookmarked) {
         await removeBookmark({ userId: user.id, questionId }).unwrap();

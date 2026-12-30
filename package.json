@@ -12,7 +12,9 @@
     "test:public-browse": "node --experimental-strip-types --test scripts/public-vtu-catalog.test.mjs scripts/public-route-policy.test.mjs scripts/public-vtu-browse-state.test.mjs scripts/supabase-target.test.mjs",
     "test:dashboard-ui": "python3 scripts/public-dashboard.e2e.py",
     "test:public-catalog-live": "node --test scripts/public-vtu-catalog-live.test.mjs",
+    "test:public-academic-live": "node --test scripts/student-page-data-live.test.mjs",
     "test:sharing": "node --experimental-strip-types --test scripts/whatsapp-sharing.test.mjs scripts/report-share-sql.test.mjs",
+    "test:public-access": "node --test scripts/public-edge-request.test.mjs scripts/public-academic-state.test.mjs scripts/page-access.test.mjs scripts/guest-selection.test.mjs scripts/student-page-access-sql.test.mjs scripts/student-page-data.test.mjs",
     "check:backend": "tsc -p supabase/tsconfig.json --pretty false",
     "backtest:semantic": "node --experimental-strip-types scripts/backtest-semantic-syllabus.mjs"
   },

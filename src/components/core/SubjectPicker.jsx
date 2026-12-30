@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { useSelectedSubject } from "../../context/SelectedSubjectContext";
-import { useGetSubjectSemesterOptionsQuery, useLazyGetSubjectOptionsQuery } from "../../store/contentApi";
+import {
+  PUBLIC_VTU_PROGRAM_ID,
+  PUBLIC_VTU_UNIVERSITY_ID,
+  useSelectedSubject,
+} from "../../context/SelectedSubjectContext";
+import {
+  useGetPublicVtuBranchesQuery,
+  useGetSubjectSemesterOptionsQuery,
+  useLazyGetSubjectOptionsQuery,
+} from "../../store/contentApi";
+import { getDefaultBranchId } from "../../utils/publicVtuBrowse";
 import SchemeChips from "./SchemeChips";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
 import "../../styles/core/SubjectPicker.scss";
 
-// Students recognize subjects by name, not by their internal code
-// (e.g. "BE-CN") — so the real name is the primary label shown both in
-// the dropdown list and as the committed selection, with the code as a
-// secondary hint (only when it actually differs from the name).
 function subjectLabel(subject) {
   return subject?.full_name?.trim() || subject?.canonical_name?.trim() || "";
 }
@@ -22,21 +27,14 @@ function subjectDescription(subject) {
   return [code && name && code !== name ? code : "", schemes].filter(Boolean).join(" · ");
 }
 
-// "2022 Scheme" → "2022", so students can tell two schemes' papers apart.
+// eslint-disable-next-line react-refresh/only-export-components
 export function shortSchemeName(name) {
   const match = String(name ?? "").match(/(\d{4})/);
   return match ? match[1] : String(name ?? "").replace(/\s*Scheme\s*$/i, "");
 }
 
-// Picking any semester shows both semesters of that academic year
-// (1&2, 3&4, 5&6, 7&8) — get_subject_options widens the list to the pair.
-function semesterYearLabel(value) {
-  const lo = Math.floor((Number(value) - 1) / 2) * 2 + 1;
-  return `Semester ${lo} & ${lo + 1}`;
-}
-
 function semesterOptionLabel(option) {
-  return semesterYearLabel(option.value);
+  return `Semester ${option.value}`;
 }
 
 function BookIcon(props) {
@@ -48,52 +46,59 @@ function BookIcon(props) {
   );
 }
 
-// Shared subject-selection control used at the top of every analytics
-// page: pick a semester first (only semesters that actually have
-// subjects are listed), then search/pick a subject within it — the
-// same folder subject_code can legitimately mean a different subject
-// per semester (e.g. "DBMS" in 4th vs 6th sem), so narrowing by
-// semester first keeps the subject list short and unambiguous instead
-// of dumping every subject in the branch into one search box. Both
-// steps use the exact same SearchableSelect control (not a native
-// <select>) so they read as one consistent picker rather than two
-// different-looking inputs bolted together.
-//
-// Both the semester step and the subject itself live in
-// SelectedSubjectContext rather than local state, so picking them on
-// one page persists when navigating to any other page that renders
-// this picker. `onChange` is optional — only pages that need to reset
-// their own local state (e.g. an expanded accordion row) when the
-// subject changes have to pass it. `compact` drops the "Subject"
-// label-above layout in favor of a shorter, bare input suitable for
-// sitting inline in a single-line filter bar next to other dropdowns.
-// `bar` is the global filter strip: labelled card at 40% width with
-// premium styling (see GlobalFilterBar.scss).
+// Shared semester/subject control. Branch is intentionally part of this
+// control rather than profile editing: visitors and signed-in students can
+// browse the public VTU catalog without mutating account details.
 export default function SubjectPicker({ onChange, className = "", compact = false, bar = false }) {
-  const { profile } = useAuth();
-  const { subject, setSubject, semester, setSemester } = useSelectedSubject();
+  const { user } = useAuth();
+  const {
+    branchId,
+    setBranchId,
+    programId,
+    setProgramId,
+    universityId,
+    setUniversityId,
+    subject,
+    setSubject,
+    semester,
+    setSemester,
+  } = useSelectedSubject();
   const [loadError, setLoadError] = useState("");
   const [schemeFilter, setSchemeFilter] = useState("");
   const [knownSchemes, setKnownSchemes] = useState([]);
   const [subjectFocusSignal, setSubjectFocusSignal] = useState(0);
+  const isGuest = !user;
 
-  const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
-    { branchId: profile?.branch_id, programId: profile?.program_id },
-    { skip: !profile?.branch_id },
+  const {
+    data: publicBranches = [],
+    isFetching: branchesLoading,
+    isError: branchesError,
+  } = useGetPublicVtuBranchesQuery();
+
+  const branchOptions = useMemo(
+    () => publicBranches.filter((branch) => branch?.id),
+    [publicBranches],
   );
 
-  // One option per academic year (1&2, 3&4, ...): the RPC returns every semester
-  // (1, 2, 3, ...) which would otherwise repeat the same year label twice.
-  const semesterOptionObjects = useMemo(() => {
-    const seen = new Set();
-    const options = [];
-    for (const sem of semesterOptions) {
-      const lo = Math.floor((Number(sem) - 1) / 2) * 2 + 1;
-      if (seen.has(lo)) continue;
-      seen.add(lo);
-      options.push({ value: lo });
+  useEffect(() => {
+    if (!branchOptions.length) return;
+    if (!programId && isGuest) setProgramId(PUBLIC_VTU_PROGRAM_ID);
+    if (!universityId && isGuest) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
+    if (!branchOptions.some((branch) => String(branch.id) === String(branchId))) {
+      setBranchId(getDefaultBranchId(branchOptions));
     }
-    return options;
+  }, [branchId, branchOptions, isGuest, programId, setBranchId, setProgramId, setUniversityId, universityId]);
+
+  const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
+    { branchId, programId },
+    { skip: !branchId },
+  );
+
+  const semesterOptionObjects = useMemo(() => {
+    return [...new Set(semesterOptions.map(Number))]
+      .filter((value) => Number.isInteger(value) && value >= 1 && value <= 8)
+      .sort((a, b) => a - b)
+      .map((value) => ({ value }));
   }, [semesterOptions]);
 
   const fetchSemesterOptions = useCallback(
@@ -105,71 +110,94 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     [semesterOptionObjects],
   );
 
-  // Scheme chips belong to the current academic year: reset them when the
-  // semester or branch changes so a scheme seen elsewhere can't linger.
   useEffect(() => {
+    // Reset local scheme metadata when the academic selection changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSchemeFilter("");
     setKnownSchemes([]);
-  }, [semester, profile?.branch_id, profile?.program_id]);
+  }, [branchId, programId, semester]);
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
   const fetchOptions = useCallback(
     async (search) => {
-      if (!profile?.branch_id || semester == null) return [];
+      if (!branchId || semester == null) return [];
       try {
-        const results = await fetchSubjectOptions({
-          branchId: profile.branch_id,
-          programId: profile.program_id,
-          semester,
-          search,
-        }).unwrap();
+        const results = await fetchSubjectOptions({ branchId, programId, semester, search }).unwrap();
         setLoadError("");
         setKnownSchemes((prev) => {
           const names = new Set(prev);
-          for (const subject of results) for (const n of subject.scheme_names ?? []) names.add(n);
+          for (const option of results) for (const name of option.scheme_names ?? []) names.add(name);
           return [...names].sort((a, b) => shortSchemeName(a).localeCompare(shortSchemeName(b)));
         });
-        return schemeFilter ? results.filter((subject) => (subject.scheme_names ?? []).includes(schemeFilter)) : results;
+        return schemeFilter
+          ? results.filter((option) => (option.scheme_names ?? []).includes(schemeFilter))
+          : results;
       } catch (err) {
-        // Surface the real reason (e.g. a permission error) instead of
-        // silently showing an empty list — that's indistinguishable
-        // from "no subjects exist" otherwise.
         console.error("Failed to load subjects", err);
         setLoadError(err?.message || "Couldn't load subjects. Please try again.");
         return [];
       }
     },
-    [fetchSubjectOptions, profile, semester, schemeFilter],
+    [branchId, fetchSubjectOptions, programId, schemeFilter, semester],
   );
+
+  function handleBranchChange(event) {
+    const nextBranchId = event.target.value || null;
+    setBranchId(nextBranchId);
+    if (isGuest) {
+      setProgramId(PUBLIC_VTU_PROGRAM_ID);
+      setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
+    }
+    onChange?.(null);
+  }
 
   function handleSemesterChange(option) {
     const nextSemester = option?.value != null ? Number(option.value) : null;
+    if (semester !== nextSemester) setSubject(null);
     setSemester(nextSemester);
-    // A subject picked under a different semester step no longer applies.
-    if (subject && Number(subject.semester) !== nextSemester) {
-      setSubject(null);
-      onChange?.(null);
-    }
-    if (nextSemester != null) {
-      setSubjectFocusSignal((count) => count + 1);
-    }
+    onChange?.(nextSemester == null ? null : subject);
+    if (nextSemester != null) setSubjectFocusSignal((count) => count + 1);
   }
 
   function handleChange(nextSubject) {
     setSubject(nextSubject ?? null);
-    if (nextSubject && nextSubject.semester != null) {
-      setSemester(Number(nextSubject.semester));
-    }
+    if (nextSubject?.semester != null) setSemester(Number(nextSubject.semester));
     onChange?.(nextSubject ?? null);
   }
 
-  const semesterDisplayValue = semester != null ? semesterYearLabel(semester) : "";
-  const semesterDisabled = !profile?.branch_id || semesterOptions.length === 0;
+  const branchDisabled = branchesLoading || branchesError || branchOptions.length === 0;
+  const branchLabel = branchOptions.find((branch) => String(branch.id) === String(branchId))?.name ?? "";
+  const semesterDisplayValue = semester != null ? `Semester ${semester}` : "";
+  const semesterDisabled = !branchId || semesterOptions.length === 0;
   const subjectDisabled = semester == null;
   const subjectPlaceholder = subjectDisabled ? "Pick a semester first" : "Search or pick a subject…";
 
-  function SemesterField({ fieldClassName = "", inputClassName = "" }) {
+  function renderBranchField({ fieldClassName = "", inputClassName = "" } = {}) {
+    return (
+      <label className={`subject-picker__branch-field ${fieldClassName}`}>
+        <span>Branch</span>
+        <select
+          value={branchId ?? ""}
+          onChange={handleBranchChange}
+          disabled={branchDisabled}
+          className={inputClassName}
+          aria-label="Branch"
+        >
+          <option value="">
+            {branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "Choose a branch"}
+          </option>
+          {branchOptions.map((branch) => (
+            <option key={branch.id} value={branch.id}>
+              {branch.name}{branch.code ? ` (${branch.code})` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  function renderSemesterField({ fieldClassName = "", inputClassName = "" } = {}) {
     return (
       <div className={fieldClassName}>
         <SearchableSelect
@@ -188,21 +216,32 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     );
   }
 
+  const schemeControl = semester != null && knownSchemes.length > 1 ? (
+    <SchemeChips
+      className="mt-2"
+      value={schemeFilter}
+      onChange={(next) => {
+        setSchemeFilter(next);
+        if (subject) handleChange(null);
+      }}
+      options={knownSchemes.map((name) => ({ value: name, label: shortSchemeName(name) }))}
+    />
+  ) : null;
+
   return (
     <div className={className}>
       {bar ? (
         <div className="global-filter-bar__subject-card">
           <span className="global-filter-bar__subject-label">
-            <span className="global-filter-bar__subject-icon">
-              <BookIcon />
-            </span>
+            <span className="global-filter-bar__subject-icon"><BookIcon /></span>
             Subject
           </span>
           <div className="global-filter-bar__subject-cascade">
-            <SemesterField
-              fieldClassName="global-filter-bar__semester-field"
-              inputClassName="global-filter-bar__subject-input"
-            />
+            {renderBranchField({ inputClassName: "global-filter-bar__subject-input" })}
+            {renderSemesterField({
+              fieldClassName: "global-filter-bar__semester-field",
+              inputClassName: "global-filter-bar__subject-input",
+            })}
             <SearchableSelect
               displayValue={subjectLabel(subject)}
               onChange={handleChange}
@@ -220,15 +259,9 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         </div>
       ) : compact ? (
         <div className="subject-picker__compact">
-          <SemesterField fieldClassName="global-filter-bar__semester-field" />
-          {semester != null && knownSchemes.length > 1 && (
-            <SchemeChips
-              className="mt-2"
-              value={schemeFilter}
-              onChange={(next) => { setSchemeFilter(next); if (subject) handleChange(null); }}
-              options={knownSchemes.map((name) => ({ value: name, label: shortSchemeName(name) }))}
-            />
-          )}
+          {renderBranchField()}
+          {renderSemesterField({ fieldClassName: "global-filter-bar__semester-field" })}
+          {schemeControl}
           <div className="subject-picker__subject-field">
             <SearchableSelect
               displayValue={subjectLabel(subject)}
@@ -246,21 +279,17 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         </div>
       ) : (
         <div>
-          <label className={`${FORM_LABEL} block`}>
+          {renderBranchField()}
+          <label className={`${FORM_LABEL} mt-3 block`}>
             Semester
-            <SemesterField fieldClassName="mt-1" />
+            {renderSemesterField({ fieldClassName: "mt-1" })}
           </label>
-          {semester != null && knownSchemes.length > 1 && (
+          {schemeControl ? (
             <div className="mt-3">
               <span className={`${FORM_LABEL} block`}>Scheme</span>
-              <SchemeChips
-                className="mt-1"
-                value={schemeFilter}
-                onChange={(next) => { setSchemeFilter(next); if (subject) handleChange(null); }}
-                options={knownSchemes.map((name) => ({ value: name, label: shortSchemeName(name) }))}
-              />
+              {schemeControl}
             </div>
-          )}
+          ) : null}
           <label className={`${FORM_LABEL} mt-3 block`}>
             Subject
             <SearchableSelect
@@ -280,19 +309,25 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
         </div>
       )}
 
-      {!profile?.branch_id && (
+      {!branchId && !branchesError && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
-          Your branch isn&apos;t set yet — update it from &quot;My details&quot; to see your subjects.
+          Choose a branch to see its subjects.
         </p>
       )}
-      {profile?.branch_id && semesterError && (
+      {branchesError && (
+        <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
+          Couldn&apos;t load branches. Please try again.
+        </p>
+      )}
+      {branchId && semesterError && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>
           Couldn&apos;t load semesters. Please try again.
         </p>
       )}
-      {profile?.branch_id && !semesterError && loadError && (
+      {branchId && !semesterError && loadError && (
         <p className={`${BANNER_ERROR} mt-2 ${compact ? "text-xs" : ""}`}>{loadError}</p>
       )}
+      {branchLabel && isGuest ? <span className="subject-picker__sr-only">Browsing {branchLabel}</span> : null}
     </div>
   );
 }

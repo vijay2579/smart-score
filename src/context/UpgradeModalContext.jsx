@@ -1,8 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "./AuthContext";
+import { ROUTES } from "../routes/paths";
 import SubjectUpgradeModal from "../components/core/SubjectUpgradeModal";
 
 const UpgradeModalContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useUpgradeModal() {
   const context = useContext(UpgradeModalContext);
   if (!context) {
@@ -19,13 +23,21 @@ export function useUpgradeModal() {
 // click doesn't force a redundant search — pass nothing (e.g. the
 // sidebar's generic "Upgrade") to start from an empty cart.
 export function UpgradeModalProvider({ children }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [initialSubject, setInitialSubject] = useState(null);
 
   const openUpgradeModal = useCallback((subject = null) => {
+    if (!user) {
+      const next = encodeURIComponent(`${location.pathname}${location.search}${location.hash}`);
+      navigate(`${ROUTES.signIn}?next=${next}`);
+      return;
+    }
     setInitialSubject(subject);
     setIsOpen(true);
-  }, []);
+  }, [location.hash, location.pathname, location.search, navigate, user]);
 
   const closeUpgradeModal = useCallback(() => setIsOpen(false), []);
 

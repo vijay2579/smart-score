@@ -1,13 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import {
+  PUBLIC_VTU_PROGRAM_ID,
+  PUBLIC_VTU_UNIVERSITY_ID,
+  useSelectedSubject,
+} from "../context/SelectedSubjectContext";
 import {
   useGetPublicVtuBranchesQuery,
   useGetPublicVtuSemestersQuery,
   useGetPublicVtuSubjectsQuery,
 } from "../store/contentApi";
 import { ROUTES } from "../routes/paths";
-import SmartScoreLogo from "../components/core/SmartScoreLogo";
-import "../styles/core/SmartScoreLogo.scss";
 import "../styles/component/PublicOverviewPage.scss";
 import {
   ALL_SCHEMES,
@@ -37,8 +41,20 @@ function SkeletonCards() {
 }
 
 export default function PublicOverviewPage() {
-  const [branchIdValue, setBranchIdValue] = useState("");
-  const [semester, setSemester] = useState("");
+  const { user } = useAuth();
+  const {
+    branchId: selectedBranchId,
+    setBranchId,
+    programId,
+    setProgramId,
+    universityId,
+    setUniversityId,
+    semester: selectedSemester,
+    setSemester,
+    subject: selectedSubject,
+    setSubject,
+    selectionReady,
+  } = useSelectedSubject();
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [scheme, setScheme] = useState(ALL_SCHEMES);
@@ -50,9 +66,19 @@ export default function PublicOverviewPage() {
     refetch: refetchBranches,
   } = useGetPublicVtuBranchesQuery();
   const defaultBranchId = getDefaultBranchId(branches);
-  const activeBranchId = branches.some((branch) => branchId(branch) === branchIdValue)
-    ? branchIdValue
+  const activeBranchId = branches.some((branch) => branchId(branch) === selectedBranchId)
+    ? selectedBranchId
     : defaultBranchId;
+
+  useEffect(() => {
+    if (!selectionReady || !activeBranchId) return;
+    if (selectedBranchId !== activeBranchId) setBranchId(activeBranchId);
+    if (!user) {
+      if (programId !== PUBLIC_VTU_PROGRAM_ID) setProgramId(PUBLIC_VTU_PROGRAM_ID);
+      if (universityId !== PUBLIC_VTU_UNIVERSITY_ID) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
+    }
+  }, [activeBranchId, programId, selectionReady, selectedBranchId, setBranchId, setProgramId, setUniversityId, universityId, user]);
+
   const {
     currentData: semesters = [],
     isFetching: semestersLoading,
@@ -63,7 +89,19 @@ export default function PublicOverviewPage() {
     { skip: !activeBranchId },
   );
   const defaultSemester = getDefaultSemester(semesters);
-  const activeSemester = semesters.some((value) => String(value) === semester) ? semester : defaultSemester;
+  const activeSemester = semesters.some((value) => String(value) === String(selectedSemester))
+    ? String(selectedSemester)
+    : defaultSemester;
+
+  useEffect(() => {
+    if (!selectionReady || !activeSemester) return;
+    const nextSemester = Number(activeSemester);
+    if (selectedSemester !== nextSemester) {
+      setSemester(nextSemester);
+      if (selectedSubject && Number(selectedSubject.semester) !== nextSemester) setSubject(null);
+    }
+  }, [activeSemester, selectedSemester, selectedSubject, selectionReady, setSemester, setSubject]);
+
   const {
     currentData: subjects = [],
     isFetching: subjectsLoading,
@@ -85,15 +123,22 @@ export default function PublicOverviewPage() {
   const selectedBranch = branches.find((branch) => branchId(branch) === activeBranchId);
 
   function handleBranchChange(event) {
-    setBranchIdValue(event.target.value);
-    setSemester("");
+    setBranchId(event.target.value || null);
+    if (!user) {
+      setProgramId(PUBLIC_VTU_PROGRAM_ID);
+      setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
+    }
     setSearch("");
     setSubmittedSearch("");
     setScheme(ALL_SCHEMES);
   }
 
   function handleSemesterChange(value) {
-    setSemester(String(value));
+    const nextSemester = Number(value);
+    if (Number.isFinite(nextSemester) && nextSemester !== selectedSemester) {
+      setSemester(nextSemester);
+      setSubject(null);
+    }
     setSearch("");
     setSubmittedSearch("");
     setScheme(ALL_SCHEMES);
@@ -123,23 +168,15 @@ export default function PublicOverviewPage() {
     refetchBranches();
   }
 
+  function selectSubject(subject) {
+    setSemester(Number(activeSemester));
+    setSubject({ ...subject, branch_id: activeBranchId, semester: Number(activeSemester) });
+  }
+
   const branchLabel = selectedBranch?.name || "Selected branch";
 
   return (
-    <div
-      className="public-overview"
-      tabIndex="0"
-      role="region"
-      aria-label="Public VTU catalog"
-    >
-      <header className="public-overview__header">
-        <Link to={ROUTES.dashboard} className="public-overview__brand" aria-label="Smart Score overview">
-          <SmartScoreLogo markSize={34} />
-          <span className="public-overview__brand-context">Public catalog · VTU B.E.</span>
-        </Link>
-        <Link className="public-overview__signin" to={ROUTES.signIn}>Account sign in</Link>
-      </header>
-
+    <div className="public-overview" tabIndex="0" role="region" aria-label="Public VTU catalog">
       <main className="public-overview__main">
         <section className="public-overview__intro" aria-labelledby="public-overview-title">
           <div>
@@ -257,9 +294,7 @@ export default function PublicOverviewPage() {
               )}
             </fieldset>
 
-            <p className="public-overview__filter-note">
-              Switch branches or semesters to explore more subjects.
-            </p>
+            <p className="public-overview__filter-note">Switch branches or semesters to explore more subjects.</p>
           </aside>
 
           <section className="public-overview__results" aria-labelledby="public-results-title">
@@ -322,12 +357,12 @@ export default function PublicOverviewPage() {
                   </div>
                 ) : (
                   <ul className="public-overview__subject-list">
-                    {filteredSubjects.map((subject) => {
-                      const label = subjectLabel(subject);
-                      const code = subjectCode(subject);
-                      const schemes = subjectSchemes(subject);
+                    {filteredSubjects.map((subjectRow) => {
+                      const label = subjectLabel(subjectRow);
+                      const code = subjectCode(subjectRow);
+                      const schemes = subjectSchemes(subjectRow);
                       return (
-                        <li key={subject.id || `${label}-${code}`}>
+                        <li key={subjectRow.id || `${label}-${code}`}>
                           <article className="public-overview__subject">
                             <div className="public-overview__subject-main">
                               {code && code !== label ? <p className="public-overview__subject-code">{code}</p> : null}
@@ -338,6 +373,20 @@ export default function PublicOverviewPage() {
                                 {schemes.map((schemeName) => <span key={`${label}-${schemeName}`}>{schemeName}</span>)}
                               </div>
                             ) : null}
+                            <div className="public-overview__subject-actions">
+                              <Link
+                                className="public-overview__view-questions"
+                                data-testid="public-open-subject"
+                                to={ROUTES.mostAppeared}
+                                state={{
+                                  fromPublicOverview: true,
+                                  publicCatalog: { search: submittedSearch, scheme: activeScheme, page: 1 },
+                                }}
+                                onClick={() => selectSubject(subjectRow)}
+                              >
+                                View questions
+                              </Link>
+                            </div>
                           </article>
                         </li>
                       );

@@ -1,31 +1,16 @@
 import { invokeAuthenticatedEdgeFunction, supabase } from "../../../utils/supabase";
+import { studentPageRead, currentAcademicPage } from "../../../utils/studentPageRead";
+import { getReadAccessToken } from "../../../utils/readSession";
 
 export function buildPaperEndpoints(builder) {
   return {
     // ── Paper viewer ──────────────────────────────────────────────
     getPapersForSubject: builder.query({
-      async queryFn(subjectId) {
+      async queryFn(subjectId, api) {
         if (!subjectId) return { data: [] };
 
-        const { data: aliases, error: aliasError } = await supabase
-          .from("subject_alias")
-          .select("id")
-          .eq("subject_id", subjectId);
-        if (aliasError) return { error: aliasError };
-
-        const aliasIds = (aliases ?? []).map((a) => a.id);
-        if (aliasIds.length === 0) return { data: [] };
-
-        const { data, error } = await supabase
-          .from("question_paper")
-          .select("id, year, session, exam_variant, pdf_url, storage_path, total_questions, processing_status")
-          .in("subject_alias_id", aliasIds)
-          .eq("processing_status", "completed")
-          .order("year", { ascending: false })
-          .order("session", { ascending: true });
-
-        if (error) return { error };
-        return { data: data ?? [] };
+        const pageKey = currentAcademicPage("browsePaper", ["browsePaper", "predictionAnalysis", "predicted", "syllabusSearch"]);
+        return studentPageRead({ action: "papers", subjectId, pageKey }, api.signal);
       },
     }),
 
@@ -36,41 +21,18 @@ export function buildPaperEndpoints(builder) {
     // university/program" (unlike the admin scheme picker), so
     // students never see a scheme with nothing behind it.
     getSchemesForSubject: builder.query({
-      async queryFn(subjectId) {
+      async queryFn(subjectId, api) {
         if (!subjectId) return { data: [] };
 
-        const { data, error } = await supabase
-          .from("subject_alias")
-          .select("scheme_id, scheme:scheme_id ( id, name, year_start, year_end ), question_paper!inner ( id )")
-          .eq("subject_id", subjectId)
-          .eq("question_paper.processing_status", "completed");
-
-        if (error) return { error };
-
-        const byId = new Map();
-        for (const row of data ?? []) {
-          if (row.scheme && !byId.has(row.scheme.id)) byId.set(row.scheme.id, row.scheme);
-        }
-        const schemes = [...byId.values()].sort((a, b) => (b.year_start ?? 0) - (a.year_start ?? 0));
-        return { data: schemes };
+        return studentPageRead({ action: "schemes", subjectId }, api.signal);
       },
     }),
 
     getPaperQuestions: builder.query({
-      async queryFn(paperId) {
+      async queryFn(paperId, api) {
         if (!paperId) return { data: [] };
 
-        const { data, error } = await supabase
-          .from("question_appearance")
-          .select(
-            `id, question_number, question_text, content, similarity_score,
-             question:question_id ( id, content, marks, question_type, difficulty, topic:topic_id ( id, name ) )`,
-          )
-          .eq("question_paper_id", paperId)
-          .order("question_number", { ascending: true });
-
-        if (error) return { error };
-        return { data: data ?? [] };
+        return studentPageRead({ action: "paperQuestions", paperId }, api.signal);
       },
     }),
 
@@ -117,8 +79,11 @@ export function buildPaperEndpoints(builder) {
     }),
 
     getPredictionRetrospectiveAnalysis: builder.query({
-      async queryFn({ subjectId, schemeIds = [] }) {
+      async queryFn({ subjectId, schemeIds = [] }, api) {
         if (!subjectId) return { data: null };
+        if (!getReadAccessToken()) {
+          return studentPageRead({ action: "predictionStats", subjectId, schemeIds }, api.signal);
+        }
 
         // Status polls: no retries — a miss is fine; the next interval retries.
         const { data, error } = await invokeAuthenticatedEdgeFunction(
