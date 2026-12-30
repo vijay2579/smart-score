@@ -10,7 +10,6 @@ import ShareReportDialog from "../components/report/ShareReportDialog";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../context/AuthContext";
-import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useDeleteMySearchInsightMutation, useGetReportShareSettingsQuery, useGetSearchInsightByIdQuery } from "../store/contentApi";
@@ -117,7 +116,6 @@ function SignedInInsightReportPage() {
   const { user, profile } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
   const navigate = useNavigate();
-  const { paymentsEnabled } = usePaywallSettings();
   const reportContainerRef = useRef(null);
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -126,21 +124,26 @@ function SignedInInsightReportPage() {
   const { showToast } = useToast();
   const { data: reportShareSettings } = useGetReportShareSettingsQuery();
   const [deleteError, setDeleteError] = useState("");
-  const { data: report, isLoading, error, refetch } = useGetSearchInsightByIdQuery(
+  const { currentData: report, isLoading, error, refetch } = useGetSearchInsightByIdQuery(
     { userId: user?.id, reportId },
     { skip: !user?.id || !reportId, refetchOnMountOrArgChange: true },
   );
 
   const insightSubject = useMemo(() => buildInsightSubject(report), [report]);
   const {
-    hasAccess,
-    isPaidSubject,
     pricing,
     isLoading: accessLoading,
   } = useSubjectAccess(report?.subjectId);
 
-  const previewLocked = Boolean(
-    report && paymentsEnabled && isPaidSubject && !hasAccess && !isAdmin,
+  // The RPC is authoritative.  Do not derive a saved-report lock from a
+  // separately cached pricing/subscription query; that can briefly show an
+  // account's stale full/preview state after a payment or account switch.
+  const previewLocked = Boolean(report?.previewLocked);
+  const showPaymentCta = Boolean(
+      report?.previewLocked &&
+      report?.paymentsEnabled === true &&
+      report?.subscriptionRequired === true &&
+      report?.access?.isAdmin !== true,
   );
 
   const errorMessage =
@@ -268,7 +271,7 @@ function SignedInInsightReportPage() {
                     <div className={EMPTY_STATE}>No questions were saved in this report.</div>
                   )}
 
-                  {previewLocked && insightSubject && !accessLoading && (
+                  {showPaymentCta && insightSubject && !accessLoading && pricing && (
                     <div
                       id={REPORT_SECTION_IDS.paywall}
                       className="insights-page__report-paywall"

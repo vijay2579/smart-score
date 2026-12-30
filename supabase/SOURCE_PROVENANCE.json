@@ -6,5 +6,16 @@
   "ezbr_sha256": "316e92bdbb88621aba8214f3a116b379dc2dcc2c59e972d525e3595860f8683d",
   "project_ref": "oxzejyvnegziudlolxow",
   "imported_at": "2026-12-30",
-  "status": "Local semantic implementation and real frozen-paper retrieval comparison tested; no function deployment, database migration, publication or GitHub push"
+  "status": "Local semantic draft and frozen-paper comparison preserved. Semantic retrieval migration remains unapplied; local whole entrypoint is not the deployed source.",
+  "personal_report_response_deployment": {
+    "deployed_at": "2026-12-30T16:14:23Z",
+    "version": 11,
+    "verify_jwt": true,
+    "status": "ACTIVE",
+    "ezbr_sha256": "b1e7d6946e56b16965ba9e61501a96cbfbb627983587cd7f278125fbd5a3001a",
+    "entrypoint_sha256": "57f7f690e3e6439e372431cb952cabdcc3be60cb3f20bb22f78450cc167ad64e",
+    "baseline": "Exact deployed version10 retrieved on2026-12-30, not the local semantic draft",
+    "changes": "One helper import and final response replaced by authenticated get_my_syllabus_search_report projection; added _shared/personal-report-response.ts. Existing AI helpers, retrieval, credit consumption, validation, persistence and JWT setting unchanged.",
+    "verification": "All four retrieved deployed files exactly matched the reviewed response-only bundle. Unauthenticated request returns401; no generation or credit operation was invoked."
+  }
 }

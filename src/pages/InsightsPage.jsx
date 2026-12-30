@@ -8,11 +8,9 @@ import AppButton from "../components/core/AppButton";
 import { useAuth } from "../context/AuthContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
 import { useUpgradeModal } from "../context/UpgradeModalContext";
-import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES, UNIT_SEARCH_LABEL } from "../routes/paths";
 import { useDeleteMySearchInsightMutation, useGetMySearchInsightsQuery } from "../store/contentApi";
 import { scoreOutlookMeta } from "../utils/questionSetAnalytics";
-import { isSubjectPreviewLocked } from "../utils/subjectAccessDisplay";
 import { daysUntil, formatDate } from "../utils/date";
 import { BANNER_ERROR, EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
@@ -244,14 +242,14 @@ function InsightCardUnlockButton({ report }) {
 }
 
 function InsightCard({ report, onRemove }) {
-  const { paymentsEnabled } = usePaywallSettings();
-  const { hasAccess, isPaidSubject } = useSubjectAccess(report.subjectId);
-  const previewLocked = Boolean(
-    paymentsEnabled &&
-      isSubjectPreviewLocked({
-        isPaidSubject,
-        hasAccess,
-      }),
+  // The list RPC evaluates ownership, pricing, policy, subscription and
+  // admin state server-side.  Never recompute this from separately cached
+  // client queries, which can flash another account's access after a switch.
+  const previewLocked = Boolean(report.previewLocked);
+  const showPaymentCta = Boolean(
+    report.previewLocked &&
+      report.paymentsEnabled === true &&
+      report.access?.subscriptionRequired === true,
   );
   const outlook = scoreOutlookMeta(report.scoreOutlook);
   const daysLeft = report.keptWhileShared ? null : daysUntil(report.expiresAt);
@@ -337,7 +335,7 @@ function InsightCard({ report, onRemove }) {
       </Link>
 
       <div className="insights-card__actions">
-        {previewLocked && <InsightCardUnlockButton report={report} />}
+        {showPaymentCta && <InsightCardUnlockButton report={report} />}
         <button type="button" onClick={() => onRemove(report)} aria-label={`Remove ${report.subjectName} report`}>
           Remove report
         </button>
@@ -349,10 +347,11 @@ function InsightCard({ report, onRemove }) {
 function SignedInInsightsPage() {
   const { user } = useAuth();
   const { paymentsEnabled } = usePaywallSettings();
-  const { data: reports = [], isLoading, error } = useGetMySearchInsightsQuery(user?.id, {
+  const { currentData: currentReports, isLoading, error } = useGetMySearchInsightsQuery(user?.id, {
     skip: !user?.id,
     refetchOnMountOrArgChange: true,
   });
+  const reports = useMemo(() => currentReports ?? [], [currentReports]);
   const [deleteMySearchInsight, { isLoading: isDeleting }] = useDeleteMySearchInsightMutation();
   const [reportToDelete, setReportToDelete] = useState(null);
   const [deleteError, setDeleteError] = useState("");

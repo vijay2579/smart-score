@@ -20,7 +20,7 @@ export default function QuestionSetAnalyticsReport({
   const isDashboard = variant === "dashboard";
   const enableSectionAnchors = !isPreview;
   const showFullReport = !previewLocked;
-  const reportQuestions = questions.slice(0, MAX_REPORT_QUESTIONS);
+  const reportQuestions = questions.slice(0, previewLocked ? 6 : MAX_REPORT_QUESTIONS);
   const { analytics, outlook, headline } = useQuestionSetReportData({
     questions: reportQuestions,
     aiReport,
@@ -33,7 +33,7 @@ export default function QuestionSetAnalyticsReport({
         className={`qs-report qs-report--modules-only${className ? ` ${className}` : ""}`}
         aria-label="Questions by module"
       >
-        <ModuleGroupedQuestionList questions={questions} subjectId={subjectId} />
+        <ModuleGroupedQuestionList questions={reportQuestions} subjectId={subjectId} />
       </section>
     );
   }
