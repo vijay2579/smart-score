@@ -581,3 +581,24 @@ test("sanitizeAcademicContent and public paper reads preserve same-origin questi
     { url: validImageUrl, alt: "Circuit diagram with resistors and voltage sources", type: "diagram" },
   ]);
 });
+
+test("paperQuestions prefers per-paper question_appearance.marks over canonical question.marks when linked across exams", async () => {
+  const db = fixture({ paymentsEnabled: false });
+  db.tables.question[0].marks = 8;
+  db.tables.question[0].topic = db.tables.topic[0];
+  db.tables.question_appearance[0].question_id = questionId;
+  db.tables.question_appearance[0].marks = 6;
+  db.tables.question_appearance[0].question = db.tables.question[0];
+
+  const paperResult = await call(db, { action: "paperQuestions", paperId });
+  assert.equal(paperResult.response.status, 200);
+  assert.equal(paperResult.json.data[0].marks, 6);
+  assert.equal(paperResult.json.data[0].question.marks, 6);
+
+  // Falls back cleanly to canonical question.marks when appearance marks is null
+  db.tables.question_appearance[0].marks = null;
+  const fallbackResult = await call(db, { action: "paperQuestions", paperId });
+  assert.equal(fallbackResult.response.status, 200);
+  assert.equal(fallbackResult.json.data[0].marks, 8);
+  assert.equal(fallbackResult.json.data[0].question.marks, 8);
+});

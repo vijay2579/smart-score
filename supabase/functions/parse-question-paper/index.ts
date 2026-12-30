@@ -1969,6 +1969,10 @@ COMPLETENESS (student must not miss any question):
 - If text is unclear, extract what you can read and rely on visuals[] for the rest — do not omit the question
 - Before returning, count distinct question numbers printed on the page and verify your output covers each one
 
+BLANK OR NON-QUESTION PAGES (critical for duplex-scanned PDFs):
+- If this page is blank, nearly blank (only scanner dust, watermarks, stamps, or empty margins), or contains NO printed exam questions, you MUST return {"questions": []}.
+- NEVER invent, guess, or repeat questions from memory or from another page when a page has no printed questions.
+
 Field rules for stem/context/instruction/sub_parts:
 - If a question is a SIMPLE single-part question with no shared setup and no
   numbered sub-asks (e.g. "Explain ACID properties of a transaction."):
@@ -2099,7 +2103,7 @@ function mergeQuestionsByNumber(allQuestions: any[]): any[] {
 // returning perfectly valid JSON — the per-page try/catch can't see
 // that. Used to trigger the targeted recovery pass below.
 /** Whole question numbers (e.g. "5" from "Q.5 a.") that appear on a page per Gemini's quick inventory. */
-async function listPageQuestionNumbers(
+async function listPageQuestionInventory(
   usage: UsageCollector,
   genAI: GoogleGenerativeAI,
   pageBase64: string,
@@ -2107,25 +2111,30 @@ async function listPageQuestionNumbers(
   totalPages: number,
   helperModel: string = DEFAULT_MODELS.helper,
   thinking: string = DEFAULT_MODELS.thinking,
-): Promise<number[]> {
+): Promise<{ numbers: number[]; hasQuestionText: boolean }> {
   const prompt = `This is page ${pageNumber} of ${totalPages} of a scanned university exam question paper.
-List the main question numbers (the large numbers 1-10 before each a/b/c sub-part) that are PRINTED on this page.
-Return JSON only: {"numbers": [<integers>]}. Do not guess; only numbers actually visible on this page.`;
+List the main question numbers (the large numbers 1-10 before each a/b/c sub-part) that are PRINTED on this page, and whether ANY printed exam question text (including a continuation sub-part like "c." without its main number) appears on this page.
+If this page is blank or contains only scanner speckles, watermarks, stamps, or blank margins with NO printed exam questions, return {"numbers": [], "has_question_text": false}.
+Return JSON only: {"numbers": [<integers>], "has_question_text": true|false}. Do not guess; only report what is actually visible on this page.`;
   const result = await generateWithRetry(
     usage,
     genAI,
     helperModel,
     [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
     2,
-    { temperature: 0.1, maxOutputTokens: 1024 },
+    { temperature: 0.1, maxOutputTokens: 2048 },
     thinking,
   );
   const rawText = readModelResponse(result);
-  const parsed = parseGeminiJsonObject<{ numbers?: unknown }>(rawText);
+  const parsed = parseGeminiJsonObject<{ numbers?: unknown; has_question_text?: unknown }>(rawText);
   if (!Array.isArray(parsed.numbers)) throw new Error("Question inventory response is missing its numbers array");
-  return parsed.numbers
+  const numbers = parsed.numbers
     .map((n) => parseInt(String(n).match(/\d+/)?.[0] ?? "", 10))
     .filter((n) => Number.isFinite(n) && n > 0 && n <= 30);
+  const hasQuestionText = parsed.has_question_text === false
+    ? false
+    : (parsed.has_question_text === true || numbers.length > 0);
+  return { numbers, hasQuestionText };
 }
 
 const SIMPLE_PAGE_EXTRACTION_PROMPT = (
@@ -2241,6 +2250,13 @@ function assessExtractionQuality(extraction: {
   }
   if (gate.escalateOnMissingWholeNumbers && missingQuestionNumbers.length > 0) {
     return { escalate: true, reason: `question number(s) ${missingQuestionNumbers.join(", ")} missing after recovery` };
+  }
+  const conflictingMarks = findConflictingMarkGroups(questions);
+  if (conflictingMarks.length > 0) {
+    return {
+      escalate: true,
+      reason: `${conflictingMarks.length} duplicate question(s) with conflicting marks (${conflictingMarks.slice(0, 6).map((c) => c.key).join(", ")})`,
+    };
   }
   const short = gate.escalateOnShortText
     ? questions.filter((q) => questionVisibleText(q).length < GATE_SHORT_TEXT_CHARS).length
@@ -2517,7 +2533,29 @@ async function extractQuestionsFromPdfPages(
     const pageNumber = pageIndex + 1;
     try {
       const pageBase64 = await getPageBase64(pageIndex);
-      const inventory = await listPageQuestionNumbers(usage, genAI, pageBase64, pageNumber, pageBase64List.length, models.helper, models.thinking);
+      const { numbers: inventory, hasQuestionText } = await listPageQuestionInventory(
+        usage,
+        genAI,
+        pageBase64,
+        pageNumber,
+        pageBase64List.length,
+        models.helper,
+        models.thinking,
+      );
+      if (!hasQuestionText && inventory.length === 0) {
+        const beforeCount = allQuestions.length;
+        for (let idx = allQuestions.length - 1; idx >= 0; idx--) {
+          if (Number(allQuestions[idx]?._source_page) === pageNumber) {
+            allQuestions.splice(idx, 1);
+          }
+        }
+        const removed = beforeCount - allQuestions.length;
+        if (removed > 0) {
+          log(`WARNING: page ${pageNumber} visual inventory confirmed NO printed questions (blank/non-question scan) — discarded ${removed} hallucinated question(s)`);
+          mergedQuestions = mergeQuestionsByNumber(allQuestions);
+        }
+        continue;
+      }
       const capturedOnPage = new Set<number>();
       for (const q of mergedQuestions) {
         if (Number(q._source_page) !== pageNumber) continue;
@@ -2588,6 +2626,7 @@ async function reconcileConflictingMarks(
   for (const group of conflicts) {
     const candidatePages = group.pages.length > 0 ? group.pages.slice(0, 2) : [1];
     let resolvedMark: number | null = null;
+    let verifiedPage: number | null = null;
 
     for (const pageNum of candidatePages) {
       try {
@@ -2605,7 +2644,7 @@ async function reconcileConflictingMarks(
           models.fallback,
           [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
           2,
-          { temperature: 0.0, maxOutputTokens: 256 },
+          { temperature: 0.0, maxOutputTokens: 2048 },
           models.thinking,
         );
         const parsed = parseGeminiJsonObject<{ found?: unknown; marks?: unknown }>(readModelResponse(result));
@@ -2613,6 +2652,7 @@ async function reconcileConflictingMarks(
         const m = normalizeMarks(parsed.marks);
         if (typeof m === "number") {
           resolvedMark = m;
+          verifiedPage = pageNum;
           break;
         }
       } catch (err) {
@@ -2628,9 +2668,13 @@ async function reconcileConflictingMarks(
       );
     }
 
-    let merged = group.entries[0];
-    for (let idx = 1; idx < group.entries.length; idx++) {
-      merged = mergeQuestionEntries(merged, group.entries[idx]);
+    const verifiedEntries = verifiedPage !== null
+      ? group.entries.filter((entry) => Number(entry?._source_page) === verifiedPage)
+      : [];
+    const entriesToMerge = verifiedEntries.length > 0 ? verifiedEntries : group.entries;
+    let merged = entriesToMerge[0];
+    for (let idx = 1; idx < entriesToMerge.length; idx++) {
+      merged = mergeQuestionEntries(merged, entriesToMerge[idx]);
     }
     merged = {
       ...merged,
@@ -2693,7 +2737,7 @@ async function verifyAnomalousMarkGroupSums(
         models.fallback,
         [{ inlineData: { data: pageBase64, mimeType: "application/pdf" } }, { text: prompt }],
         2,
-        { temperature: 0.0, maxOutputTokens: 512 },
+        { temperature: 0.0, maxOutputTokens: 2048 },
         models.thinking,
       );
       const parsed = parseGeminiJsonObject<{ marks?: Record<string, unknown> }>(readModelResponse(result));

@@ -940,7 +940,7 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
     const subjectId = typeof alias.subject_id === "string" ? alias.subject_id : "";
     if (!validUuid(subjectId)) return errorResult(404);
     const entitlement = await resolveEntitlement(db, subjectId, user, now);
-    const rows = await many(db, "question_appearance", "id, question_number, question_text, content, similarity_score, question:question_id ( id, is_active, content, marks, question_type, difficulty, question_text, topic:topic_id ( id, subject_id, is_active, name ) )", (query) => query.eq("question_paper_id", request.paperId).order("question_number", { ascending: true }).limit(1000));
+    const rows = await many(db, "question_appearance", "id, question_number, question_text, content, marks, similarity_score, question:question_id ( id, is_active, content, marks, question_type, difficulty, question_text, topic:topic_id ( id, subject_id, is_active, name ) )", (query) => query.eq("question_paper_id", request.paperId).order("question_number", { ascending: true }).limit(1000));
     const cap = entitlement.entitled ? 1000 : Math.min(1000, Number(entitlement.paywall.free_questions_per_section) || 0);
     const scopedRows = rows.filter((row) => {
       const child = row.question as RecordValue | null | undefined;
@@ -951,16 +951,18 @@ async function handleAction(request: StudentPageDataRequest, deps: HandlerDeps, 
       const child = row.question as RecordValue | null | undefined;
       const topic = child?.topic as RecordValue | null | undefined;
       const validChild = child?.is_active === true && topic?.is_active === true && topic.subject_id === subjectId;
+      const paperMarks = boundedNumber(row.marks ?? child?.marks, 0, 1000);
       return {
         id: row.id,
         question_number: boundedString(row.question_number, 32),
         question_text: boundedString(row.question_text ?? child?.question_text, 16000),
         content: sanitizeAcademicContent(row.content, supabaseUrl),
+        marks: paperMarks,
         similarity_score: boundedSimilarityScore(row.similarity_score),
         question: validChild ? {
           id: validUuid(child.id) ? child.id : null,
           content: sanitizeAcademicContent(child.content, supabaseUrl),
-          marks: boundedNumber(child.marks, 0, 1000),
+          marks: paperMarks,
           question_type: boundedString(child.question_type, 32),
           difficulty: boundedString(child.difficulty, 32),
           topic: { id: validUuid(topic.id) ? topic.id : null, name: boundedString(topic.name, 240) },
