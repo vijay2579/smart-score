@@ -463,8 +463,37 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
     margin: 0.9rem 0 0;
-    padding: 0;
+    max-height: min(36rem, 68dvh);
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    align-content: start;
+    padding: 0.2rem 0.45rem 0.2rem 0.15rem;
     list-style: none;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #7b9bd0 #e9eff8;
+
+    &:focus-visible {
+      outline: 3px solid rgba(#60a5fa, 0.62);
+      outline-offset: 2px;
+      border-radius: 0.5rem;
+    }
+
+    &::-webkit-scrollbar {
+      width: 0.5rem;
+    }
+
+    &::-webkit-scrollbar-track {
+      border-radius: 999px;
+      background: #e9eff8;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border: 2px solid #e9eff8;
+      border-radius: 999px;
+      background: #7b9bd0;
+    }
   }
 
   &__subject {

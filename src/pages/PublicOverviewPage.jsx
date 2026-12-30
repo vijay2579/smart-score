@@ -356,7 +356,7 @@ export default function PublicOverviewPage() {
                     <button type="button" onClick={clearFilters}>Clear filters</button>
                   </div>
                 ) : (
-                  <ul className="public-overview__subject-list">
+                  <ul className="public-overview__subject-list" aria-label="Available subjects" tabIndex={0}>
                     {filteredSubjects.map((subjectRow) => {
                       const label = subjectLabel(subjectRow);
                       const code = subjectCode(subjectRow);
