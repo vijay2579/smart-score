@@ -26,6 +26,7 @@ export function normalizeSearchInsightRow(row) {
     questionCount: Number(row.question_count) || rawQuestions.length,
     questions: rawQuestions.map(normalizeSyllabusQuestion),
     aiReport,
+    retrieval: aiReport?.retrieval ?? null,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     modelUsed: row.model_used ?? null,

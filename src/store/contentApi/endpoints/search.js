@@ -55,6 +55,7 @@ export function buildSearchEndpoints(builder) {
             aiReport: data?.aiReport ?? null,
             reportId: data?.reportId ?? null,
             expiresAt: data?.expiresAt ?? null,
+            retrieval: data?.retrieval ?? data?.aiReport?.retrieval ?? null,
           },
         };
       },

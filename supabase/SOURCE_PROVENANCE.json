@@ -1,0 +1,10 @@
+{
+  "slug": "syllabus-search",
+  "version": 10,
+  "updated_at": 1797696505497,
+  "source_sha256": "2be1e3e2c93a3e5dac85536a056029a30ac476452ae206dd7ab84ff72588648a",
+  "ezbr_sha256": "316e92bdbb88621aba8214f3a116b379dc2dcc2c59e972d525e3595860f8683d",
+  "project_ref": "oxzejyvnegziudlolxow",
+  "imported_at": "2026-12-30",
+  "status": "Local semantic implementation and real frozen-paper retrieval comparison tested; no function deployment, database migration, publication or GitHub push"
+}

@@ -12,6 +12,12 @@ import { resolveReportModel } from "../_shared/ai-auto.ts";
 // Secrets: GEMINI_API_KEY (shared with generate-model-papers)
 //          optional GEMINI_SYLLABUS_REPORT_MODEL override
 import { createClient } from "npm:@supabase/supabase-js@2.108.1";
+import {
+  expandSyllabusEquivalents,
+  hybridSyllabusRelevance,
+  mergeSyllabusCandidates,
+  retrieveSemanticSyllabusQuestions,
+} from "../_shared/semantic-syllabus.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -344,7 +350,7 @@ function buildSubjectMismatchMessage(subjectName: string, detectedHint?: string)
 type MatchedQuestion = {
   id: string;
   question_text?: string | null;
-  content?: string | null;
+  content?: unknown;
   marks?: number | null;
   question_type?: string | null;
   difficulty?: string | null;
@@ -497,7 +503,10 @@ function scoreQuestionRelevance(
     if (normalize(text).includes(normalize(term))) score += 1;
   }
 
-  return score;
+  return hybridSyllabusRelevance(
+    score,
+    (question as MatchedQuestion & { semantic_similarity?: number }).semantic_similarity,
+  );
 }
 
 function selectDistinctMatchedQuestions(
@@ -894,7 +903,11 @@ Deno.serve(async (req) => {
     const aiResult = await callGemini(geminiKey, buildExtractPrompt(subjectName, syllabusText));
     const extractedTopics = cleanTerms(aiResult?.topics);
     const extractedKeywords = cleanTerms(aiResult?.keywords);
-    const searchTerms = [...extractedTopics, ...extractedKeywords];
+    const searchTerms = cleanTerms([
+      ...extractedTopics,
+      ...extractedKeywords,
+      ...[...extractedTopics, ...extractedKeywords].map((term) => expandSyllabusEquivalents(term, subjectName)),
+    ]);
 
     if (aiResult?.subjectRelevant === false) {
       return jsonResponse({
@@ -938,7 +951,7 @@ Deno.serve(async (req) => {
       .eq("is_active", true);
     if (topicError) throw httpError(500, topicError.message);
 
-    const topicRows = topics ?? [];
+    const topicRows = (topics ?? []) as { id: string; name: string; unit_number?: number | null }[];
     if (topicRows.length === 0) {
       const creditsRemaining = await consumeOneCredit(db, userData.user.id);
       return jsonResponse({
@@ -976,7 +989,7 @@ Deno.serve(async (req) => {
     const matchedKeywordSet = new Set<string>();
     const topicIdSet = new Set(matchedTopicIds);
 
-    const rankedMatchedQuestions = (questions ?? [])
+    const lexicalMatchedQuestions = (questions ?? [])
       .filter((q) => {
         if (topicIdSet.has(q.topic_id)) return true;
 
@@ -997,15 +1010,25 @@ Deno.serve(async (req) => {
             (concept && termsOverlap(term, concept)) ||
             (questionText && normalize(questionText).includes(normalize(term))),
         );
-      })
+      });
+
+    const semantic = await retrieveSemanticSyllabusQuestions(
+      db, geminiKey, subject.id, profile.university_id, syllabusText, subjectName,
+    );
+    const retrievalInfo = semantic.info;
+    const allowedTopicIds = new Set(topicIds);
+    const semanticCandidates = semantic.questions.filter((q) => allowedTopicIds.has(q.topic_id ?? ""));
+    // Semantic-only questions enter here: no keyword gate is applied to this arm.
+    const candidateQuestions = mergeSyllabusCandidates<MatchedQuestion>(lexicalMatchedQuestions, semanticCandidates);
+    const rankedMatchedQuestions = candidateQuestions
       .map((q) => ({
         question: {
           ...q,
-          topic_name: topicNameById.get(q.topic_id) ?? "",
+          topic_name: topicNameById.get(q.topic_id ?? "") ?? "",
         },
         relevance: scoreQuestionRelevance({
           ...q,
-          topic_name: topicNameById.get(q.topic_id) ?? "",
+          topic_name: topicNameById.get(q.topic_id ?? "") ?? "",
         }, searchTerms, topicIdSet),
       }))
       .sort((a, b) =>
@@ -1060,6 +1083,7 @@ Deno.serve(async (req) => {
         questions: [],
         creditsRemaining,
         message: "Extracted topics/keywords, but none matched questions in our bank for this subject.",
+        retrieval: retrievalInfo,
       });
     }
 
@@ -1072,6 +1096,7 @@ Deno.serve(async (req) => {
       extractedKeywords,
       matchedQuestions,
     );
+    aiReport.retrieval = retrievalInfo;
     const creditsRemaining = await consumeOneCredit(db, userData.user.id);
 
     // ── Step 4: Persist report (available to user for 30 days) ──
@@ -1119,6 +1144,7 @@ Deno.serve(async (req) => {
       expiresAt,
       creditsRemaining,
       model: GEMINI_MODEL,
+      retrieval: retrievalInfo,
     });
   } catch (err) {
     console.error("syllabus-search failed", err);

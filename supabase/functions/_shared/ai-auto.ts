@@ -107,9 +107,7 @@ export function decideExtractionPlan(input: {
     cheapFirst: true,
     reason: h.cheapRuns > 0
       ? `cheap model accepted on ${h.cheapAccepted}/${h.cheapRuns} recent papers of this subject`
-      : input.pageCount > 0
-        ? `${input.pageCount}-page paper, no history yet — try cheap first and check the result`
-        : `page count unknown, no history yet — try cheap first and check the result`,
+      : `${input.pageCount}-page paper, no history yet — try cheap first and check the result`,
   };
 }
 
@@ -154,16 +152,15 @@ export function summarizeHistory(rows: any[]): SubjectHistory {
     const paperId = String(row.question_paper_id ?? "");
     if (seen.has(paperId)) continue; // one outcome per paper (latest run first)
     seen.add(paperId);
-    const dec = row?.decision ?? row?.raw_response?.decision;
-    const outcome = dec?.outcome as string | undefined;
-    const usedCheap = dec?.usedCheap === true;
+    const outcome = row.raw_response?.decision?.outcome as string | undefined;
+    const usedCheap = row.raw_response?.decision?.usedCheap === true;
     if (usedCheap) {
       h.cheapRuns += 1;
       if (outcome === "cheap-accepted") h.cheapAccepted += 1;
       if (outcome === "low-quality-skipped") h.lowQualityFlags += 1;
       if (outcome === "escalated") h.escalations += 1;
     }
-    const p = Number(dec?.pageCount ?? 0);
+    const p = Number(row.raw_response?.decision?.pageCount ?? 0);
     if (p > 0) pages.push(p);
     if (seen.size >= AUTO_HISTORY_WINDOW) break;
   }
