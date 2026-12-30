@@ -53,18 +53,23 @@ $filter-bar-breakpoint: 768px;
     min-width: 0;
   }
 
-  @media (max-width: ($filter-bar-breakpoint - 1px)) {
-    min-height: 42dvh;
-  }
-
   &--page-footer,
   &--details {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    // A public route can render normal-flow content instead of its signed-in
+    // action-footer layout. Never clip it just because of the route name.
+    overflow-x: hidden;
+    overflow-y: auto;
 
-    @media (max-width: ($filter-bar-breakpoint - 1px)) {
-      min-height: 0;
+    > * {
+      flex-shrink: 0;
+    }
+
+    > .page-with-action-footer {
+      // Real action-footer pages keep their bounded, independently scrollable
+      // body and fixed actions; ordinary public views use this outer scroller.
+      flex-shrink: 1;
     }
   }
 }

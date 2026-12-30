@@ -92,6 +92,9 @@ export default function AppLayout() {
             className={`app-layout__scroll min-h-0 min-w-0 flex-1${
               isPageFooterRoute ? " app-layout__scroll--page-footer" : ""
             }`}
+            role="region"
+            aria-label="Page content"
+            tabIndex={0}
           >
             <Outlet />
           </div>
