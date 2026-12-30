@@ -5,6 +5,8 @@ const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
+    persistSession: true,
+    autoRefreshToken: true,
     // Use PKCE so OAuth returns a short-lived code instead of bearer tokens in the URL fragment.
     flowType: "pkce",
     detectSessionInUrl: true,

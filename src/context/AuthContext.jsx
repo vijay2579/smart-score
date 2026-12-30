@@ -16,6 +16,13 @@ import {
 } from "../lib/auth";
 
 import { SECURITY_DEFAULTS } from "../config/securityDefaults";
+import {
+  clearTrustedSignInIntent,
+  consumeTrustedSignInIntent,
+  forgetTrustedDevice,
+  getSessionIdlePolicy,
+  rememberTrustedDevice,
+} from "../utils/trustedDevice";
 
 const AuthContext = createContext(null);
 
@@ -36,10 +43,14 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null);
   const { showToast } = useToast();
   const activeUserIdRef = useRef(undefined);
+  const sessionUserRef = useRef(null);
+  const toastRef = useRef(showToast);
 
   const dispatch = useDispatch();
   const readUserIdRef = useRef(null);
   useLayoutEffect(() => {
+    sessionUserRef.current = session?.user ?? null;
+    toastRef.current = showToast;
     setReadSession(session);
     const userId = session?.user?.id ?? null;
     if (readUserIdRef.current !== userId) {
@@ -47,7 +58,7 @@ export function AuthProvider({ children }) {
       dispatch(contentApi.util.resetApiState());
       readUserIdRef.current = userId;
     }
-  }, [session, dispatch]);
+  }, [session, dispatch, showToast]);
 
   const loading = !sessionReady || (Boolean(session?.user) && !profileReady);
 
@@ -78,6 +89,10 @@ export function AuthProvider({ children }) {
       if (!mounted) return;
 
       const nextUserId = nextSession?.user?.id ?? null;
+      if (_event === "SIGNED_OUT") {
+        forgetTrustedDevice(activeUserIdRef.current ?? readUserIdRef.current);
+        clearTrustedSignInIntent();
+      }
       if (nextUserId !== activeUserIdRef.current) {
         activeUserIdRef.current = nextUserId;
 
@@ -126,18 +141,38 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!session?.user) return undefined;
+    const user = sessionUserRef.current;
+    if (!user) return undefined;
 
     let cancelled = false;
 
     (async () => {
       try {
-        const nextProfile = await ensureAppUserProfile(session.user);
+        const nextProfile = await ensureAppUserProfile(user);
         if (cancelled) return;
+        const trustIntent = consumeTrustedSignInIntent();
+        if (trustIntent !== null) {
+          // Consent is inert until the actual account and server profile resolve.
+          clearLastActivity();
+          if (
+            trustIntent && user.email_confirmed_at &&
+            nextProfile?.id === user.id && nextProfile.is_admin === true
+          ) {
+            if (!rememberTrustedDevice(user.id)) {
+              forgetTrustedDevice(user.id);
+              toastRef.current("Signed in, but this browser couldn't remember your device. The normal 8-hour inactivity limit applies.", {
+                type: "error", duration: 8000,
+              });
+            }
+          } else {
+            forgetTrustedDevice(user.id);
+          }
+        }
         setProfile(nextProfile);
         setError(null);
       } catch (err) {
         if (cancelled) return;
+        clearTrustedSignInIntent();
         setError(err.message);
         setProfile(null);
       } finally {
@@ -150,18 +185,25 @@ export function AuthProvider({ children }) {
     };
   }, [session?.user?.id]);
 
-  const handleInactivityTimeout = useCallback(async () => {
+  const handleInactivityTimeout = useCallback(async (reason) => {
     await signOut();
     setProfile(null);
-    showToast("You were signed out after 8 hours of inactivity — please sign in again.", {
+    showToast(reason === "trusted-expired"
+      ? "Your 30-day trusted-device sign-in has expired — please sign in again."
+      : "You were signed out after 8 hours of inactivity — please sign in again.", {
       type: "error",
       duration: 6000,
     });
   }, [showToast]);
 
-  // Only re-arms when a session actually starts/ends, not on every token
-  // refresh (see useInactivityLogout's isActive contract).
-  useInactivityLogout(Boolean(session), handleInactivityTimeout);
+  const idlePolicy = useMemo(() => getSessionIdlePolicy({
+    userId: session?.user?.id,
+    profile: session?.user?.email_confirmed_at ? profile : null,
+  }), [session?.user?.id, session?.user?.email_confirmed_at, profile]);
+
+  // Resolve the server profile before deciding normal versus trusted expiry.
+  // Token refresh does not renew the grant or re-arm an unchanged policy.
+  useInactivityLogout(Boolean(session) && profileReady, handleInactivityTimeout, idlePolicy);
 
   const handleDeviceBlocked = useCallback(async (maxDevices = SECURITY_DEFAULTS.maxRegisteredDevices) => {
     await signOut();

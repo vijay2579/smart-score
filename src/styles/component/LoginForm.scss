@@ -6,6 +6,39 @@
   flex-direction: column;
   gap: 0.625rem;
 
+  &__trusted-device {
+    border: 1px solid v.$slate-200;
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    background: v.$slate-50;
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-height: 2.75rem;
+      color: v.$slate-700;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+
+    input {
+      flex-shrink: 0;
+      width: 1.125rem;
+      height: 1.125rem;
+      accent-color: v.$blue-600;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      color: v.$slate-600;
+      font-size: 0.75rem;
+      line-height: 1.5;
+    }
+  }
+
   &__cta {
     @include btn.btn-primary;
     width: 100%;
