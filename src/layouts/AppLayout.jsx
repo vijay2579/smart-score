@@ -19,8 +19,8 @@ import "../styles/core/AppLayout.scss";
 import "../styles/core/PageActionFooter.scss";
 import "../styles/core/StudentMobileType.scss";
 
-// Main app shell for every authenticated page: a full-width header on
-// top, with a persistent left sidebar + routed page content below it.
+// Shared application shell: public student pages use the same navigation,
+// while account-only widgets remain absent until a real user session exists.
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } = useSidebarCollapsed();
@@ -97,13 +97,15 @@ export default function AppLayout() {
           </div>
         </main>
       </div>
-      <AppRatingPrompt
-        open={ratingPromptVisible}
-        onDismiss={dismissRatingPrompt}
-        onRated={closeRatingAfterSubmit}
-      />
-      {!isAdminRoute && <StudentPaperContributionWidget />}
-      <DonateWidget />
+      {user ? (
+        <AppRatingPrompt
+          open={ratingPromptVisible}
+          onDismiss={dismissRatingPrompt}
+          onRated={closeRatingAfterSubmit}
+        />
+      ) : null}
+      {user && !isAdminRoute ? <StudentPaperContributionWidget /> : null}
+      {user ? <DonateWidget /> : null}
     </div>
   );
 }

@@ -1,47 +1,32 @@
-import { invokeEdgeFunction } from "../../../utils/supabase";
+import { publicEdgeRequest } from "../../../utils/publicEdgeRequest";
 
-async function invokeCatalog(body) {
-  const { data, error } = await invokeEdgeFunction("public-vtu-catalog", { body });
-  if (error) {
-    return {
-      error: {
-        status: Number(error?.context?.status) || "CUSTOM_ERROR",
-        error: error?.message || "Public VTU catalog is unavailable.",
-      },
-    };
-  }
-
-  if (data?.error) {
-    return { error: { status: "CUSTOM_ERROR", error: String(data.error) } };
-  }
-
-  if (!Array.isArray(data?.data)) {
+async function invokeCatalog(body, signal) {
+  const result = await publicEdgeRequest("public-vtu-catalog", body, { signal });
+  if (result.error) return result;
+  if (!Array.isArray(result.data?.data)) {
     return { error: { status: "CUSTOM_ERROR", error: "The VTU catalog returned an invalid response." } };
   }
-
-  return { data: data.data };
+  return { data: result.data.data };
 }
 
 export function buildPublicVtuCatalogEndpoints(builder) {
   return {
     getPublicVtuBranches: builder.query({
-      async queryFn() {
-        return invokeCatalog({ action: "branches" });
+      async queryFn(_arg, api) {
+        return invokeCatalog({ action: "branches" }, api.signal);
       },
       keepUnusedDataFor: 300,
     }),
-
     getPublicVtuSemesters: builder.query({
-      async queryFn({ branchId }) {
-        return invokeCatalog({ action: "semesters", branchId });
+      async queryFn({ branchId }, api) {
+        return invokeCatalog({ action: "semesters", branchId }, api.signal);
       },
       providesTags: ["SubjectCatalog"],
       keepUnusedDataFor: 300,
     }),
-
     getPublicVtuSubjects: builder.query({
-      async queryFn({ branchId, semester, search = "" }) {
-        return invokeCatalog({ action: "subjects", branchId, semester, search });
+      async queryFn({ branchId, semester, search = "" }, api) {
+        return invokeCatalog({ action: "subjects", branchId, semester, search }, api.signal);
       },
       providesTags: ["SubjectCatalog"],
       keepUnusedDataFor: 120,

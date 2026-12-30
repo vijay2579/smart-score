@@ -1,13 +1,20 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
 import {
+  clearGuestSelectedSubject,
   clearSelectedSubject,
+  loadGuestSelectedSubject,
   loadSelectedSubject,
+  saveGuestSelectedSubject,
   saveSelectedSubject,
 } from "../utils/selectedSubjectStorage";
 
+export const PUBLIC_VTU_UNIVERSITY_ID = "3ab5faeb-746d-471e-a626-bfa79ce126b3";
+export const PUBLIC_VTU_PROGRAM_ID = "a4f19e30-8dea-42ba-9f6c-8731daf3eae8";
+
 const SelectedSubjectContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSelectedSubject() {
   const context = useContext(SelectedSubjectContext);
   if (!context) {
@@ -16,78 +23,138 @@ export function useSelectedSubject() {
   return context;
 }
 
+function normalizeId(value) {
+  if (value == null || value === "") return null;
+  const normalized = String(value).trim();
+  return normalized || null;
+}
+
 function selectionKey(userId, branchId) {
   if (!userId || !branchId) return null;
   return `${userId}:${branchId}`;
 }
 
-// Holds the one subject (and the semester step used to narrow the
-// picker down to it) a student has picked, shared across every
-// analytics page (Top Questions, Key Topics, Keyword Trends, Model
-// Papers, Paper Archive) via `SubjectPicker` — so choosing a subject
-// on one page carries over to the rest instead of resetting on every
-// navigation. Selection is also persisted per user + branch so reloads
-// keep the same semester and subject.
+// Selection is deliberately independent from profile editing. A signed-in
+// student starts on the profile branch, but can browse another branch; that
+// choice is then persisted under the account + selected branch key.
 export function SelectedSubjectProvider({ children }) {
   const { user, profile } = useAuth();
+  const [branchId, setBranchIdState] = useState(null);
+  const [programId, setProgramIdState] = useState(null);
+  const [universityId, setUniversityIdState] = useState(null);
   const [subject, setSubject] = useState(null);
   const [semester, setSemester] = useState(null);
   const [selectionReady, setSelectionReady] = useState(false);
-  const hydratedKeyRef = useRef(null);
-  const previousBranchIdRef = useRef(null);
+  const hydratedAccountRef = useRef(undefined);
 
   const userId = user?.id ?? null;
-  const branchId = profile?.branch_id ?? null;
-  const currentKey = selectionKey(userId, branchId);
+  const profileBranchId = normalizeId(profile?.branch_id);
+  const profileProgramId = normalizeId(profile?.program_id);
+  const profileUniversityId = normalizeId(profile?.university_id);
+  const authenticatedSelectionKey = selectionKey(userId, branchId);
 
+  // Only account transitions hydrate from account storage. Guest hydration is
+  // separate, so an old account can never leak its selection into a visitor
+  // session (or into another account).
   useLayoutEffect(() => {
-    if (!currentKey) {
+    // Auth session and profile arrive separately. Do not mark an account
+    // hydrated until its branch scope is available.
+    if (userId && !profileBranchId) {
+      // Wait for the async profile scope before exposing account selection.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectionReady(false);
       return;
     }
 
-    const previousBranchId = previousBranchIdRef.current;
-    if (previousBranchId != null && branchId != null && previousBranchId !== branchId) {
-      setSubject(null);
-      setSemester(null);
-      hydratedKeyRef.current = null;
-    }
-    previousBranchIdRef.current = branchId;
+    const hydrationKey = userId ? `${userId}:${profileBranchId}` : "guest";
+    if (hydratedAccountRef.current === hydrationKey) return;
+    hydratedAccountRef.current = hydrationKey;
 
-    if (branchId == null) {
-      setSubject(null);
-      setSemester(null);
-      hydratedKeyRef.current = null;
-      setSelectionReady(false);
+    if (userId) {
+      // Hydrate React state from the isolated account/guest storage boundary.
+      setBranchIdState(profileBranchId);
+      setProgramIdState(profileProgramId);
+      setUniversityIdState(profileUniversityId);
+      const saved = loadSelectedSubject(userId, profileBranchId);
+      setSemester(saved?.semester ?? null);
+      setSubject(saved?.subject ?? null);
+      setSelectionReady(Boolean(profileBranchId));
       return;
     }
 
-    if (hydratedKeyRef.current !== currentKey) {
-      const saved = loadSelectedSubject(userId, branchId);
-      if (saved) {
-        setSemester(saved.semester ?? null);
-        setSubject(saved.subject ?? null);
-      }
-      hydratedKeyRef.current = currentKey;
-    }
-
+    const saved = loadGuestSelectedSubject();
+    setBranchIdState(saved?.branchId ?? null);
+    setProgramIdState(saved?.programId ?? null);
+    setUniversityIdState(saved?.universityId ?? null);
+    setSemester(saved?.semester ?? null);
+    setSubject(saved?.subject ?? null);
     setSelectionReady(true);
-  }, [currentKey, userId, branchId]);
+  }, [userId, profileBranchId, profileProgramId, profileUniversityId]);
+
+  // A profile update should fill missing academic IDs without overwriting a
+  // visitor-selected branch or the student's valid branch choice.
+  useEffect(() => {
+    if (!userId || hydratedAccountRef.current !== userId) return;
+    setProgramIdState((current) => current ?? profileProgramId);
+    setUniversityIdState((current) => current ?? profileUniversityId);
+    setBranchIdState((current) => current ?? profileBranchId);
+  }, [userId, profileBranchId, profileProgramId, profileUniversityId]);
 
   useEffect(() => {
-    if (!selectionReady || !currentKey) return;
+    if (!selectionReady) return;
 
-    if (subject == null && semester == null) {
-      clearSelectedSubject(userId, branchId);
+    if (userId) {
+      if (!authenticatedSelectionKey) return;
+      if (subject == null && semester == null) {
+        clearSelectedSubject(userId, branchId);
+        return;
+      }
+      saveSelectedSubject(userId, branchId, { branchId, programId, universityId, semester, subject });
       return;
     }
 
-    saveSelectedSubject(userId, branchId, { semester, subject });
-  }, [selectionReady, currentKey, userId, branchId, semester, subject]);
+    if (branchId == null && programId == null && universityId == null && subject == null && semester == null) {
+      clearGuestSelectedSubject();
+      return;
+    }
+    saveGuestSelectedSubject({ branchId, programId, universityId, semester, subject });
+  }, [selectionReady, userId, authenticatedSelectionKey, branchId, programId, universityId, semester, subject]);
+
+  const setBranchId = useCallback((nextBranchId) => {
+    const next = normalizeId(nextBranchId);
+    setBranchIdState((current) => {
+      if (current === next) return current;
+      setSubject(null);
+      setSemester(null);
+      return next;
+    });
+  }, []);
+
+  const setProgramId = useCallback((nextProgramId) => {
+    const next = normalizeId(nextProgramId);
+    setProgramIdState((current) => (current === next ? current : next));
+  }, []);
+
+  const setUniversityId = useCallback((nextUniversityId) => {
+    const next = normalizeId(nextUniversityId);
+    setUniversityIdState((current) => (current === next ? current : next));
+  }, []);
 
   const value = useMemo(
-    () => ({ subject, setSubject, semester, setSemester, selectionReady }),
-    [subject, semester, selectionReady],
+    () => ({
+      branchId,
+      setBranchId,
+      programId,
+      setProgramId,
+      universityId,
+      setUniversityId,
+      subject,
+      setSubject,
+      semester,
+      setSemester,
+      selectionReady,
+    }),
+    [branchId, setBranchId, programId, setProgramId, universityId, setUniversityId, subject, semester, selectionReady],
   );
 
   return <SelectedSubjectContext.Provider value={value}>{children}</SelectedSubjectContext.Provider>;

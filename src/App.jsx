@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { PageAccessProvider } from "./context/PageAccessContext";
 import { SelectedSubjectProvider } from "./context/SelectedSubjectContext";
 import { QuestionFiltersProvider } from "./context/QuestionFiltersContext";
 import { PaperArchiveProvider } from "./context/PaperArchiveContext";
@@ -12,9 +13,11 @@ import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import ConnectivityListener from "./components/core/ConnectivityListener";
+import GuestAccountState from "./components/core/GuestAccountState";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import LegalLayout from "./layouts/LegalLayout";
+import StudentPageGuard from "./routes/StudentPageGuard";
 import SignInPage from "./pages/SignInPage";
 import DetailsPage from "./pages/DetailsPage";
 import PublicOverviewPage from "./pages/PublicOverviewPage";
@@ -24,13 +27,8 @@ import LoadingScreen from "./components/core/LoadingScreen";
 import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireAdmin from "./routes/RequireAdmin";
-import RequireCompleteDetails from "./routes/RequireCompleteDetails";
 import { ROUTES } from "./routes/paths";
 
-// Lazily loaded: each of these pulls in a chunky library on top of its
-// own code (recharts for keywords, pdf.js for the paper viewer), so
-// keeping them out of the main bundle means signing in/browsing the
-// dashboard doesn't pay for charts or PDF rendering it never uses.
 const MostAppearedQuestionsPage = lazy(() => import("./pages/MostAppearedQuestionsPage"));
 const PredictionAnalysisPage = lazy(() => import("./pages/PredictionAnalysisPage"));
 const MostAskedTopicsPage = lazy(() => import("./pages/MostAskedTopicsPage"));
@@ -70,51 +68,38 @@ function HomeRedirect() {
   return <Navigate to={ROUTES.dashboard} replace />;
 }
 
+function LazyPage({ component: Page }) {
+  return (
+    <Suspense fallback={<LoadingScreen />}>
+      <Page />
+    </Suspense>
+  );
+}
+
+function GuestPersonalPage({ component: Page, title, description }) {
+  return (
+    <GuestAccountState title={title} description={description}>
+      <LazyPage component={Page} />
+    </GuestAccountState>
+  );
+}
+
+function AdminLazyPage({ component: Page }) {
+  return <LazyPage component={Page} />;
+}
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path={ROUTES.home} element={<HomeRedirect />} />
-      <Route path={ROUTES.dashboard} element={<PublicOverviewPage />} />
-      <Route path={ROUTES.legacySignIn} element={<Navigate to={ROUTES.dashboard} replace />} />
 
-      {/* Public legal pages — accessible whether signed in or not
-          (Razorpay/compliance requires these to be reachable without
-          an account). */}
       <Route element={<LegalLayout />}>
-        <Route
-          path={ROUTES.privacyPolicy}
-          element={
-            <Suspense fallback={<LoadingScreen />}>
-              <PrivacyPolicyPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path={ROUTES.terms}
-          element={
-            <Suspense fallback={<LoadingScreen />}>
-              <TermsPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path={ROUTES.refundPolicy}
-          element={
-            <Suspense fallback={<LoadingScreen />}>
-              <RefundPolicyPage />
-            </Suspense>
-          }
-        />
+        <Route path={ROUTES.privacyPolicy} element={<LazyPage component={PrivacyPolicyPage} />} />
+        <Route path={ROUTES.terms} element={<LazyPage component={TermsPage} />} />
+        <Route path={ROUTES.refundPolicy} element={<LazyPage component={RefundPolicyPage} />} />
       </Route>
 
-      <Route
-        path={ROUTES.shareReport}
-        element={
-          <Suspense fallback={<LoadingScreen />}>
-            <SharedReportPage />
-          </Suspense>
-        }
-      />
+      <Route path={ROUTES.shareReport} element={<LazyPage component={SharedReportPage} />} />
 
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>
@@ -123,263 +108,55 @@ function AppRoutes() {
         </Route>
       </Route>
 
+      <Route element={<AppLayout />}>
+        <Route element={<StudentPageGuard />}>
+          <Route path={ROUTES.dashboard} element={<PublicOverviewPage />} />
+
+          <Route path={ROUTES.details} element={<GuestPersonalPage component={DetailsPage} title="Your profile details" description="Sign in to view and update your personal student details." />} />
+          <Route path={ROUTES.subscriptions} element={<GuestPersonalPage component={SubscriptionsPage} title="Your subscriptions" description="Sign in to view your purchases and manage account access." />} />
+          <Route path={ROUTES.bookmarks} element={<GuestPersonalPage component={BookmarksPage} title="Your starred questions" description="Sign in to save questions and revisit your personal study list." />} />
+          <Route path={ROUTES.insights} element={<GuestPersonalPage component={InsightsPage} title="Your predicted-question reports" description="Sign in to view reports created for your account." />} />
+          <Route path={`${ROUTES.insights}/:reportId`} element={<GuestPersonalPage component={InsightReportPage} title="Your report" description="Sign in to view this personal predicted-question report." />} />
+          <Route path={ROUTES.compareQuestionPaper} element={<GuestPersonalPage component={CompareQuestionPaperPage} title="Compare question papers" description="Sign in to use your account’s question-paper comparison history." />} />
+          <Route path={ROUTES.vtuResults} element={<GuestPersonalPage component={VtuResultsPage} title="Your VTU results" description="Sign in to view result lookups saved to your account." />} />
+
+          <Route path={ROUTES.mostAppeared} element={<LazyPage component={MostAppearedQuestionsPage} />} />
+          <Route path={ROUTES.predictionAnalysis} element={<LazyPage component={PredictionAnalysisPage} />} />
+          <Route path={ROUTES.mostTopics} element={<LazyPage component={MostAskedTopicsPage} />} />
+          <Route path={ROUTES.mostKeywords} element={<LazyPage component={MostAskedKeywordsPage} />} />
+          <Route path={ROUTES.predicted} element={<LazyPage component={PredictedQuestionsPage} />} />
+          <Route path={ROUTES.browsePaper} element={<LazyPage component={PaperViewerPage} />} />
+          <Route path={ROUTES.syllabusSearch} element={<LazyPage component={SyllabusSearchPage} />} />
+        </Route>
+      </Route>
+
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
-          <Route path={ROUTES.details} element={<DetailsPage />} />
-
-          <Route element={<RequireCompleteDetails />}>
-            <Route path={ROUTES.subscriptions} element={<SubscriptionsPage />} />
-            <Route
-              path={ROUTES.mostAppeared}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <MostAppearedQuestionsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.predictionAnalysis}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <PredictionAnalysisPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.mostTopics}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <MostAskedTopicsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.mostKeywords}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <MostAskedKeywordsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.predicted}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <PredictedQuestionsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.browsePaper}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <PaperViewerPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.bookmarks}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <BookmarksPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.syllabusSearch}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <SyllabusSearchPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.insights}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <InsightsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.compareQuestionPaper}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <CompareQuestionPaperPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={`${ROUTES.insights}/:reportId`}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <InsightReportPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.vtuResults}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <VtuResultsPage />
-                </Suspense>
-              }
-            />
-          </Route>
-
           <Route element={<RequireAdmin />}>
-            {/* /admin alone is easy to type/guess — alias it to the
-                actual admin page instead of falling through to the
-                catch-all route below (which would bounce to /dashboard). */}
             <Route path="/admin" element={<Navigate to={ROUTES.adminInsights} replace />} />
-            <Route
-              path={ROUTES.adminUsers}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminUsersPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPayments}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaymentsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminCreditPayments}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminCreditPaymentsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminAiTools}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminAiToolsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPaperPredictions}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaperPredictionsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminInsights}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminInsightsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminSettings}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminSettingsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminFeedback}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminFeedbackPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPaperIssues}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaperIssuesPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminReprocessQueue}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminReprocessQueuePage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminAiModels}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminAiSettingsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPaperCoverage}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaperCoveragePage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminImportPapers}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminImportPapersPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminPaperContributions}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminPaperContributionsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminShareLinks}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminShareLinksPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminSecurityEvents}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminSecurityEventsPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminUserActivity}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminUserActivityPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path={ROUTES.adminCommonSubjects}
-              element={
-                <Suspense fallback={<LoadingScreen />}>
-                  <AdminCommonSubjectsPage />
-                </Suspense>
-              }
-            />
+            <Route path={ROUTES.adminUsers} element={<AdminLazyPage component={AdminUsersPage} />} />
+            <Route path={ROUTES.adminPayments} element={<AdminLazyPage component={AdminPaymentsPage} />} />
+            <Route path={ROUTES.adminCreditPayments} element={<AdminLazyPage component={AdminCreditPaymentsPage} />} />
+            <Route path={ROUTES.adminAiTools} element={<AdminLazyPage component={AdminAiToolsPage} />} />
+            <Route path={ROUTES.adminPaperPredictions} element={<AdminLazyPage component={AdminPaperPredictionsPage} />} />
+            <Route path={ROUTES.adminInsights} element={<AdminLazyPage component={AdminInsightsPage} />} />
+            <Route path={ROUTES.adminSettings} element={<AdminLazyPage component={AdminSettingsPage} />} />
+            <Route path={ROUTES.adminFeedback} element={<AdminLazyPage component={AdminFeedbackPage} />} />
+            <Route path={ROUTES.adminPaperIssues} element={<AdminLazyPage component={AdminPaperIssuesPage} />} />
+            <Route path={ROUTES.adminReprocessQueue} element={<AdminLazyPage component={AdminReprocessQueuePage} />} />
+            <Route path={ROUTES.adminAiModels} element={<AdminLazyPage component={AdminAiSettingsPage} />} />
+            <Route path={ROUTES.adminPaperCoverage} element={<AdminLazyPage component={AdminPaperCoveragePage} />} />
+            <Route path={ROUTES.adminImportPapers} element={<AdminLazyPage component={AdminImportPapersPage} />} />
+            <Route path={ROUTES.adminPaperContributions} element={<AdminLazyPage component={AdminPaperContributionsPage} />} />
+            <Route path={ROUTES.adminShareLinks} element={<AdminLazyPage component={AdminShareLinksPage} />} />
+            <Route path={ROUTES.adminSecurityEvents} element={<AdminLazyPage component={AdminSecurityEventsPage} />} />
+            <Route path={ROUTES.adminUserActivity} element={<AdminLazyPage component={AdminUserActivityPage} />} />
+            <Route path={ROUTES.adminCommonSubjects} element={<AdminLazyPage component={AdminCommonSubjectsPage} />} />
           </Route>
         </Route>
       </Route>
 
+      <Route path={ROUTES.legacySignIn} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
@@ -390,25 +167,27 @@ function App() {
     <ToastProvider>
       <ConnectivityListener />
       <AuthProvider>
-        <PaywallSettingsProvider>
-          <OnboardingTourProvider>
-            <SelectedSubjectProvider>
-              <SyllabusSearchAlertProvider>
-              <QuestionFiltersProvider>
-                <PaperArchiveProvider>
-                  <UpgradeModalProvider>
-                  <PaymentHelpProvider>
-                  <FeedbackProvider>
-                    <AppRoutes />
-                  </FeedbackProvider>
-                  </PaymentHelpProvider>
-                  </UpgradeModalProvider>
-                </PaperArchiveProvider>
-              </QuestionFiltersProvider>
-              </SyllabusSearchAlertProvider>
-            </SelectedSubjectProvider>
-          </OnboardingTourProvider>
-        </PaywallSettingsProvider>
+        <PageAccessProvider>
+          <PaywallSettingsProvider>
+            <OnboardingTourProvider>
+              <SelectedSubjectProvider>
+                <SyllabusSearchAlertProvider>
+                  <QuestionFiltersProvider>
+                    <PaperArchiveProvider>
+                      <UpgradeModalProvider>
+                        <PaymentHelpProvider>
+                          <FeedbackProvider>
+                            <AppRoutes />
+                          </FeedbackProvider>
+                        </PaymentHelpProvider>
+                      </UpgradeModalProvider>
+                    </PaperArchiveProvider>
+                  </QuestionFiltersProvider>
+                </SyllabusSearchAlertProvider>
+              </SelectedSubjectProvider>
+            </OnboardingTourProvider>
+          </PaywallSettingsProvider>
+        </PageAccessProvider>
       </AuthProvider>
     </ToastProvider>
   );

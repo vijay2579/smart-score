@@ -1,9 +1,79 @@
 import { supabase } from "../../../utils/supabase";
 import { normalizePaywallSettings, validatePaywallSettings } from "../../../lib/paywallSettings";
 import { normalizeSecuritySettings, validateSecuritySettings } from "../../../lib/securitySettings";
+import { publicEdgeRequest } from "../../../utils/publicEdgeRequest";
+import {
+  normalizePageAccessResponse,
+  validatePageAccessSettings,
+} from "./pageAccessValidation";
+
+const PUBLIC_PAYWALL_FIELDS = [
+  "payments_enabled",
+  "free_question_limit",
+  "free_topics_count",
+  "free_keywords_count",
+  "free_questions_per_section",
+  "free_papers_count",
+  "donation_button_enabled",
+];
+
+function normalizePublicPaywallResponse(payload) {
+  const raw = payload?.data;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || PUBLIC_PAYWALL_FIELDS.some((field) => !Object.hasOwn(raw, field))) return null;
+  const donationQrUrl = typeof raw.donation_qr_path === "string" && raw.donation_qr_path.trim()
+    ? supabase.storage.from("donation-qr").getPublicUrl(raw.donation_qr_path).data.publicUrl
+    : null;
+  return { ...normalizePaywallSettings(raw), donationQrUrl };
+}
 
 export function buildSettingsEndpoints(builder) {
   return {
+    getPageAccessSettings: builder.query({
+      async queryFn(_arg, api) {
+        const result = await publicEdgeRequest("student-page-data", { action: "access" }, { signal: api.signal });
+        if (result.error) return result;
+        const data = normalizePageAccessResponse(result.data);
+        if (!data) {
+          return { error: { status: "CUSTOM_ERROR", error: "The page access policy returned an invalid response." } };
+        }
+        return { data };
+      },
+      providesTags: [{ type: "PageAccess", id: "POLICY" }],
+      keepUnusedDataFor: 30,
+    }),
+
+    savePageAccessSettings: builder.mutation({
+      async queryFn(payload) {
+        const validation = validatePageAccessSettings(payload);
+        if (!validation.ok) return { error: { message: validation.message } };
+
+        const { error } = await supabase.rpc("save_student_page_access", {
+          p_settings: validation.value,
+        });
+        if (error) return { error };
+        return { data: validation.value };
+      },
+      invalidatesTags: [{ type: "PageAccess", id: "POLICY" }],
+    }),
+
+    getPublicPaywallSettings: builder.query({
+      async queryFn(_arg, api) {
+        const result = await publicEdgeRequest(
+          "student-page-data",
+          { action: "publicSettings" },
+          { signal: api.signal },
+        );
+        if (result.error) return result;
+        const data = normalizePublicPaywallResponse(result.data);
+        if (!data) {
+          return { error: { status: "CUSTOM_ERROR", error: "The public settings returned an invalid response." } };
+        }
+        return { data };
+      },
+      providesTags: [{ type: "PaywallSettings", id: "PUBLIC_CONFIG" }],
+      keepUnusedDataFor: 60,
+    }),
+
     getPaywallSettings: builder.query({
       async queryFn() {
         const { data, error } = await supabase

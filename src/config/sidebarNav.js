@@ -6,6 +6,8 @@ import {
   KEY_TOPICS_LABEL,
   KEYWORD_TRENDS_LABEL,
   VTU_RESULTS_LABEL,
+  PREDICTION_ANALYSIS_LABEL,
+  AI_PREDICTED_QUESTIONS_LABEL,
   ADMIN_COMMERCE_NAV_LABEL,
   ADMIN_CONTENT_NAV_LABEL,
   ADMIN_PEOPLE_NAV_LABEL,
@@ -35,6 +37,7 @@ import {
 
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
 export const SUBSCRIPTIONS_NAV_ITEM = { to: ROUTES.subscriptions, label: "Subscriptions", icon: CoinIcon };
+export const PROFILE_NAV_ITEM = { to: ROUTES.details, label: "Profile", icon: UsersIcon };
 export const VTU_RESULTS_NAV_ITEM = {
   to: ROUTES.vtuResults,
   label: VTU_RESULTS_LABEL,
@@ -50,6 +53,8 @@ export const PAST_PAPER_NAV_ITEMS = [
 ];
 
 export const AI_INSIGHT_NAV_ITEMS = [
+  { to: ROUTES.predicted, label: AI_PREDICTED_QUESTIONS_LABEL, icon: PredictIcon },
+  { to: ROUTES.predictionAnalysis, label: PREDICTION_ANALYSIS_LABEL, icon: TargetIcon },
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
   { to: ROUTES.compareQuestionPaper, label: "Compare question paper", icon: PaperIcon, resetNavigationState: true },

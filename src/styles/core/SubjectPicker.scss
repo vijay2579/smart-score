@@ -15,6 +15,51 @@ $subject-picker-stack-breakpoint: 640px;
   }
 }
 
+.subject-picker__branch-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+
+  select {
+    min-height: 2.5rem;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.55rem;
+    background: #fff;
+    padding: 0.45rem 0.55rem;
+    color: #0f172a;
+    font: inherit;
+    font-size: 0.78rem;
+
+    &:focus-visible {
+      outline: 3px solid rgba(147, 197, 253, 0.55);
+      outline-offset: 1px;
+      border-color: #3b82f6;
+    }
+
+    &:disabled {
+      color: #94a3b8;
+      background: #f8fafc;
+    }
+  }
+}
+
+.subject-picker__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .subject-picker__compact .global-filter-bar__semester-field,
 .subject-picker__compact .subject-picker__subject-field {
   width: 100%;
@@ -22,9 +67,14 @@ $subject-picker-stack-breakpoint: 640px;
 }
 
 @media (min-width: $subject-picker-stack-breakpoint) {
+  .subject-picker__compact .subject-picker__branch-field {
+    flex: 0 0 34%;
+    width: 34%;
+  }
+
   .subject-picker__compact .global-filter-bar__semester-field {
-    flex: 0 0 30%;
-    width: 30%;
+    flex: 0 0 22%;
+    width: 22%;
   }
 
   .subject-picker__compact .subject-picker__subject-field {

@@ -45,12 +45,12 @@ const MIN_REPORT_PAPER_COUNT = 4;
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
 
-export default function SyllabusSearchPage() {
+function SyllabusSearchForm() {
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
   const { showToast } = useToast();
-  const { subject } = useSelectedSubject();
+  const { subject, branchId, universityId } = useSelectedSubject();
   const { data: subjectPapers = [], isLoading: papersLoading, isError: papersError } =
     useGetPapersForSubjectQuery(subject?.id, { skip: !subject?.id });
   const { freeQuestionLimit, paymentsEnabled } = usePaywallSettings();
@@ -81,7 +81,7 @@ export default function SyllabusSearchPage() {
     skip: !profile?.id || isAdmin,
   });
   const { data: packs = [] } = useGetSearchCreditPacksQuery(undefined, {
-    skip: isAdmin,
+    skip: !user?.id || isAdmin,
   });
   const {
     buyCreditPack,
@@ -90,7 +90,9 @@ export default function SyllabusSearchPage() {
     clearError: clearBuyError,
   } = useRazorpayCreditCheckout();
 
-  const profileReady = Boolean(profile?.university_id && profile?.branch_id);
+  const profileReady = user
+    ? Boolean(profile?.university_id && profile?.branch_id)
+    : Boolean(universityId && branchId);
   const paperCount = subjectPapers.length;
   const hasEnoughPapers = paperCount >= MIN_REPORT_PAPER_COUNT;
   const subjectLabel = subject?.full_name || subject?.canonical_name;
@@ -103,11 +105,6 @@ export default function SyllabusSearchPage() {
   const verifyingPayment = buyStatus === "verifying";
   const checkoutBusy =
     openingPayment || buyStatus === "awaiting_payment" || verifyingPayment;
-
-  useEffect(() => {
-    setResult(null);
-    setText("");
-  }, [subject?.id]);
 
   useEffect(() => () => dismissSubjectMismatch(), [dismissSubjectMismatch]);
 
@@ -144,6 +141,7 @@ export default function SyllabusSearchPage() {
   const visibleQuestions = hasActiveFilters ? filteredQuestions : workingQuestions;
   const showReportSections = Boolean(result && visibleQuestions.length > 0);
   const canSearch =
+    Boolean(user?.id) &&
     Boolean(subject?.id) &&
     profileReady &&
     text.trim().length > 0 &&
@@ -157,16 +155,10 @@ export default function SyllabusSearchPage() {
     profileReady &&
     Boolean(subject?.id) &&
     !isLoading &&
-    (isAdmin || (!creditsLoading && hasCredits));
+    (!user || isAdmin || (!creditsLoading && hasCredits));
 
   useEffect(() => {
-    if (!formReady) {
-      setTipEmphasis(false);
-      return;
-    }
-
-    // Toggle off first so the highlight animation re-runs on every subject pick.
-    setTipEmphasis(false);
+    if (!formReady) return;
     const frame = window.requestAnimationFrame(() => {
       setTipEmphasis(true);
       textareaRef.current?.focus({ preventScroll: true });
@@ -175,11 +167,7 @@ export default function SyllabusSearchPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [subject?.id, formReady]);
 
-  useEffect(() => {
-    if (text.trim()) {
-      setTipEmphasis(false);
-    }
-  }, [text]);
+  const showTipEmphasis = tipEmphasis && formReady && !text.trim();
 
   function handlePaste(event) {
     const pasted = event.clipboardData?.getData("text");
@@ -247,6 +235,10 @@ export default function SyllabusSearchPage() {
   }
 
   async function handleBuyPack(pack) {
+    if (!user?.id) {
+      navigate(`${ROUTES.signIn}?next=${encodeURIComponent(ROUTES.syllabusSearch)}`);
+      return;
+    }
     clearBuyError();
     await buyCreditPack(pack, {
       onSuccess: async (result) => {
@@ -284,6 +276,12 @@ export default function SyllabusSearchPage() {
           <div className="syllabus-search">
             <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
 
+            {!user && (
+              <p className="my-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+                Browse the official syllabus and prepare your text without login. Generating and saving an AI report requires your account and available credits.
+              </p>
+            )}
+
             {!isAdmin && profile?.id && !creditsLoading && (
               <SyllabusSearchCreditsPanel
                 balance={balance}
@@ -301,9 +299,9 @@ export default function SyllabusSearchPage() {
             )}
 
             <div
-              className={`syllabus-search__tip${tipEmphasis ? " syllabus-search__tip--emphasis" : ""}`}
+              className={`syllabus-search__tip${showTipEmphasis ? " syllabus-search__tip--emphasis" : ""}`}
               role="note"
-              aria-live={tipEmphasis ? "polite" : undefined}
+              aria-live={showTipEmphasis ? "polite" : undefined}
             >
               <span className="syllabus-search__tip-badge">Required</span>
               <p className="syllabus-search__tip-text">
@@ -380,10 +378,12 @@ export default function SyllabusSearchPage() {
                 </span>
                 <div className="syllabus-search__blocked-copy">
                   <p className="syllabus-search__blocked-title">
-                    {!profileReady ? "Profile incomplete" : "No subject selected"}
+                    {!user ? "Choose a subject" : !profileReady ? "Profile incomplete" : "No subject selected"}
                   </p>
                   <p className="syllabus-search__blocked-message">
-                    {!profileReady
+                    {!user
+                      ? "Choose a branch, semester and subject above to browse its syllabus. No account is needed."
+                      : !profileReady
                       ? "Open Profile and set your university and branch, then pick a subject from the bar above."
                       : "Choose a subject from the subject picker in the bar above to paste a unit description."}
                   </p>
@@ -392,7 +392,7 @@ export default function SyllabusSearchPage() {
                   ↑
                 </span>
               </div>
-            ) : !hasCredits && !isAdmin ? (
+            ) : user && !hasCredits && !isAdmin ? (
               <div
                 className="syllabus-search__blocked syllabus-search__blocked--credits"
                 role="status"
@@ -543,9 +543,15 @@ export default function SyllabusSearchPage() {
 
         {formReady ? (
           <div className="page-action-footer syllabus-search-page__footer">
-            <AppButton type="submit" disabled={!canSearch} fullWidth className="syllabus-search-page__submit">
-              Generate AI report
-            </AppButton>
+            {user ? (
+              <AppButton type="submit" disabled={!canSearch} fullWidth className="syllabus-search-page__submit">
+                Generate AI report
+              </AppButton>
+            ) : (
+              <Link className="app-btn app-btn--primary w-full text-center" to={`${ROUTES.signIn}?next=${encodeURIComponent(ROUTES.syllabusSearch)}`}>
+                Sign in to generate an AI report
+              </Link>
+            )}
           </div>
         ) : null}
       </form>
@@ -583,4 +589,10 @@ export default function SyllabusSearchPage() {
       )}
     </PageShell>
   );
+}
+
+export default function SyllabusSearchPage() {
+  const { subject } = useSelectedSubject();
+  const { user } = useAuth();
+  return <SyllabusSearchForm key={`${user?.id ?? "visitor"}:${subject?.id ?? "none"}`} />;
 }

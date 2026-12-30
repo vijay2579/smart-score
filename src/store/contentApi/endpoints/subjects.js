@@ -1,4 +1,5 @@
 import { supabase } from "../../../utils/supabase";
+import { publicEdgeRequest } from "../../../utils/publicEdgeRequest";
 import { aggregateSemesterStats, buildDashboardTotals } from "../../../utils/dashboardOverview.js";
 
 // Shared by getSubjectSemesterOptions/getSubjectOptions — a student sees
@@ -33,19 +34,16 @@ export function buildSubjectEndpoints(builder) {
     // semesters that actually have at least one subject, instead of a
     // generic 1–8 list that would mostly dead-end in "no subjects".
     getSubjectSemesterOptions: builder.query({
-      async queryFn({ branchId, programId }) {
+      async queryFn({ branchId }, api) {
         if (!branchId) return { data: [] };
 
-        // v2: subjects are linked to branches via subject_branch (a common
-        // subject is ONE row shared by many branches), so ask the DB.
-        const { data, error } = await supabase.rpc("get_subject_semester_options", {
-          p_branch_id: branchId,
-          p_program_id: programId ?? null,
-        });
+        const { data, error } = await publicEdgeRequest("public-vtu-catalog", {
+          action: "semesters", branchId,
+        }, { signal: api.signal });
         if (error) return { error };
 
-        const semesters = (data ?? [])
-          .map((row) => Number(row.semester))
+        const semesters = (data?.data ?? [])
+          .map((row) => Number(typeof row === "number" ? row : row.semester))
           .filter((n) => Number.isFinite(n));
         return { data: [...new Set(semesters)].sort((a, b) => a - b) };
       },
@@ -61,22 +59,19 @@ export function buildSubjectEndpoints(builder) {
     // (from its alias) so the picker can re-derive which semester a
     // previously-picked subject belongs to.
     getSubjectOptions: builder.query({
-      async queryFn({ branchId, programId, semester = null, search = "" }) {
-        if (!branchId) return { data: [] };
+      async queryFn({ branchId, semester = null, search = "" }, api) {
+        if (!branchId || semester == null) return { data: [] };
 
-        const { data, error } = await supabase.rpc("get_subject_options", {
-          p_branch_id: branchId,
-          p_program_id: programId ?? null,
-          p_semester: semester != null ? Number(semester) : null,
-          p_search: search.trim() || null,
-        });
+        const { data, error } = await publicEdgeRequest("public-vtu-catalog", {
+          action: "subjects", branchId, semester: Number(semester), search: search.trim(),
+        }, { signal: api.signal });
         if (error) return { error };
 
-        const rows = (data ?? []).map((subject) => ({
+        const rows = (data?.data ?? []).map((subject) => ({
           id: subject.id,
           canonical_name: subject.canonical_name,
           full_name: subject.full_name,
-          branch_id: subject.branch_id,
+          branch_id: branchId,
           semester: subject.semester != null ? Number(subject.semester) : null,
           scheme_names: Array.isArray(subject.scheme_names) ? subject.scheme_names : [],
         }));

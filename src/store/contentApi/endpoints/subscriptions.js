@@ -1,4 +1,5 @@
 import { invokeEdgeFunction, supabase } from "../../../utils/supabase";
+import { studentPageRead } from "../../../utils/studentPageRead";
 
 export function buildSubscriptionEndpoints(builder) {
   return {
@@ -9,18 +10,16 @@ export function buildSubscriptionEndpoints(builder) {
     // see `useSubjectAccess`, which is what actually decides whether
     // to gate anything.
     getSubjectPricing: builder.query({
-      async queryFn(subjectId) {
+      async queryFn(subjectId, api) {
         if (!subjectId) return { data: null };
 
-        const { data, error } = await supabase
-          .from("subject_pricing")
-          .select("base_amount, currency, validity_days")
-          .eq("subject_id", subjectId)
-          .eq("is_active", true)
-          .maybeSingle();
-
-        if (error) return { error };
-        return { data: data ?? null };
+        const result = await studentPageRead({ action: "subjectPricing", subjectId }, api.signal);
+        if (result.error || !result.data) return result;
+        return { data: {
+          base_amount: result.data.base_amount ?? result.data.baseAmount,
+          currency: result.data.currency,
+          validity_days: result.data.validity_days ?? result.data.validityDays,
+        } };
       },
       providesTags: (result, error, subjectId) => [{ type: "SubjectPricing", id: subjectId }],
     }),

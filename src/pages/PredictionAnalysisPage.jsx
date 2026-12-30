@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import PublicPredictionView from "../components/predictionAnalysis/PublicPredictionView";
+import Loader from "../components/core/Loader";
 import AppButton from "../components/core/AppButton";
 import QuestionListPageShell from "../components/core/QuestionListPageShell";
 import PaperPicker from "../components/core/PaperPicker";
@@ -131,10 +133,10 @@ function renderPredictionIdleState({
   );
 }
 
-export default function PredictionAnalysisPage() {
+function SignedInPredictionAnalysisPage() {
   const { profile } = useAuth();
   const { openUpgradeModal } = useUpgradeModal();
-  const { subject, setSubject, semester, setSemester } = useSelectedSubject();
+  const { subject, semester, setSemester } = useSelectedSubject();
   const {
     analysis,
     error,
@@ -192,23 +194,10 @@ export default function PredictionAnalysisPage() {
     [completedPapers],
   );
 
-  const [selectedPaper, setSelectedPaper] = useState(null);
-
-  useEffect(() => {
-    setSelectedPaper(null);
-  }, [subject?.id]);
-
-  useEffect(() => {
-    if (!isEligibleSubject) {
-      setSelectedPaper(null);
-      return;
-    }
-    if (lastPreviousPaper.length === 0) {
-      setSelectedPaper(null);
-      return;
-    }
-    setSelectedPaper(lastPreviousPaper[0]);
-  }, [isEligibleSubject, lastPreviousPaper]);
+  const [selectedPaperChoice, setSelectedPaper] = useState(null);
+  const selectedPaper = lastPreviousPaper.find((paper) => paper.id === selectedPaperChoice?.id)
+    ?? lastPreviousPaper[0]
+    ?? null;
 
   const hasPreviousPaper = Boolean(selectedPaper?.id);
   const paperLabel = selectedPaper ? formatPaperLabel(selectedPaper) : "";
@@ -393,4 +382,10 @@ export default function PredictionAnalysisPage() {
       </div>
     </>
   );
+}
+
+export default function PredictionAnalysisPage() {
+  const { user, loading } = useAuth();
+  if (user && loading) return <Loader label="Loading your account…" />;
+  return user ? <SignedInPredictionAnalysisPage /> : <PublicPredictionView />;
 }

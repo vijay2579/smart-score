@@ -29,4 +29,5 @@ export const CONTENT_API_TAG_TYPES = [
   "AdminCommonSubjects",
   "AdminAiSettings",
   "SubjectCatalog",
+  "PageAccess",
 ];

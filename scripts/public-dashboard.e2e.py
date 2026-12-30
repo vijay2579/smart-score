@@ -3,7 +3,7 @@
 Run the existing managed dev server first, then:
     python3 scripts/public-dashboard.e2e.py
 Optionally set DASHBOARD_TEST_ORIGIN to the public Preview origin.
-All Supabase requests except POST/OPTIONS to staging's metadata catalog are blocked.
+ All Supabase requests except allowlisted POST/OPTIONS staging reads are blocked.
 No login, report generation, share creation, or paper processing is performed.
 """
 
@@ -18,6 +18,8 @@ from playwright.sync_api import sync_playwright
 ORIGIN = os.environ.get("DASHBOARD_TEST_ORIGIN", "http://127.0.0.1:3000").rstrip("/")
 STAGING_HOST = "oxzejyvnegziudlolxow.supabase.co"
 CATALOG_PATH = "/functions/v1/public-vtu-catalog"
+STUDENT_PATH = "/functions/v1/student-page-data"
+READ_ACTIONS = {"access", "publicSettings", "questions", "topics", "topicUnits", "schemes", "papers", "paperQuestions", "appearances", "predictionStats", "subjectPricing", "syllabusList", "syllabusContent"}
 ROOT = ".public-overview"
 CARDS = ".public-overview__subject-list article"
 
@@ -53,15 +55,29 @@ class PublicDashboardTest(unittest.TestCase):
             request = route.request
             url = urlsplit(request.url)
             if url.hostname and url.hostname.endswith(".supabase.co"):
+                # Figure/PDF assets are not needed for these text/navigation checks.
+                # Block them before download; never parse or process a paper here.
+                if url.hostname == STAGING_HOST and url.path.startswith("/storage/v1/"):
+                    route.abort()
+                    return
                 if (
                     url.hostname != STAGING_HOST
-                    or url.path != CATALOG_PATH
+                    or url.path not in (CATALOG_PATH, STUDENT_PATH)
                     or request.method not in ("POST", "OPTIONS")
                 ):
                     violations.append(f"{request.method} {url.hostname}{url.path}")
                     route.abort()
                     return
-                catalog_requests.append(request)
+                if request.method == "POST":
+                    allowed = {"branches", "semesters", "subjects"} if url.path == CATALOG_PATH else READ_ACTIONS
+                    if request.post_data_json.get("action") not in allowed:
+                        violations.append(f"Unexpected read action: {request.post_data_json.get('action')}")
+                        route.abort()
+                        return
+                    if url.path == CATALOG_PATH:
+                        self.assertNotIn("apikey", request.headers)
+                        self.assertNotIn("authorization", request.headers)
+                        catalog_requests.append(request)
             route.continue_()
 
         context.route("**/*", guard)
@@ -99,7 +115,8 @@ class PublicDashboardTest(unittest.TestCase):
                 self.assertEqual(metrics["bodyOverflow"], "hidden")
                 self.assertGreater(metrics["content"], metrics["height"])
                 self.assertLessEqual(metrics["contentWidth"], metrics["width"] + 1)
-                self.assertLessEqual(abs(metrics["height"] - height), 1)
+                self.assertLess(metrics["height"], height)
+                self.assertGreater(metrics["height"], height * 0.35)
 
                 page.mouse.move(width - 30, height // 2)
                 page.mouse.wheel(0, 650)
@@ -207,6 +224,99 @@ class PublicDashboardTest(unittest.TestCase):
         self.assertEqual(page.get_by_role("alert").count(), 0)
         self.assertTrue(page.url.endswith("/dashboard"))
         print("Student-friendly unavailable state and real staging retry passed.", flush=True)
+
+    def test_04_real_subject_opens_questions_with_visitor_sidebar(self):
+        page, _, _ = self.new_page(390, 844, True)
+        self.open_catalog(page)
+        page.get_by_role("button", name="Semester 3", exact=True).click()
+        page.wait_for_function("document.querySelector('#public-results-title').textContent.includes('Semester 3')")
+        page.get_by_label("Search this semester", exact=True).fill("BCS302")
+        page.get_by_role("button", name="Search", exact=True).click()
+        page.wait_for_function("document.querySelectorAll('.public-overview__subject-list article').length === 1")
+        page.get_by_test_id("public-open-subject").first.click()
+        page.wait_for_url("**/questions/most-appeared")
+        page.wait_for_selector(".qs-report__matched-item")
+        self.assertGreater(page.locator(".qs-report__matched-item").count(), 0)
+        page.get_by_role("button", name="Toggle sidebar", exact=True).click()
+        for path in ["/questions/predicted", "/questions/prediction-analysis", "/subscriptions", "/details"]:
+            self.assertGreater(page.locator(f'a[href="{path}"]:visible').count(), 0)
+        sidebar_link = page.locator('a[href="/questions/most-asked-topics"]:visible').first
+        sidebar_link.wait_for(state="visible")
+        sidebar_link.click()
+        page.wait_for_url("**/questions/most-asked-topics")
+        page.wait_for_selector(".accordion-list > *")
+        self.assertNotIn("signin", page.url)
+        self.assertGreater(page.locator(".accordion-list > *").count(), 0)
+        print("Real BCS302 selection, populated questions, mobile sidebar and public topic navigation passed.", flush=True)
+
+    def test_05_personal_pages_are_reachable_but_never_load_another_users_records(self):
+        page, _, _ = self.new_page()
+        for path in ["/bookmarks", "/insights", "/insights/00000000-0000-4000-8000-000000000001", "/compare-question-paper?comparison=00000000-0000-4000-8000-000000000001", "/subscriptions", "/details", "/results"]:
+            page.goto(f"{ORIGIN}{path}", wait_until="domcontentloaded")
+            page.get_by_test_id("guest-account-state").wait_for()
+            self.assertNotIn("/signin", page.url)
+            self.assertGreater(page.locator('a[href^="/account/signin"]').count(), 0)
+        print("All personal page guest states passed without account, report, credit, result or processing requests.", flush=True)
+
+    def test_06_predictions_and_syllabus_only_read_existing_data_for_guests(self):
+        page, _, _ = self.new_page()
+        self.open_catalog(page)
+        page.get_by_role("button", name="Semester 3", exact=True).click()
+        page.wait_for_function("document.querySelector('#public-results-title').textContent.includes('Semester 3')")
+        page.get_by_label("Search this semester", exact=True).fill("BCS302")
+        page.get_by_role("button", name="Search", exact=True).click()
+        page.wait_for_function("document.querySelectorAll('.public-overview__subject-list article').length === 1")
+        page.get_by_test_id("public-open-subject").first.click()
+        page.wait_for_url("**/questions/most-appeared")
+
+        page.goto(f"{ORIGIN}/questions/prediction-analysis", wait_until="domcontentloaded")
+        page.get_by_test_id("public-prediction-questions").wait_for()
+        page.wait_for_function("/[1-9]\\d* prior completed papers available/.test(document.querySelector('[data-testid=public-prediction-summary]')?.innerText || '')")
+        self.assertIn("Recorded prior-bank matches:", page.get_by_test_id("public-prediction-summary").inner_text())
+
+        page.goto(f"{ORIGIN}/questions/predicted", wait_until="domcontentloaded")
+        page.get_by_test_id("public-prediction-questions").wait_for()
+        self.assertIn("not a newly generated AI prediction", page.get_by_test_id("public-prediction-view").inner_text())
+
+        page.goto(f"{ORIGIN}/search/syllabus", wait_until="domcontentloaded")
+        syllabus = page.get_by_label("Syllabus content", exact=True)
+        syllabus.fill("MODULE-1: Digital logic, bus arbitration and memory organization.")
+        self.assertIn("bus arbitration", syllabus.input_value())
+        self.assertIn("without login", page.locator("body").inner_text())
+        self.assertEqual(page.locator('#syllabus-search-form button[type="submit"]').count(), 0)
+        print("Historical summary and questions, read-only upcoming shortlist, and guest syllabus text passed without generation or credit calls.", flush=True)
+
+    def test_07_admin_policy_is_obeyed_and_unavailable_policy_fails_closed(self):
+        page, context, _ = self.new_page()
+        keys = ["dashboard", "mostAppeared", "predictionAnalysis", "mostTopics", "mostKeywords", "predicted", "browsePaper", "bookmarks", "syllabusSearch", "insights", "insightReport", "compareQuestionPaper", "vtuResults", "subscriptions", "details"]
+        policy_mode = {"unavailable": False}
+
+        def policy_read(route):
+            if route.request.method != "POST" or route.request.post_data_json.get("action") != "access":
+                route.fallback()
+                return
+            rows = [{"page_key": key, "login_required": key == "mostAppeared", "updated_at": None} for key in keys]
+            route.fulfill(
+                status=503 if policy_mode["unavailable"] else 200,
+                content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"},
+                body=json.dumps({"error": "Synthetic policy outage"} if policy_mode["unavailable"] else {"data": rows}),
+            )
+
+        context.route(f"https://{STAGING_HOST}{STUDENT_PATH}", policy_read)
+        page.goto(f"{ORIGIN}/questions/most-appeared", wait_until="domcontentloaded")
+        page.get_by_role("heading", name="Sign in required", exact=True).wait_for()
+        self.assertTrue(page.url.endswith("/questions/most-appeared"))
+        self.assertEqual(page.locator(".qs-report__matched-item").count(), 0)
+
+        policy_mode["unavailable"] = True
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("heading", name="Page access is temporarily unavailable", exact=True).wait_for()
+        self.assertEqual(page.locator(".qs-report__matched-item").count(), 0)
+        policy_mode["unavailable"] = False
+        page.get_by_role("button", name="Try again", exact=True).click()
+        page.get_by_role("heading", name="Sign in required", exact=True).wait_for()
+        print("Synthetic administrator restriction and policy-outage fail-closed/retry passed; no live policy was changed.", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,16 @@
 import PageShell from "../components/core/PageShell";
+import PublicPredictionView from "../components/predictionAnalysis/PublicPredictionView";
 import Loader from "../components/core/Loader";
 import PredictedExamPaperLocked from "../components/core/PredictedExamPaperLocked";
 import ModelPapersSection from "../components/core/ModelPapersSection";
+import { useAuth } from "../context/AuthContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { AI_PREDICTED_QUESTIONS_LABEL } from "../routes/paths";
 import { EMPTY_STATE } from "../styles/ui";
 import "../styles/component/PredictedQuestionsPage.scss";
 
-export default function PredictedQuestionsPage() {
+function SignedInPredictedQuestionsPage() {
   const { subject } = useSelectedSubject();
   const { hasAccess, pricing, isLoading: accessLoading } = useSubjectAccess(subject?.id);
 
@@ -33,4 +35,10 @@ export default function PredictedQuestionsPage() {
       )}
     </PageShell>
   );
+}
+
+export default function PredictedQuestionsPage() {
+  const { user, loading } = useAuth();
+  if (user && loading) return <Loader label="Loading your account…" />;
+  return user ? <SignedInPredictedQuestionsPage /> : <PublicPredictionView upcoming />;
 }

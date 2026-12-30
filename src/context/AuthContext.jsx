@@ -1,6 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useDispatch } from "react-redux";
 import { supabase } from "../utils/supabase";
+import { setReadSession } from "../utils/readSession";
+import { contentApi } from "../store/contentApi";
 import useInactivityLogout, { clearLastActivity } from "../hooks/useInactivityLogout";
 import useDeviceSessionGuard from "../hooks/useDeviceSessionGuard";
 import { useToast } from "./ToastContext";
@@ -16,6 +19,7 @@ import { SECURITY_DEFAULTS } from "../config/securityDefaults";
 
 const AuthContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components -- Context hooks share their provider module throughout this app.
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {
@@ -32,6 +36,18 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null);
   const { showToast } = useToast();
   const activeUserIdRef = useRef(undefined);
+
+  const dispatch = useDispatch();
+  const readUserIdRef = useRef(null);
+  useLayoutEffect(() => {
+    setReadSession(session);
+    const userId = session?.user?.id ?? null;
+    if (readUserIdRef.current !== userId) {
+      // Never display the prior account's private cache or full paid preview.
+      dispatch(contentApi.util.resetApiState());
+      readUserIdRef.current = userId;
+    }
+  }, [session, dispatch]);
 
   const loading = !sessionReady || (Boolean(session?.user) && !profileReady);
 
@@ -71,6 +87,7 @@ export function AuthProvider({ children }) {
           clearLastActivity();
         } else {
           // New sign-in or account switch — wait for profile fetch.
+          setProfile(null);
           setProfileReady(false);
         }
       }
@@ -109,14 +126,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!session?.user) {
-      setProfile(null);
-      setProfileReady(true);
-      return undefined;
-    }
+    if (!session?.user) return undefined;
 
     let cancelled = false;
-    setProfileReady(false);
 
     (async () => {
       try {
