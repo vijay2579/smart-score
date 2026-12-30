@@ -54,7 +54,7 @@ export default function ReportQuestionItem({
             <PreviousAppearances
               question={question}
               chipClassName="qs-report__meta-tile qs-report__meta-tile--occurrence"
-              historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action"
+              historyChipClassName="qs-report__meta-tile qs-report__meta-tile--action qs-report__meta-tile--history"
               mobileHistoryClassName="qs-report__mobile-history"
               schemeIds={schemeIds}
             />

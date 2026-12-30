@@ -149,6 +149,7 @@ export default function PreviousAppearances({
     { skip: !question?.id || !dialogOpen },
   );
   const appearances = Array.isArray(data) ? data : [];
+  const historyTriggerClassName = `${historyChipClassName} previous-appearances__trigger`;
 
   const closeHistory = useCallback(() => {
     setOpen(false);
@@ -274,7 +275,7 @@ export default function PreviousAppearances({
 
   return (
     <Fragment>
-      <span className="previous-appearances__chips">
+      <span className="previous-appearances__chips previous-appearances__chips--history">
         {showOccurrenceCount && question.occurrence_count != null && (
           <span className={chipClassName}>
             <span className="previous-appearances__occurrence-full">
@@ -288,7 +289,7 @@ export default function PreviousAppearances({
           <button
             type="button"
             onClick={() => subject && openUpgradeModal(subject)}
-            className={historyChipClassName}
+            className={historyTriggerClassName}
             aria-label="Unlock to view previous appearances"
           >
             <HistoryLabel open={false} />
@@ -302,7 +303,7 @@ export default function PreviousAppearances({
             aria-expanded={dialogOpen}
             aria-controls={dialogId}
             aria-label={dialogOpen ? "Hide previous appearances" : "Show previous appearances"}
-            className={`${historyChipClassName}${dialogOpen ? " previous-appearances__trigger--open" : ""}`}
+            className={`${historyTriggerClassName}${dialogOpen ? " previous-appearances__trigger--open" : ""}`}
           >
             <HistoryLabel open={dialogOpen} />
           </button>

@@ -157,7 +157,30 @@ class PreviousAppearancesTest(dashboard.PublicDashboardTest):
                 controls = metrics["children"][:3]
                 self.assertTrue(all(item["width"] > 0 for item in controls))
                 self.assertLessEqual(max(item["right"] for item in controls), width + 1)
-                self.assertLessEqual(max(item["bottom"] for item in controls) - min(item["top"] for item in controls), 80)
+                if width < 768:
+                    self.assertTrue(
+                        all(item["width"] >= metrics["width"] - 2 for item in controls),
+                        "phone controls should each use the full cascade width",
+                    )
+                    self.assertEqual(
+                        len({round(item["top"]) for item in controls}),
+                        3,
+                        "phone controls should occupy separate rows",
+                    )
+                    facets = page.locator(".global-filter-bar__filters:visible").first.evaluate(
+                        "e=>({width:e.clientWidth-parseFloat(getComputedStyle(e).paddingLeft)-parseFloat(getComputedStyle(e).paddingRight),children:[...e.querySelectorAll(':scope > .global-filter-bar__filter-item')].map(n=>{const r=n.getBoundingClientRect();return {width:r.width,top:r.top,bottom:r.bottom}})})"
+                    )
+                    self.assertGreaterEqual(len(facets["children"]), 4)
+                    for index, field in enumerate(facets["children"]):
+                        self.assertGreaterEqual(field["width"], facets["width"] - 2)
+                        if index:
+                            self.assertGreaterEqual(field["top"], facets["children"][index - 1]["bottom"] + 2)
+                else:
+                    self.assertLessEqual(
+                        max(item["top"] for item in controls) - min(item["top"] for item in controls),
+                        2,
+                        "tablet and desktop controls should remain on one row",
+                    )
                 self.assertGreater(page.get_by_label("Branch", exact=True).count(), 0)
                 branch_label = page.locator(".global-filter-bar__subject-cascade .subject-picker__branch-field > span").first
                 label_metrics = branch_label.evaluate(

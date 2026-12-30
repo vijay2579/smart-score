@@ -13,6 +13,7 @@
     "test:dashboard-ui": "python3 scripts/public-dashboard.e2e.py",
     "test:student-scroll-ui": "python3 scripts/student-pages-scroll.e2e.py",
     "test:appearances-ui": "python3 scripts/previous-appearances.e2e.py",
+    "test:question-metadata-ui": "python3 scripts/question-metadata.e2e.py",
     "test:subject-picker": "node --test scripts/subject-picker-layout.test.mjs",
     "test:personal-reports": "node --experimental-strip-types --test scripts/personal-report-*.test.mjs",
     "test:personal-reports-ui": "python3 scripts/personal-report-access.e2e.py",

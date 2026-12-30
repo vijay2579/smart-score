@@ -7,10 +7,6 @@
   row-gap: 0.5rem;
   width: 100%;
   min-width: 0;
-
-  @media (max-width: 480px) {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 2fr);
-  }
 }
 
 .subject-picker__branch-field {
@@ -100,6 +96,57 @@
 .subject-picker__compact .subject-picker__subject-field > .searchable-select {
   width: 100%;
   min-width: 0;
+}
+
+.subject-picker__compact .searchable-select--committed .searchable-select__input {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subject-picker__compact .searchable-select__field--clearable .searchable-select__input {
+  padding-right: 2.75rem;
+}
+
+.subject-picker__compact .searchable-select__clear {
+  min-height: 2rem;
+  min-width: 2rem;
+
+  svg {
+    height: 0.875rem;
+    width: 0.875rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .subject-picker__compact {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.625rem;
+  }
+
+  .subject-picker__compact > .subject-picker__branch-field {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .subject-picker__compact > .global-filter-bar__semester-field {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+  }
+
+  .subject-picker__compact > .subject-picker__subject-field {
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+  }
+
+  .subject-picker__compact > .subject-picker__compact-schemes {
+    grid-column: 1;
+    grid-row: 4;
+    width: 100%;
+  }
 }
 
 @media (max-width: 767px), (pointer: coarse) {
