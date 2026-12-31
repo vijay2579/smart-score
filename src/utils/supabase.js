@@ -1,7 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// Smart Score runs on the staging project only. The publishable keys below are
+// public (they ship in every browser bundle). If a build has the staging URL
+// but a key from another project, REST/auth/edge calls all fail with
+// "Invalid API key", so fall back to the staging key in that case.
+const STAGING_URL = "https://oxzejyvnegziudlolxow.supabase.co";
+const STAGING_KEY = "sb_publishable_K5PgyVVGYNF0JJcnyNUphA_g2AdaYeG";
+
+export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || STAGING_URL;
+const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
+export const supabaseKey =
+  supabaseUrl.replace(/\/$/, "") === STAGING_URL && !envKey.startsWith("sb_publishable_K5PgyVVGYNF0JJcnyNUphA")
+    ? STAGING_KEY
+    : envKey || STAGING_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {

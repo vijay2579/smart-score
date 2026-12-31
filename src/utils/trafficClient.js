@@ -4,9 +4,7 @@ import { supabase } from "./supabase";
 import { getClientInfo } from "./activityTracker";
 import { classifyTrafficSource, isPreviewHost } from "./trafficSource.js";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "https://oxzejyvnegziudlolxow.supabase.co";
-const PUB_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_K5PgyVVGYNF0JJcnyNUphA_g2AdaYeG";
+import { supabaseKey as PUB_KEY, supabaseUrl as SUPABASE_URL } from "./supabase";
 const ENDPOINT = `${SUPABASE_URL}/functions/v1/track-visit`;
 const VISITOR_KEY = "ss_visitor_id";
 const SESSION_KEY = "ss_traffic_session";

@@ -6,9 +6,9 @@
 import { supabase } from "./supabase";
 
 const SESSION_KEY = "ss_activity_session";
-const REST_URL = `${import.meta.env.VITE_SUPABASE_URL || "https://oxzejyvnegziudlolxow.supabase.co"}/rest/v1/user_activity_event`;
-const PUB_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_K5PgyVVGYNF0JJcnyNUphA_g2AdaYeG";
+import { supabaseUrl as _SU, supabaseKey as _SK } from "./supabase";
+const REST_URL = `${_SU}/rest/v1/user_activity_event`;
+const PUB_KEY = _SK;
 
 // True when the browser already had a Supabase login stored when the app
 // loaded. If it didn't, the first user we see this load was a fresh sign-in.
