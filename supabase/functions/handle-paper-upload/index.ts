@@ -489,7 +489,17 @@ function modelForAttempt(attempt: number): string {
 }
 
 // Opt-in auto-bootstrap toggle — see risk notes above.
-const AUTO_BOOTSTRAP = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA") === "true";
+// Explicit env wins: "true" = on, anything else ("false") = off.
+// When unset, it defaults ON only on the staging project (AUTO_BOOTSTRAP_DEFAULT_REF)
+// so staging imports don't need the Management API; production stays off unless set.
+const AUTO_BOOTSTRAP_DEFAULT_REF = Deno.env.get("AUTO_BOOTSTRAP_DEFAULT_REF") ?? "oxzejyvnegziudlolxow";
+function resolveAutoBootstrap(): boolean {
+  const explicit = Deno.env.get("AUTO_BOOTSTRAP_MISSING_METADATA");
+  if (explicit !== undefined) return explicit === "true";
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  return AUTO_BOOTSTRAP_DEFAULT_REF !== "" && url.includes(AUTO_BOOTSTRAP_DEFAULT_REF);
+}
+const AUTO_BOOTSTRAP = resolveAutoBootstrap();
 // Subjects are different from universities/programs/branches/schemes: every
 // VTU paper carries its own subject code + title, and the folder path gives
 // scheme + semester, so a missing subject can be created safely from the
