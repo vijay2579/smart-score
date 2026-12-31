@@ -2079,6 +2079,66 @@ async function duplicatePdfUploadResponse(supabase: any, fullPath: string, exist
   });
 }
 
+// Same VTU exam, different PDF bytes (another college's scan). Keep the file
+// in the webhook-free paper-inbox bucket under alternates/<subject folder>/ so
+// it can be reviewed later, then remove it from question-papers so it does not
+// sit there as an orphan. Path is hash-based, so retries reuse the object.
+const ALT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function saveDuplicateAlternateCopy(
+  supabase: any,
+  params: {
+    fullPath: string;
+    bucket: string;
+    bytes: Uint8Array;
+    hash: string;
+    existingPaperId: string | null;
+    existingName: string;
+    folderSubjectCode: string | null;
+    year: number | null;
+    session: string | null;
+  },
+): Promise<string | null> {
+  const folder = params.fullPath.split("/").slice(0, -1).join("/");
+  const base = (params.fullPath.split("/").pop() ?? "paper.pdf").replace(/\.pdf$/i, "");
+  const safeFolder = folder.replace(/[^A-Za-z0-9 .&()_\-/]/g, "_").slice(0, 300);
+  const altPath = `alternates/${safeFolder}/${base}-alt-${params.hash.slice(0, 8)}.pdf`;
+  try {
+    const { error: upErr } = await supabase.storage
+      .from("paper-inbox")
+      .upload(altPath, params.bytes, { contentType: "application/pdf", upsert: true });
+    if (upErr) {
+      log(`WARNING: could not save alternate copy ${altPath}: ${upErr.message}`);
+      return null;
+    }
+    const { error: issueErr } = await supabase.from("paper_processing_issue").insert({
+      question_paper_id: params.existingPaperId && ALT_UUID_RE.test(params.existingPaperId) ? params.existingPaperId : null,
+      storage_path: altPath,
+      file_name: altPath.split("/").pop() ?? null,
+      stage: "upload",
+      outcome: "skipped",
+      issue_code: "duplicate_alternate_saved",
+      title: "Possible duplicate saved for review",
+      message:
+        `This PDF is for an exam that is already on file (${params.existingName}), but the file itself is different. ` +
+        "It was kept as an alternate copy instead of being discarded. No new paper was created.",
+      technical_detail:
+        `Existing paper: ${params.existingPaperId ?? "unknown"} (${params.fullPath}). ` +
+        `Alternate copy: ${altPath}. File hash: ${params.hash}.`,
+      folder_subject_code: params.folderSubjectCode,
+      year: Number.isInteger(params.year) ? params.year : null,
+      session: params.session,
+    });
+    if (issueErr) log(`WARNING: could not record alternate-copy issue for ${altPath}: ${issueErr.message}`);
+    const { error: rmErr } = await supabase.storage.from(params.bucket).remove([params.fullPath]);
+    if (rmErr) log(`WARNING: could not remove original duplicate object ${params.fullPath}`);
+    return altPath;
+  } catch (err) {
+    log(`WARNING: alternate copy failed for ${params.fullPath}: ${safeText((err as Error).message, 200)}`);
+    return null;
+  }
+}
+
 async function processPaperUpload(supabase: any, body: any, asyncParseFlag = false): Promise<Response> {
   const { fullPath, bucket, declaredSize } = validateStorageObject(body);
   if (declaredSize != null && (typeof declaredSize !== "number" || !Number.isSafeInteger(declaredSize) ||
@@ -2385,7 +2445,7 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
       // subject_alias (scheme-resolution bug) — see buildDuplicatePaperIssue.
       const { data: existingPaper } = await supabase
         .from("question_paper")
-        .select("printed_subject_code, subject_alias:subject_alias_id ( scheme:scheme_id ( name ) )")
+        .select("id, printed_subject_code, subject_alias:subject_alias_id ( scheme:scheme_id ( name ) )")
         .eq("subject_alias_id", activeAlias.id)
         .eq("year", year)
         .eq("session", session)
@@ -2406,6 +2466,23 @@ async function processPaperUpload(supabase: any, body: any, asyncParseFlag = fal
         existingPrintedSubjectCode: existingPaper?.printed_subject_code ?? null,
         existingSchemeName: (existingPaper as any)?.subject_alias?.scheme?.name ?? null,
       });
+      // Same exam, different file: keep it as an alternate copy (no webhook on
+      // paper-inbox) instead of discarding it, and point the issue at it.
+      const alternatePath = await saveDuplicateAlternateCopy(supabase, {
+        fullPath,
+        bucket,
+        bytes: pdfBytes,
+        hash: pdfHash,
+        existingPaperId: (existingPaper as any)?.id ?? null,
+        existingName: fileName,
+        folderSubjectCode: subject_code,
+        year,
+        session,
+      });
+      if (alternatePath) {
+        duplicateIssue.message += " This different file was kept as an alternate copy for review.";
+        duplicateIssue.technicalDetail = `${duplicateIssue.technicalDetail ?? ""} Alternate copy: ${alternatePath}.`.trim();
+      }
       await recordPaperIssue(supabase, duplicateIssue);
       return finishUpload({
         skipped: true,

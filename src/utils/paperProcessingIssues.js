@@ -18,6 +18,7 @@ export const PAPER_ISSUE_CODE_LABELS = {
   header_unreadable: "Header not readable",
   invalid_storage_path: "Invalid folder path",
   duplicate_paper: "Duplicate paper",
+  duplicate_alternate_saved: "Alternate copy saved (possible duplicate)",
   subject_not_configured: "Subject not set up",
   upload_failed: "Upload failed",
   parse_trigger_failed: "Processing did not start",

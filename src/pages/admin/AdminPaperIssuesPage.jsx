@@ -187,6 +187,7 @@ const RETRYABLE_FLAGGED_ISSUE_CODES = new Set([
 // Retrying won't help — wrong folder, duplicate, or path structure issue.
 const NON_RETRYABLE_ISSUE_CODES = new Set([
   "duplicate_paper",
+  "duplicate_alternate_saved",
   "duplicate_pdf",
   "invalid_storage_path",
   "subject_mismatch",

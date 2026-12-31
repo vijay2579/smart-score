@@ -241,6 +241,78 @@ function finalPath(p: {
   return `VTU/BE/${p.schemeYear} Scheme/${p.branch}/${sem}/${p.code}/scheme-${p.schemeYear}-${p.year}-${p.session}${suffix}.pdf`;
 }
 
+// ------------------------------------------------------------
+// Alternate copies of an exam that is already on file.
+// The same VTU exam often appears as several different PDFs
+// (different scans from different colleges). Different bytes
+// slip past the file-hash check and are caught only by
+// subject+year+session+variant. Instead of throwing them away,
+// keep them in paper-inbox/alternates/<subject folder>/ so an
+// admin can review them later (OCR comparison, or replacing a
+// poor scan). paper-inbox has no webhook, so nothing is parsed.
+// The path is derived from the file hash, so repeated previews
+// of the same file reuse the same object.
+// ------------------------------------------------------------
+const ALTERNATE_FOLDER = "alternates";
+
+function alternateCopyPath(dest: string | null, code: string | null, hash: string): string {
+  const folder = dest ? dest.split("/").slice(0, -1).join("/") : `VTU/BE/${code ?? "UNKNOWN"}`;
+  const base = dest ? (dest.split("/").pop() ?? "paper.pdf").replace(/\.pdf$/i, "") : `paper-${code ?? "unknown"}`;
+  const safeFolder = folder.replace(/[^A-Za-z0-9 .&()_\-/]/g, "_").replace(/^\/+|\/+$/g, "").slice(0, 300);
+  return `${ALTERNATE_FOLDER}/${safeFolder}/${base}-alt-${hash.slice(0, 8)}.pdf`;
+}
+
+async function saveAlternateCopy(
+  service: any,
+  params: {
+    dest: string | null;
+    code: string | null;
+    semester?: number | null;
+    bytes: Uint8Array;
+    hash: string;
+    existingPaperId: string | null;
+    existingName: string | null;
+    year?: number | null;
+    session?: string | null;
+  },
+): Promise<string | null> {
+  const altPath = alternateCopyPath(params.dest, params.code, params.hash);
+  try {
+    const { error: upErr } = await service.storage
+      .from(INBOX_BUCKET)
+      .upload(altPath, params.bytes, { contentType: "application/pdf", upsert: true });
+    if (upErr) {
+      log(`WARNING: could not save alternate copy ${altPath}: ${upErr.message}`);
+      return null;
+    }
+    const existingId = params.existingPaperId && UUID_RE.test(params.existingPaperId) ? params.existingPaperId : null;
+    const { error: issueErr } = await service.from("paper_processing_issue").insert({
+      question_paper_id: existingId,
+      storage_path: altPath,
+      file_name: altPath.split("/").pop() ?? null,
+      stage: "upload",
+      outcome: "skipped",
+      issue_code: "duplicate_alternate_saved",
+      title: "Possible duplicate saved for review",
+      message:
+        `This PDF is for an exam that is already on file (${params.existingName ?? "an existing paper"}), ` +
+        "but the file itself is different. It was kept as an alternate copy instead of being discarded. " +
+        "No new paper was created.",
+      technical_detail:
+        `Existing paper: ${existingId ?? "unknown"}${params.dest ? ` (${params.dest})` : ""}. ` +
+        `Alternate copy: ${altPath}. File hash: ${params.hash}.`,
+      folder_subject_code: params.code ?? null,
+      year: Number.isInteger(params.year) ? params.year : null,
+      session: params.session ?? null,
+    });
+    if (issueErr) log(`WARNING: could not record alternate-copy issue for ${altPath}: ${issueErr.message}`);
+    return altPath;
+  } catch (err) {
+    log(`WARNING: alternate copy failed for ${altPath}: ${safeMessage((err as Error).message)}`);
+    return null;
+  }
+}
+
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T, index: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -332,6 +404,7 @@ interface PreviewRow {
   subject_name?: string | null;
   printed_subject_code?: string | null;
   existing_paper?: string | null;
+  alternate_path?: string | null;
 }
 
 async function previewOne(service: any, path: string, defaults: any): Promise<PreviewRow> {
@@ -405,9 +478,25 @@ async function previewOne(service: any, path: string, defaults: any): Promise<Pr
         if (duplicateError) throw httpError(500, "Could not check existing papers");
         const dup = duplicateRows?.[0];
         if (dup) {
+          const dest = finalPath({ schemeYear, branch: "COMMON", semester, code, year, session, variant });
+          const altPath = await saveAlternateCopy(service, {
+            dest,
+            code,
+            semester,
+            bytes,
+            hash,
+            existingPaperId: dup.id,
+            existingName: dup.file_name,
+            year,
+            session,
+          });
           row.status = "DUPLICATE";
-          row.reason = safeMessage(`Already have this paper (${dup.file_name})`);
+          row.reason = safeMessage(
+            `Already have this exam (${dup.file_name})` +
+            (altPath ? " — this different file was kept as an alternate copy for review" : ""),
+          );
           row.existing_paper = dup.id;
+          row.alternate_path = altPath;
           return row;
         }
       }
@@ -527,8 +616,21 @@ async function handleImport(service: any, supabaseUrl: string, serviceKey: strin
             .from("question_paper").select("id").eq("storage_path", dest).limit(1);
           if (destErr) throw httpError(500, "Could not check the destination file");
           if (destPaper?.length) {
+            const altPath = await saveAlternateCopy(service, {
+              dest,
+              code: it.code,
+              semester: it.semester,
+              bytes,
+              hash,
+              existingPaperId: destPaper[0].id,
+              existingName: dest.split("/").pop() ?? null,
+              year: it.year,
+              session: it.session,
+            });
             await service.storage.from(INBOX_BUCKET).remove([path]);
-            return { path, dest, ok: false, status: "DUPLICATE", paper_id: destPaper[0].id, reason: "A file already exists at the destination path" };
+            return { path, dest, ok: false, status: "DUPLICATE", paper_id: destPaper[0].id,
+              reason: altPath ? "Already have this exam — this different file was kept as an alternate copy for review"
+                : "A file already exists at the destination path" };
           }
           const { error: replaceErr } = await service.storage
             .from(PAPERS_BUCKET)
