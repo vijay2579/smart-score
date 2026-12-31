@@ -144,6 +144,8 @@ export const {
   useGetAdminInsightsOverviewQuery,
   useGetAdminUserActivityQuery,
   useGetAdminUserActivityTimelineQuery,
+  useGetAdminTrafficQuery,
+  useGetAdsenseReadinessQuery,
   useGetMyResultUsnQuery,
   useLookupStudentResultQuery,
   useLazyLookupStudentResultQuery,

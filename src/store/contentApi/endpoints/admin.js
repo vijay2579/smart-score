@@ -1260,5 +1260,49 @@ export function buildAdminEndpoints(builder) {
       },
       providesTags: (result, error, arg) => [{ type: "UserActivity", id: `TL-${arg?.userId}` }],
     }),
+
+    // Admin → Traffic & visitors: every page view (anonymous or signed in)
+    // recorded by the track-visit function, aggregated per preset window.
+    getAdminTraffic: builder.query({
+      async queryFn({ preset = "today", start = null, end = null, device = null, includeAdmin = false } = {}) {
+        const { data, error } = await supabase.rpc("admin_get_traffic", {
+          p_preset: preset,
+          p_start: start,
+          p_end: end,
+          p_device: device || null,
+          p_include_admin: Boolean(includeAdmin),
+        });
+        if (error) return { error };
+        return {
+          data: {
+            range: data?.range ?? null,
+            previous: data?.previous ?? null,
+            overview: data?.overview ?? {},
+            previousOverview: data?.previousOverview ?? {},
+            botsFiltered: Number(data?.botsFiltered) || 0,
+            daily: Array.isArray(data?.daily) ? data.daily : [],
+            hourly: Array.isArray(data?.hourly) ? data.hourly : [],
+            pages: Array.isArray(data?.pages) ? data.pages : [],
+            devices: Array.isArray(data?.devices) ? data.devices : [],
+            os: Array.isArray(data?.os) ? data.os : [],
+            browsers: Array.isArray(data?.browsers) ? data.browsers : [],
+            countries: Array.isArray(data?.countries) ? data.countries : [],
+            sources: Array.isArray(data?.sources) ? data.sources : [],
+            referrers: Array.isArray(data?.referrers) ? data.referrers : [],
+          },
+        };
+      },
+      providesTags: [{ type: "UserActivity", id: "TRAFFIC" }],
+    }),
+
+    // Traffic snapshot behind the "AdSense readiness" checklist.
+    getAdsenseReadiness: builder.query({
+      async queryFn() {
+        const { data, error } = await supabase.rpc("admin_get_adsense_readiness", {});
+        if (error) return { error };
+        return { data: data ?? {} };
+      },
+      providesTags: [{ type: "UserActivity", id: "TRAFFIC" }],
+    }),
   };
 }

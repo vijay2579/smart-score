@@ -36,6 +36,7 @@ export const ROUTES = {
   adminSecurityEvents: "/admin/security-events",
   adminShareLinks: "/admin/share-links",
   adminUserActivity: "/admin/user-activity",
+  adminTraffic: "/admin/traffic",
   adminCommonSubjects: "/admin/common-subjects",
   privacyPolicy: "/privacy-policy",
   terms: "/terms",

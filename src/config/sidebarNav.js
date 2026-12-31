@@ -32,6 +32,7 @@ import {
   TopicIcon,
   UsersIcon,
   ActivityIcon,
+  TrafficIcon,
 } from "../components/icons/sidebar";
 
 export const OVERVIEW_NAV_ITEM = { to: ROUTES.dashboard, label: "Overview", icon: DashboardIcon };
@@ -86,6 +87,7 @@ export const ADMIN_CONTENT_NAV_ITEMS = [
 
 export const ADMIN_PEOPLE_NAV_ITEMS = [
   { to: ROUTES.adminUsers, label: "Users", icon: UsersIcon },
+  { to: ROUTES.adminTraffic, label: "Traffic & visitors", icon: TrafficIcon },
   { to: ROUTES.adminUserActivity, label: "User activity", icon: ActivityIcon },
   { to: ROUTES.adminSecurityEvents, label: "Security activity", icon: ShieldIcon },
 ];

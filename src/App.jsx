@@ -14,6 +14,7 @@ import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContex
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import ConnectivityListener from "./components/core/ConnectivityListener";
 import GuestAccountState from "./components/core/GuestAccountState";
+import TrafficTracker from "./components/core/TrafficTracker";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import LegalLayout from "./layouts/LegalLayout";
@@ -60,6 +61,7 @@ const AdminPaperContributionsPage = lazy(() => import("./pages/admin/AdminPaperC
 const AdminImportPapersPage = lazy(() => import("./pages/admin/AdminImportPapersPage"));
 const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
 const AdminShareLinksPage = lazy(() => import("./pages/admin/AdminShareLinksPage"));
+const AdminTrafficPage = lazy(() => import("./pages/admin/AdminTrafficPage"));
 const AdminCommonSubjectsPage = lazy(() => import("./pages/admin/AdminCommonSubjectsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -91,6 +93,9 @@ function AdminLazyPage({ component: Page }) {
 
 function AppRoutes() {
   return (
+    <>
+      {/* Counts every page view (anonymous or signed in) for Admin → Traffic. */}
+      <TrafficTracker />
     <Routes>
       <Route path={ROUTES.home} element={<HomeRedirect />} />
 
@@ -154,6 +159,7 @@ function AppRoutes() {
             <Route path={ROUTES.adminSecurityEvents} element={<AdminLazyPage component={AdminSecurityEventsPage} />} />
             <Route path={ROUTES.adminUserActivity} element={<AdminLazyPage component={AdminUserActivityPage} />} />
             <Route path={ROUTES.adminCommonSubjects} element={<AdminLazyPage component={AdminCommonSubjectsPage} />} />
+            <Route path={ROUTES.adminTraffic} element={<AdminLazyPage component={AdminTrafficPage} />} />
           </Route>
         </Route>
       </Route>
@@ -161,6 +167,7 @@ function AppRoutes() {
       <Route path={ROUTES.legacySignIn} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </>
   );
 }
 
