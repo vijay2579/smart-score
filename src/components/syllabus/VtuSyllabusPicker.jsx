@@ -8,6 +8,7 @@ import {
 import {
   copyText,
   getSubjectCourseCode,
+  guessSchemeFromCourseCode,
   matchVtuSyllabusCourse,
   parseSyllabusModules,
   syllabusRowMatchesSelection,
@@ -121,8 +122,9 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const subjectCode = getSubjectCourseCode(subject);
   const subjectSemester = selectedSemester(subject);
   const subjectScheme = Number(subject?.scheme);
-  const [scheme, setScheme] = useState(
-    Number.isInteger(subjectScheme) && SCHEMES.includes(subjectScheme) ? subjectScheme : null,
+  const guessedScheme = guessSchemeFromCourseCode(subjectCode);
+  const [manualScheme, setManualScheme] = useState(() =>
+    (Number.isInteger(subjectScheme) && SCHEMES.includes(subjectScheme) ? subjectScheme : null),
   );
   const [pickedId, setPickedId] = useState(null);
   const [browseOpen, setBrowseOpen] = useState(false);
@@ -130,13 +132,32 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const [semester, setSemester] = useState(subjectSemester);
   const [search, setSearch] = useState("");
 
-  const {
-    currentData: rows = [],
-    isLoading: listLoading,
-    isFetching: listFetching,
-    isError: listError,
-    refetch: refetchList,
-  } = useGetVtuSyllabusListQuery(scheme, { skip: !scheme });
+  // Both scheme lists are small and cached; loading both lets the scheme be
+  // derived from the course code without a follow-up render cycle.
+  const list2022 = useGetVtuSyllabusListQuery(2022);
+  const list2025 = useGetVtuSyllabusListQuery(2025);
+  const lists = { 2022: list2022, 2025: list2025 };
+
+  const scheme = useMemo(() => {
+    if (manualScheme) return manualScheme;
+    if (!subjectCode) return null;
+    if (!guessedScheme) return null;
+    const loaded = (value) => !lists[value].isLoading && !lists[value].isFetching;
+    if (loaded(guessedScheme) && matchVtuSyllabusCourse(lists[guessedScheme].data ?? [], subject, guessedScheme)) {
+      return guessedScheme;
+    }
+    const other = SCHEMES.find((value) => value !== guessedScheme);
+    if (other && loaded(other) && matchVtuSyllabusCourse(lists[other].data ?? [], subject, other)) return other;
+    return guessedScheme;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- lists entries change identity only when a query updates
+  }, [manualScheme, subjectCode, guessedScheme, subject, list2022.data, list2022.isLoading, list2022.isFetching, list2025.data, list2025.isLoading, list2025.isFetching]);
+
+  const activeList = scheme ? lists[scheme] : null;
+  const rows = useMemo(() => activeList?.currentData ?? activeList?.data ?? [], [activeList?.currentData, activeList?.data]);
+  const listLoading = Boolean(activeList?.isLoading);
+  const listFetching = Boolean(activeList?.isFetching);
+  const listError = Boolean(activeList?.isError);
+  const refetchList = activeList?.refetch;
 
   const exactCourse = useMemo(
     () => matchVtuSyllabusCourse(rows, subject, scheme),
@@ -243,9 +264,10 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
     }
   }
 
+
   function handleSchemeChange(event) {
     const next = event.target.value ? Number(event.target.value) : null;
-      setScheme(next);
+      setManualScheme(next);
     setPickedId(null);
     setBrowseOpen(false);
   }

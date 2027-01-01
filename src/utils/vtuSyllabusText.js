@@ -152,3 +152,21 @@ export function syllabusRowMatchesSelection(row, selected) {
   const selectedCode = normalizeVtuCourseCode(selected.code);
   return Boolean(selectedCode && selectedCode === normalizeVtuCourseCode(row.code));
 }
+
+/**
+ * Best-guess VTU scheme (2022 or 2025) from a course code. Mirrors the
+ * edge function rule: 1B…/2B… and 24xx–26xx codes are 2025 scheme,
+ * B…/21xx–23xx codes are 2022 scheme. Returns null when unsure.
+ */
+export function guessSchemeFromCourseCode(value) {
+  const code = normalizeVtuCourseCode(value);
+  if (!code) return null;
+  if (/^[12]B/.test(code)) return 2025;
+  if (code.startsWith("B")) return 2022;
+  const match = code.match(/^(\d{2})/);
+  if (!match) return null;
+  const year = parseInt(match[1], 10);
+  if (year >= 24 && year <= 26) return 2025;
+  if (year >= 21 && year <= 23) return 2022;
+  return null;
+}
