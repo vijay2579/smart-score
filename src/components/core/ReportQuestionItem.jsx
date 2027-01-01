@@ -17,6 +17,7 @@ export default function ReportQuestionItem({
   schemeIds,
   hideAppearances = false,
   omitListWrapper = false,
+  pdfUrl = null,
 }) {
   const marks = Number(question.marks) || 0;
   const typeLabel = formatQuestionType(question.question_type);
@@ -73,6 +74,7 @@ export default function ReportQuestionItem({
           text={question.question_text}
           content={question.content}
           marks={question.marks}
+          pdfUrl={pdfUrl}
           questionId={question.id}
           subjectId={question.subject_id}
           size="sm"

@@ -66,7 +66,7 @@
     box-shadow: none !important;
     padding: 0 !important;
     color: #17233d;
-    font-size: 0.85rem;
+    font-size: 0.75rem;
     font-weight: 500;
     outline: none !important;
 
@@ -155,7 +155,7 @@
     margin: 0;
     padding: 0.85rem 0.75rem;
     color: #64748b;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.45;
   }
 
@@ -223,7 +223,7 @@
     display: -webkit-box;
     overflow: hidden;
     color: #17233d;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 650;
     line-height: 1.35;
     -webkit-line-clamp: 2;
@@ -363,7 +363,7 @@
     }
 
     &--mobile-open input {
-      font-size: 16px;
+      font-size: 0.75rem;
     }
 
     &--mobile-open &__mobile-cancel {
@@ -377,7 +377,7 @@
       border-radius: 0.5rem;
       background: transparent;
       color: #2858c8;
-      font-size: 0.8125rem;
+      font-size: 0.75rem;
       font-weight: 700;
       cursor: pointer;
     }

@@ -2,28 +2,33 @@ import { useAuth } from "../../context/AuthContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
-import { groupPaperQuestions } from "../../utils/paperQuestions";
+import { formatQuestionNumberLabel, groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
-import QuestionCard from "./QuestionCard";
+import ReportQuestionItem from "./ReportQuestionItem";
 import SubjectPaywall from "./SubjectPaywall";
 import AdSenseSlot from "./AdSenseSlot";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { formatPaperLabel } from "../../utils/examVariant";
 import { EMPTY_STATE } from "../../styles/ui";
+import "../../styles/component/QuestionSetAnalyticsReport.scss";
+import "../../styles/component/ReportQuestionList.scss";
 
 const paperLabel = formatPaperLabel;
 
-// Renders every question extracted from a specific paper, laid out to
-// read like the real thing it was pulled from: a centered header
-// (university/program/branch, subject, the session it's from) above
-// each full question under its real, as-extracted number — lettered
-// sub-parts (1a, 1b, ...) collapsed back under one heading — rather
-// than a plain dashboard-style list.
+// Renders every question extracted from a specific past paper using the
+// exact same clean card layout as Top Questions (ReportQuestionItem) so
+// students get consistent scannability, marks pills, topic chips, and
+// bookmarking across both pages.
 export default function PaperViewer({ paperId, paper, subject }) {
   const { profile } = useAuth();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { freeQuestionsPerSection } = usePaywallSettings();
-  const { data: appearances = [], isFetching: loadingQuestions, isError: questionsError, refetch: refetchQuestions } = useGetPaperQuestionsQuery(paperId, {
+  const {
+    data: appearances = [],
+    isFetching: loadingQuestions,
+    isError: questionsError,
+    refetch: refetchQuestions,
+  } = useGetPaperQuestionsQuery(paperId, {
     skip: !paperId,
   });
 
@@ -38,15 +43,22 @@ export default function PaperViewer({ paperId, paper, subject }) {
     return (
       <div className={EMPTY_STATE} role="alert">
         Couldn't load this paper's questions.
-        <button type="button" onClick={() => refetchQuestions()} className="mt-3 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        <button
+          type="button"
+          onClick={() => refetchQuestions()}
+          className="mt-3 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
           Try again
         </button>
       </div>
     );
   }
-  if (appearances.length === 0) return <div className={EMPTY_STATE}>No questions recorded for this paper yet.</div>;
+  if (appearances.length === 0) {
+    return <div className={EMPTY_STATE}>No questions recorded for this paper yet.</div>;
+  }
 
   const programLine = [profile?.program?.name, profile?.branch?.name].filter(Boolean).join(" — ");
+  const sessionTitle = paperLabel(paper);
   const groups = groupPaperQuestions(appearances);
   const allItems = groups.flatMap((group) => group.items);
   const visibleItems = hasAccess ? allItems : allItems.slice(0, freeQuestionsPerSection);
@@ -55,56 +67,83 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const paperPdfUrl = hasAccess ? resolveQuestionPaperPdfUrl(paper) : null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-5 font-serif">
-        <div className="text-center">
-          <h2 className="mt-1 text-lg font-bold text-slate-900">
+    <div className="student-paper-view">
+      <header className="student-paper-header">
+        <div className="student-paper-header__main">
+          <div className="student-paper-header__badges">
+            {sessionTitle ? <span className="student-paper-header__session">{sessionTitle}</span> : null}
+            <span className="student-paper-header__pill">
+              {allItems.length} {allItems.length === 1 ? "Question" : "Questions"}
+            </span>
+            <span className="student-paper-header__pill">Time: 3 Hrs</span>
+            <span className="student-paper-header__pill">Max. Marks: 100</span>
+          </div>
+          <h2 className="student-paper-header__title">
             {subject?.full_name || subject?.canonical_name}
           </h2>
-          {programLine && <p className="mt-0.5 text-xs text-slate-500">{programLine}</p>}
-          {paperLabel(paper) && <p className="mt-0.5 text-xs text-slate-500">{paperLabel(paper)}</p>}
+          {programLine ? <p className="student-paper-header__sub">{programLine}</p> : null}
         </div>
+        {paperPdfUrl ? (
+          <a
+            href={paperPdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="student-paper-header__pdf"
+          >
+            Open PDF ↗
+          </a>
+        ) : null}
+      </header>
 
-        <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-600">
-          <span>Time: 3 Hrs</span>
-          <span>Max. Marks: 100</span>
-        </div>
-      </div>
+      <div className="report-question-list-page">
+        <div className="qs-report qs-report--question-list">
+          <div role="list" className="qs-report__matched-list report-question-list">
+            {visibleItems.map(({ appearance }, index) => {
+              const qNumber = formatQuestionNumberLabel(appearance.question_number, index);
+              const q = appearance.question || {};
+              const questionObj = {
+                id: q.id,
+                subject_id: q.subject_id || subject?.id,
+                question_text: appearance.question_text || q.question_text || "—",
+                content: appearance.content || q.content,
+                marks: q.marks ?? appearance.marks,
+                question_type: q.question_type,
+                difficulty: q.difficulty,
+                topic_name: q.topic?.name || q.topic_name,
+              };
 
-      <div className="px-6 pb-2">
-        {visibleItems.map(({ appearance, rank, groupLabel, subLabel, hideDivider }, index) => (
-          <div key={appearance.id}>
-            <QuestionCard
-              paperStyle
-              rank={rank}
-              groupLabel={groupLabel}
-              subLabel={subLabel}
-              hideDivider={hideDivider}
-              question={{
-                id: appearance.question?.id,
-                question_text: appearance.question_text || appearance.question?.question_text || "—",
-                content: appearance.content,
-                marks: appearance.question?.marks,
-                difficulty: appearance.question?.difficulty,
-                topic_name: appearance.question?.topic?.name,
-              }}
-              showBookmark={Boolean(appearance.question?.id)}
-              pdfUrl={paperPdfUrl}
-            />
-            {index === 4 && visibleItems.length >= 8 ? (
-              <AdSenseSlot
-                placement="infeed"
-                slotOrder={2}
-                contextKey={`paper-mid:${paperId}`}
-              />
-            ) : null}
+              return (
+                <div key={appearance.id} className="qs-report__matched-item-wrap">
+                  <div
+                    role="listitem"
+                    id={q.id ? `question-${q.id}` : undefined}
+                    className="qs-report__matched-item"
+                  >
+                    <ReportQuestionItem
+                      omitListWrapper
+                      question={questionObj}
+                      rank={qNumber ? `Q${qNumber}` : index + 1}
+                      hideAppearances
+                      pdfUrl={paperPdfUrl}
+                    />
+                  </div>
+                  {index === 4 && visibleItems.length >= 8 ? (
+                    <AdSenseSlot
+                      placement="infeed"
+                      slotOrder={2}
+                      contextKey={`paper-mid:${paperId}`}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
-        ))}
-
-        {showPaywall && (
-          <SubjectPaywall subject={subject} pricing={pricing} variant="preview" className="my-4" />
-        )}
+        </div>
       </div>
+
+      {showPaywall ? (
+        <SubjectPaywall subject={subject} pricing={pricing} variant="preview" className="my-4" />
+      ) : null}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 // Reusable Tailwind utility strings shared across form components.
-export const FORM_LABEL = "block text-sm font-semibold text-slate-700 mb-1";
+export const FORM_LABEL = "block text-xs font-semibold text-slate-700 mb-1";
 
 export const FORM_INPUT =
-  "block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 " +
+  "block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 " +
   "transition focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 " +
   "disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
