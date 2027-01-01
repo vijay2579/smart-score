@@ -1,15 +1,9 @@
 import { parseQuestionContent } from "../../utils/questionContent";
-import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
-import { questionNeedsPdfUrl } from "../../utils/questionFigures";
 import {
   collectQuestionTables,
   proseWithoutTables,
   splitTextAndTables,
 } from "../../utils/questionTables";
-import { useGetQuestionAppearancesQuery } from "../../store/contentApi";
-import { useSelectedSubject } from "../../context/SelectedSubjectContext";
-import { useSubjectAccess } from "../../hooks/useSubjectAccess";
-import { isSubjectPreviewLocked } from "../../utils/subjectAccessDisplay";
 import QuestionMediaRow from "./QuestionMediaRow";
 import QuestionMathText from "./QuestionMathText";
 
@@ -38,17 +32,6 @@ const MARKS_SIZE = {
   xs: "text-[11px] font-semibold text-slate-400",
 };
 
-function resolveReferencePdfUrl(pdfUrl, appearances) {
-  if (pdfUrl) return pdfUrl;
-
-  for (const appearance of appearances) {
-    const resolved = resolveQuestionPaperPdfUrl(appearance.question_paper);
-    if (resolved) return resolved;
-  }
-
-  return null;
-}
-
 function QuestionProse({ text, size, className = "", textClassName }) {
   const prose = proseWithoutTables(text);
   if (!prose) return null;
@@ -69,26 +52,10 @@ export default function QuestionText({
   content,
   size = "sm",
   marks,
-  pdfUrl,
-  questionId,
-  subjectId,
   showFigures = true,
   className = "",
 }) {
-  const { subject } = useSelectedSubject();
-  const resolvedSubjectId = subjectId ?? subject?.id;
-  const { hasAccess, isPaidSubject } = useSubjectAccess(resolvedSubjectId);
-  const allowPdfAccess = !isSubjectPreviewLocked({ isPaidSubject, hasAccess });
   const figureContent = content ?? text;
-  const needsPdfLookup =
-    allowPdfAccess && showFigures && !pdfUrl && questionId && questionNeedsPdfUrl(figureContent);
-
-  const { data: appearances = [] } = useGetQuestionAppearancesQuery(
-    { questionId },
-    { skip: !needsPdfLookup },
-  );
-
-  const resolvedPdfUrl = allowPdfAccess ? resolveReferencePdfUrl(pdfUrl, appearances) : null;
   const structured = parseQuestionContent(content) ?? parseQuestionContent(text);
 
   if (!structured) {
@@ -102,7 +69,6 @@ export default function QuestionText({
         <QuestionMediaRow
           tables={tables}
           content={figureContent}
-          pdfUrl={resolvedPdfUrl}
           size={size}
           showFigures={showFigures}
         />
@@ -160,7 +126,6 @@ export default function QuestionText({
       <QuestionMediaRow
         tables={tables}
         content={figureContent}
-        pdfUrl={resolvedPdfUrl}
         size={size}
         showFigures={showFigures}
       />

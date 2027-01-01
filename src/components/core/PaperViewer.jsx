@@ -8,7 +8,6 @@ import Loader from "./Loader";
 import ReportQuestionItem from "./ReportQuestionItem";
 import SubjectPaywall from "./SubjectPaywall";
 import AdSenseSlot from "./AdSenseSlot";
-import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { formatPaperLabel } from "../../utils/examVariant";
 import { EMPTY_STATE } from "../../styles/ui";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
@@ -66,7 +65,6 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const visibleItems = hasAccess ? allItems : allItems.slice(0, freeQuestionsPerSection);
   const isLocked = isPaidSubject && !hasAccess;
   const showPaywall = isLocked && allItems.length > 0;
-  const paperPdfUrl = hasAccess ? resolveQuestionPaperPdfUrl(paper) : null;
 
   async function handleSharePaper() {
     const shareUrl = `${window.location.origin}/questions/browse-paper/${paperId}`;
@@ -159,7 +157,6 @@ export default function PaperViewer({ paperId, paper, subject }) {
                       question={questionObj}
                       rank={qNumber ? `Q${qNumber}` : index + 1}
                       hideAppearances
-                      pdfUrl={paperPdfUrl}
                     />
                   </div>
                   {index === 4 && visibleItems.length >= 8 ? (

@@ -7,7 +7,6 @@ import {
   formatQuestionNumberLabel,
 } from "../../utils/paperQuestions";
 import { formatPaperLabel } from "../../utils/examVariant";
-import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import {
   buildModalItemFromLatestExamQuestion,
   computeLatestPaperQuestionPartition,
@@ -122,7 +121,7 @@ function PaperAnalyticsToolbar({
   );
 }
 
-function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
+function PaperAnalyticsQuestionRow({ item, itemIndex = 0 }) {
   const { appearance, band, hit } = item;
   const toneClass = getBandToneClass(band);
   const bandLabel = getPaperStudyBandLabel(band) || "Unclassified";
@@ -158,7 +157,6 @@ function PaperAnalyticsQuestionRow({ item, pdfUrl, itemIndex = 0 }) {
           text={questionText}
           content={appearance.content}
           marks={marks}
-          pdfUrl={pdfUrl}
           questionId={appearance.question?.id}
           showFigures
         />
@@ -290,8 +288,6 @@ export default function PredictionPaperModal({
     [filterCounts],
   );
 
-  const pdfUrl = resolveQuestionPaperPdfUrl(resolvedLatestPaper);
-
   const paperTitle = examLabel || formatPaperLabel(resolvedLatestPaper);
   const subjectName = subject?.full_name || subject?.canonical_name || "Subject";
   const totalMarks =
@@ -409,7 +405,6 @@ export default function PredictionPaperModal({
                 <PaperAnalyticsQuestionRow
                   key={item.appearance.id}
                   item={item}
-                  pdfUrl={pdfUrl}
                   itemIndex={itemIndex}
                 />
               ))}
