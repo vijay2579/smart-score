@@ -1,4 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useAuth } from "./AuthContext";
+import { useCookieConsent } from "./CookieConsentContext";
 import { supabase } from "../utils/supabase";
 
 const DEFAULT_PUBLISHER_ID =
@@ -15,14 +18,15 @@ const DEFAULT_SETTINGS = {
 };
 
 const PREVIEW_STORAGE_KEY = "smartscore_adsense_preview";
+const ADSENSE_SCRIPT_ATTR = "data-smartscore-adsense";
 
 /**
  * AdSense is strictly restricted to student-facing content pages.
  * Never allow ads on admin pages, sign-in/auth screens, account profile/billing,
- * legal pages, or error pages (Google AdSense policy compliance).
+ * legal/trust pages, login-walled guest screens, or error pages.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- Route guard is shared with AdSenseSlot.
-export function isStudentAdRoute(pathname = "") {
+export function isStudentAdRoute(pathname = "", { isAuthenticated = false } = {}) {
   const path = String(pathname || "").replace(/\/+$/, "") || "/";
   if (
     path.startsWith("/admin") ||
@@ -31,10 +35,18 @@ export function isStudentAdRoute(pathname = "") {
     path === "/privacy-policy" ||
     path === "/terms" ||
     path === "/refund-policy" ||
+    path === "/about" ||
+    path === "/contact" ||
     path === "/subscriptions" ||
-    path === "/details"
+    path === "/details" ||
+    path === "/bookmarks" ||
+    path === "/results"
   ) {
     return false;
+  }
+
+  if (path === "/insights" || path.startsWith("/insights/") || path === "/compare-question-paper") {
+    return Boolean(isAuthenticated);
   }
 
   return (
@@ -43,12 +55,31 @@ export function isStudentAdRoute(pathname = "") {
     path.startsWith("/questions") ||
     path.startsWith("/search/syllabus") ||
     path === "/cgpa-calculator" ||
-    path === "/results" ||
-    path.startsWith("/insights") ||
-    path.startsWith("/share/report") ||
-    path === "/compare-question-paper" ||
-    path === "/bookmarks"
+    path.startsWith("/share/report")
   );
+}
+
+function cleanupAdSenseDom() {
+  if (typeof document === "undefined") return;
+  document
+    .querySelectorAll(".google-auto-placed, ins.adsbygoogle, iframe[id^='aswift_'], iframe[id^='google_ads_iframe']")
+    .forEach((node) => node.remove());
+}
+
+function ensureAdSenseScript(publisherId) {
+  if (typeof document === "undefined" || !publisherId) return;
+  const src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(publisherId)}`;
+  const existing = document.head.querySelector(`script[${ADSENSE_SCRIPT_ATTR}="true"]`);
+  if (existing) {
+    if (existing.getAttribute("src") === src) return;
+    existing.remove();
+  }
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = src;
+  script.crossOrigin = "anonymous";
+  script.setAttribute(ADSENSE_SCRIPT_ATTR, "true");
+  document.head.appendChild(script);
 }
 
 function readPreviewMode() {
@@ -74,15 +105,39 @@ const AdSenseContext = createContext({
   settings: DEFAULT_SETTINGS,
   loaded: false,
   previewMode: false,
+  canServeAds: false,
   setPreviewMode: () => {},
   refreshSettings: () => {},
   getSlotId: () => "",
 });
 
 export function AdSenseProvider({ children }) {
+  const { pathname } = useLocation();
+  const { user, profile } = useAuth();
+  const { advertisingAllowed } = useCookieConsent();
+  const isAdmin = Boolean(profile?.is_admin);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
-  const [previewMode, setPreviewModeState] = useState(readPreviewMode);
+  const [rawPreviewMode, setPreviewModeState] = useState(readPreviewMode);
+  const previewMode = isAdmin && rawPreviewMode;
+  const isEligibleRoute = isStudentAdRoute(pathname, { isAuthenticated: Boolean(user) });
+  const canServeAds = Boolean(
+    settings.enabled &&
+      settings.publisherId &&
+      isEligibleRoute &&
+      advertisingAllowed,
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (canServeAds) {
+      document.body.dataset.adsenseDisabled = "false";
+      ensureAdSenseScript(settings.publisherId);
+      return;
+    }
+    document.body.dataset.adsenseDisabled = "true";
+    cleanupAdSenseDom();
+  }, [canServeAds, pathname, settings.publisherId]);
 
   const setPreviewMode = useCallback((next) => {
     const value = Boolean(next);
@@ -162,11 +217,12 @@ export function AdSenseProvider({ children }) {
       settings,
       loaded,
       previewMode,
+      canServeAds,
       setPreviewMode,
       refreshSettings,
       getSlotId,
     }),
-    [settings, loaded, previewMode, setPreviewMode, refreshSettings, getSlotId],
+    [settings, loaded, previewMode, canServeAds, setPreviewMode, refreshSettings, getSlotId],
   );
 
   return <AdSenseContext.Provider value={value}>{children}</AdSenseContext.Provider>;

@@ -341,7 +341,7 @@ function SignedInInsightsPage() {
       <div className="insights-page">
         {!isLoading && <InsightsHero overview={overview} paymentsEnabled={paymentsEnabled} />}
 
-        {!isLoading && !errorMessage ? (
+        {!isLoading && !errorMessage && reports.length > 0 ? (
           <AdSenseSlot placement="top" slotOrder={1} contextKey="insights-list-top" />
         ) : null}
 
@@ -387,7 +387,9 @@ function SignedInInsightsPage() {
         {!isLoading && !errorMessage ? (
           <>
             <StudentStudyNextBar mode="auto" />
-            <AdSenseSlot placement="bottom" slotOrder={2} contextKey="insights-list-bottom" />
+            {reports.length > 0 ? (
+              <AdSenseSlot placement="bottom" slotOrder={2} contextKey="insights-list-bottom" />
+            ) : null}
           </>
         ) : null}
         {reportToDelete && (

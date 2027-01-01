@@ -1,3 +1,14 @@
+body[data-adsense-disabled="true"] .google-auto-placed,
+body[data-adsense-disabled="true"] ins.adsbygoogle {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
 .adsense-slot {
   width: 100%;
   max-width: 100%;

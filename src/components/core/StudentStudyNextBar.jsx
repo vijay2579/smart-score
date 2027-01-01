@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { ROUTES } from "../../routes/paths";
+import { buildSubjectDeepLink } from "../../utils/publicVtuBrowse";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
 import "../../styles/core/StudentStudyNextBar.scss";
 
@@ -15,9 +16,9 @@ const SUBJECT_LINKS = [
 
 const GENERAL_LINKS = [
   { to: ROUTES.mostAppeared, title: "Top Questions", desc: "Most repeated VTU exam questions" },
+  { to: ROUTES.browsePaper, title: "Previous Papers", desc: "Browse past VTU exam sessions" },
   { to: ROUTES.syllabusSearch, title: "Predicted Questions", desc: "AI syllabus-to-paper prediction report" },
   { to: ROUTES.cgpaCalculator, title: "VTU CGPA Calculator", desc: "Calculate credit-weighted CGPA" },
-  { to: ROUTES.vtuResults, title: "VTU Results", desc: "Check VTU CBCS exam results & PDF" },
   { to: ROUTES.dashboard, title: "Browse All Subjects", desc: "Explore 2022 & 2025 VTU branches" },
 ];
 
@@ -28,7 +29,7 @@ const GENERAL_LINKS = [
  */
 export default function StudentStudyNextBar({ mode = "auto", className = "" }) {
   const { pathname } = useLocation();
-  const { subject } = useSelectedSubject();
+  const { branchId, semester, subject } = useSelectedSubject();
   const normalizedPath = pathname.replace(/\/+$/, "") || "/";
 
   const useSubjectMode = mode === "subject" || (mode === "auto" && Boolean(subject));
@@ -51,12 +52,17 @@ export default function StudentStudyNextBar({ mode = "auto", className = "" }) {
         <h2 className="student-study-next__title">{heading}</h2>
       </div>
       <div className="student-study-next__grid">
-        {links.map((item) => (
-          <Link key={item.to} to={item.to} className="student-study-next__card">
-            <span className="student-study-next__card-title">{item.title}</span>
-            <span className="student-study-next__card-desc">{item.desc}</span>
-          </Link>
-        ))}
+        {links.map((item) => {
+          const href = useSubjectMode && subject?.id
+            ? buildSubjectDeepLink(item.to, { branchId, semester, subjectId: subject.id })
+            : item.to;
+          return (
+            <Link key={item.to} to={href} className="student-study-next__card">
+              <span className="student-study-next__card-title">{item.title}</span>
+              <span className="student-study-next__card-desc">{item.desc}</span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

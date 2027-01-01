@@ -1,14 +1,12 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/NotFoundPage.scss";
 import "../styles/core/StudentMobileType.scss";
 
 export default function NotFoundPage() {
-  const { session } = useAuth();
-  const homeTo = session ? ROUTES.dashboard : ROUTES.signIn;
-  const homeLabel = session ? "Back to dashboard" : "Back to sign in";
+  const homeTo = ROUTES.dashboard;
+  const homeLabel = "Back to VTU subjects";
 
   return (
     <div className="not-found-page app-student-surface">

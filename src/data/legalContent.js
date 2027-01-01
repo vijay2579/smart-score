@@ -59,14 +59,14 @@ export const PRIVACY_POLICY = {
     {
       heading: "5. Google advertising and cookies",
       paragraphs: [
-        "Smart Score uses Google AdSense on selected public study pages. Google may use advertising cookies, local storage, and similar technologies to measure ad performance, limit repeated ads, and show personalised or non-personalised advertising. Personalised ads may be based on your activity on this site and, where permitted by your settings and applicable law, activity on other sites or apps.",
-        "When you first visit, Smart Score shows a privacy-choice notice. You can allow advertising cookies or choose necessary cookies only. Necessary storage supports core site functions; optional advertising storage is not required to browse public study content. Your choice is saved on this device and can be reopened using the Privacy choices control.",
+        "Smart Score uses Google AdSense on selected public student-facing study pages in India (never on sign-in, account, legal, error, or administrator pages). Google may use advertising cookies, local storage, and similar technologies to measure ad performance, limit repeated ads, and show personalised or non-personalised advertising.",
+        "When you visit, Smart Score displays a privacy-choice notice where you can allow advertising or switch to necessary cookies only. Choosing necessary cookies only disables Google AdSense scripts and ad units on this device while keeping all public study content available. Your choice is saved on this device and can be updated anytime using the Privacy choices link in the page footer.",
       ],
     },
     {
       heading: "6. Your advertising choices",
       paragraphs: [
-        "You can change your Smart Score preference at any time from the Privacy choices control. You can also manage Google personalised advertising at adssettings.google.com and learn more about third-party advertising choices at aboutads.info. If you block or delete cookies, some preference controls may need to be selected again.",
+        "You can change your Smart Score preference at any time using the Privacy choices link in the page footer. You can also manage Google personalised advertising at adssettings.google.com. If you clear browser storage or cookies, your preference may need to be selected again.",
       ],
     },
     {
@@ -161,7 +161,7 @@ export const TERMS_OF_SERVICE = {
     {
       heading: "7. Intellectual property",
       paragraphs: [
-        "Smart Score's ranking engine, AI-generated reports, model papers, and app design are owned by us. Original past-paper questions belong to their respective universities/institutions; we use and analyse them for educational, non-commercial-redistribution purposes within the app.",
+        "Smart Score's ranking engine, study analytics, AI-generated reports, model papers, and app design are owned by us. Original past-paper questions belong to their respective universities and institutions; Smart Score indexes and analyses them for educational exam preparation and study guidance, with free public access supported by advertising on student study pages and optional paid study tools.",
       ],
     },
     {

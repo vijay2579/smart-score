@@ -46,24 +46,44 @@
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://www.smart-score.in/results</loc>
+    <loc>https://www.smart-score.in/questions/most-appeared?branch=fe554afc-c6a7-45f1-9075-99cc2444fd7e&amp;sem=1&amp;subject=d8fc7f48-833d-4d40-a10a-f27937833bd1</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.smart-score.in/questions/browse-paper/9f0f6a73-b67e-49b9-9f5d-9c4757f8a1a8</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.smart-score.in/insights</loc>
+    <loc>https://www.smart-score.in/questions/most-appeared?branch=fe554afc-c6a7-45f1-9075-99cc2444fd7e&amp;sem=1&amp;subject=686e7668-e52e-4c83-8193-4bb3ac5114ec</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.smart-score.in/compare-question-paper</loc>
+    <loc>https://www.smart-score.in/questions/browse-paper/08ed6688-73c0-4b6d-9590-513668e6edf0</loc>
     <changefreq>monthly</changefreq>
-    <priority>0.75</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.smart-score.in/privacy-policy</loc>
-    <changefreq>yearly</changefreq>
-    <priority>0.3</priority>
+    <loc>https://www.smart-score.in/questions/most-appeared?branch=fe554afc-c6a7-45f1-9075-99cc2444fd7e&amp;sem=3&amp;subject=61cc05b4-bd9c-4ce0-953e-5558bf60f269</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.smart-score.in/questions/browse-paper/652b7637-834e-409b-845e-dda37b5a7e40</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.smart-score.in/questions/most-appeared?branch=fe554afc-c6a7-45f1-9075-99cc2444fd7e&amp;sem=5&amp;subject=973e0895-0484-48ac-99f0-f978caf70ddd</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.smart-score.in/questions/browse-paper/896f48c6-2b0a-47e9-a327-a9eada766249</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.smart-score.in/about</loc>
@@ -74,6 +94,11 @@
     <loc>https://www.smart-score.in/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://www.smart-score.in/privacy-policy</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
   </url>
   <url>
     <loc>https://www.smart-score.in/terms</loc>

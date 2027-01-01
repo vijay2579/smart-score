@@ -1,5 +1,5 @@
 import { Link, Outlet } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useCookieConsent } from "../context/CookieConsentContext";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import { ROUTES } from "../routes/paths";
 import "../styles/component/LegalLayout.scss";
@@ -18,9 +18,9 @@ const LEGAL_LINKS = [
 // signed-out visitors (required for Razorpay/legal visibility) and
 // signed-in students alike.
 export default function LegalLayout() {
-  const { session } = useAuth();
-  const backTo = session ? ROUTES.dashboard : ROUTES.signIn;
-  const backLabel = session ? "Back to Smart Score" : "Back to sign in";
+  const { openPreferences } = useCookieConsent();
+  const backTo = ROUTES.dashboard;
+  const backLabel = "Back to Smart Score";
 
   return (
     <div className="legal-layout">
@@ -44,6 +44,14 @@ export default function LegalLayout() {
               {link.label}
             </Link>
           ))}
+          <button
+            type="button"
+            className="legal-layout__footer-link"
+            style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer" }}
+            onClick={openPreferences}
+          >
+            Privacy choices
+          </button>
         </nav>
       </footer>
     </div>

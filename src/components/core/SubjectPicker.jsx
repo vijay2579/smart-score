@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
   PUBLIC_VTU_PROGRAM_ID,
@@ -10,7 +11,13 @@ import {
   useGetSubjectSemesterOptionsQuery,
   useLazyGetSubjectOptionsQuery,
 } from "../../store/contentApi";
-import { getDefaultBranchId } from "../../utils/publicVtuBrowse";
+import {
+  curatePublicSubjects,
+  getDefaultBranchId,
+  getDefaultSemester,
+} from "../../utils/publicVtuBrowse";
+import { ROUTES } from "../../routes/paths";
+import { normalizeStudentPathname } from "../../utils/filterBarRoutes";
 import SchemeChips from "./SchemeChips";
 import SearchableSelect from "./SearchableSelect";
 import { BANNER_ERROR, FORM_LABEL } from "../../styles/ui";
@@ -46,10 +53,35 @@ function BookIcon(props) {
   );
 }
 
+const SUBJECT_QUERY_ROUTES = new Set([
+  ROUTES.mostAppeared,
+  ROUTES.browsePaper,
+  ROUTES.mostTopics,
+  ROUTES.mostKeywords,
+  ROUTES.predicted,
+  ROUTES.predictionAnalysis,
+  ROUTES.syllabusSearch,
+]);
+
+function isPublicStudyRoute(pathname) {
+  return pathname.startsWith("/questions/") || pathname === ROUTES.syllabusSearch;
+}
+
+function pickFeaturedSubject(options) {
+  const curated = curatePublicSubjects(options);
+  const pool = curated.length ? curated : options;
+  if (!pool.length) return null;
+  const preferred = pool.find((item) => /BCHES102|BPHYS102|BCS/i.test(String(item.canonical_name || "")));
+  return preferred || pool[0];
+}
+
 // Shared semester/subject control. Branch is intentionally part of this
 // control rather than profile editing: visitors and signed-in students can
 // browse the public VTU catalog without mutating account details.
 export default function SubjectPicker({ onChange, className = "", compact = false, bar = false }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pathname = normalizeStudentPathname(location.pathname);
   const { user } = useAuth();
   const {
     branchId,
@@ -68,7 +100,18 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   const [schemeFilter, setSchemeFilter] = useState("");
   const [knownSchemes, setKnownSchemes] = useState([]);
   const [subjectFocusSignal, setSubjectFocusSignal] = useState(0);
+  const manualChangeRef = useRef(false);
+  const hydratedUrlKeyRef = useRef("");
+  const autoDefaultedKeyRef = useRef("");
   const isGuest = !user;
+
+  const urlParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const urlBranchId = urlParams.get("branch")?.trim() || "";
+  const urlSemRaw = urlParams.get("sem")?.trim() || "";
+  const urlSemNumber = urlSemRaw && Number.isInteger(Number(urlSemRaw)) && Number(urlSemRaw) >= 1 && Number(urlSemRaw) <= 8
+    ? Number(urlSemRaw)
+    : null;
+  const urlSubjectId = urlParams.get("subject")?.trim() || "";
 
   const {
     data: publicBranches = [],
@@ -87,10 +130,14 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     if (!selectionReady || !branchOptions.length) return;
     if (!programId && isGuest) setProgramId(PUBLIC_VTU_PROGRAM_ID);
     if (!universityId && isGuest) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
+    if (urlBranchId && branchOptions.some((branch) => String(branch.id) === urlBranchId)) {
+      if (String(branchId) !== urlBranchId) setBranchId(urlBranchId);
+      return;
+    }
     if (!branchOptions.some((branch) => String(branch.id) === String(branchId))) {
       setBranchId(getDefaultBranchId(branchOptions));
     }
-  }, [branchId, branchOptions, isGuest, programId, selectionReady, setBranchId, setProgramId, setUniversityId, universityId]);
+  }, [branchId, branchOptions, isGuest, programId, selectionReady, setBranchId, setProgramId, setUniversityId, universityId, urlBranchId]);
 
   const { data: semesterOptions = [], error: semesterError } = useGetSubjectSemesterOptionsQuery(
     { branchId, programId },
@@ -122,6 +169,98 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
 
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
+  // 1. Hydrate deep-linked ?branch=...&sem=...&subject=... URLs cleanly.
+  useEffect(() => {
+    if (!selectionReady || !branchId) return;
+    if (!urlSubjectId && urlSemNumber == null) return;
+    const key = `${urlBranchId || branchId}|${urlSemNumber ?? ""}|${urlSubjectId}`;
+    if (hydratedUrlKeyRef.current === key) return;
+    if (urlBranchId && String(branchId) !== urlBranchId) return;
+
+    const targetSem = urlSemNumber ?? semester;
+    if (targetSem != null && semester !== targetSem) {
+      setSemester(targetSem);
+    }
+    if (!urlSubjectId) {
+      hydratedUrlKeyRef.current = key;
+      return;
+    }
+    if (subject && String(subject.id) === urlSubjectId) {
+      hydratedUrlKeyRef.current = key;
+      return;
+    }
+    if (targetSem == null) return;
+
+    hydratedUrlKeyRef.current = key;
+    let cancelled = false;
+    fetchSubjectOptions({ branchId, programId: programId || PUBLIC_VTU_PROGRAM_ID, semester: targetSem, search: "" })
+      .unwrap()
+      .then((options) => {
+        if (cancelled) return;
+        const matched = (options || []).find((item) => String(item.id) === urlSubjectId);
+        if (matched) {
+          setSubject({ ...matched, branch_id: branchId, semester: targetSem });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, fetchSubjectOptions, programId, selectionReady, semester, setSemester, setSubject, subject, urlBranchId, urlSemNumber, urlSubjectId]);
+
+  // 2. On cold direct visits to public study routes (including Googlebot/AdSense),
+  // auto-select the first available semester and a featured subject so the page
+  // renders real VTU study content instead of an empty prompt.
+  useEffect(() => {
+    if (!selectionReady || !branchId || manualChangeRef.current) return;
+    if (!isPublicStudyRoute(pathname) || urlSubjectId) return;
+    if (subject) return;
+
+    if (semester == null) {
+      if (!semesterOptionObjects.length) return;
+      const fallbackSem = getDefaultSemester(semesterOptionObjects.map((o) => o.value));
+      if (fallbackSem) setSemester(Number(fallbackSem));
+      return;
+    }
+
+    const autoKey = `${branchId}|${semester}`;
+    if (autoDefaultedKeyRef.current === autoKey) return;
+    autoDefaultedKeyRef.current = autoKey;
+
+    let cancelled = false;
+    fetchSubjectOptions({ branchId, programId: programId || PUBLIC_VTU_PROGRAM_ID, semester, search: "" })
+      .unwrap()
+      .then((options) => {
+        if (cancelled || manualChangeRef.current) return;
+        const chosen = pickFeaturedSubject(options || []);
+        if (chosen) {
+          setSubject({ ...chosen, branch_id: branchId, semester });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, fetchSubjectOptions, pathname, programId, selectionReady, semester, semesterOptionObjects, setSemester, setSubject, subject, urlSubjectId]);
+
+  function syncSubjectUrl(nextBranchId, nextSemester, nextSubject) {
+    if (!SUBJECT_QUERY_ROUTES.has(pathname)) return;
+    const params = new URLSearchParams(location.search);
+    if (nextBranchId) params.set("branch", String(nextBranchId));
+    else params.delete("branch");
+    if (nextSemester != null) params.set("sem", String(nextSemester));
+    else params.delete("sem");
+    if (nextSubject?.id) params.set("subject", String(nextSubject.id));
+    else params.delete("subject");
+    const nextSearch = params.toString();
+    const target = nextSearch ? `${location.pathname}?${nextSearch}` : location.pathname;
+    if (`${location.pathname}${location.search}` !== target) {
+      navigate(target, { replace: true });
+    }
+  }
+
   const fetchOptions = useCallback(
     async (search) => {
       if (!branchId || semester == null) return [];
@@ -146,25 +285,32 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   );
 
   function applyBranchChange(nextBranchId) {
+    manualChangeRef.current = true;
     setBranchId(nextBranchId);
     if (isGuest) {
       setProgramId(PUBLIC_VTU_PROGRAM_ID);
       setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
     }
+    syncSubjectUrl(nextBranchId, null, null);
     onChange?.(null);
   }
 
   function handleSemesterChange(option) {
+    manualChangeRef.current = true;
     const nextSemester = option?.value != null ? Number(option.value) : null;
     if (semester !== nextSemester) setSubject(null);
     setSemester(nextSemester);
+    syncSubjectUrl(branchId, nextSemester, semester === nextSemester ? subject : null);
     onChange?.(nextSemester == null ? null : subject);
     if (nextSemester != null) setSubjectFocusSignal((count) => count + 1);
   }
 
   function handleChange(nextSubject) {
+    manualChangeRef.current = false;
     setSubject(nextSubject ?? null);
-    if (nextSubject?.semester != null) setSemester(Number(nextSubject.semester));
+    const resolvedSem = nextSubject?.semester != null ? Number(nextSubject.semester) : semester;
+    if (nextSubject?.semester != null) setSemester(resolvedSem);
+    syncSubjectUrl(branchId, resolvedSem, nextSubject ?? null);
     onChange?.(nextSubject ?? null);
   }
 

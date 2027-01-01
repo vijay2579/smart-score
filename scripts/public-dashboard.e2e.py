@@ -148,7 +148,7 @@ class PublicDashboardTest(unittest.TestCase):
                     const e=document.querySelector('.public-overview');
                     return e && e.scrollTop + e.clientHeight >= e.scrollHeight - 3;
                 }""")
-                footer = page.get_by_role("link", name="Administrator sign in", exact=True).bounding_box()
+                footer = page.get_by_role("link", name="Privacy", exact=True).bounding_box()
                 self.assertIsNotNone(footer)
                 self.assertGreater(footer["y"], 0)
                 self.assertLess(footer["y"] + footer["height"], height)

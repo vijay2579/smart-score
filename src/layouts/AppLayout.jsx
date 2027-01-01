@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import GlobalFilterBar from "../components/core/GlobalFilterBar";
 import Header from "../components/core/Header";
 import Sidebar from "../components/core/Sidebar";
+import StudentFooter from "../components/core/StudentFooter";
 import AppRatingPrompt from "../components/core/AppRatingPrompt";
 import DonateWidget from "../components/core/DonateWidget";
 import StudentPaperContributionWidget from "../components/core/StudentPaperContributionWidget";
@@ -99,6 +100,9 @@ export default function AppLayout() {
             tabIndex={0}
           >
             <Outlet />
+            {!isAdminRoute && !isPageFooterRoute && pathname !== ROUTES.dashboard ? (
+              <StudentFooter />
+            ) : null}
           </div>
         </main>
       </div>

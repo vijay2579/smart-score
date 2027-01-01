@@ -15,6 +15,18 @@ function PolicyState({ children }) {
   return <div className="flex min-h-full items-center justify-center px-4 py-12">{children}</div>;
 }
 
+const PUBLIC_DEFAULT_PAGE_KEYS = new Set([
+  "dashboard",
+  "mostAppeared",
+  "browsePaper",
+  "mostTopics",
+  "mostKeywords",
+  "predicted",
+  "predictionAnalysis",
+  "syllabusSearch",
+  "cgpaCalculator",
+]);
+
 export default function StudentPageGuard() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -25,6 +37,9 @@ export default function StudentPageGuard() {
   if (!pageKey) return <Outlet />;
 
   if (loading) {
+    if (PUBLIC_DEFAULT_PAGE_KEYS.has(pageKey)) {
+      return <Outlet />;
+    }
     return (
       <PolicyState>
         <Loader label="Checking page access…" />
@@ -33,6 +48,9 @@ export default function StudentPageGuard() {
   }
 
   if (!policy || error) {
+    if (PUBLIC_DEFAULT_PAGE_KEYS.has(pageKey)) {
+      return <Outlet />;
+    }
     return (
       <PolicyState>
         <div className="max-w-md rounded-2xl border border-rose-100 bg-white p-6 text-center shadow-sm">

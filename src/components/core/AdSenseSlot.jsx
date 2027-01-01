@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { isStudentAdRoute, useAdSense } from "../../context/AdSenseContext";
 import { useCookieConsent } from "../../context/CookieConsentContext";
 import "../../styles/core/AdSenseSlot.scss";
@@ -76,12 +77,14 @@ export default function AdSenseSlot({
   className = "",
 }) {
   const { pathname } = useLocation();
-  const { settings, previewMode, setPreviewMode, getSlotId } = useAdSense();
-  const { hasDecision, advertisingAllowed } = useCookieConsent();
+  const { user } = useAuth();
+  const { settings, previewMode, canServeAds, setPreviewMode, getSlotId } = useAdSense();
+  const { advertisingAllowed } = useCookieConsent();
   const [unfilledKey, setUnfilledKey] = useState(null);
 
-  if (!isStudentAdRoute(pathname)) return null;
-  if (!hasDecision || (!advertisingAllowed && !previewMode)) return null;
+  if (!isStudentAdRoute(pathname, { isAuthenticated: Boolean(user) })) return null;
+  if (!advertisingAllowed && !previewMode) return null;
+  if (!canServeAds && !previewMode) return null;
   if (!settings.enabled && !previewMode) return null;
   if (slotOrder > settings.maxAdsPerPage) return null;
 

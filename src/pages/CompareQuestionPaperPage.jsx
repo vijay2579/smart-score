@@ -45,8 +45,6 @@ function PublicCompareQuestionPaperPage() {
           </div>
         </header>
 
-        <AdSenseSlot placement="top" slotOrder={1} contextKey="compare-pub-top" />
-
         <section className="paper-compare__empty" aria-labelledby="comparison-how-title">
           <p className="paper-compare__eyebrow">How this page works</p>
           <h2 id="comparison-how-title">Review a real paper against your own prediction report</h2>
@@ -82,7 +80,6 @@ function PublicCompareQuestionPaperPage() {
         </section>
 
         <StudentStudyNextBar mode="general" />
-        <AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-pub-bottom" />
       </main>
     </PageShell>
   );
@@ -321,8 +318,10 @@ function SignedInCompareQuestionPaperPage() {
 				<small>{isAdmin ? "No charge" : "1 per new comparison"}</small>
 			  </div>
 			</header>
-			<AdSenseSlot placement="top" slotOrder={1} contextKey="compare-top" />
-			{creditsError && <p className="paper-compare__error" role="alert">Couldn’t load your credit balance. Refresh before comparing.</p>}
+				{!reportsLoading && (reports.length > 0 || comparison || savedComparisons.length > 0) ? (
+				  <AdSenseSlot placement="top" slotOrder={1} contextKey="compare-top" />
+				) : null}
+				{creditsError && <p className="paper-compare__error" role="alert">Couldn’t load your credit balance. Refresh before comparing.</p>}
 
 			{reportsLoading && <Loader label="Loading your saved reports…" size="md" />}
 		{savedReportLoading && <Loader label="Loading the saved comparison…" size="md" />}
@@ -574,8 +573,10 @@ function SignedInCompareQuestionPaperPage() {
 			  </>
 			)}
 			<StudentStudyNextBar mode="auto" />
-			<AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-bottom" />
-				  {comparisonToDelete && (
+				{!reportsLoading && (reports.length > 0 || comparison || savedComparisons.length > 0) ? (
+				  <AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-bottom" />
+				) : null}
+					  {comparisonToDelete && (
 					<ConfirmDialog
 						  title="Remove this comparison report?"
 					  message="This permanently removes the saved comparison. You can compare the paper again later."

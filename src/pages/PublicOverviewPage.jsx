@@ -4,6 +4,7 @@ import SearchableSelect from "../components/core/SearchableSelect";
 import AdSenseSlot from "../components/core/AdSenseSlot";
 import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useAuth } from "../context/AuthContext";
+import { useCookieConsent } from "../context/CookieConsentContext";
 import {
   PUBLIC_VTU_PROGRAM_ID,
   PUBLIC_VTU_UNIVERSITY_ID,
@@ -19,6 +20,8 @@ import "../styles/component/PublicOverviewPage.scss";
 import {
   ALL_SCHEMES,
   branchId,
+  buildSubjectDeepLink,
+  curatePublicSubjects,
   filterPublicSubjects,
   getDefaultBranchId,
   getDefaultSemester,
@@ -45,6 +48,7 @@ function SkeletonCards() {
 
 export default function PublicOverviewPage() {
   const { user } = useAuth();
+  const { openPreferences } = useCookieConsent();
   const {
     branchId: selectedBranchId,
     setBranchId,
@@ -115,11 +119,15 @@ export default function PublicOverviewPage() {
     { skip: !activeBranchId || !activeSemester },
   );
 
-  const schemeOptions = useMemo(() => getSchemeOptions(subjects, scheme), [subjects, scheme]);
+  const curatedSubjects = useMemo(
+    () => curatePublicSubjects(subjects, { search: submittedSearch }),
+    [submittedSearch, subjects],
+  );
+  const schemeOptions = useMemo(() => getSchemeOptions(curatedSubjects, scheme), [curatedSubjects, scheme]);
   const activeScheme = scheme;
   const filteredSubjects = useMemo(
-    () => filterPublicSubjects(subjects, { search: submittedSearch, scheme: activeScheme }),
-    [activeScheme, submittedSearch, subjects],
+    () => filterPublicSubjects(curatedSubjects, { search: submittedSearch, scheme: activeScheme }),
+    [activeScheme, curatedSubjects, submittedSearch],
   );
   const catalogError = branchesError || (activeBranchId && semestersError) || (activeBranchId && activeSemester && subjectsError);
   const hasActiveFilters = Boolean(search.trim() || submittedSearch || activeScheme);
@@ -390,7 +398,11 @@ export default function PublicOverviewPage() {
                               <Link
                                 className="public-overview__view-questions"
                                 data-testid="public-open-subject"
-                                to={ROUTES.mostAppeared}
+                                to={buildSubjectDeepLink(ROUTES.mostAppeared, {
+                                  branchId: activeBranchId,
+                                  semester: activeSemester,
+                                  subjectId: subjectRow.id,
+                                })}
                                 state={{
                                   fromPublicOverview: true,
                                   publicCatalog: { search: submittedSearch, scheme: activeScheme, page: 1 },
@@ -515,7 +527,13 @@ export default function PublicOverviewPage() {
         <Link to={ROUTES.terms}>Terms</Link>
         <Link to={ROUTES.privacyPolicy}>Privacy</Link>
         <Link to={ROUTES.refundPolicy}>Refund Policy</Link>
-        <Link to={ROUTES.adminSignIn}>Administrator sign in</Link>
+        <button
+          type="button"
+          style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}
+          onClick={openPreferences}
+        >
+          Privacy choices
+        </button>
       </footer>
     </div>
   );

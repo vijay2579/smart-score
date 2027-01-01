@@ -5,6 +5,7 @@ import ReportQuestionList from "../report/ReportQuestionList";
 import Loader from "../core/Loader";
 import AdSenseSlot from "../core/AdSenseSlot";
 import StudentStudyNextBar from "../core/StudentStudyNextBar";
+import StudentFooter from "../core/StudentFooter";
 import { ROUTES } from "../../routes/paths";
 
 export default function PublicPredictionView({ upcoming = false }) {
@@ -27,7 +28,7 @@ export default function PublicPredictionView({ upcoming = false }) {
           ? "This public shortlist ranks existing questions by past-paper frequency, with up to 8 questions per module and 40 overall. It is not a newly generated AI prediction."
           : "Explore the existing previous-paper analysis. Historical question matches are not a promise of future questions or exam marks."}
       </p>
-      {subject && !query.isFetching && !query.error ? (
+      {subject && !query.isFetching && !query.error && questions.length > 0 ? (
         <AdSenseSlot
           placement="top"
           slotOrder={1}
@@ -56,14 +57,17 @@ export default function PublicPredictionView({ upcoming = false }) {
       {subject && !query.isFetching && !query.error ? (
         <>
           <StudentStudyNextBar mode="subject" />
-          <AdSenseSlot
-            placement="bottom"
-            slotOrder={3}
-            contextKey={`pub-pred-bottom:${upcoming ? "up" : "prev"}:${subject.id}`}
-          />
+          {questions.length > 0 ? (
+            <AdSenseSlot
+              placement="bottom"
+              slotOrder={3}
+              contextKey={`pub-pred-bottom:${upcoming ? "up" : "prev"}:${subject.id}`}
+            />
+          ) : null}
         </>
       ) : null}
       <p className="mt-6 text-sm text-slate-600">Browsing does not generate a report or use credits. <Link className="font-semibold text-blue-700 underline" to={`${ROUTES.signIn}?next=${encodeURIComponent(upcoming ? ROUTES.predicted : ROUTES.predictionAnalysis)}`}>Sign in for account-based AI report tools</Link>.</p>
+      {!upcoming ? <StudentFooter /> : null}
     </section>
   );
 }

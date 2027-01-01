@@ -9,6 +9,35 @@ const DEFAULT_META = {
     "Browse VTU 2022 & 2025 scheme previous question papers, module-wise top repeated questions, AI key topics, syllabus search, and CGPA calculator.",
 };
 
+const NOT_FOUND_META = {
+  title: "Page Not Found | Smart Score",
+  description: "The requested page could not be found on Smart Score.",
+};
+
+const NOINDEX_PREFIXES = ["/admin", "/account"];
+const NOINDEX_EXACT_PATHS = new Set([
+  "/signin",
+  "/subscriptions",
+  "/details",
+  "/bookmarks",
+  "/results",
+  "/insights",
+  "/compare-question-paper",
+]);
+
+function isNoIndexPath(cleanPath, matchedEntry) {
+  if (NOINDEX_PREFIXES.some((prefix) => cleanPath === prefix || cleanPath.startsWith(`${prefix}/`))) {
+    return true;
+  }
+  if (NOINDEX_EXACT_PATHS.has(cleanPath) || cleanPath.startsWith("/insights/")) {
+    return true;
+  }
+  if (cleanPath.startsWith("/share/report/")) {
+    return false;
+  }
+  return !matchedEntry;
+}
+
 const ROUTE_META = [
   {
     match: (p) => p === "/" || p === "/dashboard",
@@ -163,21 +192,39 @@ function upsertCanonical(href) {
  * Leaves /admin/* routes untouched.
  */
 export default function StudentRouteMeta() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
 
   useEffect(() => {
     const cleanPath = (pathname || "/").replace(/\/+$/, "") || "/";
-    if (cleanPath.startsWith("/admin")) return;
+    if (cleanPath.startsWith("/admin")) {
+      upsertMeta("name", "robots", "noindex, nofollow");
+      return;
+    }
 
-    const entry = ROUTE_META.find((item) => item.match(cleanPath)) || DEFAULT_META;
+    const matched = ROUTE_META.find((item) => item.match(cleanPath)) || null;
+    const isSharedReport = cleanPath.startsWith("/share/report/");
+    const noIndex = isNoIndexPath(cleanPath, matched);
+    const entry = matched || (isSharedReport ? DEFAULT_META : noIndex ? NOT_FOUND_META : DEFAULT_META);
+
     document.title = entry.title;
+    upsertMeta("name", "robots", noIndex ? "noindex, nofollow" : "index, follow");
     upsertMeta("name", "description", entry.description);
     upsertMeta("property", "og:title", entry.title);
     upsertMeta("property", "og:description", entry.description);
     upsertMeta("name", "twitter:title", entry.title);
     upsertMeta("name", "twitter:description", entry.description);
-    upsertCanonical(`${SITE_ORIGIN}${cleanPath === "/" ? "/dashboard" : cleanPath}`);
-  }, [pathname]);
+
+    const params = new URLSearchParams(search);
+    const canonicalParams = new URLSearchParams();
+    if (cleanPath.startsWith("/questions/") || cleanPath === "/search/syllabus") {
+      for (const key of ["branch", "sem", "subject"]) {
+        const val = params.get(key)?.trim();
+        if (val) canonicalParams.set(key, val);
+      }
+    }
+    const querySuffix = canonicalParams.toString() ? `?${canonicalParams.toString()}` : "";
+    upsertCanonical(`${SITE_ORIGIN}${cleanPath === "/" ? "/dashboard" : cleanPath}${querySuffix}`);
+  }, [pathname, search]);
 
   return null;
 }
