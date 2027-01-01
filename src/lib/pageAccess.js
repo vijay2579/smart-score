@@ -6,10 +6,10 @@ export const STUDENT_PAGES = Object.freeze([
   { key: "predictionAnalysis", path: ROUTES.predictionAnalysis, label: "Previous Paper Prediction" },
   { key: "mostTopics", path: ROUTES.mostTopics, label: "AI Key Topics" },
   { key: "mostKeywords", path: ROUTES.mostKeywords, label: "AI Keyword Trends" },
-  { key: "predicted", path: ROUTES.predicted, label: "Upcoming Paper Prediction" },
+  { key: "predicted", path: ROUTES.predicted, label: "Predicted Questions" },
   { key: "browsePaper", path: ROUTES.browsePaper, label: "Paper Archive" },
   { key: "bookmarks", path: ROUTES.bookmarks, label: "Starred questions" },
-  { key: "syllabusSearch", path: ROUTES.syllabusSearch, label: "Predicted Questions" },
+  { key: "syllabusSearch", path: ROUTES.syllabusSearch, label: "Syllabus Search" },
   { key: "insights", path: ROUTES.insights, label: "Predicted Questions Reports" },
   { key: "insightReport", path: `${ROUTES.insights}/:reportId`, label: "Personal report detail" },
   { key: "compareQuestionPaper", path: ROUTES.compareQuestionPaper, label: "Compare Question Paper" },
@@ -25,6 +25,7 @@ export function pageKeyForPath(pathname) {
   if (path.startsWith(`${ROUTES.mostTopics}/`)) return "mostTopics";
   if (path.startsWith(`${ROUTES.mostKeywords}/`)) return "mostKeywords";
   if (path.startsWith(`${ROUTES.questionAppearances}/`)) return "mostAppeared";
+  if (path.startsWith(`${ROUTES.predicted}/`)) return "predicted";
   return STUDENT_PAGES.find((page) => page.path === path)?.key ?? null;
 }
 

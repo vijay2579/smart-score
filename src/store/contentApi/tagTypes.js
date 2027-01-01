@@ -31,4 +31,7 @@ export const CONTENT_API_TAG_TYPES = [
   "SubjectCatalog",
   "PageAccess",
   "SyllabusReportAccess",
+  "PredictedQuestions",
+  "PredictedQuestionsSettings",
+  "AdminPredictedQuestions",
 ];

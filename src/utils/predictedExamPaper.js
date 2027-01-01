@@ -6,7 +6,7 @@ import {
   resolveLatestPaperTotalMarks,
 } from "./predictionAnalysis";
 
-const PREDICTED_EXAM_MIN_COMPLETED_PAPERS = 5;
+const PREDICTED_EXAM_MIN_COMPLETED_PAPERS = 4;
 export const PREDICTED_SHORTLIST_SIZE = 40;
 
 export { getShortlistHitIdSet } from "./predictionAnalysis";

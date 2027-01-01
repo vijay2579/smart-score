@@ -43,6 +43,8 @@ const PredictionAnalysisPage = lazyWithRetry(() => import("./pages/PredictionAna
 const MostAskedTopicsPage = lazyWithRetry(() => import("./pages/MostAskedTopicsPage"));
 const MostAskedKeywordsPage = lazyWithRetry(() => import("./pages/MostAskedKeywordsPage"));
 const PredictedQuestionsPage = lazyWithRetry(() => import("./pages/PredictedQuestionsPage"));
+const PredictedQuestionWaysPage = lazyWithRetry(() => import("./pages/PredictedQuestionWaysPage"));
+const PredictedQuestionAnswerPage = lazyWithRetry(() => import("./pages/PredictedQuestionAnswerPage"));
 const PaperViewerPage = lazyWithRetry(() => import("./pages/PaperViewerPage"));
 const QuestionAppearancesPage = lazyWithRetry(() => import("./pages/QuestionAppearancesPage"));
 const BookmarksPage = lazyWithRetry(() => import("./pages/BookmarksPage"));
@@ -146,6 +148,8 @@ function AppRoutes() {
           <Route path={ROUTES.mostKeywords} element={<LazyPage component={MostAskedKeywordsPage} />} />
           <Route path={`${ROUTES.mostKeywords}/:keyword`} element={<LazyPage component={MostAskedKeywordsPage} />} />
           <Route path={ROUTES.predicted} element={<LazyPage component={PredictedQuestionsPage} />} />
+          <Route path={`${ROUTES.predicted}/:questionId/ways`} element={<LazyPage component={PredictedQuestionWaysPage} />} />
+          <Route path={`${ROUTES.predicted}/:questionId/answer`} element={<LazyPage component={PredictedQuestionAnswerPage} />} />
           <Route path={ROUTES.browsePaper} element={<LazyPage component={PaperViewerPage} />} />
           <Route path={`${ROUTES.browsePaper}/:paperId`} element={<LazyPage component={PaperViewerPage} />} />
           <Route path={`${ROUTES.questionAppearances}/:questionId`} element={<LazyPage component={QuestionAppearancesPage} />} />

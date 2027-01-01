@@ -180,6 +180,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     const targetSem = urlSemNumber ?? semester;
     if (targetSem != null && semester !== targetSem) {
       setSemester(targetSem);
+      return;
     }
     if (!urlSubjectId) {
       hydratedUrlKeyRef.current = key;

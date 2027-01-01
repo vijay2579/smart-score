@@ -14,6 +14,7 @@ import { buildContributionEndpoints } from "./endpoints/contributions";
 import { buildVtuSyllabusEndpoints } from "./endpoints/vtuSyllabus";
 import { buildCommonSubjectEndpoints } from "./endpoints/commonSubjects";
 import { buildPublicVtuCatalogEndpoints } from "./endpoints/publicVtuCatalog";
+import { buildPredictedQuestionsEndpoints } from "./endpoints/predictedQuestions";
 import { CONTENT_API_TAG_TYPES } from "./tagTypes";
 
 // All endpoints use `queryFn` (custom fetch logic per-endpoint) rather
@@ -41,6 +42,7 @@ export const contentApi = createApi({
     ...buildVtuSyllabusEndpoints(builder),
     ...buildCommonSubjectEndpoints(builder),
     ...buildPublicVtuCatalogEndpoints(builder),
+    ...buildPredictedQuestionsEndpoints(builder),
   }),
 });
 
@@ -177,4 +179,18 @@ export const {
   useGetPublicVtuBranchesQuery,
   useGetPublicVtuSemestersQuery,
   useGetPublicVtuSubjectsQuery,
+  useGetPredictedQuestionsPackQuery,
+  useGetPredictedQuestionWaysQuery,
+  useGetPredictedQuestionAnswerQuery,
+  useCreatePredictedPaymentOrderMutation,
+  useVerifyPredictedPaymentMutation,
+  useSubmitPredictedQrRequestMutation,
+  useGetPredictedQuestionsSettingsQuery,
+  useSavePredictedQuestionsSettingsMutation,
+  useSavePredictedQuestionsQrCodeMutation,
+  useGetAdminPredictedQuestionsManagementQuery,
+  useSearchAdminStudentsForPredictedAccessQuery,
+  useAdminGrantPredictedQuestionsAccessMutation,
+  useAdminRevokePredictedQuestionsAccessMutation,
+  useAdminReviewPredictedQrOrderMutation,
 } = contentApi;

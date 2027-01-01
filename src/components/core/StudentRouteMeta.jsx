@@ -94,10 +94,22 @@ const ROUTE_META = [
       "See the most common technical keywords and concepts appearing across VTU engineering question papers.",
   },
   {
-    match: (p) => p === "/questions/predicted",
-    title: "VTU AI Predicted Questions & Model Papers | Smart Score",
+    match: (p) => /^\/questions\/predicted\/[^/]+\/ways$/.test(p),
+    title: "Multiple Ways Asked – VTU Predicted Question | Smart Score",
     description:
-      "Generate syllabus-aligned VTU predicted questions and Model Papers A & B backed by historical exam frequency.",
+      "See how a predicted VTU exam question can be asked in multiple different ways across past papers and upcoming exams.",
+  },
+  {
+    match: (p) => /^\/questions\/predicted\/[^/]+\/answer$/.test(p),
+    title: "10-Mark Model Answer – VTU Predicted Question | Smart Score",
+    description:
+      "Read a structured 10-mark VTU exam answer with mark split, key technical points, diagram guide, and examiner tips.",
+  },
+  {
+    match: (p) => p === "/questions/predicted",
+    title: "VTU AI Predicted Questions (2022 & 2025 Scheme) | Smart Score",
+    description:
+      "Study 40 syllabus-aligned VTU predicted questions for 2022 and 2025 schemes with multiple ways each question can be asked and 10-mark model answers.",
   },
   {
     match: (p) => p === "/questions/prediction-analysis",

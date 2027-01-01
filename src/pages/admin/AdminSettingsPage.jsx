@@ -8,6 +8,8 @@ import PaperContributionSettingsCard from "../../components/admin/PaperContribut
 import ReportShareSettingsCard from "../../components/admin/ReportShareSettingsCard";
 import PageAccessSettingsCard from "../../components/admin/PageAccessSettingsCard";
 import SyllabusReportAccessSettingsCard from "../../components/admin/SyllabusReportAccessSettingsCard";
+import PredictedQuestionsSettingsCard from "../../components/admin/PredictedQuestionsSettingsCard";
+import PredictedQuestionsManualAccessCard from "../../components/admin/PredictedQuestionsManualAccessCard";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import { useToast } from "../../context/ToastContext";
@@ -29,6 +31,9 @@ import {
   useSavePaperContributionSettingsMutation,
   useGetReportShareSettingsQuery,
   useSaveReportShareSettingsMutation,
+  useGetPredictedQuestionsSettingsQuery,
+  useSavePredictedQuestionsSettingsMutation,
+  useSavePredictedQuestionsQrCodeMutation,
 } from "../../store/contentApi";
 
 const CURRENCY = "INR";
@@ -39,6 +44,7 @@ export default function AdminSettingsPage() {
   const { data: settings, isLoading, isError } = useGetPaywallSettingsQuery();
   const { data: contributionSettings, isLoading: contributionLoading, isError: contributionError } = useGetPaperContributionSettingsQuery();
   const { data: reportShareSettings } = useGetReportShareSettingsQuery();
+  const { data: predictedSettings } = useGetPredictedQuestionsSettingsQuery();
   const {
     data: securitySettings,
     isLoading: securityLoading,
@@ -72,6 +78,10 @@ export default function AdminSettingsPage() {
     useSaveDonationButtonEnabledMutation();
   const [savePaperContributionSettings, { isLoading: isSavingContributions }] = useSavePaperContributionSettingsMutation();
   const [saveReportShareSettings, { isLoading: isSavingReportShare }] = useSaveReportShareSettingsMutation();
+  const [savePredictedSettings, { isLoading: isSavingPredicted }] =
+    useSavePredictedQuestionsSettingsMutation();
+  const [savePredictedQr, { isLoading: isSavingPredictedQr }] =
+    useSavePredictedQuestionsQrCodeMutation();
 
   const creditPacks = creditConfig?.packs ?? [];
   const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
@@ -167,6 +177,32 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleSavePredictedSettings(nextSettings) {
+    try {
+      await savePredictedSettings(nextSettings).unwrap();
+      showToast("Predicted Questions pricing & controls updated.");
+    } catch (error) {
+      showToast(
+        error?.data?.message || error?.message || "Couldn't save Predicted Questions settings.",
+        { type: "error" },
+      );
+    }
+  }
+
+  async function handleSavePredictedQr(payload) {
+    try {
+      await savePredictedQr(payload).unwrap();
+      showToast(payload?.remove ? "Custom UPI QR removed." : "Predicted Questions UPI QR updated.");
+      return true;
+    } catch (error) {
+      showToast(
+        error?.data?.message || error?.message || "Couldn't update the Predicted Questions QR code.",
+        { type: "error" },
+      );
+      return false;
+    }
+  }
+
   const loading =
     isLoading ||
     contributionLoading ||
@@ -198,6 +234,14 @@ export default function AdminSettingsPage() {
               onSave={handleSavePaywall}
               isSaving={isSavingPaywall}
             />
+            <PredictedQuestionsSettingsCard
+              settings={predictedSettings}
+              onSave={handleSavePredictedSettings}
+              isSaving={isSavingPredicted}
+              onSaveQr={handleSavePredictedQr}
+              isSavingQr={isSavingPredictedQr}
+            />
+            <PredictedQuestionsManualAccessCard subjects={subjects} />
             <DefaultPricingCard
               currency={CURRENCY}
               initialAmount={pricingDefaults?.baseAmount}

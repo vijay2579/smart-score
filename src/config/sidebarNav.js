@@ -1,6 +1,7 @@
 import {
   ROUTES,
   UNIT_SEARCH_LABEL,
+  PREDICTED_QUESTIONS_LABEL,
   INSIGHTS_LABEL,
   STARRED_QUESTIONS_LABEL,
   KEY_TOPICS_LABEL,
@@ -54,6 +55,7 @@ export const PAST_PAPER_NAV_ITEMS = [
 ];
 
 export const AI_INSIGHT_NAV_ITEMS = [
+  { to: ROUTES.predicted, label: PREDICTED_QUESTIONS_LABEL, icon: PredictIcon, dataTour: "sidebar-predicted-questions" },
   { to: ROUTES.syllabusSearch, label: UNIT_SEARCH_LABEL, icon: SearchIcon, dataTour: "sidebar-units-modules" },
   { to: ROUTES.insights, label: INSIGHTS_LABEL, icon: ChartIcon, dataTour: "sidebar-insights" },
 ];

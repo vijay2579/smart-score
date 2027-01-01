@@ -46,9 +46,12 @@ export const ROUTES = {
   contact: "/contact",
 };
 
-/** Student-facing search / report names for syllabus-based predicted questions. */
-export const UNIT_SEARCH_LABEL = "Predicted Questions";
-export const UNIT_SEARCH_TITLE = "Predicted questions";
+/** Student-facing syllabus search label (custom module/topic search). */
+export const UNIT_SEARCH_LABEL = "Syllabus Search";
+export const UNIT_SEARCH_TITLE = "Syllabus Search";
+
+/** Dedicated syllabus-based 40-question Predicted Questions page under Useful AI insights. */
+export const PREDICTED_QUESTIONS_LABEL = "Predicted Questions";
 
 /** Saved Predicted Questions search reports (sidebar + list page). */
 export const INSIGHTS_LABEL = "Predicted Questions Reports";
@@ -64,7 +67,7 @@ export const PREDICTION_ANALYSIS_LABEL = "Previous Paper Prediction";
 export const MODEL_PAPERS_LABEL = "Predicted Exam Paper";
 
 /** Student-facing page for the ranked upcoming-paper prediction shortlist. */
-export const AI_PREDICTED_QUESTIONS_LABEL = "Upcoming Paper Prediction";
+export const AI_PREDICTED_QUESTIONS_LABEL = "Predicted Questions";
 
 /** AI-ranked topic clusters from parsed past papers (sidebar). */
 export const KEY_TOPICS_LABEL = "AI Key Topics";
