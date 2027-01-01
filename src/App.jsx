@@ -13,6 +13,7 @@ import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
 import { AdSenseProvider } from "./context/AdSenseContext";
+import { CookieConsentProvider } from "./context/CookieConsentContext";
 import ConnectivityListener from "./components/core/ConnectivityListener";
 import GuestAccountState from "./components/core/GuestAccountState";
 import TrafficTracker from "./components/core/TrafficTracker";
@@ -33,6 +34,9 @@ import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireAdmin from "./routes/RequireAdmin";
 import { ROUTES } from "./routes/paths";
 import { lazyWithRetry } from "./utils/lazyWithRetry";
+import AboutPage from "./pages/AboutPage";
+import ContactPage from "./pages/ContactPage";
+import CookieConsentBanner from "./components/core/CookieConsentBanner";
 
 const MostAppearedQuestionsPage = lazyWithRetry(() => import("./pages/MostAppearedQuestionsPage"));
 const PredictionAnalysisPage = lazyWithRetry(() => import("./pages/PredictionAnalysisPage"));
@@ -105,6 +109,8 @@ function AppRoutes() {
       <Route path={ROUTES.home} element={<HomeRedirect />} />
 
       <Route element={<LegalLayout />}>
+        <Route path={ROUTES.about} element={<AboutPage />} />
+        <Route path={ROUTES.contact} element={<ContactPage />} />
         <Route path={ROUTES.privacyPolicy} element={<LazyPage component={PrivacyPolicyPage} />} />
         <Route path={ROUTES.terms} element={<LazyPage component={TermsPage} />} />
         <Route path={ROUTES.refundPolicy} element={<LazyPage component={RefundPolicyPage} />} />
@@ -194,11 +200,14 @@ function App() {
                       <UpgradeModalProvider>
                         <PaymentHelpProvider>
                           <FeedbackProvider>
-                            <AdSenseProvider>
-                              <AppErrorBoundary>
-                                <AppRoutes />
-                              </AppErrorBoundary>
-                            </AdSenseProvider>
+                            <CookieConsentProvider>
+                              <AdSenseProvider>
+                                <AppErrorBoundary>
+                                  <AppRoutes />
+                                  <CookieConsentBanner />
+                                </AppErrorBoundary>
+                              </AdSenseProvider>
+                            </CookieConsentProvider>
                           </FeedbackProvider>
                         </PaymentHelpProvider>
                       </UpgradeModalProvider>

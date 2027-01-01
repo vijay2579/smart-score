@@ -113,6 +113,16 @@ const ROUTE_META = [
       "Read how Smart Score collects, uses, and protects user data, including Google AdSense advertising cookie disclosures.",
   },
   {
+    match: (p) => p === "/about",
+    title: "About Smart Score | VTU Exam Preparation",
+    description: "Learn how Smart Score helps VTU engineering students use past-paper patterns for focused revision.",
+  },
+  {
+    match: (p) => p === "/contact",
+    title: "Contact Smart Score | VTU Student Support",
+    description: "Contact Smart Score about VTU subjects, past papers, account support, payments, or privacy requests.",
+  },
+  {
     match: (p) => p === "/terms",
     title: "Terms of Service | Smart Score",
     description:

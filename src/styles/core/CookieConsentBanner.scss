@@ -1,0 +1,62 @@
+@use "../variables" as v;
+
+.cookie-consent {
+  position: fixed;
+  z-index: 1200;
+  right: 1rem;
+  bottom: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  width: min(43rem, calc(100vw - 2rem));
+  border: 1px solid #bfdbfe;
+  border-radius: 1rem;
+  background: rgba(#ffffff, 0.98);
+  padding: 1rem;
+  box-shadow: 0 20px 50px -24px rgba(#0f172a, 0.48);
+  color: #475569;
+
+  &__content { min-width: 0; }
+  &__eyebrow { color: #4f46e5; font-size: 0.64rem; font-weight: 850; letter-spacing: 0.12em; text-transform: uppercase; }
+  h2 { margin: 0.28rem 0 0; color: #17223b; font-size: 0.95rem; font-weight: 850; }
+  p { margin: 0.4rem 0 0; font-size: 0.75rem; line-height: 1.5; }
+  &__policy-link a { color: #1d4ed8; font-weight: 800; text-decoration: none; }
+  &__policy-link a:hover { text-decoration: underline; }
+  &__actions { display: flex; flex-direction: column; justify-content: center; gap: 0.4rem; min-width: 10.7rem; }
+  button { min-height: 2.35rem; border-radius: 0.55rem; padding: 0.45rem 0.65rem; font: inherit; font-size: 0.7rem; font-weight: 800; cursor: pointer; }
+  &__accept { border: 1px solid #2563eb; background: #2563eb; color: #fff; }
+  &__accept:hover { background: #1d4ed8; }
+  &__reject { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; }
+  &__reject:hover { background: #f1f5f9; }
+  &__close { border: 0; background: transparent; color: #64748b; font-size: 1.2rem !important; line-height: 1; }
+  &__status { grid-column: 1 / -1; color: #64748b; }
+}
+
+.privacy-choice-button {
+  position: fixed;
+  z-index: 1190;
+  right: 0.85rem;
+  bottom: 0.75rem;
+  min-height: 2.25rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: rgba(#fff, 0.96);
+  padding: 0.42rem 0.7rem;
+  color: #334155;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  box-shadow: 0 8px 22px -16px rgba(#0f172a, 0.5);
+  cursor: pointer;
+}
+
+.privacy-choice-button:hover { border-color: #93c5fd; color: #1d4ed8; }
+
+.cookie-consent button:focus-visible,
+.privacy-choice-button:focus-visible { outline: 3px solid rgba(#60a5fa, 0.62); outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .cookie-consent { right: 0.65rem; bottom: 0.65rem; grid-template-columns: 1fr; gap: 0.7rem; width: calc(100vw - 1.3rem); padding: 0.85rem; }
+  .cookie-consent__actions { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; }
+  .cookie-consent__close { grid-column: 1 / -1; min-height: 1.8rem !important; }
+}

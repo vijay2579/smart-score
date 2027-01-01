@@ -510,7 +510,8 @@ export default function PublicOverviewPage() {
       </main>
 
       <footer className="public-overview__footer">
-        <a href="mailto:ashwinidn1994@gmail.com">Contact</a>
+        <Link to={ROUTES.about}>About</Link>
+        <Link to={ROUTES.contact}>Contact</Link>
         <Link to={ROUTES.terms}>Terms</Link>
         <Link to={ROUTES.privacyPolicy}>Privacy</Link>
         <Link to={ROUTES.refundPolicy}>Refund Policy</Link>

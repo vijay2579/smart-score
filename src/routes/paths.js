@@ -41,6 +41,8 @@ export const ROUTES = {
   privacyPolicy: "/privacy-policy",
   terms: "/terms",
   refundPolicy: "/refund-policy",
+  about: "/about",
+  contact: "/contact",
 };
 
 /** Student-facing search / report names for syllabus-based predicted questions. */

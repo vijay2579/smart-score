@@ -6,6 +6,8 @@ import "../styles/component/LegalLayout.scss";
 import "../styles/core/StudentMobileType.scss";
 
 const LEGAL_LINKS = [
+  { to: ROUTES.about, label: "About" },
+  { to: ROUTES.contact, label: "Contact" },
   { to: ROUTES.privacyPolicy, label: "Privacy Policy" },
   { to: ROUTES.terms, label: "Terms of Service" },
   { to: ROUTES.refundPolicy, label: "Refund Policy" },

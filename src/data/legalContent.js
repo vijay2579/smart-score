@@ -57,7 +57,20 @@ export const PRIVACY_POLICY = {
       ],
     },
     {
-      heading: "5. Data retention",
+      heading: "5. Google advertising and cookies",
+      paragraphs: [
+        "Smart Score uses Google AdSense on selected public study pages. Google may use advertising cookies, local storage, and similar technologies to measure ad performance, limit repeated ads, and show personalised or non-personalised advertising. Personalised ads may be based on your activity on this site and, where permitted by your settings and applicable law, activity on other sites or apps.",
+        "When you first visit, Smart Score shows a privacy-choice notice. You can allow advertising cookies or choose necessary cookies only. Necessary storage supports core site functions; optional advertising storage is not required to browse public study content. Your choice is saved on this device and can be reopened using the Privacy choices control.",
+      ],
+    },
+    {
+      heading: "6. Your advertising choices",
+      paragraphs: [
+        "You can change your Smart Score preference at any time from the Privacy choices control. You can also manage Google personalised advertising at adssettings.google.com and learn more about third-party advertising choices at aboutads.info. If you block or delete cookies, some preference controls may need to be selected again.",
+      ],
+    },
+    {
+      heading: "7. Data retention",
       list: [
         "Profile, subscription, and payment records are kept for as long as your account is active, and afterwards as needed to meet accounting and tax record-keeping obligations.",
         "Saved Predicted Questions Reports are automatically hidden 30 days after you generate them.",
@@ -65,32 +78,32 @@ export const PRIVACY_POLICY = {
       ],
     },
     {
-      heading: "6. Your rights",
+      heading: "8. Your rights",
       list: [
         `You can review and correct your profile details anytime from the app.`,
         `To request a copy of your data, or to request deletion of your account and associated data, email us at ${LEGAL_ENTITY.supportEmail} — we don't yet have a self-service delete button in the app, so this is handled manually by our support team.`,
       ],
     },
     {
-      heading: "7. Security",
+      heading: "9. Security",
       paragraphs: [
         "We limit each account to a configurable number of registered devices with only one active session at a time, automatically sign you out after 8 hours of inactivity, and flag unusual login patterns for admin review. No system is perfectly secure, but we take reasonable, industry-standard measures to protect your data.",
       ],
     },
     {
-      heading: "8. Children's privacy",
+      heading: "10. Children's privacy",
       paragraphs: [
         "Smart Score is intended for engineering students and is not directed at children under 13. We don't knowingly collect personal information from children under 13.",
       ],
     },
     {
-      heading: "9. Changes to this policy",
+      heading: "11. Changes to this policy",
       paragraphs: [
         `We may update this policy as the product changes. Material changes will be reflected by updating the "last updated" date above; continued use of Smart Score after a change means you accept the revised policy.`,
       ],
     },
     {
-      heading: "10. Contact us",
+      heading: "12. Contact us",
       paragraphs: [`Questions about this policy? Email us at ${LEGAL_ENTITY.supportEmail}.`],
     },
   ],
