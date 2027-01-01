@@ -402,6 +402,15 @@
     border-radius: 0.75rem;
     background: #eff6ff;
     border: 1px solid #bfdbfe;
+
+    // While a scheme switch is in flight, clearly mark the previous questions
+    // as stale instead of letting them look like the new scheme's results.
+    ~ * {
+      opacity: 0.5;
+      filter: saturate(0.6);
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
   }
 
   &__guarantee {

@@ -107,8 +107,7 @@ export default function PredictedQuestionsPage() {
   const [unlockModal, setUnlockModal] = useState({ open: false, tier: "questions_with_answers" });
 
   const {
-    data: pack,
-    isLoading,
+    data: rawPack,
     isFetching,
     isError,
     error,
@@ -116,6 +115,18 @@ export default function PredictedQuestionsPage() {
   } = useGetPredictedQuestionsPackQuery(
     { subjectId: subject?.id, schemeYear: requestedScheme },
     { skip: !subject?.id },
+  );
+
+  // Never render a pack that belongs to a previously selected subject while the
+  // new subject's pack is loading, otherwise the old questions appear under the
+  // new subject title until the fetch finishes.
+  const rawPackSubjectId = rawPack?.subject?.id ?? null;
+  const pack = useMemo(
+    () =>
+      rawPack && (!rawPackSubjectId || !subject?.id || rawPackSubjectId === subject.id)
+        ? rawPack
+        : null,
+    [rawPack, rawPackSubjectId, subject?.id],
   );
 
   const nextScopeKey = `${subject?.id || ""}:${pack?.activeSchemeYear || ""}`;
@@ -231,14 +242,7 @@ export default function PredictedQuestionsPage() {
 
   return (
     <PageShell className="predicted-questions-page">
-      {isLoading || (isFetching && !pack) ? (
-        <div className="predicted-questions-page__state" role="status" aria-live="polite">
-          <Loader size="md" label="Preparing 40 syllabus-based predicted questions…" />
-          <p className="predicted-questions-page__state-hint">
-            Matching official VTU syllabus modules with past exam papers. First generation takes a few seconds.
-          </p>
-        </div>
-      ) : isError ? (
+      {isError ? (
         <div className="predicted-questions-page__state predicted-questions-page__state--error" role="alert">
           <strong>We couldn&apos;t load Predicted Questions right now.</strong>
           <p>{error?.message || "Please try again in a moment."}</p>
@@ -246,7 +250,14 @@ export default function PredictedQuestionsPage() {
             Try again
           </button>
         </div>
-      ) : !pack?.eligible ? (
+      ) : !pack ? (
+        <div className="predicted-questions-page__state" role="status" aria-live="polite">
+          <Loader size="md" label={`Preparing 40 syllabus-based predicted questions for ${subjectName}…`} />
+          <p className="predicted-questions-page__state-hint">
+            Matching official VTU syllabus modules with past exam papers. First generation takes a few seconds.
+          </p>
+        </div>
+      ) : !pack.eligible ? (
         <section className="predicted-questions-page__ineligible">
           <p className="predicted-questions-page__eyebrow">Predicted Questions</p>
           <h1 className="predicted-questions-page__title">{subjectName}</h1>
