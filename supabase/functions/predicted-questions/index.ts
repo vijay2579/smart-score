@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
 // Serves syllabus-based Predicted Questions (40 questions per subject & scheme: 2022 vs 2025),
-// Multiple Ways Asked (Gemini + past paper wordings), and 10-Mark VTU Answers (Gemini cached).
+// Ways Asked in Past Exams (database question_appearance records), and 10-Mark VTU Answers (Gemini cached).
 // Enforces independent backend paywall toggles for Questions Only (₹99, 5 free) and
 // Questions + 10-Mark Answers (₹249).
 //
@@ -180,38 +180,6 @@ async function loadUserAccessForSubject(
   };
 }
 
-const WAYS_SCHEMA = {
-  type: "object",
-  properties: {
-    variations: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          style: {
-            type: "string",
-            description: "Short exam-framing label, e.g. Direct 10-Mark Question, Compare & Contrast, Diagram + Explanation, Application / Numerical Twist, Two-Part (5+5 Marks)",
-          },
-          phrasing: {
-            type: "string",
-            description: "Exact realistic VTU exam wording of how this same question can be asked",
-          },
-          whatToWrite: {
-            type: "string",
-            description: "1-2 sentences on what VTU evaluators expect for this specific wording",
-          },
-        },
-        required: ["style", "phrasing", "whatToWrite"],
-      },
-    },
-    examTip: {
-      type: "string",
-      description: "2-3 sentence VTU exam tip on spotting this concept regardless of phrasing",
-    },
-  },
-  required: ["variations", "examTip"],
-};
-
 const ANSWER_10_MARKS_SCHEMA = {
   type: "object",
   properties: {
@@ -365,6 +333,8 @@ async function resolveOrBuildPack(
     };
   }
 
+  if (!geminiKey) throw httpError(500, "Server misconfigured: missing GEMINI_API_KEY");
+
   const ai = await loadAiSettings(db);
   const chosen = resolveReportModel(ai, "syllabusReport");
   const model = chosen.model || "gemini-2.5-flash";
@@ -447,9 +417,8 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const geminiKey = Deno.env.get("GEMINI_API_KEY");
+    const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
     if (!supabaseUrl || !serviceRoleKey) throw httpError(500, "Server misconfigured: missing Supabase env");
-    if (!geminiKey) throw httpError(500, "Server misconfigured: missing GEMINI_API_KEY");
 
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -523,22 +492,57 @@ Deno.serve(async (req) => {
       }
 
       const questionIds = packResult.questions.map((q: any) => q.id).filter(Boolean);
-      const { data: enrichments } = questionIds.length
-        ? await db
-            .from("predicted_question_enrichment")
-            .select("question_id, alternative_ways, answer_10_marks")
-            .eq("subject_id", subjectId)
-            .in("question_id", questionIds)
-        : { data: [] };
+      const allRelatedQuestionIds = [
+        ...new Set(
+          packResult.questions.flatMap((q: any) => {
+            const ids = Array.isArray(q.merged_question_ids) && q.merged_question_ids.length > 0
+              ? q.merged_question_ids
+              : [q.id];
+            return ids.filter((id: any) => UUID_RE.test(String(id)));
+          }),
+        ),
+      ];
+
+      const [{ data: enrichments }, { data: appearanceRows }] = await Promise.all([
+        questionIds.length
+          ? db
+              .from("predicted_question_enrichment")
+              .select("question_id, answer_10_marks")
+              .eq("subject_id", subjectId)
+              .in("question_id", questionIds)
+          : Promise.resolve({ data: [] }),
+        allRelatedQuestionIds.length
+          ? db
+              .from("question_appearance")
+              .select("question_id, question_text")
+              .in("question_id", allRelatedQuestionIds)
+          : Promise.resolve({ data: [] }),
+      ]);
 
       const enrichById = new Map((enrichments ?? []).map((e: any) => [String(e.question_id), e]));
+      const appearancesByQuestionId = new Map<string, string[]>();
+      for (const row of appearanceRows ?? []) {
+        const qid = String(row.question_id);
+        const list = appearancesByQuestionId.get(qid) ?? [];
+        list.push(String(row.question_text ?? "").trim());
+        appearancesByQuestionId.set(qid, list);
+      }
 
       const projectedQuestions = packResult.questions.map((q: any, idx: number) => {
         const rank = Number(q.rank ?? idx + 1);
         const isFreePreview = rank <= settings.freeQuestionsCount;
         const unlocked = access.hasQuestionsAccess || isFreePreview;
         const enrich = enrichById.get(String(q.id));
-        const waysCount = Array.isArray(enrich?.alternative_ways) ? enrich.alternative_ways.length : 0;
+        const groupIds = Array.isArray(q.merged_question_ids) && q.merged_question_ids.length > 0
+          ? q.merged_question_ids
+          : [q.id];
+        const rawWordings = groupIds.flatMap((id: string) => appearancesByQuestionId.get(String(id)) ?? []);
+        const distinctSet = new Set(
+          rawWordings
+            .map((w: string) => w.toLowerCase().replace(/\s+/g, " ").trim())
+            .filter(Boolean),
+        );
+        const waysCount = distinctSet.size || rawWordings.length;
 
         if (!unlocked) {
           return {
@@ -547,7 +551,7 @@ Deno.serve(async (req) => {
             module_number: q.module_number ?? null,
             topic_name: q.topic_name ?? "",
             marks: q.marks ?? 10,
-            occurrence_count: q.occurrence_count ?? 0,
+            occurrence_count: Math.max(Number(q.occurrence_count ?? 0), rawWordings.length),
             locked: true,
             is_free_preview: false,
           };
@@ -556,6 +560,7 @@ Deno.serve(async (req) => {
         return {
           ...q,
           rank,
+          occurrence_count: Math.max(Number(q.occurrence_count ?? 0), rawWordings.length),
           locked: false,
           is_free_preview: isFreePreview && !access.hasQuestionsAccess,
           ways_count: waysCount,
@@ -661,93 +666,91 @@ Deno.serve(async (req) => {
           });
         }
 
-        const [{ data: existingEnrich }, { data: appearances }] = await Promise.all([
-          db
-            .from("predicted_question_enrichment")
-            .select("*")
-            .eq("subject_id", subjectId)
-            .eq("question_id", questionId)
-            .maybeSingle(),
-          db
-            .from("question_appearance")
-            .select("id, question_text, marks, scheme_year, question_number, question_paper:question_paper_id(year, session, exam_variant)")
-            .eq("question_id", questionId)
-            .order("created_at", { ascending: false })
-            .limit(20),
-        ]);
+        // Fetch real past exam occurrences strictly from the database (question_appearance),
+        // across this question and any merged sibling question IDs — zero AI calls.
+        const targetQuestionIds = [
+          ...new Set(
+            [
+              questionId,
+              ...(Array.isArray(matchedPackQuestion.merged_question_ids)
+                ? matchedPackQuestion.merged_question_ids
+                : []),
+            ].filter((id) => UUID_RE.test(String(id))),
+          ),
+        ];
 
-        const seenWordings = new Set<string>();
+        const { data: appearances, error: appErr } = await db
+          .from("question_appearance")
+          .select(
+            "id, question_id, question_paper_id, question_text, content, marks, scheme_year, question_number, similarity_score, created_at, question_paper:question_paper_id(id, year, session, exam_variant, printed_subject_code)",
+          )
+          .in("question_id", targetQuestionIds)
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (appErr) throw httpError(500, "Failed to load previous exam occurrences");
+
+        const sortedAppearances = [...(appearances ?? [])].sort((a: any, b: any) => {
+          const yearDiff = Number(b.question_paper?.year ?? 0) - Number(a.question_paper?.year ?? 0);
+          if (yearDiff !== 0) return yearDiff;
+          const simDiff = Number(b.similarity_score ?? 0) - Number(a.similarity_score ?? 0);
+          if (simDiff !== 0) return simDiff;
+          return String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+        });
+
+        const seenPaperTextKeys = new Set<string>();
+        const seenWordingKeys = new Set<string>();
         const pastExamWordings: any[] = [];
-        for (const app of appearances ?? []) {
+
+        for (const app of sortedAppearances) {
           const wording = String(app.question_text ?? "").trim();
-          const key = wording.toLowerCase().replace(/\s+/g, " ");
-          if (!wording || seenWordings.has(key)) continue;
-          seenWordings.add(key);
+          if (!wording) continue;
+          const normalizedWording = wording.toLowerCase().replace(/\s+/g, " ");
+          const paperId = app.question_paper?.id ?? app.question_paper_id ?? null;
+          const paperTextKey = `${paperId ?? app.id}::${normalizedWording}`;
+          if (seenPaperTextKeys.has(paperTextKey)) continue;
+          seenPaperTextKeys.add(paperTextKey);
+
+          const isDistinctWording = !seenWordingKeys.has(normalizedWording);
+          seenWordingKeys.add(normalizedWording);
+
           pastExamWordings.push({
             id: app.id,
+            question_id: app.question_id,
+            paper_id: paperId,
             question_text: wording,
+            content: app.content ?? null,
             marks: app.marks ?? matchedPackQuestion.marks ?? 10,
             scheme_year: app.scheme_year ?? null,
             question_number: app.question_number ?? null,
+            similarity_score: app.similarity_score ?? null,
             exam_year: app.question_paper?.year ?? null,
             exam_session: app.question_paper?.session ?? null,
+            exam_variant: app.question_paper?.exam_variant ?? null,
+            printed_subject_code: app.question_paper?.printed_subject_code ?? null,
+            is_distinct_wording: isDistinctWording,
           });
         }
 
-        let alternativeWays = Array.isArray(existingEnrich?.alternative_ways)
-          ? existingEnrich.alternative_ways
-          : [];
-        let examTip = existingEnrich?.exam_tip ?? "";
-
-        if (alternativeWays.length === 0) {
-          const ai = await loadAiSettings(db);
-          const chosen = resolveReportModel(ai, "modelQuestionPaper");
-          const model = chosen.model || "gemini-2.5-flash";
-          const thinkingLevel = chosen.thinkingLevel || "";
-          const subjectName = subject.full_name || subject.canonical_name;
-          const pastContext = pastExamWordings.length > 0
-            ? `\nPast VTU exam wordings already seen:\n${pastExamWordings.map((w, i) => `${i + 1}. ${w.question_text}`).join("\n")}`
-            : "";
-
-          const prompt = `You are a VTU (Visvesvaraya Technological University, India) exam-pattern specialist for "${subjectName}".
-
-Given this predicted exam question (assume 10 marks by default):
-Question: "${matchedPackQuestion.question_text}"
-Topic: "${matchedPackQuestion.topic_name || "General"}"
-Scheme: ${matchedSchemeYear ? `${matchedSchemeYear} Scheme` : "VTU CBCS"}${pastContext}
-
-Generate 5 distinct, realistic ways a VTU question paper setter can ask this EXACT same concept in an upcoming exam:
-1. Direct 10-Mark Question (standard VTU phrasing)
-2. Diagram / Architecture + Explanation framing
-3. Compare / Differentiate or Advantages-Limitations twist
-4. Two-Part Split (e.g., 5+5 or 4+6 marks sub-question framing)
-5. Application / Scenario / Derivation / Numerical framing (whichever fits this topic)
-
-Rules:
-- Keep every phrasing faithful to VTU engineering exam style.
-- Do not repeat verbatim copies; make each phrasing a genuinely different angle of the same concept.
-- For each variation, give a concise 1-2 sentence "whatToWrite" note telling the student how to adapt their answer.
-- Provide a short, practical "examTip" on recognizing this question under any wording.
-- Return JSON only.`;
-
-          const generated = await callGeminiJson(
-            geminiKey,
-            model,
-            thinkingLevel,
-            prompt,
-            WAYS_SCHEMA,
-            3072,
-          );
-          alternativeWays = Array.isArray(generated?.variations) ? generated.variations : [];
-          examTip = typeof generated?.examTip === "string" ? generated.examTip : "";
-
+        if (pastExamWordings.length > 0) {
+          const dbWaysSnapshot = pastExamWordings.map((pw) => ({
+            appearance_id: pw.id,
+            paper_id: pw.paper_id,
+            exam_session: pw.exam_session,
+            exam_year: pw.exam_year,
+            scheme_year: pw.scheme_year,
+            question_number: pw.question_number,
+            marks: pw.marks,
+            question_text: pw.question_text,
+            similarity_score: pw.similarity_score,
+          }));
           await db.from("predicted_question_enrichment").upsert(
             {
               subject_id: subjectId,
               question_id: questionId,
-              alternative_ways: alternativeWays,
-              exam_tip: examTip,
-              ways_model_used: model,
+              alternative_ways: dbWaysSnapshot,
+              exam_tip: null,
+              ways_model_used: "database:question_appearance",
               ways_generated_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             },
@@ -757,12 +760,20 @@ Rules:
 
         return jsonResponse({
           locked: false,
+          source: "database",
           subject,
           schemeYear: matchedSchemeYear,
-          question: matchedPackQuestion,
+          question: {
+            ...matchedPackQuestion,
+            occurrence_count: Math.max(
+              Number(matchedPackQuestion.occurrence_count ?? 0),
+              pastExamWordings.length,
+            ),
+            ways_count: seenWordingKeys.size,
+          },
           pastExamWordings,
-          alternativeWays,
-          examTip,
+          distinctWordingsCount: seenWordingKeys.size,
+          totalAppearancesCount: pastExamWordings.length,
           settings,
           access,
         });
@@ -801,6 +812,7 @@ Rules:
       let answer10Marks = existingEnrich?.answer_10_marks ?? null;
 
       if (!answer10Marks) {
+        if (!geminiKey) throw httpError(500, "Server misconfigured: missing GEMINI_API_KEY");
         const ai = await loadAiSettings(db);
         const chosen = resolveReportModel(ai, "modelQuestionPaper");
         const model = chosen.model || "gemini-2.5-flash";

@@ -130,30 +130,36 @@ function normalizePackResponse(data) {
 function normalizeWaysResponse(data) {
   if (!data) return data;
   const access = normalizeAccess(data.access);
-  const rawWays = Array.isArray(data.alternativeWays) ? data.alternativeWays : [];
-  const alternativeWays = rawWays.map((w) => ({
-    style: w.style || "",
-    phrasing: w.phrasing || "",
-    focus: w.whatToWrite || w.focus || "",
-    marks: Number(w.marks ?? 10) || 10,
-  }));
   const rawPast = Array.isArray(data.pastExamWordings) ? data.pastExamWordings : [];
   const pastWordings = rawPast.map((pw) => ({
     id: pw.id,
+    questionId: pw.question_id ?? pw.questionId ?? null,
+    paperId: pw.paper_id ?? pw.paperId ?? null,
     questionText: pw.question_text ?? pw.questionText ?? "",
+    content: pw.content ?? null,
     marks: pw.marks ?? 10,
     schemeYear: pw.scheme_year ?? pw.schemeYear ?? null,
     questionNumber: pw.question_number ?? pw.questionNumber ?? null,
-    examLabel: [pw.exam_session, pw.exam_year].filter(Boolean).join(" ") || "Past VTU Exam",
-    examDate: null,
+    similarityScore: pw.similarity_score ?? pw.similarityScore ?? null,
+    examYear: pw.exam_year ?? pw.examYear ?? null,
+    examSession: pw.exam_session ?? pw.examSession ?? null,
+    examVariant: pw.exam_variant ?? pw.examVariant ?? null,
+    printedSubjectCode: pw.printed_subject_code ?? pw.printedSubjectCode ?? null,
+    isDistinctWording: pw.is_distinct_wording ?? pw.isDistinctWording ?? true,
+    examLabel:
+      [pw.exam_session ? String(pw.exam_session).toUpperCase() : null, pw.exam_year]
+        .filter(Boolean)
+        .join(" ") || "Past VTU Exam",
   }));
   return {
     ...data,
     activeSchemeYear: data.schemeYear ?? data.activeSchemeYear ?? null,
+    source: data.source || "database",
     access,
     question: normalizeQuestionItem(data.question, access),
-    alternativeWays,
     pastWordings,
+    distinctWordingsCount: Number(data.distinctWordingsCount ?? pastWordings.length),
+    totalAppearancesCount: Number(data.totalAppearancesCount ?? pastWordings.length),
   };
 }
 

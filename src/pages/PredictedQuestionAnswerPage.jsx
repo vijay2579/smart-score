@@ -33,6 +33,26 @@ function formatInr(amount) {
   return `₹${Number.isInteger(num) ? num : num.toFixed(2)}`;
 }
 
+function LockIcon({ size = 24 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="4" y="11" width="16" height="10" rx="2.5" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      <circle cx="12" cy="16" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export default function PredictedQuestionAnswerPage() {
   const { questionId: rawQuestionId } = useParams();
   const questionId = rawQuestionId ? decodeURIComponent(rawQuestionId) : "";
@@ -67,7 +87,8 @@ export default function PredictedQuestionAnswerPage() {
   const fallbackBackPath = returnTo || `${ROUTES.predicted}${preservedQuery}`;
   const question = data?.question ?? stateQuestion;
   const answer = data?.answer ?? null;
-  const subjectForModal = subject || (subjectId ? { id: subjectId, full_name: location.state?.subjectName || "Subject" } : null);
+  const subjectForModal =
+    subject || (subjectId ? { id: subjectId, full_name: location.state?.subjectName || "Subject" } : null);
 
   function handleBack() {
     if (returnTo && window.history.length > 1) {
@@ -115,11 +136,11 @@ export default function PredictedQuestionAnswerPage() {
           <p className="student-detail-hero__eyebrow">
             10-Mark VTU Model Answer
             {question?.rank ? ` · Question #${question.rank}` : ""}
-            {data?.activeSyllabus ? ` · ${data.activeSyllabus.scheme} Scheme (${data.activeSyllabus.code})` : ""}
+            {activeScheme ? ` · ${activeScheme} Scheme` : ""}
           </p>
           <h1 className="student-detail-hero__title">10-Mark Exam Answer</h1>
           <p className="student-detail-hero__sub">
-            Structured specifically for a full 10-mark VTU university answer with clear mark allocation, technical headings, diagram or worked example guide, and examiner scoring tips.
+            Structured for a full 10-mark VTU university answer with mark allocation, clear headings, diagram or worked example, and examiner tips.
           </p>
         </div>
         <div className="student-detail-hero__badges">
@@ -129,9 +150,9 @@ export default function PredictedQuestionAnswerPage() {
               Module {question.moduleNumber}
             </span>
           ) : null}
-          {question?.probability ? (
+          {question?.occurrenceCount > 0 ? (
             <span className="student-detail-hero__badge student-detail-hero__badge--muted">
-              {question.probability}% probability
+              Asked {question.occurrenceCount}×
             </span>
           ) : null}
         </div>
@@ -165,7 +186,7 @@ export default function PredictedQuestionAnswerPage() {
               }}
               className="predicted-q-card__action predicted-q-card__action--ways"
             >
-              See multiple ways asked →
+              Ways asked in past exams →
             </Link>
           </div>
         </section>
@@ -198,36 +219,108 @@ export default function PredictedQuestionAnswerPage() {
           </button>
         </div>
       ) : data?.locked ? (
-        <section className="predicted-subpage__lock-card" data-testid="predicted-answer-locked">
-          <h2>Unlock 10-Mark Answers for All 40 Predicted Questions</h2>
-          <p>
-            Get complete, exam-ready 10-mark VTU model answers for every predicted question in this subject — including mark splits, crisp headings, diagrams/worked examples, and examiner scoring tips.
-          </p>
-          <ul className="predicted-subpage__lock-features">
-            <li>Step-by-step 10-mark breakdown aligned with VTU valuation schemes</li>
-            <li>Covers both 2022 Scheme and 2025 Scheme 40-question lists</li>
-            <li>Pay instantly via Razorpay or scan UPI QR code and contact us for manual activation</li>
-          </ul>
-          <div className="predicted-questions-page__guarantee">
-            <strong>100% Full Refund Guarantee:</strong> If you don&apos;t get{" "}
-            <strong>
-              {data.settings?.refundGuaranteeMarks ?? 110}+ marks out of{" "}
-              {data.settings?.refundGuaranteeTotalMarks ?? 200}
-            </strong>
-            , your entire amount will be returned within{" "}
-            <strong>{data.settings?.refundWindowHours ?? 24} hours</strong> — available for both Questions Only and Questions + 10-Mark Answers.
+        <section
+          className="predicted-answer-blurred-shell"
+          data-testid="predicted-answer-locked"
+          aria-label="Locked 10-mark answer preview"
+        >
+          <div className="predicted-answer-blurred-sheet" aria-hidden="true">
+            <div className="predicted-answer-card predicted-answer-card--split">
+              <h2>VTU 10-Mark Allocation</h2>
+              <div className="predicted-answer-split">
+                <div className="predicted-answer-split__item">
+                  <span className="predicted-answer-split__section">Definition &amp; Overview</span>
+                  <strong className="predicted-answer-split__marks">2 Marks</strong>
+                </div>
+                <div className="predicted-answer-split__item">
+                  <span className="predicted-answer-split__section">Core Architecture &amp; Points</span>
+                  <strong className="predicted-answer-split__marks">4 Marks</strong>
+                </div>
+                <div className="predicted-answer-split__item">
+                  <span className="predicted-answer-split__section">Diagram / Worked Example</span>
+                  <strong className="predicted-answer-split__marks">3 Marks</strong>
+                </div>
+                <div className="predicted-answer-split__item">
+                  <span className="predicted-answer-split__section">Summary &amp; Applications</span>
+                  <strong className="predicted-answer-split__marks">1 Mark</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="predicted-answer-card">
+              <h2>1. Introduction &amp; Definition</h2>
+              <p className="predicted-answer-card__prose">
+                A precise VTU-ready technical definition explaining the core concept, why it matters in syllabus Module{" "}
+                {question?.moduleNumber || 1}, and how it connects to real system workflows.
+              </p>
+            </div>
+
+            <div className="predicted-answer-card">
+              <h2>2. Detailed Explanation</h2>
+              <div className="predicted-answer-points">
+                <div className="predicted-answer-point">
+                  <h3>1. Primary Mechanism &amp; Structural Components</h3>
+                  <p>
+                    Step-by-step explanation organized with clean sub-headings, exact technical keywords, and logical flow aligned with VTU evaluation keys.
+                  </p>
+                </div>
+                <div className="predicted-answer-point">
+                  <h3>2. Operational Workflow &amp; Key Rules</h3>
+                  <p>
+                    Clear breakdown of inputs, constraints, state transitions, and practical trade-offs commonly checked by examiners for full marks.
+                  </p>
+                </div>
+                <div className="predicted-answer-point">
+                  <h3>3. Advantages, Limitations &amp; Use Cases</h3>
+                  <p>
+                    Concise comparison points and real engineering applications so you can easily write 2.5–3 full pages neatly in the exam booklet.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="predicted-answer-card">
+              <h2>3. Labelled Diagram / Worked Example</h2>
+              <pre className="predicted-answer-diagram">
+{`+--------------------+      +--------------------+      +--------------------+
+|  Input / Schema    | ---> |  Core Processing   | ---> |  Verified Output   |
++--------------------+      +--------------------+      +--------------------+`}
+              </pre>
+            </div>
           </div>
-          <div className="predicted-subpage__lock-actions">
-            <button
-              type="button"
-              className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--primary"
-              onClick={() => setUnlockOpen(true)}
-              data-testid="unlock-answer-page-btn"
-            >
-              {isUpgradeFromQuestions
-                ? `Upgrade to 10-Mark Answers · ${formatInr(payableAmount)}`
-                : `Unlock Questions + 10-Mark Answers · ${formatInr(payableAmount)}`}
-            </button>
+
+          <div className="predicted-answer-blurred-overlay">
+            <div className="predicted-answer-lock-panel">
+              <div className="predicted-locked-section__icon-wrap">
+                <LockIcon size={24} />
+              </div>
+              <h2>10-Mark Answer Locked</h2>
+              <p>
+                Unlock full 10-mark VTU model answers for all 40 predicted questions in this subject — covering both 2022 &amp; 2025 schemes.
+              </p>
+              <div className="predicted-questions-page__guarantee">
+                <strong>100% Full Refund Guarantee:</strong> If you don&apos;t get{" "}
+                <strong>
+                  {data.settings?.refundGuaranteeMarks ?? 110}+ marks out of{" "}
+                  {data.settings?.refundGuaranteeTotalMarks ?? 200}
+                </strong>
+                , your entire amount is returned within{" "}
+                <strong>{data.settings?.refundWindowHours ?? 24} hours</strong> — applies to both plans.
+              </div>
+              <button
+                type="button"
+                className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--primary"
+                onClick={() => setUnlockOpen(true)}
+                data-testid="unlock-answer-page-btn"
+              >
+                {isUpgradeFromQuestions
+                  ? `Upgrade to 10-Mark Answers · ${formatInr(payableAmount)}`
+                  : `Unlock Questions + 10-Mark Answers · ${formatInr(payableAmount)}`}
+              </button>
+              <span className="predicted-answer-lock-panel__hint">
+                Pay via Razorpay or UPI QR code
+              </span>
+            </div>
           </div>
         </section>
       ) : answer ? (

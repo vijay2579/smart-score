@@ -33,6 +33,13 @@ function formatInr(amount) {
   return `₹${Number.isInteger(num) ? num : num.toFixed(2)}`;
 }
 
+function formatSimilarity(score) {
+  if (score == null || !Number.isFinite(Number(score))) return null;
+  const num = Number(score);
+  const pct = num <= 1 ? Math.round(num * 100) : Math.round(num);
+  return `${pct}% match`;
+}
+
 export default function PredictedQuestionWaysPage() {
   const { questionId: rawQuestionId } = useParams();
   const questionId = rawQuestionId ? decodeURIComponent(rawQuestionId) : "";
@@ -67,7 +74,8 @@ export default function PredictedQuestionWaysPage() {
   const preservedQuery = preserveQuery(searchParams, activeScheme);
   const fallbackBackPath = returnTo || `${ROUTES.predicted}${preservedQuery}`;
   const question = data?.question ?? stateQuestion;
-  const subjectForModal = subject || (subjectId ? { id: subjectId, full_name: location.state?.subjectName || "Subject" } : null);
+  const subjectForModal =
+    subject || (subjectId ? { id: subjectId, full_name: location.state?.subjectName || "Subject" } : null);
 
   function handleBack() {
     if (returnTo && window.history.length > 1) {
@@ -77,8 +85,9 @@ export default function PredictedQuestionWaysPage() {
     navigate(fallbackBackPath);
   }
 
-  const alternativeWays = Array.isArray(data?.alternativeWays) ? data.alternativeWays : [];
   const pastWordings = Array.isArray(data?.pastWordings) ? data.pastWordings : [];
+  const distinctCount = Number(data?.distinctWordingsCount ?? pastWordings.length);
+  const totalCount = Number(data?.totalAppearancesCount ?? pastWordings.length);
   const hasContent = !isFetching && !isError && Boolean(data) && !data.locked;
 
   return (
@@ -102,25 +111,25 @@ export default function PredictedQuestionWaysPage() {
           <p className="student-detail-hero__eyebrow">
             Predicted Question
             {question?.rank ? ` · #${question.rank}` : ""}
-            {data?.activeSyllabus ? ` · ${data.activeSyllabus.scheme} Scheme (${data.activeSyllabus.code})` : ""}
+            {activeScheme ? ` · ${activeScheme} Scheme` : ""}
           </p>
-          <h1 className="student-detail-hero__title">Multiple ways this question can be asked</h1>
+          <h1 className="student-detail-hero__title">Ways this question was asked in past VTU exams</h1>
           <p className="student-detail-hero__sub">
-            VTU examiners often test the exact same concept using different phrasings. Study these alternative wordings and real past paper variations so you never miss a familiar question in the exam hall.
+            Real question wordings pulled directly from previous VTU exam papers in our database so you can recognize every phrasing examiners use.
           </p>
         </div>
         <div className="student-detail-hero__badges">
           {question?.moduleNumber ? (
             <span className="student-detail-hero__badge">Module {question.moduleNumber}</span>
           ) : null}
-          {question?.probability ? (
+          {totalCount > 0 ? (
             <span className="student-detail-hero__badge student-detail-hero__badge--muted">
-              {question.probability}% probability
+              {totalCount} Past {totalCount === 1 ? "Paper" : "Papers"}
             </span>
           ) : null}
-          {question?.occurrenceCount > 0 ? (
+          {distinctCount > 0 ? (
             <span className="student-detail-hero__badge student-detail-hero__badge--muted">
-              Appeared {question.occurrenceCount}×
+              {distinctCount} {distinctCount === 1 ? "Wording" : "Distinct Wordings"}
             </span>
           ) : null}
           <span className="student-detail-hero__badge student-detail-hero__badge--muted">
@@ -157,29 +166,8 @@ export default function PredictedQuestionWaysPage() {
               }}
               className="predicted-q-card__action predicted-q-card__action--answer"
             >
-              Read 10-Mark Model Answer →
+              {data?.access?.hasAnswersAccess ? "Read 10-Mark Model Answer →" : "View 10-Mark Answer →"}
             </Link>
-            {question.occurrenceCount > 0 ? (
-              <Link
-                to={`${ROUTES.questionAppearances}/${encodeURIComponent(questionId)}${preservedQuery}`}
-                state={{
-                  question: {
-                    id: questionId,
-                    subject_id: subjectId,
-                    question_text: question.questionText,
-                    content: question.content,
-                    marks: question.marks,
-                    occurrence_count: question.occurrenceCount,
-                    topic_name: question.topicName,
-                  },
-                  returnTo: `${location.pathname}${preservedQuery}`,
-                  returnLabel: "Back to Multiple Ways Asked",
-                }}
-                className="predicted-q-card__action predicted-q-card__action--ghost"
-              >
-                Full previous appearances ({question.occurrenceCount}×) →
-              </Link>
-            ) : null}
           </div>
         </section>
       ) : null}
@@ -200,11 +188,11 @@ export default function PredictedQuestionWaysPage() {
         </div>
       ) : isFetching ? (
         <div className="predicted-questions-page__state" role="status" aria-live="polite">
-          <Loader size="md" label="Generating multiple exam phrasings with Gemini…" />
+          <Loader size="md" label="Loading previous VTU exam wordings from database…" />
         </div>
       ) : isError ? (
         <div className="predicted-questions-page__state predicted-questions-page__state--error" role="alert">
-          <strong>We couldn&apos;t load alternative question phrasings.</strong>
+          <strong>We couldn&apos;t load past exam wordings.</strong>
           <p>{error?.message || "Please try again."}</p>
           <button type="button" className="predicted-questions-page__retry-btn" onClick={refetch}>
             Try again
@@ -214,7 +202,7 @@ export default function PredictedQuestionWaysPage() {
         <section className="predicted-subpage__lock-card">
           <h2>Unlock all 40 Predicted Questions</h2>
           <p>
-            Question #{question?.rank || ""} is outside the free preview ({data.settings?.freeQuestionsCount ?? 5} free questions). Unlock all 40 syllabus-predicted questions and their alternative VTU phrasings via Razorpay or UPI QR.
+            Question #{question?.rank || ""} is outside the free preview ({data.settings?.freeQuestionsCount ?? 5} free questions). Unlock all 40 syllabus-predicted questions and their past exam wordings via Razorpay or UPI QR.
           </p>
           <div className="predicted-questions-page__guarantee">
             <strong>100% Full Refund Guarantee:</strong> If you don&apos;t get{" "}
@@ -253,87 +241,108 @@ export default function PredictedQuestionWaysPage() {
           </div>
         </section>
       ) : hasContent ? (
-        <>
-          {data.examTip ? (
-            <section className="predicted-subpage__tip" aria-label="Exam recognition tip">
-              <strong>How to spot this question in the exam:</strong>
-              <p>{data.examTip}</p>
-            </section>
-          ) : null}
+        <section
+          className="predicted-subpage__section"
+          aria-labelledby="past-wordings-heading"
+          data-testid="predicted-ways-db-list"
+        >
+          <div className="predicted-subpage__section-head">
+            <h2 id="past-wordings-heading">Recorded ways asked in past VTU papers</h2>
+            <span>
+              {pastWordings.length} {pastWordings.length === 1 ? "occurrence" : "occurrences"} · Database records
+            </span>
+          </div>
 
-          <section className="predicted-subpage__section" aria-labelledby="ways-variations-heading">
-            <div className="predicted-subpage__section-head">
-              <h2 id="ways-variations-heading">Alternative ways VTU can ask this question</h2>
-              <span>{alternativeWays.length} exam variations</span>
+          {pastWordings.length === 0 ? (
+            <div className="predicted-questions-page__state">
+              <strong>Only the core wording is recorded so far.</strong>
+              <p className="predicted-questions-page__state-hint">
+                No additional past exam variations have been recorded in our database for this question yet.
+              </p>
             </div>
-
+          ) : (
             <div className="predicted-subpage__cards">
-              {alternativeWays.map((item, idx) => (
-                <Fragment key={`${item.style || "way"}-${idx}`}>
-                  <article className="predicted-subpage__way-card">
-                    <div className="predicted-subpage__way-top">
-                      <span className="predicted-subpage__way-index">Way #{idx + 1}</span>
-                      <div className="predicted-subpage__way-pills">
-                        {item.style ? (
-                          <span className="predicted-q-card__pill">{item.style}</span>
-                        ) : null}
-                        <span className="predicted-q-card__pill">
-                          {item.marks || 10} Marks
-                        </span>
-                      </div>
-                    </div>
-                    <p className="predicted-subpage__way-text">{item.phrasing}</p>
-                    {item.focus ? (
-                      <p className="predicted-subpage__way-focus">
-                        <strong>Focus:</strong> {item.focus}
-                      </p>
-                    ) : null}
-                  </article>
-                  {idx === 2 && alternativeWays.length >= 4 ? (
-                    <AdSenseSlot
-                      placement="infeed"
-                      slotOrder={2}
-                      contextKey={`predicted-ways-mid:${subjectId}:${questionId}`}
-                    />
-                  ) : null}
-                </Fragment>
-              ))}
-            </div>
-          </section>
+              {pastWordings.map((pw, idx) => {
+                const matchLabel = formatSimilarity(pw.similarityScore);
+                const paperUrl = pw.paperId
+                  ? `${ROUTES.browsePaper}${
+                      preservedQuery ? `${preservedQuery}&paperId=${encodeURIComponent(pw.paperId)}` : `?paperId=${encodeURIComponent(pw.paperId)}`
+                    }`
+                  : null;
 
-          {pastWordings.length > 0 ? (
-            <section className="predicted-subpage__section" aria-labelledby="past-wordings-heading">
-              <div className="predicted-subpage__section-head">
-                <h2 id="past-wordings-heading">Actual past VTU exam wordings</h2>
-                <span>{pastWordings.length} past appearances</span>
-              </div>
-              <div className="predicted-subpage__cards">
-                {pastWordings.map((pw, idx) => (
-                  <article className="predicted-subpage__past-card" key={`${pw.paperId || "past"}-${idx}`}>
-                    <div className="predicted-subpage__way-top">
-                      <span className="predicted-subpage__way-index">
-                        {pw.examLabel || "Past Exam"}
-                        {pw.examDate ? ` · ${pw.examDate}` : ""}
-                      </span>
-                      <div className="predicted-subpage__way-pills">
-                        {pw.schemeYear ? (
-                          <span className="predicted-q-card__pill">{pw.schemeYear} scheme</span>
-                        ) : null}
-                        {pw.questionNumber ? (
-                          <span className="predicted-q-card__pill">Q{pw.questionNumber}</span>
-                        ) : null}
-                        {pw.marks ? (
-                          <span className="predicted-q-card__pill">{pw.marks} Marks</span>
-                        ) : null}
+                return (
+                  <Fragment key={pw.id || `${pw.paperId || "past"}-${idx}`}>
+                    <article
+                      className="predicted-subpage__past-card"
+                      data-testid={`predicted-way-db-card-${idx + 1}`}
+                    >
+                      <div className="predicted-subpage__way-top">
+                        <div className="predicted-subpage__way-title-group">
+                          <span className="predicted-subpage__way-rank">Way #{idx + 1}</span>
+                          <span className="predicted-subpage__way-index">{pw.examLabel}</span>
+                          {pw.printedSubjectCode ? (
+                            <span className="predicted-q-card__pill">{pw.printedSubjectCode}</span>
+                          ) : null}
+                        </div>
+                        <div className="predicted-subpage__way-pills">
+                          {pw.schemeYear ? (
+                            <span className="predicted-q-card__pill">{pw.schemeYear} Scheme</span>
+                          ) : null}
+                          {pw.questionNumber ? (
+                            <span className="predicted-q-card__pill">
+                              {/^q\.?\s*/i.test(String(pw.questionNumber).trim())
+                                ? String(pw.questionNumber).trim()
+                                : `Q.${pw.questionNumber}`}
+                            </span>
+                          ) : null}
+                          {pw.marks ? (
+                            <span className="predicted-q-card__pill">{pw.marks} Marks</span>
+                          ) : null}
+                          {matchLabel ? (
+                            <span className="predicted-q-card__pill predicted-q-card__pill--blue">
+                              {matchLabel}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                    <p className="predicted-subpage__way-text">{pw.questionText}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </>
+
+                      <div className="predicted-subpage__way-body">
+                        <QuestionText
+                          text={pw.questionText}
+                          content={pw.content}
+                          marks={pw.marks || 10}
+                          questionId={pw.questionId || questionId}
+                          subjectId={subjectId}
+                          size="sm"
+                          showFigures
+                        />
+                      </div>
+
+                      {paperUrl ? (
+                        <div className="predicted-subpage__way-footer">
+                          <Link
+                            to={paperUrl}
+                            className="predicted-subpage__paper-link"
+                          >
+                            Open full paper →
+                          </Link>
+                        </div>
+                      ) : null}
+                    </article>
+
+                    {idx === 2 && pastWordings.length >= 4 ? (
+                      <AdSenseSlot
+                        placement="infeed"
+                        slotOrder={2}
+                        contextKey={`predicted-ways-mid:${subjectId}:${questionId}`}
+                      />
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </div>
+          )}
+        </section>
       ) : null}
 
       <StudentStudyNextBar mode="subject" />

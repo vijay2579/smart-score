@@ -33,12 +33,43 @@ function buildPreservedQuery(searchParams, schemeYear) {
   return qs ? `?${qs}` : "";
 }
 
-function probabilityLabel(value) {
-  const num = Number(value ?? 0);
-  if (num >= 85) return { text: `${num}% · Very High`, tone: "high" };
-  if (num >= 70) return { text: `${num}% · Strong`, tone: "medium" };
-  if (num > 0) return { text: `${num}% · Probable`, tone: "normal" };
-  return null;
+function LockIcon({ size = 24 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="4" y="11" width="16" height="10" rx="2.5" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      <circle cx="12" cy="16" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function ShieldCheckIcon({ size = 18 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
 }
 
 export default function PredictedQuestionsPage() {
@@ -97,6 +128,27 @@ export default function PredictedQuestionsPage() {
     return questions.filter((q) => String(q.moduleNumber) === String(activeModule));
   }, [activeModule, questions]);
 
+  const unlockedQuestions = useMemo(
+    () => filteredQuestions.filter((q) => !q.locked),
+    [filteredQuestions],
+  );
+
+  const lockedQuestions = useMemo(
+    () => filteredQuestions.filter((q) => q.locked),
+    [filteredQuestions],
+  );
+
+  const lockedModuleBreakdown = useMemo(() => {
+    const counts = new Map();
+    for (const q of lockedQuestions) {
+      const mod = Number(q.moduleNumber || 0);
+      if (mod >= 1 && mod <= 5) {
+        counts.set(mod, (counts.get(mod) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => a[0] - b[0]);
+  }, [lockedQuestions]);
+
   const activeSchemeYear = pack?.activeSchemeYear || requestedScheme || 0;
   const preservedQuery = buildPreservedQuery(searchParams, activeSchemeYear);
   const currentReturnUrl = `${location.pathname}${preservedQuery}`;
@@ -127,30 +179,25 @@ export default function PredictedQuestionsPage() {
   const hasAnswersAccess = Boolean(access?.hasAnswersAccess);
   const needsQuestionsUnlock = Boolean(settings?.questionsOnlyPaywallEnabled && !hasQuestionsAccess);
   const needsAnswersUnlock = Boolean(settings?.answersPaywallEnabled && !hasAnswersAccess);
-  const showPricingBanner = Boolean(pack?.eligible && (needsQuestionsUnlock || needsAnswersUnlock));
   const guaranteeMarks = Number(settings?.refundGuaranteeMarks ?? 110);
   const guaranteeTotal = Number(settings?.refundGuaranteeTotalMarks ?? 200);
   const refundHours = Number(settings?.refundWindowHours ?? 24);
+  const freeCount = Number(settings?.freeQuestionsCount ?? 5);
+  const questionsOnlyAmount = Number(settings?.questionsOnlyAmount ?? 99);
+  const fullBundleAmount = Number(settings?.questionsWithAnswersAmount ?? 249);
 
   const upgradeAnswersAmount =
     hasQuestionsAccess && !hasAnswersAccess && access?.activeTier === "questions"
-      ? Math.max(
-          0,
-          Number(settings?.questionsWithAnswersAmount ?? 249) -
-            Number(settings?.questionsOnlyAmount ?? 99),
-        )
-      : Number(settings?.questionsWithAnswersAmount ?? 249);
+      ? Math.max(0, fullBundleAmount - questionsOnlyAmount)
+      : fullBundleAmount;
 
   return (
     <PageShell className="predicted-questions-page">
       {isLoading || (isFetching && !pack) ? (
         <div className="predicted-questions-page__state" role="status" aria-live="polite">
-          <Loader
-            size="md"
-            label="Preparing 40 syllabus-based predicted questions…"
-          />
+          <Loader size="md" label="Preparing 40 syllabus-based predicted questions…" />
           <p className="predicted-questions-page__state-hint">
-            Matching official VTU syllabus modules with past exam patterns. First generation can take a few seconds.
+            Matching official VTU syllabus modules with past exam papers. First generation takes a few seconds.
           </p>
         </div>
       ) : isError ? (
@@ -178,7 +225,10 @@ export default function PredictedQuestionsPage() {
             <Link to={`${ROUTES.mostAppeared}${preservedQuery}`} className="predicted-questions-page__action-btn">
               Browse Top Questions →
             </Link>
-            <Link to={`${ROUTES.browsePaper}${preservedQuery}`} className="predicted-questions-page__action-btn predicted-questions-page__action-btn--ghost">
+            <Link
+              to={`${ROUTES.browsePaper}${preservedQuery}`}
+              className="predicted-questions-page__action-btn predicted-questions-page__action-btn--ghost"
+            >
               Open Previous Papers →
             </Link>
           </div>
@@ -187,152 +237,117 @@ export default function PredictedQuestionsPage() {
       ) : (
         <>
           <header className="predicted-questions-page__hero">
-            <div className="predicted-questions-page__hero-main">
-              <p className="predicted-questions-page__eyebrow">Useful AI Insights · Syllabus Prediction</p>
-              <h1 className="predicted-questions-page__title">
-                Predicted Questions — {subjectName}
-              </h1>
-              <p className="predicted-questions-page__subtitle">
-                40 high-probability exam questions predicted from the official VTU syllabus and{" "}
-                <strong>{pack.completedPaperCount}</strong> completed past papers, with multiple ways each question can be asked and 10-mark model answers.
-              </p>
+            <div className="predicted-questions-page__hero-top">
+              <div className="predicted-questions-page__hero-main">
+                <p className="predicted-questions-page__eyebrow">Syllabus Prediction · Top 40</p>
+                <h1 className="predicted-questions-page__title">{subjectName}</h1>
+              </div>
+
+              {availableSchemes.length > 0 ? (
+                <div
+                  className="predicted-questions-page__scheme-switch"
+                  role="tablist"
+                  aria-label="VTU Syllabus Scheme Switcher"
+                >
+                  {availableSchemes.map((scheme) => {
+                    const isActive = Number(scheme.scheme) === Number(activeSchemeYear);
+                    return (
+                      <button
+                        key={`${scheme.scheme}-${scheme.code}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        disabled={isFetching}
+                        className={`predicted-questions-page__scheme-pill${
+                          isActive ? " predicted-questions-page__scheme-pill--active" : ""
+                        }`}
+                        onClick={() => handleSchemeSelect(scheme.scheme)}
+                        data-testid={`scheme-tab-${scheme.scheme}`}
+                      >
+                        <strong>{scheme.scheme}</strong>
+                        <span>{scheme.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
 
-            <div className="predicted-questions-page__hero-badges">
-              {pack.activeSyllabus ? (
-                <span className="predicted-questions-page__badge predicted-questions-page__badge--primary">
-                  {pack.activeSyllabus.scheme} Scheme · {pack.activeSyllabus.code}
-                </span>
-              ) : null}
-              <span className="predicted-questions-page__badge">
-                {pack.totalQuestions} Predicted Questions
+            <div className="predicted-questions-page__hero-stats">
+              <span className="predicted-questions-page__stat-chip">
+                <strong>{pack.totalQuestions}</strong> Questions
               </span>
-              <span className="predicted-questions-page__badge">
-                {pack.completedPaperCount} Past Papers Analyzed
+              <span className="predicted-questions-page__stat-chip">
+                <strong>{pack.completedPaperCount}</strong> Past Papers
               </span>
               {hasAnswersAccess ? (
-                <span className="predicted-questions-page__badge predicted-questions-page__badge--success">
-                  Full Access · Questions + 10-Mark Answers
+                <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--success">
+                  Full Access · Questions + 10M Answers
                 </span>
               ) : hasQuestionsAccess ? (
-                <span className="predicted-questions-page__badge predicted-questions-page__badge--success">
-                  40 Questions Unlocked
+                <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--success">
+                  All 40 Questions Unlocked
                 </span>
               ) : (
-                <span className="predicted-questions-page__badge predicted-questions-page__badge--amber">
-                  {settings?.freeQuestionsCount ?? 5} Free Preview Questions
+                <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--amber">
+                  {freeCount} Free Preview · {Math.max(0, pack.totalQuestions - freeCount)} Locked
                 </span>
               )}
             </div>
-          </header>
 
-          {availableSchemes.length > 0 ? (
-            <section
-              className="predicted-questions-page__scheme-bar"
-              aria-label="VTU Syllabus Scheme Switcher"
-            >
-              <div className="predicted-questions-page__scheme-copy">
-                <span className="predicted-questions-page__scheme-label">Syllabus Prediction List:</span>
-                {availableSchemes.length > 1 ? (
-                  <span className="predicted-questions-page__scheme-hint">
-                    Switch between 2022 and 2025 VTU scheme syllabi
+            {needsQuestionsUnlock || needsAnswersUnlock ? (
+              <div className="predicted-questions-page__guarantee-strip" data-testid="predicted-refund-guarantee">
+                <div className="predicted-questions-page__guarantee-text">
+                  <span className="predicted-questions-page__guarantee-icon">
+                    <ShieldCheckIcon size={16} />
                   </span>
-                ) : null}
-              </div>
-              <div className="predicted-questions-page__scheme-tabs" role="tablist">
-                {availableSchemes.map((scheme) => {
-                  const isActive = Number(scheme.scheme) === Number(activeSchemeYear);
-                  return (
+                  <span>
+                    <strong>100% Full Refund Guarantee:</strong> Score under{" "}
+                    <strong>
+                      {guaranteeMarks}+ / {guaranteeTotal} marks
+                    </strong>{" "}
+                    from these predicted questions &amp; get your entire amount back within{" "}
+                    <strong>{refundHours} hours</strong> (both plans).
+                  </span>
+                </div>
+                <div className="predicted-questions-page__guarantee-cta">
+                  {needsQuestionsUnlock ? (
                     <button
-                      key={`${scheme.scheme}-${scheme.code}`}
                       type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      disabled={isFetching}
-                      className={`predicted-questions-page__scheme-tab${
-                        isActive ? " predicted-questions-page__scheme-tab--active" : ""
-                      }`}
-                      onClick={() => handleSchemeSelect(scheme.scheme)}
-                      data-testid={`scheme-tab-${scheme.scheme}`}
+                      className="predicted-questions-page__mini-btn predicted-questions-page__mini-btn--outline"
+                      onClick={() => openUnlock("questions")}
+                      data-testid="unlock-questions-only-btn"
                     >
-                      <strong>{scheme.scheme} Scheme</strong>
-                      <span>{scheme.code}</span>
+                      Questions · {formatInr(questionsOnlyAmount)}
                     </button>
-                  );
-                })}
+                  ) : null}
+                  {needsAnswersUnlock ? (
+                    <button
+                      type="button"
+                      className="predicted-questions-page__mini-btn predicted-questions-page__mini-btn--primary"
+                      onClick={() => openUnlock("questions_with_answers")}
+                      data-testid="unlock-questions-answers-btn"
+                    >
+                      {hasQuestionsAccess
+                        ? `10M Answers · ${formatInr(upgradeAnswersAmount)}`
+                        : `Questions + Answers · ${formatInr(fullBundleAmount)}`}
+                    </button>
+                  ) : null}
+                </div>
               </div>
-            </section>
-          ) : null}
+            ) : null}
+
+            {access?.hasPendingQrRequest ? (
+              <p className="predicted-questions-page__pending-qr">
+                UPI QR activation request pending — our team will enable your access shortly after verifying payment.
+              </p>
+            ) : null}
+          </header>
 
           {isFetching ? (
             <div className="predicted-questions-page__switching" role="status" aria-live="polite">
               <Loader size="sm" label={`Loading ${requestedScheme || ""} scheme predicted questions…`} />
             </div>
-          ) : null}
-
-          {showPricingBanner ? (
-            <section className="predicted-questions-page__pricing-banner" aria-label="Unlock options">
-              <div className="predicted-questions-page__pricing-copy">
-                <h2>
-                  {needsQuestionsUnlock
-                    ? `Viewing ${settings?.freeQuestionsCount ?? 5} of ${pack.totalQuestions} Predicted Questions Free`
-                    : "Unlock 10-Mark VTU Model Answers for All 40 Questions"}
-                </h2>
-                <p>
-                  {needsQuestionsUnlock
-                    ? `Unlock all 40 syllabus-predicted questions (both 2022 & 2025 schemes) for ${formatInr(
-                        settings?.questionsOnlyAmount ?? 99,
-                      )}, or get all 40 questions with 10-mark answers for ${formatInr(
-                        settings?.questionsWithAnswersAmount ?? 249,
-                      )}. Pay instantly via Razorpay or UPI QR code.`
-                    : `You already have all 40 predicted questions unlocked. Upgrade for ${formatInr(
-                        upgradeAnswersAmount,
-                      )} to open structured 10-mark model answers for every question.`}
-                </p>
-                <div
-                  className="predicted-questions-page__guarantee"
-                  data-testid="predicted-refund-guarantee"
-                >
-                  <strong>100% Full Refund Guarantee:</strong> If you don&apos;t get{" "}
-                  <strong>
-                    {guaranteeMarks}+ marks out of {guaranteeTotal}
-                  </strong>{" "}
-                  from our predicted questions, your <strong>entire amount will be returned within {refundHours} hours</strong>. Refund applies to{" "}
-                  <strong>both Questions Only and Questions + 10-Mark Answers</strong>.
-                </div>
-                {access?.hasPendingQrRequest ? (
-                  <p className="predicted-questions-page__pending-qr">
-                    You have a pending UPI QR activation request. Our team will enable your access shortly after verifying payment.
-                  </p>
-                ) : null}
-              </div>
-              <div className="predicted-questions-page__pricing-actions">
-                {needsQuestionsUnlock ? (
-                  <button
-                    type="button"
-                    className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--outline"
-                    onClick={() => openUnlock("questions")}
-                    data-testid="unlock-questions-only-btn"
-                  >
-                    Questions Only · {formatInr(settings?.questionsOnlyAmount ?? 99)}
-                  </button>
-                ) : null}
-                {needsAnswersUnlock ? (
-                  <button
-                    type="button"
-                    className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--primary"
-                    onClick={() => openUnlock("questions_with_answers")}
-                    data-testid="unlock-questions-answers-btn"
-                  >
-                    {hasQuestionsAccess
-                      ? `Unlock 10-Mark Answers · ${formatInr(upgradeAnswersAmount)}`
-                      : `Questions + 10-Mark Answers · ${formatInr(
-                          settings?.questionsWithAnswersAmount ?? 249,
-                        )}`}
-                  </button>
-                ) : null}
-              </div>
-            </section>
           ) : null}
 
           <AdSenseSlot
@@ -352,7 +367,7 @@ export default function PredictedQuestionsPage() {
                 }`}
                 onClick={() => setActiveModule("all")}
               >
-                All Modules ({questions.length})
+                All ({questions.length})
               </button>
               {moduleTabs.map(([modNum, count]) => (
                 <button
@@ -374,12 +389,12 @@ export default function PredictedQuestionsPage() {
           ) : null}
 
           <section className="predicted-questions-page__list" aria-label="Predicted questions list">
-            {filteredQuestions.map((q, index) => {
-              const prob = probabilityLabel(q.probability);
+            {unlockedQuestions.map((q, index) => {
               const showMidAd =
-                (index === 4 && filteredQuestions.length > 6) ||
-                (index === 19 && filteredQuestions.length > 22);
+                (index === 4 && (unlockedQuestions.length > 6 || lockedQuestions.length > 0)) ||
+                (index === 19 && unlockedQuestions.length > 22);
 
+              const waysLabelCount = Math.max(q.waysCount || 0, q.occurrenceCount || 0);
               const linkState = {
                 question: q,
                 subjectId: subject.id,
@@ -392,165 +407,104 @@ export default function PredictedQuestionsPage() {
 
               return (
                 <Fragment key={`${q.id}-${q.rank}`}>
-                  {q.locked ? (
-                    <article
-                      className="predicted-q-card predicted-q-card--locked"
-                      data-testid={`predicted-question-locked-${q.rank}`}
-                    >
-                      <div className="predicted-q-card__head">
-                        <div className="predicted-q-card__meta">
-                          <span className="predicted-q-card__rank">#{q.rank}</span>
-                          {q.moduleNumber ? (
-                            <span className="predicted-q-card__pill">
-                              Module {q.moduleNumber}
-                            </span>
-                          ) : null}
-                          {prob ? (
-                            <span className={`predicted-q-card__pill predicted-q-card__pill--${prob.tone}`}>
-                              {prob.text}
-                            </span>
-                          ) : null}
-                          {q.occurrenceCount > 0 ? (
-                            <span className="predicted-q-card__pill">
-                              Appeared {q.occurrenceCount}×
-                            </span>
-                          ) : null}
-                          <span className="predicted-q-card__pill">10 Marks</span>
-                        </div>
-                        <span className="predicted-q-card__lock-badge">Locked</span>
+                  <article
+                    className="predicted-q-card"
+                    data-testid={`predicted-question-card-${q.rank}`}
+                  >
+                    <div className="predicted-q-card__head">
+                      <div className="predicted-q-card__meta">
+                        <span className="predicted-q-card__rank">#{q.rank}</span>
+                        {q.moduleNumber ? (
+                          <span className="predicted-q-card__pill">Module {q.moduleNumber}</span>
+                        ) : null}
+                        {q.occurrenceCount > 0 ? (
+                          <span className="predicted-q-card__pill predicted-q-card__pill--blue">
+                            Asked {q.occurrenceCount}×
+                          </span>
+                        ) : null}
+                        <span className="predicted-q-card__pill">10 Marks</span>
+                        {q.isFreePreview && !hasQuestionsAccess ? (
+                          <span className="predicted-q-card__pill predicted-q-card__pill--free">
+                            Free Preview
+                          </span>
+                        ) : null}
                       </div>
+                      {q.id ? <BookmarkButton questionId={q.id} /> : null}
+                    </div>
 
-                      <div className="predicted-q-card__locked-body">
-                        <div className="predicted-q-card__blur-lines" aria-hidden="true">
-                          <span className="predicted-q-card__blur-line predicted-q-card__blur-line--wide" />
-                          <span className="predicted-q-card__blur-line predicted-q-card__blur-line--mid" />
+                    <div className="predicted-q-card__body">
+                      <QuestionText
+                        text={q.questionText}
+                        content={q.content}
+                        marks={q.marks || 10}
+                        questionId={q.id}
+                        subjectId={subject.id}
+                        size="sm"
+                        showFigures
+                      />
+                    </div>
+
+                    {needsAnswersUnlock ? (
+                      <div
+                        className="predicted-q-card__answer-blur"
+                        data-testid={`predicted-answer-blur-${q.rank}`}
+                      >
+                        <div className="predicted-q-card__answer-blur-head">
+                          <span>10-Mark VTU Model Answer</span>
+                          <span className="predicted-q-card__answer-blur-tag">Locked Preview</span>
                         </div>
-                        <div className="predicted-q-card__locked-cta">
-                          <p>
-                            Unlock all {pack.totalQuestions} predicted questions to reveal question #{q.rank}, multiple ways it can be asked, and its 10-mark answer.
-                          </p>
-                          <div className="predicted-q-card__locked-btns">
-                            {needsQuestionsUnlock ? (
-                              <button
-                                type="button"
-                                className="predicted-q-card__action predicted-q-card__action--outline"
-                                onClick={() => openUnlock("questions")}
-                              >
-                                Unlock Questions ({formatInr(settings?.questionsOnlyAmount ?? 99)})
-                              </button>
-                            ) : null}
-                            {needsAnswersUnlock ? (
-                              <button
-                                type="button"
-                                className="predicted-q-card__action predicted-q-card__action--primary"
-                                onClick={() => openUnlock("questions_with_answers")}
-                              >
-                                Unlock + 10-Mark Answers ({formatInr(settings?.questionsWithAnswersAmount ?? 249)})
-                              </button>
-                            ) : null}
+                        <div className="predicted-q-card__answer-blur-wrap">
+                          <div className="predicted-q-card__answer-blur-mock" aria-hidden="true">
+                            <p className="predicted-q-card__mock-heading">
+                              1. Definition &amp; VTU Mark Allocation (2 + 5 + 2 + 1 = 10 Marks)
+                            </p>
+                            <p className="predicted-q-card__mock-line">
+                              Clear technical definition followed by step-by-step architecture, key properties, and labelled diagram expected in VTU university evaluation.
+                            </p>
+                            <p className="predicted-q-card__mock-line predicted-q-card__mock-line--short">
+                              Includes worked example, comparison table, and examiner tips for scoring 9–10 marks.
+                            </p>
+                          </div>
+                          <div className="predicted-q-card__answer-blur-overlay">
+                            <button
+                              type="button"
+                              className="predicted-q-card__answer-unlock-pill"
+                              onClick={() => openUnlock("questions_with_answers")}
+                            >
+                              <LockIcon size={14} />
+                              <span>
+                                Unlock 10-Mark Answer · {formatInr(upgradeAnswersAmount)}
+                              </span>
+                            </button>
                           </div>
                         </div>
                       </div>
-                    </article>
-                  ) : (
-                    <article
-                      className="predicted-q-card"
-                      data-testid={`predicted-question-card-${q.rank}`}
-                    >
-                      <div className="predicted-q-card__head">
-                        <div className="predicted-q-card__meta">
-                          <span className="predicted-q-card__rank">#{q.rank}</span>
-                          {q.moduleNumber ? (
-                            <span className="predicted-q-card__pill">
-                              Module {q.moduleNumber}
-                              {q.moduleTitle ? ` · ${q.moduleTitle}` : ""}
-                            </span>
-                          ) : null}
-                          {prob ? (
-                            <span className={`predicted-q-card__pill predicted-q-card__pill--${prob.tone}`}>
-                              {prob.text}
-                            </span>
-                          ) : null}
-                          {q.occurrenceCount > 0 ? (
-                            <span className="predicted-q-card__pill">
-                              Appeared {q.occurrenceCount}×
-                            </span>
-                          ) : null}
-                          <span className="predicted-q-card__pill">10 Marks</span>
-                          {q.isFreePreview && !hasQuestionsAccess ? (
-                            <span className="predicted-q-card__pill predicted-q-card__pill--free">
-                              Free Preview
-                            </span>
-                          ) : null}
-                        </div>
-                        {q.id ? <BookmarkButton questionId={q.id} /> : null}
-                      </div>
+                    ) : null}
 
-                      <div className="predicted-q-card__body">
-                        <QuestionText
-                          text={q.questionText}
-                          content={q.content}
-                          marks={q.marks || 10}
-                          questionId={q.id}
-                          subjectId={subject.id}
-                          size="sm"
-                          showFigures
-                        />
-                      </div>
+                    <div className="predicted-q-card__actions">
+                      <Link
+                        to={`${ROUTES.predicted}/${encodeURIComponent(q.id)}/ways${preservedQuery}`}
+                        state={linkState}
+                        className="predicted-q-card__action predicted-q-card__action--ways"
+                        data-testid={`question-ways-link-${q.rank}`}
+                      >
+                        Ways asked in past exams{waysLabelCount > 0 ? ` (${waysLabelCount}×)` : ""} →
+                      </Link>
 
-                      {q.reason ? (
-                        <p className="predicted-q-card__reason">
-                          <strong>Why predicted:</strong> {q.reason}
-                        </p>
-                      ) : null}
-
-                      <div className="predicted-q-card__actions">
-                        <Link
-                          to={`${ROUTES.predicted}/${encodeURIComponent(q.id)}/ways${preservedQuery}`}
-                          state={linkState}
-                          className="predicted-q-card__action predicted-q-card__action--ways"
-                          data-testid={`question-ways-link-${q.rank}`}
-                        >
-                          Multiple ways asked →
-                        </Link>
-
-                        <Link
-                          to={`${ROUTES.predicted}/${encodeURIComponent(q.id)}/answer${preservedQuery}`}
-                          state={linkState}
-                          className={`predicted-q-card__action ${
-                            q.answerUnlocked
-                              ? "predicted-q-card__action--answer"
-                              : "predicted-q-card__action--answer-locked"
-                          }`}
-                          data-testid={`question-answer-link-${q.rank}`}
-                        >
-                          {q.answerUnlocked ? "10-Mark Answer →" : "10-Mark Answer (Unlock) →"}
-                        </Link>
-
-                        {q.occurrenceCount > 0 ? (
-                          <Link
-                            to={`${ROUTES.questionAppearances}/${encodeURIComponent(q.id)}${preservedQuery}`}
-                            state={{
-                              question: {
-                                id: q.id,
-                                subject_id: subject.id,
-                                question_text: q.questionText,
-                                content: q.content,
-                                marks: q.marks,
-                                occurrence_count: q.occurrenceCount,
-                                topic_name: q.topicName,
-                              },
-                              returnTo: currentReturnUrl,
-                              returnLabel: "Back to Predicted Questions",
-                            }}
-                            className="predicted-q-card__action predicted-q-card__action--ghost"
-                          >
-                            Previous appearances ({q.occurrenceCount}×) →
-                          </Link>
-                        ) : null}
-                      </div>
-                    </article>
-                  )}
+                      <Link
+                        to={`${ROUTES.predicted}/${encodeURIComponent(q.id)}/answer${preservedQuery}`}
+                        state={linkState}
+                        className={`predicted-q-card__action ${
+                          q.answerUnlocked
+                            ? "predicted-q-card__action--answer"
+                            : "predicted-q-card__action--answer-locked"
+                        }`}
+                        data-testid={`question-answer-link-${q.rank}`}
+                      >
+                        {q.answerUnlocked ? "Read 10-Mark Answer →" : "View 10-Mark Answer →"}
+                      </Link>
+                    </div>
+                  </article>
 
                   {showMidAd ? (
                     <AdSenseSlot
@@ -562,6 +516,101 @@ export default function PredictedQuestionsPage() {
                 </Fragment>
               );
             })}
+
+            {lockedQuestions.length > 0 ? (
+              <section
+                className="predicted-locked-section"
+                aria-label="Locked predicted questions"
+                data-testid="predicted-locked-section"
+              >
+                <div className="predicted-locked-section__icon-wrap">
+                  <LockIcon size={28} />
+                </div>
+
+                <h2 className="predicted-locked-section__title">
+                  {activeModule === "all"
+                    ? `${lockedQuestions.length} More Predicted Questions Locked`
+                    : `${lockedQuestions.length} Predicted Questions in Module ${activeModule} Locked`}
+                </h2>
+
+                <p className="predicted-locked-section__sub">
+                  {activeModule === "all"
+                    ? `You've seen the ${unlockedQuestions.length} free preview questions. Unlock the remaining ${lockedQuestions.length} syllabus-predicted questions across all modules (both 2022 & 2025 schemes).`
+                    : `Unlock the full ${pack.totalQuestions}-question syllabus list to view all Module ${activeModule} predicted questions, their past exam wordings, and 10-mark model answers.`}
+                </p>
+
+                {lockedModuleBreakdown.length > 0 ? (
+                  <div className="predicted-locked-section__modules" aria-label="Locked questions by module">
+                    {lockedModuleBreakdown.map(([modNum, count]) => (
+                      <span key={modNum} className="predicted-locked-section__mod-pill">
+                        <LockIcon size={12} />
+                        Module {modNum} · {count} locked
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="predicted-locked-section__plans">
+                  {needsQuestionsUnlock ? (
+                    <div className="predicted-locked-section__plan">
+                      <div className="predicted-locked-section__plan-top">
+                        <span className="predicted-locked-section__plan-name">Questions Only</span>
+                        <strong className="predicted-locked-section__plan-price">
+                          {formatInr(questionsOnlyAmount)}
+                        </strong>
+                      </div>
+                      <p className="predicted-locked-section__plan-desc">
+                        All {pack.totalQuestions} predicted questions + past exam wordings (2022 &amp; 2025 schemes).
+                      </p>
+                      <button
+                        type="button"
+                        className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--outline"
+                        onClick={() => openUnlock("questions")}
+                        data-testid="locked-section-unlock-questions-btn"
+                      >
+                        Unlock Questions · {formatInr(questionsOnlyAmount)}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {needsAnswersUnlock ? (
+                    <div className="predicted-locked-section__plan predicted-locked-section__plan--featured">
+                      <div className="predicted-locked-section__plan-top">
+                        <span className="predicted-locked-section__plan-name">
+                          Questions + 10-Mark Answers
+                          <span className="predicted-locked-section__best-tag">Best Value</span>
+                        </span>
+                        <strong className="predicted-locked-section__plan-price">
+                          {formatInr(upgradeAnswersAmount)}
+                        </strong>
+                      </div>
+                      <p className="predicted-locked-section__plan-desc">
+                        All {pack.totalQuestions} predicted questions + full structured 10-mark VTU model answers.
+                      </p>
+                      <button
+                        type="button"
+                        className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
+                        onClick={() => openUnlock("questions_with_answers")}
+                        data-testid="locked-section-unlock-answers-btn"
+                      >
+                        Unlock Questions + Answers · {formatInr(upgradeAnswersAmount)}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="predicted-locked-section__guarantee">
+                  <ShieldCheckIcon size={16} />
+                  <span>
+                    <strong>100% Refund Guarantee:</strong> If you don&apos;t get{" "}
+                    <strong>
+                      {guaranteeMarks}+ marks out of {guaranteeTotal}
+                    </strong>
+                    , your entire amount is returned within <strong>{refundHours} hours</strong> — applies to both plans. Pay via Razorpay or UPI QR.
+                  </span>
+                </div>
+              </section>
+            ) : null}
           </section>
 
           <StudentStudyNextBar mode="subject" />

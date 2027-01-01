@@ -51,6 +51,7 @@ export type MatchedQuestion = {
   topic_name?: string;
   unit_number?: number | null;
   mergedQuestionCount?: number;
+  mergedQuestionIds?: string[];
   semantic_similarity?: number;
 };
 
@@ -565,6 +566,7 @@ export function selectDistinctMatchedQuestions(
           occurrence_count: maxOccurrences,
           ai_importance_score: maxImportance,
           mergedQuestionCount: group.length,
+          mergedQuestionIds: [...new Set(group.map((q) => q.id))],
         },
         relevance: bestRelevance,
       };
@@ -844,6 +846,9 @@ export async function generateSyllabusPredicted40Questions(params: {
     difficulty: q.difficulty ?? null,
     question_type: q.question_type ?? null,
     merged_question_count: Number(q.mergedQuestionCount) || 1,
+    merged_question_ids: Array.isArray(q.mergedQuestionIds) && q.mergedQuestionIds.length > 0
+      ? q.mergedQuestionIds
+      : [q.id],
   }));
 
   return {
