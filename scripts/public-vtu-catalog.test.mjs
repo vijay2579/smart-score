@@ -58,6 +58,8 @@ test("catalog sanitizers return only small, public labels and valid semester val
     full_name: "Database Management Systems",
     semester: 5,
     scheme_names: ["2022 Scheme", "2025 Scheme", 4],
+    paper_count: 7,
+    exact_semester: true,
     question: "must not leave the server",
     pdf_url: "must not leave the server",
     price: 100,
@@ -69,6 +71,8 @@ test("catalog sanitizers return only small, public labels and valid semester val
     full_name: "Database Management Systems",
     semester: 5,
     scheme_names: ["2022 Scheme", "2025 Scheme"],
+    paper_count: 7,
+    exact_semester: true,
   }]);
   assert.equal("question" in rows[0], false);
   assert.equal("pdf_url" in rows[0], false);

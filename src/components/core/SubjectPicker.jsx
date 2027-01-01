@@ -15,6 +15,7 @@ import {
   curatePublicSubjects,
   getDefaultBranchId,
   getDefaultSemester,
+  pickDefaultSemesterSubject,
 } from "../../utils/publicVtuBrowse";
 import { ROUTES } from "../../routes/paths";
 import { normalizeStudentPathname } from "../../utils/filterBarRoutes";
@@ -68,12 +69,47 @@ function isPublicStudyRoute(pathname) {
   return pathname.startsWith("/questions/") || pathname === ROUTES.syllabusSearch;
 }
 
-function pickFeaturedSubject(options) {
+// Deterministic, stream-aware default: picks the best subject offered in the
+// selected branch + semester (most past papers, right stream, core subject).
+function pickFeaturedSubject(options, branchText, semester) {
   const curated = curatePublicSubjects(options);
   const pool = curated.length ? curated : options;
-  if (!pool.length) return null;
-  const preferred = pool.find((item) => /BCHES102|BPHYS102|BCS/i.test(String(item.canonical_name || "")));
-  return preferred || pool[0];
+  return pickDefaultSemesterSubject(pool, { branchText, semester });
+}
+
+const PREDICTION_MIN_PAPERS = 4;
+
+// Subject dropdown row: title, code/schemes line, then past-paper count and
+// whether the 40-question prediction is already available (needs 4+ papers).
+function renderSubjectOption(option) {
+  const papers = Number(option?.paper_count) || 0;
+  const ready = papers >= PREDICTION_MIN_PAPERS;
+  const desc = subjectDescription(option);
+  return (
+    <span className="subject-option">
+      <span className="subject-option__text">
+        <span className="subject-option__label">{subjectLabel(option)}</span>
+        {desc ? <span className="subject-option__desc">{desc}</span> : null}
+      </span>
+      <span className="subject-option__badges">
+        <span className="subject-option__badge subject-option__badge--papers">
+          {papers} {papers === 1 ? "paper" : "papers"}
+        </span>
+        {ready ? (
+          <span className="subject-option__badge subject-option__badge--ready">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+              <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z" />
+            </svg>
+            40 Questions ready
+          </span>
+        ) : (
+          <span className="subject-option__badge subject-option__badge--soon">
+            Needs {PREDICTION_MIN_PAPERS - papers} more {PREDICTION_MIN_PAPERS - papers === 1 ? "paper" : "papers"} for prediction
+          </span>
+        )}
+      </span>
+    </span>
+  );
 }
 
 // Shared semester/subject control. Branch is intentionally part of this
@@ -123,6 +159,11 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   const branchOptions = useMemo(
     () => publicBranches.filter((branch) => branch?.id),
     [publicBranches],
+  );
+
+  const branchLabel = useMemo(
+    () => branchOptions.find((branch) => String(branch.id) === String(branchId))?.name ?? "",
+    [branchId, branchOptions],
   );
 
   useEffect(() => {
@@ -235,7 +276,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
       .unwrap()
       .then((options) => {
         if (cancelled || manualChangeRef.current) return;
-        const chosen = pickFeaturedSubject(options || []);
+        const chosen = pickFeaturedSubject(options || [], branchLabel, semester);
         if (chosen) {
           setSubject({ ...chosen, branch_id: branchId, semester });
         }
@@ -245,7 +286,34 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     return () => {
       cancelled = true;
     };
-  }, [branchId, fetchSubjectOptions, pathname, programId, selectionReady, semester, semesterOptionObjects, setSemester, setSubject, subject, urlSubjectId]);
+  }, [branchId, branchLabel, fetchSubjectOptions, pathname, programId, selectionReady, semester, semesterOptionObjects, setSemester, setSubject, subject, urlSubjectId]);
+
+  // 2b. A restored (saved/deep-linked) subject that is NOT offered for the
+  // selected branch + semester (e.g. "Additive Manufacturing" left over from
+  // another branch/semester) is dropped, so effect 2 replaces it with a valid
+  // subject from the student's own semester.
+  useEffect(() => {
+    if (!selectionReady || !branchId || semester == null || !subject?.id) return;
+    if (manualChangeRef.current) return;
+    let cancelled = false;
+    fetchSubjectOptions({ branchId, programId: programId || PUBLIC_VTU_PROGRAM_ID, semester, search: "" })
+      .unwrap()
+      .then((options) => {
+        if (cancelled) return;
+        const list = Array.isArray(options) ? options : [];
+        if (list.length === 0) return;
+        if (!list.some((option) => String(option.id) === String(subject.id))) {
+          setSubject(null);
+          // Drop the stale ?subject= so effect 2 can auto-pick a valid one.
+          syncSubjectUrl(branchId, semester, null);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, fetchSubjectOptions, programId, selectionReady, semester, setSubject, subject?.id]);
 
   function syncSubjectUrl(nextBranchId, nextSemester, nextSubject) {
     if (!SUBJECT_QUERY_ROUTES.has(pathname)) return;
@@ -269,7 +337,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   // same branch, semester, and subject across all pages.
   useEffect(() => {
     if (!selectionReady || !SUBJECT_QUERY_ROUTES.has(pathname)) return;
-    if (urlBranchId || urlSemNumber != null || urlSubjectId) return;
+    if (urlBranchId && urlSemNumber != null && urlSubjectId) return;
     if (!branchId && semester == null && !subject?.id) return;
     const params = new URLSearchParams(location.search);
     if (branchId) params.set("branch", String(branchId));
@@ -348,7 +416,6 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   }
 
   const branchDisabled = branchesLoading || branchesError || branchOptions.length === 0;
-  const branchLabel = branchOptions.find((branch) => String(branch.id) === String(branchId))?.name ?? "";
   const semesterDisplayValue = semester != null ? `Semester ${semester}` : "";
   const semesterDisabled = !branchId || semesterOptions.length === 0;
   const subjectDisabled = semester == null;
@@ -429,6 +496,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
               getOptionKey={(option) => option.id}
               getOptionLabel={subjectLabel}
               getOptionDescription={subjectDescription}
+              renderOption={renderSubjectOption}
               placeholder={subjectPlaceholder}
               disabled={subjectDisabled}
               openSignal={subjectFocusSignal}
@@ -450,6 +518,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
               getOptionKey={(option) => option.id}
               getOptionLabel={subjectLabel}
               getOptionDescription={subjectDescription}
+              renderOption={renderSubjectOption}
               placeholder={subjectPlaceholder}
               disabled={subjectDisabled}
               openSignal={subjectFocusSignal}
@@ -479,6 +548,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
               getOptionKey={(option) => option.id}
               getOptionLabel={subjectLabel}
               getOptionDescription={subjectDescription}
+              renderOption={renderSubjectOption}
               placeholder={subjectPlaceholder}
               disabled={subjectDisabled}
               openSignal={subjectFocusSignal}

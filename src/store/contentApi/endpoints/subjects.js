@@ -74,6 +74,8 @@ export function buildSubjectEndpoints(builder) {
           branch_id: branchId,
           semester: subject.semester != null ? Number(subject.semester) : null,
           scheme_names: Array.isArray(subject.scheme_names) ? subject.scheme_names : [],
+          paper_count: Number(subject.paper_count) || 0,
+          exact_semester: subject.exact_semester === true,
         }));
         return { data: rows };
       },

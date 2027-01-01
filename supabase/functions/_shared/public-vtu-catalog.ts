@@ -97,6 +97,8 @@ export function sanitizePublicSubjects(rows: unknown[]): Array<{
   full_name: string | null;
   semester: number | null;
   scheme_names: string[];
+  paper_count: number;
+  exact_semester: boolean;
 }> {
   return rows.flatMap((value) => {
     if (!isRecord(value) || typeof value.id !== "string") return [];
@@ -112,8 +114,12 @@ export function sanitizePublicSubjects(rows: unknown[]): Array<{
         .map((name) => boundedLabel(name, 80)))].slice(0, 8)
       : [];
 
-    // Intentionally whitelist only catalog labels. Never return question,
-    // answer, price, paper path, or user fields from the underlying RPC row.
-    return [{ id: boundedLabel(value.id, 64), canonical_name: canonicalName, full_name: fullName, semester, scheme_names: schemeNames }];
+    // Aggregate count only (how many completed past papers exist) so the app
+    // can choose a sensible default subject. Never return question, answer,
+    // price, paper path, or user fields from the underlying RPC row.
+    const rawPaperCount = Number(value.paper_count);
+    const paperCount = Number.isFinite(rawPaperCount) && rawPaperCount > 0 ? Math.min(Math.floor(rawPaperCount), 500) : 0;
+
+    return [{ id: boundedLabel(value.id, 64), canonical_name: canonicalName, full_name: fullName, semester, scheme_names: schemeNames, paper_count: paperCount, exact_semester: value.exact_semester === true }];
   }).slice(0, 60);
 }

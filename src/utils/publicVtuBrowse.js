@@ -179,3 +179,120 @@ export function filterPublicSubjects(subjects, { search = "", scheme = ALL_SCHEM
 export function resetBrowseFilters() {
   return { search: "", scheme: ALL_SCHEMES };
 }
+
+// ── Default subject selection ──────────────────────────────────────────
+// 1st/2nd-semester subjects are shared "common" rows across every branch, so
+// the raw catalog mixes streams (e.g. "Applied Chemistry for ME Stream" shows
+// up for ECE). The automatic default must pick a real subject from the
+// student's own semester and stream, deterministically (same choice every
+// visit), never just the first/random row.
+
+const STREAM_PATTERNS = [
+  ["CSE", /\b(cse|computer\s*science|information\s*science|ise|artificial\s*intelligence|ai\s*(?:&|and)\s*ml|aiml|data\s*science|cyber|iot)\b/i],
+  ["ECE", /\b(ece|electronics|telecommunication|vlsi|instrumentation)\b/i],
+  ["EEE", /\b(eee|electrical)\b/i],
+  ["ME", /\b(me|mechanical|automobile|automotive|mechatronics|manufacturing|industrial\s*engineering)\b/i],
+  ["CV", /\b(cv|civil)\b/i],
+  ["AE", /\b(aeronautical|aerospace|ae)\b/i],
+  ["BT", /\b(biotechnology|biotech|bio\s*technology)\b/i],
+  ["CH", /\b(chemical|chem)\b/i],
+];
+
+function detectStreams(text) {
+  const found = new Set();
+  const value = stringValue(text);
+  if (!value) return found;
+  for (const [stream, pattern] of STREAM_PATTERNS) {
+    if (pattern.test(value)) found.add(stream);
+  }
+  return found;
+}
+
+// Streams a subject is explicitly written for, e.g. "Chemistry for EEE Stream",
+// "Computer-Aided Engineering Drawing (CV / ME / ECE / EEE / DS)", "for ECE".
+function subjectStreamHints(subject) {
+  const title = stringValue(subject?.full_name) || stringValue(subject?.canonical_name);
+  const hints = new Set();
+  const forMatch = title.match(/\bfor\s+([A-Za-z/&,\s]+?)(?:\s+stream)?(?:\)|\s*$|,)/i);
+  const parenMatch = title.match(/\(([^)]*\b(?:CV|ME|ECE|EEE|DS|CSE)\b[^)]*)\)/i);
+  for (const fragment of [forMatch?.[1], parenMatch?.[1]]) {
+    for (const stream of detectStreams(fragment)) hints.add(stream);
+  }
+  // Codes such as BE-CSE-SEM4-..., BE-ECE-SEM3-... name the owning branch.
+  // Note: the code prefix (BE-CSE-SEM..) is only the folder the paper was
+  // uploaded under, so it is NOT used as a stream hint on its own.
+  if (/\/DS\b/i.test(parenMatch?.[1] ?? "")) hints.add("CSE");
+  for (const [stream, pattern] of TITLE_STREAM_PATTERNS) {
+    if (pattern.test(title)) hints.add(stream);
+  }
+  return hints;
+}
+
+// Title keywords that reveal the stream a subject belongs to even without an
+// explicit "for ... Stream" suffix (e.g. "Civil", "Basic Thermodynamics").
+const TITLE_STREAM_PATTERNS = [
+  ["CSE", /\b(data structures?|computer|computers?|programming|dbms|database|operating systems?|object oriented|python|java|web technology|machine learning|artificial intelligence|software|information science|computer science|c programming)\b/i],
+  ["ECE", /\b(electronics?|signals?|vlsi|digital design|analog|microcontroller|semiconductor|instrumentation|communication systems?)\b/i],
+  ["EEE", /\b(electrical|power systems?|electrical machines|dc machines|transformers?)\b/i],
+  ["ME", /\b(mechanical|thermodynamics|fluid|fluids|manufacturing|machines?|machine tools|kinematics|metrology|automobile|cad\/cam)\b/i],
+  ["CV", /\b(civil|structural|structures|surveying|survey|concrete|construction|soil mechanics|geotechnical)\b/i],
+  ["AE", /\b(aeronautical|aerodynamics|propulsion|aerospace)\b/i],
+  ["BT", /\b(biotechnology|molecular biology|biochemistry|microbiology)\b/i],
+  ["CH", /\b(chemical|petroleum|polymer|chemical engineering)\b/i],
+];
+
+const CORE_FIRST_YEAR_RE = /\b(chemistry|physics|mathematics|calculus|differential|linear algebra|communication|communicative english|technical english|engineering mechanics|c\s*programming|c programming|computer-aided engineering drawing|basic electronics|basic electrical)\b/i;
+
+function defaultSubjectScore(subject, { branchText = "", semester = null } = {}) {
+  const branchStreams = detectStreams(branchText);
+  const hints = subjectStreamHints(subject);
+  const title = stringValue(subject?.full_name);
+  const code = stringValue(subject?.canonical_name).toUpperCase();
+  const schemes = subjectSchemes(subject);
+  let score = 0;
+
+  if (hints.size === 0) {
+    score += 10;
+  } else {
+    const matchesBranch = branchStreams.size === 0 || [...hints].some((hint) => branchStreams.has(hint));
+    score += matchesBranch ? 60 : -150;
+  }
+
+  if (schemes.some((name) => /2022/i.test(name))) score += 20;
+  if (schemes.some((name) => /2022/i.test(name)) && schemes.some((name) => /2025/i.test(name))) score += 10;
+  if (!schemes.some((name) => /\(unverified\)/i.test(name))) score += 5;
+
+  // Branch-owned rows (BE-<BRANCH>-SEM..) are the student's own courses; common
+  // rows are only the natural default in the shared 1st/2nd semesters.
+  const isBranchOwned = /^BE-(?!COMMON)/.test(code);
+  if (Number(semester) <= 2) {
+    if (!isBranchOwned) score += 15;
+    if (CORE_FIRST_YEAR_RE.test(title)) score += 15;
+  } else if (isBranchOwned) {
+    score += 20;
+  }
+
+  if (subject?.exact_semester === true) score += 40;
+
+  // Most past papers = most useful default for a past-papers app (capped so
+  // stream fit always wins first).
+  score += Math.min(Number(subject?.paper_count) || 0, 10) * 3;
+
+  return score;
+}
+
+/**
+ * Deterministically pick the best default subject offered in the selected
+ * branch + semester (scores stream fit, scheme coverage, branch ownership and
+ * alphabetical order as the final tie-break).
+ */
+export function pickDefaultSemesterSubject(options, { branchText = "", semester = null } = {}) {
+  const rows = (Array.isArray(options) ? options : []).filter((subject) => subject?.id);
+  if (!rows.length) return null;
+  const ranked = [...rows].sort((a, b) => {
+    const diff = defaultSubjectScore(b, { branchText, semester }) - defaultSubjectScore(a, { branchText, semester });
+    if (diff !== 0) return diff;
+    return subjectLabel(a).localeCompare(subjectLabel(b), "en", { sensitivity: "base" });
+  });
+  return ranked[0];
+}

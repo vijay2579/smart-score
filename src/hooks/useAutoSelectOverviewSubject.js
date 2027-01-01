@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import {
+  useGetPublicVtuBranchesQuery,
   useGetSubjectSemesterOptionsQuery,
   useLazyGetSubjectOptionsQuery,
 } from "../store/contentApi";
+import { pickDefaultSemesterSubject } from "../utils/publicVtuBrowse";
 
 function normalizeSemester(value) {
   if (value == null || value === "") return null;
@@ -34,14 +36,15 @@ function subjectSearchSemesters(defaultSemester, semesterOptions) {
   return ordered;
 }
 
-async function fetchFirstSubject(fetchSubjectOptions, branchId, programId, semester) {
+async function fetchFirstSubject(fetchSubjectOptions, branchId, programId, semester, branchText = "") {
   const results = await fetchSubjectOptions({
     branchId,
     programId,
     semester,
     search: "",
   }).unwrap();
-  return results[0] ?? null;
+  // Same deterministic, stream-aware default as the picker (never a random row).
+  return pickDefaultSemesterSubject(results, { branchText, semester });
 }
 
 // On the Overview dashboard, pre-fill semester + subject when nothing is
@@ -60,6 +63,8 @@ export default function useAutoSelectOverviewSubject() {
     selectionReady,
   } = useSelectedSubject();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
+  const { data: publicBranches = [] } = useGetPublicVtuBranchesQuery();
+  const branchName = (publicBranches ?? []).find((branch) => String(branch?.id) === String(branchId))?.name ?? "";
 
   const branchId = selectedBranchId || profile?.branch_id;
   const programId = selectedProgramId || profile?.program_id;
@@ -86,7 +91,7 @@ export default function useAutoSelectOverviewSubject() {
 
       try {
         for (const sem of semestersToTry) {
-          const firstSubject = await fetchFirstSubject(fetchSubjectOptions, branchId, programId, sem);
+          const firstSubject = await fetchFirstSubject(fetchSubjectOptions, branchId, programId, sem, branchName);
           if (cancelled) return;
           if (firstSubject) {
             setSemester(sem);
@@ -111,6 +116,7 @@ export default function useAutoSelectOverviewSubject() {
     profile?.current_sem,
     semestersReady,
     semesterOptions,
+    branchName,
     fetchSubjectOptions,
     setSemester,
     setSubject,
