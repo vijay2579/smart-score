@@ -104,20 +104,6 @@
   white-space: nowrap;
 }
 
-.subject-picker__compact .searchable-select__field--clearable .searchable-select__input {
-  padding-right: 2.75rem;
-}
-
-.subject-picker__compact .searchable-select__clear {
-  min-height: 2rem;
-  min-width: 2rem;
-
-  svg {
-    height: 0.875rem;
-    width: 0.875rem;
-  }
-}
-
 @media (max-width: 767px) {
   .subject-picker__compact {
     grid-template-columns: minmax(0, 1fr);

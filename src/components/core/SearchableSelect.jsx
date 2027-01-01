@@ -47,6 +47,7 @@ export default function SearchableSelect({
   const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [popupPosition, setPopupPosition] = useState(null);
   // Latest props for local filtering (avoids re-running the effect for inline callbacks).
   const latest = useRef({ options: staticOptions, getOptionLabel, getOptionDescription });
@@ -55,14 +56,7 @@ export default function SearchableSelect({
   }, [staticOptions, getOptionLabel, getOptionDescription]);
   const containerRef = useRef(null);
   const popupRef = useRef(null);
-  const inputRef = useRef(null);
-
-  function setInputRef(node) {
-    inputRef.current = node;
-    if (!externalInputRef) return;
-    if (typeof externalInputRef === "function") externalInputRef(node);
-    else externalInputRef.current = node;
-  }
+  const blurInput = () => containerRef.current?.querySelector("input")?.blur();
 
   // Keep the input's text synced to the (externally-controlled) selected
   // label whenever it changes — done during render, per React's guidance
@@ -102,6 +96,7 @@ export default function SearchableSelect({
       }
       if (active) {
         setOptions(results);
+        setActiveIndex(results.length ? 0 : -1);
         setLoading(false);
       }
     }, delay);
@@ -261,7 +256,7 @@ export default function SearchableSelect({
     setOpen(false);
     // Option buttons use onMouseDown preventDefault, so the input keeps
     // DOM focus after pick. Blur so the next click fires onFocus again.
-    inputRef.current?.blur();
+    blurInput();
   }
 
   function handleClear() {
@@ -269,30 +264,67 @@ export default function SearchableSelect({
     setQuery("");
     setFocused(false);
     setOpen(false);
-    inputRef.current?.blur();
+    blurInput();
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === "Escape") {
+      setOpen(false);
+      setFocused(false);
+      if (selectionAsPlaceholder) setQuery("");
+      blurInput();
+      return;
+    }
+    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      setOpen(true);
+      return;
+    }
+    if (!options.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % options.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? options.length - 1 : prev - 1));
+    } else if (e.key === "Enter" && open && activeIndex >= 0 && options[activeIndex]) {
+      e.preventDefault();
+      handleSelect(options[activeIndex]);
+    }
   }
 
   const showClear =
     clearable && selectionAsPlaceholder && Boolean(displayValue) && !disabled;
+  const showChevron = !showClear;
 
-  function renderDefaultOption(option) {
+  function renderDefaultOption(option, isSelected) {
     const desc = getOptionDescription?.(option);
     return (
-      <>
-        <span className="searchable-select__option-label">{getOptionLabel(option)}</span>
-        {desc ? <span className="searchable-select__option-desc">{desc}</span> : null}
-      </>
+      <span className="searchable-select__option-row">
+        <span className="searchable-select__option-text">
+          <span className="searchable-select__option-label">{getOptionLabel(option)}</span>
+          {desc ? <span className="searchable-select__option-desc">{desc}</span> : null}
+        </span>
+        {isSelected ? (
+          <svg className="searchable-select__option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 13l4 4L19 7" />
+          </svg>
+        ) : null}
+      </span>
     );
   }
 
   return (
     <div
-      className={`searchable-select relative${showingSelection ? " searchable-select--committed" : ""}`}
+      className={`searchable-select relative${showingSelection ? " searchable-select--committed" : ""}${open ? " searchable-select--open" : ""}`}
       ref={containerRef}
     >
-      <div className={`searchable-select__field${showClear ? " searchable-select__field--clearable" : ""}`}>
+      <div
+        className={`searchable-select__field${showClear ? " searchable-select__field--clearable" : ""}${
+          showChevron ? " searchable-select__field--with-chevron" : ""
+        }`}
+      >
         <input
-          ref={setInputRef}
+          ref={externalInputRef}
           id={id}
           type="text"
           value={inputValue}
@@ -330,13 +362,14 @@ export default function SearchableSelect({
             }
             onBlur?.();
           }}
+          onKeyDown={handleKeyDown}
           className={`${FORM_INPUT} searchable-select__input ${className}`}
         />
         {showClear && (
           <button
             type="button"
             className="searchable-select__clear"
-            aria-label="Clear subject"
+            aria-label="Clear selection"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleClear}
           >
@@ -344,6 +377,13 @@ export default function SearchableSelect({
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
+        )}
+        {showChevron && (
+          <span className="searchable-select__chevron" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
         )}
       </div>
 
@@ -367,17 +407,25 @@ export default function SearchableSelect({
               </p>
             )}
             {!loading &&
-              options.map((option) => (
-                <button
-                  key={getOptionKey(option)}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleSelect(option)}
-                  className="searchable-select__option"
-                >
-                  {renderOption ? renderOption(option) : renderDefaultOption(option)}
-                </button>
-              ))}
+              options.map((option, idx) => {
+                const label = getOptionLabel?.(option);
+                const isSelected = Boolean(displayValue) && label === displayValue;
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={getOptionKey(option)}
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelect(option)}
+                    className={`searchable-select__option${isSelected ? " searchable-select__option--selected" : ""}${
+                      isActive ? " searchable-select__option--active" : ""
+                    }`}
+                  >
+                    {renderOption ? renderOption(option) : renderDefaultOption(option, isSelected)}
+                  </button>
+                );
+              })}
           </div>,
           document.body,
         )}

@@ -4,6 +4,7 @@ import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import SearchableSelect from "../components/core/SearchableSelect";
 import { useAuth } from "../context/AuthContext";
 import {
   useCompareQuestionPaperMutation,
@@ -418,28 +419,33 @@ function SignedInCompareQuestionPaperPage() {
 				<h2>Start a new comparison</h2>
 				<p>Choose the prediction report to check, then upload the paper you want to review.</p>
 			  </div>
-			  <label className="paper-compare__field">
-				<span>Choose a saved prediction report</span>
-				<select
-				  value={activeReportId}
-				  onChange={(event) => {
-					setSelectedReportId(event.target.value);
-					setComparison(null);
-					setSearchParams({}, { replace: true });
-					setErrorMessage("");
-				  }}
-				  disabled={isComparing}
-				>
-				  {reports.map((report) => {
-					const subjectName = report.subjectName?.trim() || report.subject_name?.trim() || "Subject name unavailable";
-					return (
-					  <option key={report.id} value={report.id} title={subjectName}>
-						{subjectName} · {Number(report.questionCount) || 0} predicted questions
-					  </option>
-					);
-				  })}
-				</select>
-				{selectedReport?.createdAt && (
+				  <label className="paper-compare__field">
+					<span>Choose a saved prediction report</span>
+					<SearchableSelect
+					  displayValue={
+						selectedReport
+						  ? `${selectedReport.subjectName?.trim() || selectedReport.subject_name?.trim() || "Subject name unavailable"} · ${Number(selectedReport.questionCount) || 0} predicted questions`
+						  : ""
+					  }
+					  onChange={(option) => {
+						if (!option?.id) return;
+						setSelectedReportId(option.id);
+						setComparison(null);
+						setSearchParams({}, { replace: true });
+						setErrorMessage("");
+					  }}
+					  options={reports}
+					  getOptionKey={(report) => report.id}
+					  getOptionLabel={(report) =>
+						`${report.subjectName?.trim() || report.subject_name?.trim() || "Subject name unavailable"} · ${Number(report.questionCount) || 0} predicted questions`
+					  }
+					  placeholder="Search saved reports…"
+					  disabled={isComparing}
+					  selectionAsPlaceholder
+					  clearable={false}
+					  emptyListMessage="No matching reports."
+					/>
+					{selectedReport?.createdAt && (
 				  <small className="paper-compare__report-date">
 					Generated {new Date(selectedReport.createdAt).toLocaleString("en-IN", {
 					  day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",

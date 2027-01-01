@@ -3,6 +3,7 @@ import AppButton from "../components/core/AppButton";
 import Banner from "../components/core/Banner";
 import Loader from "../components/core/Loader";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
+import SearchableSelect from "../components/core/SearchableSelect";
 import { PAGE_SHELL } from "../styles/ui";
 import {
   useGetMyResultUsnQuery,
@@ -375,19 +376,22 @@ function FetchFromVtuModal({ initialUsn, onClose, onSaved }) {
 
           <div className="vtu-results__field">
             <label htmlFor="vr-fetch-exam">Exam portal</label>
-            <select
+            <SearchableSelect
               id="vr-fetch-exam"
               className="vtu-results__select"
-              value={examPath}
-              onChange={(event) => handleExamChange(event.target.value)}
+              displayValue={exams.find((exam) => exam.path === examPath)?.label ?? ""}
+              onChange={(option) => {
+                if (option?.path) handleExamChange(option.path);
+              }}
+              options={exams}
+              getOptionKey={(exam) => exam.id || exam.path}
+              getOptionLabel={(exam) => exam.label}
+              placeholder="Select exam portal…"
               disabled={formBusy || captchaLoading}
-            >
-              {exams.map((exam) => (
-                <option key={exam.id || exam.path} value={exam.path}>
-                  {exam.label}
-                </option>
-              ))}
-            </select>
+              selectionAsPlaceholder
+              clearable={false}
+              emptyListMessage="No exam portals found."
+            />
           </div>
 
           <div className="vtu-results__captcha">

@@ -416,12 +416,52 @@
   }
 
   button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 3px solid rgba(40, 88, 200, 0.34);
+  a:focus-visible {
+    outline: 3px solid rgba(40, 88, 200, 0.32);
     outline-offset: 2px;
+  }
+
+  // Unified, appealing input, select, and textarea styling across student pages.
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    border-color: #cbd8e8;
+    border-radius: 0.6875rem;
+    background-color: #ffffff;
+    color: var(--student-ink);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      background-color 0.16s ease;
+
+    &:hover:not(:disabled) {
+      border-color: #96b5e2;
+    }
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+      border-color: #3b6ed8;
+      box-shadow:
+        0 0 0 3px rgba(40, 88, 200, 0.14),
+        0 2px 8px -4px rgba(40, 88, 200, 0.22);
+    }
+
+    &::placeholder {
+      color: #8798ad;
+    }
+  }
+
+  // Sleek custom chevron for any native select inside student pages.
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.15rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6d85' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    background-size: 0.95rem 0.95rem;
   }
 }
 
@@ -518,22 +558,30 @@
   }
 
   .public-overview__subject-code {
-    color: #596d88;
-    font-weight: 650;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #d5e2f7;
+    border-radius: 999px;
+    background: #f0f5ff;
+    padding: 0.08rem 0.45rem;
+    margin-bottom: 0.2rem;
+    color: var(--student-accent-dark);
+    font-weight: 750;
+    letter-spacing: 0.025em;
   }
 
   .public-overview__view-questions,
   .public-overview__search-row button[type="submit"] {
-    min-height: 2.75rem;
+    min-height: 2.375rem;
     border-color: var(--student-accent);
-    border-radius: 0.7rem;
-    background: var(--student-accent);
+    border-radius: 0.6875rem;
+    background: linear-gradient(135deg, #3567d4 0%, var(--student-accent) 100%);
     color: #fff;
-    box-shadow: 0 6px 14px -11px rgba(40, 88, 200, 0.8);
+    box-shadow: 0 6px 16px -10px rgba(40, 88, 200, 0.82);
 
     &:hover:not(:disabled) {
       border-color: var(--student-accent-dark);
-      background: var(--student-accent-dark);
+      background: linear-gradient(135deg, var(--student-accent) 0%, var(--student-accent-dark) 100%);
       color: #fff;
     }
   }

@@ -3,14 +3,80 @@
   width: 100%;
 }
 
-.searchable-select__field--clearable .searchable-select__input {
-  padding-right: 2rem !important;
+.searchable-select__input {
+  border-radius: 0.6875rem !important;
+  border-color: #cbd8e8 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%) !important;
+  color: #17233d !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease,
+    color 0.16s ease;
+
+  &:hover:not(:disabled) {
+    border-color: #96b5e2 !important;
+    background: #ffffff !important;
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none !important;
+    border-color: #3b6ed8 !important;
+    background: #ffffff !important;
+    box-shadow:
+      0 0 0 3px rgba(40, 88, 200, 0.14),
+      0 2px 8px -4px rgba(40, 88, 200, 0.25) !important;
+  }
+
+  &::placeholder {
+    color: #8798ad;
+    font-weight: 450;
+  }
+
+  &:disabled {
+    background: #f4f7fb !important;
+    border-color: #dce4ef !important;
+    color: #94a3b8 !important;
+    box-shadow: none;
+  }
+}
+
+.searchable-select__field--clearable .searchable-select__input,
+.searchable-select__field--with-chevron .searchable-select__input {
+  padding-right: 2.05rem !important;
+}
+
+.searchable-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: #64748b;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: transform 0.18s ease, color 0.15s ease;
+
+  svg {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+}
+
+.searchable-select--open .searchable-select__chevron {
+  color: #2858c8;
+  transform: translateY(-50%) rotate(180deg);
 }
 
 .searchable-select__clear {
   position: absolute;
   top: 50%;
-  right: 0.35rem;
+  right: 0.4rem;
   display: flex;
   height: 1.375rem;
   width: 1.375rem;
@@ -19,28 +85,29 @@
   justify-content: center;
   border: none;
   border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.18);
   padding: 0;
   color: #64748b;
   transform: translateY(-50%);
   transition:
     background-color 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    transform 0.15s ease;
 
   svg {
-    height: 0.75rem;
-    width: 0.75rem;
+    height: 0.72rem;
+    width: 0.72rem;
   }
 
   &:hover {
-    background: rgba(239, 68, 68, 0.15);
+    background: rgba(239, 68, 68, 0.14);
     color: #dc2626;
   }
 }
 
 .searchable-select--committed .searchable-select__clear {
-  background: rgba(59, 130, 246, 0.12);
-  color: #2563eb;
+  background: rgba(40, 88, 200, 0.11);
+  color: #2858c8;
 
   &:hover {
     background: rgba(239, 68, 68, 0.15);
@@ -50,49 +117,63 @@
 
 .searchable-select--committed .searchable-select__input {
   cursor: pointer;
-  font-weight: 700;
-  color: #1e3a8a;
-  background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%) !important;
-  border-color: rgba(96, 165, 250, 0.75) !important;
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.08) inset;
+  font-weight: 650;
+  color: #17357a !important;
+  background: linear-gradient(180deg, #f3f7ff 0%, #ebf2ff 100%) !important;
+  border-color: #93b4e8 !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 1px 2px rgba(40, 88, 200, 0.08);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    border-color: #6c96df !important;
+    background: linear-gradient(180deg, #edf4ff 0%, #e4eeff 100%) !important;
+  }
 
   &:focus {
     cursor: text;
+    background: #ffffff !important;
+    color: #17233d !important;
+    font-weight: 500;
   }
 }
 
 .searchable-select__menu {
-  max-height: 16rem;
+  max-height: 16.5rem;
   overflow-y: auto;
-  border-radius: 0.875rem;
-  border: 1px solid rgba(191, 219, 254, 0.95);
+  border-radius: 0.9rem;
+  border: 1px solid #c9daf0;
   background:
-    radial-gradient(ellipse 90% 80% at 0% 0%, rgba(239, 246, 255, 0.95) 0%, transparent 55%),
-    #fff;
+    radial-gradient(ellipse 90% 45% at 0% 0%, rgba(236, 243, 255, 0.8) 0%, transparent 60%),
+    #ffffff;
   padding: 0.375rem;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 16px 36px -14px rgba(37, 99, 235, 0.28);
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 18px 40px -16px rgba(23, 35, 61, 0.28),
+    0 6px 14px -8px rgba(40, 88, 200, 0.16);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(37, 99, 235, 0.45) rgba(226, 232, 240, 0.9);
+  scrollbar-color: rgba(40, 88, 200, 0.38) rgba(226, 232, 240, 0.65);
 
   &::-webkit-scrollbar {
-    width: 0.5rem;
+    width: 0.45rem;
   }
 
   &::-webkit-scrollbar-track {
     margin: 0.25rem 0;
     border-radius: 999px;
-    background: rgba(226, 232, 240, 0.9);
+    background: rgba(226, 232, 240, 0.65);
   }
 
   &::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: rgba(37, 99, 235, 0.45);
+    background: rgba(40, 88, 200, 0.38);
 
     &:hover {
-      background: rgba(37, 99, 235, 0.65);
+      background: rgba(40, 88, 200, 0.58);
     }
   }
 
@@ -102,7 +183,7 @@
 }
 
 .searchable-select__menu-status {
-  padding: 0.625rem 0.75rem;
+  padding: 0.65rem 0.75rem;
   font-size: 0.8125rem;
   color: #64748b;
 }
@@ -114,27 +195,52 @@
   border: 1px solid transparent;
   border-radius: 0.625rem;
   background: transparent;
-  padding: 0.5rem 0.625rem;
+  padding: 0.48rem 0.625rem;
   text-align: left;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    background 0.13s ease,
+    border-color 0.13s ease,
+    box-shadow 0.13s ease;
 
-  &:hover {
-    border-color: rgba(96, 165, 250, 0.55);
-    background: linear-gradient(135deg, rgba(239, 246, 255, 0.95) 0%, #fff 100%);
-    box-shadow: 0 4px 12px -8px rgba(37, 99, 235, 0.35);
-    transform: translateY(-1px);
+  &:hover,
+  &--active {
+    border-color: #c8dcf7;
+    background: linear-gradient(135deg, #eff5ff 0%, #f9fbff 100%);
   }
+
+  &--selected {
+    border-color: #b4cdf3;
+    background: #edf4ff;
+  }
+}
+
+.searchable-select__option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.searchable-select__option-text {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.searchable-select__option-check {
+  flex: 0 0 auto;
+  width: 0.95rem;
+  height: 0.95rem;
+  color: #2858c8;
 }
 
 .searchable-select__option-label {
   display: block;
   font-size: 0.8125rem;
-  font-weight: 700;
-  color: #1e293b;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #17233d;
 }
 
 .searchable-select__option-desc {
@@ -155,20 +261,20 @@
 .searchable-select__paper-session {
   display: inline-flex;
   border-radius: 0.375rem;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  background: linear-gradient(135deg, #3b6ed8 0%, #244cae 100%);
   padding: 0.15rem 0.45rem;
   font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #fff;
-  box-shadow: 0 2px 6px -2px rgba(37, 99, 235, 0.55);
+  box-shadow: 0 2px 6px -2px rgba(40, 88, 200, 0.5);
 }
 
 .searchable-select__paper-year {
   font-size: 0.9375rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #0f172a;
+  color: #17233d;
 }
 
 .searchable-select__paper-variant {
@@ -191,9 +297,6 @@
 }
 
 // --- iOS / touch devices -----------------------------------------------
-// 1. iOS Safari zooms the whole page when a focused input's font is
-//    under 16px; that zoom is what makes the profile form feel broken.
-// 2. Menu rows and the clear button need ~44px touch targets.
 .searchable-select__input,
 .searchable-select__option,
 .searchable-select__clear {
@@ -204,50 +307,50 @@
 @media (max-width: 767px), (pointer: coarse) {
   .searchable-select__input {
     font-size: 16px !important;
-    line-height: 1.35;
-    min-height: 44px;
-    padding-top: 0.5rem !important;
-    padding-bottom: 0.5rem !important;
+    line-height: 1.3;
+    min-height: 2.375rem;
+    padding-top: 0.375rem !important;
+    padding-bottom: 0.375rem !important;
   }
 
   .searchable-select__option {
-    min-height: 44px;
+    min-height: 2.5rem;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 0.5rem 0.625rem;
+    padding: 0.45rem 0.625rem;
 
     &:active {
-      background: rgba(239, 246, 255, 0.95);
-      border-color: rgba(96, 165, 250, 0.55);
+      background: #edf4ff;
+      border-color: #b4cdf3;
     }
   }
 
   .searchable-select__option-label {
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
   }
 
   .searchable-select__option-desc {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
   }
 
   .searchable-select__clear {
-    height: 2rem;
-    width: 2rem;
-    right: 0.3rem;
+    height: 1.55rem;
+    width: 1.55rem;
+    right: 0.375rem;
 
     svg {
-      height: 0.875rem;
-      width: 0.875rem;
+      height: 0.75rem;
+      width: 0.75rem;
     }
   }
 
-  .searchable-select__field--clearable .searchable-select__input {
-    padding-right: 2.75rem !important;
+  .searchable-select__field--clearable .searchable-select__input,
+  .searchable-select__field--with-chevron .searchable-select__input {
+    padding-right: 2.25rem !important;
   }
 
   .searchable-select__menu {
-    // Smooth momentum scrolling inside the portaled list on iOS.
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     touch-action: pan-y;

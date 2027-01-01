@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
 const QuestionFiltersContext = createContext(null);
 
@@ -23,15 +23,38 @@ export function QuestionFiltersProvider({ children }) {
   // null = page uses its default filter pool (e.g. most-appeared).
   // An array (including empty) means the page published its own pool.
   const [pageFilterPool, setPageFilterPool] = useState(null);
+  const presetSubjectIdRef = useRef(null);
 
   const clearAll = useCallback(() => {
     // Keep prior references when already empty so consumers don't re-render
     // in a loop (e.g. syllabus search with no results yet).
+    presetSubjectIdRef.current = null;
     setSelectedMarks((prev) => (prev.length === 0 ? prev : []));
     setSelectedTopics((prev) => (prev.length === 0 ? prev : []));
     setSelectedTypes((prev) => (prev.length === 0 ? prev : []));
     setSelectedAppearances((prev) => (prev.length === 0 ? prev : []));
     setSelectedSchemeIds((prev) => (prev.length === 0 ? prev : []));
+  }, []);
+
+  const applyPresetFilters = useCallback(
+    ({ subjectId = null, marks = [], topics = [], types = [], appearances = [], schemeIds = [] } = {}) => {
+      presetSubjectIdRef.current = subjectId ? String(subjectId) : null;
+      setSelectedMarks(marks);
+      setSelectedTopics(topics);
+      setSelectedTypes(types);
+      setSelectedAppearances(appearances);
+      setSelectedSchemeIds(schemeIds);
+    },
+    [],
+  );
+
+  const consumePresetForSubject = useCallback((subjectId) => {
+    const id = subjectId ? String(subjectId) : null;
+    if (id && presetSubjectIdRef.current === id) {
+      presetSubjectIdRef.current = null;
+      return true;
+    }
+    return false;
   }, []);
 
   const value = useMemo(
@@ -49,6 +72,8 @@ export function QuestionFiltersProvider({ children }) {
       pageFilterPool,
       setPageFilterPool,
       clearAll,
+      applyPresetFilters,
+      consumePresetForSubject,
     }),
     [
       selectedMarks,
@@ -58,6 +83,8 @@ export function QuestionFiltersProvider({ children }) {
       selectedSchemeIds,
       pageFilterPool,
       clearAll,
+      applyPresetFilters,
+      consumePresetForSubject,
     ],
   );
 

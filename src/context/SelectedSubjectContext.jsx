@@ -143,6 +143,17 @@ export function SelectedSubjectProvider({ children }) {
     setUniversityIdState((current) => (current === next ? current : next));
   }, []);
 
+  const selectAcademicContext = useCallback(
+    ({ universityId: nextUni, programId: nextProg, branchId: nextBranch, semester: nextSem, subject: nextSubj }) => {
+      if (nextUni !== undefined) setUniversityIdState(normalizeId(nextUni));
+      if (nextProg !== undefined) setProgramIdState(normalizeId(nextProg));
+      if (nextBranch !== undefined) setBranchIdState(normalizeId(nextBranch));
+      if (nextSem !== undefined) setSemester(nextSem != null ? Number(nextSem) : null);
+      if (nextSubj !== undefined) setSubject(nextSubj ?? null);
+    },
+    [],
+  );
+
   const value = useMemo(
     () => ({
       branchId,
@@ -155,9 +166,21 @@ export function SelectedSubjectProvider({ children }) {
       setSubject,
       semester,
       setSemester,
+      selectAcademicContext,
       selectionReady,
     }),
-    [branchId, setBranchId, programId, setProgramId, universityId, setUniversityId, subject, semester, selectionReady],
+    [
+      branchId,
+      setBranchId,
+      programId,
+      setProgramId,
+      universityId,
+      setUniversityId,
+      subject,
+      semester,
+      selectAcademicContext,
+      selectionReady,
+    ],
   );
 
   return <SelectedSubjectContext.Provider value={value}>{children}</SelectedSubjectContext.Provider>;

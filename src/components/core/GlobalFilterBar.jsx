@@ -17,6 +17,7 @@ import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import {
   useGetBookmarksQuery,
   useGetMostAppearedQuestionsQuery,
+  useGetPublicVtuBranchesQuery,
   useGetSchemesForSubjectQuery,
 } from "../../store/contentApi";
 import { ROUTES } from "../../routes/paths";
@@ -77,7 +78,9 @@ export default function GlobalFilterBar() {
     setSelectedSchemeIds,
     pageFilterPool,
     clearAll,
+    consumePresetForSubject,
   } = useQuestionFilterSelections();
+  const { data: publicBranches = [] } = useGetPublicVtuBranchesQuery();
   const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
   const subjectAnchorRef = useRef(null);
@@ -110,11 +113,17 @@ export default function GlobalFilterBar() {
     isKeywordsPage;
 
   useEffect(() => {
-    if (prevSubjectId.current !== subject?.id) {
-      clearAll();
-      prevSubjectId.current = subject?.id;
+    const nextId = subject?.id;
+    if (prevSubjectId.current !== nextId) {
+      const preserved = consumePresetForSubject(nextId);
+      if (!preserved) clearAll();
+      prevSubjectId.current = nextId;
+    } else if (nextId) {
+      // Consume any preset applied right before this bar mounted so a later
+      // manual subject change still clears filters normally.
+      consumePresetForSubject(nextId);
     }
-  }, [subject?.id, clearAll]);
+  }, [subject?.id, clearAll, consumePresetForSubject]);
 
   useEffect(() => {
     if (!isPaperArchivePage || !subject?.id || paper || isLocked) return;
@@ -200,8 +209,13 @@ export default function GlobalFilterBar() {
     ? subjectName
     : "Choose a subject";
   const compactContext = semester != null ? `Sem ${semester}` : branchId ? "Choose sem" : "Choose branch";
+  const resolvedBranchName =
+    subject?.branch_name ||
+    subject?.branch?.name ||
+    publicBranches.find((b) => String(b.id) === String(branchId))?.name ||
+    "";
   const contextSummary = [
-    branchId ? (subject?.branch_name || subject?.branch?.name || "Branch selected") : "Choose a branch",
+    branchId ? (resolvedBranchName || "Branch selected") : "Choose a branch",
     semester != null ? `Semester ${semester}` : "Choose a semester",
   ].join(" · ");
 
@@ -228,6 +242,10 @@ export default function GlobalFilterBar() {
       }${
         isSyllabusSearchPage && !hasSyllabusSearchResults
           ? " global-filter-bar--syllabus-prefill"
+          : ""
+      }${
+        !showFilters && !isPaperArchivePage && !isModelPapersPage && !isPredictionCompactBar
+          ? " global-filter-bar--no-facets"
           : ""
       }`}
       aria-label="Subject and question filters"

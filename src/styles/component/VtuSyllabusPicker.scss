@@ -121,21 +121,22 @@
     }
 
     select,
-    input {
+    input:not(.searchable-select__input) {
       width: 100%;
-      min-height: 2.7rem;
-      border: 1px solid v.$slate-300;
-      border-radius: 0.7rem;
+      min-height: 2.375rem;
+      height: 2.375rem;
+      border: 1px solid #cbd8e8;
+      border-radius: 0.6875rem;
       background: #fff;
-      padding: 0.55rem 0.7rem;
+      padding: 0.4rem 0.7rem;
       color: v.$slate-900;
       font: inherit;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
       outline: none;
 
       &:focus {
-        border-color: v.$blue-500;
-        box-shadow: 0 0 0 3px rgba(v.$blue-400, 0.23);
+        border-color: #3b6ed8;
+        box-shadow: 0 0 0 3px rgba(40, 88, 200, 0.14);
       }
     }
   }

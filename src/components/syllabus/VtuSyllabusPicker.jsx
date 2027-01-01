@@ -14,6 +14,7 @@ import {
   syllabusRowMatchesSelection,
 } from "../../utils/vtuSyllabusText";
 import { getVtuSyllabusProvenance } from "../../utils/vtuSyllabusProvenance";
+import SearchableSelect from "../core/SearchableSelect";
 import "../../styles/component/VtuSyllabusPicker.scss";
 
 const SCHEMES = [2022, 2025];
@@ -443,16 +444,30 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject, initialSea
               <div className="vtu-picker__browse-tools">
                 <label className="vtu-picker__control">
                   <span>Branch</span>
-                  <select value={branch} onChange={(event) => setBranch(event.target.value)} aria-label="Filter by branch">
-                    {branches.map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
+                  <SearchableSelect
+                    displayValue={branch}
+                    onChange={(option) => setBranch(option?.value ?? ALL_BRANCHES)}
+                    options={branches.map((value) => ({ value, label: value }))}
+                    getOptionKey={(option) => option.value}
+                    getOptionLabel={(option) => option.label}
+                    placeholder="All branches"
+                    selectionAsPlaceholder
+                    clearable={branch !== ALL_BRANCHES}
+                    emptyListMessage="No branch matches."
+                  />
                 </label>
                 <label className="vtu-picker__control">
                   <span>Semester</span>
-                  <select value={semester ?? ""} onChange={(event) => setSemester(event.target.value ? Number(event.target.value) : null)} aria-label="Filter by semester">
-                    <option value="">All semesters</option>
-                    {SEMESTERS.map((value) => <option key={value} value={value}>Semester {value}</option>)}
-                  </select>
+                  <SearchableSelect
+                    displayValue={semester != null ? `Semester ${semester}` : ""}
+                    onChange={(option) => setSemester(option?.value ?? null)}
+                    options={SEMESTERS.map((value) => ({ value, label: `Semester ${value}` }))}
+                    getOptionKey={(option) => option.value}
+                    getOptionLabel={(option) => option.label}
+                    placeholder="All semesters"
+                    selectionAsPlaceholder
+                    emptyListMessage="No semester matches."
+                  />
                 </label>
                 <label className="vtu-picker__search">
                   <span>Search courses</span>
