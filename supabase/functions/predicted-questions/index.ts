@@ -329,7 +329,7 @@ const MODEL_FAMILIES = {
   v4: { key: "v4", label: "Gemini 4", model: "gemini-4-hydrogen", thinkingLevel: "low" },
 } as const;
 type ModelFamilyKey = keyof typeof MODEL_FAMILIES;
-const DEFAULT_MODEL_FAMILY: ModelFamilyKey = "v31";
+const DEFAULT_MODEL_FAMILY: ModelFamilyKey = "v4";
 const MODEL_FAMILY_ORDER: ModelFamilyKey[] = ["v31", "v4"];
 
 function normalizeModelFamily(value: unknown): ModelFamilyKey {
@@ -400,6 +400,28 @@ async function resolveOrBuildPack(
       activeSchemeYear,
       activeSyllabus,
     };
+  }
+
+  // Gemini 4 is the default. Until a subject's Gemini 4 pack exists, serve the
+  // Gemini 3.1 pack instead (both cover the same syllabus) without generating.
+  if (!cached?.questions_json?.length && modelFamily === "v4") {
+    const { data: fallback } = await db
+      .from("predicted_question_pack")
+      .select("*")
+      .eq("subject_id", subject.id)
+      .eq("scheme_year", activeSchemeYear)
+      .eq("model_family", "v31")
+      .maybeSingle();
+    const fallbackQuestions = Array.isArray(fallback?.questions_json) ? fallback.questions_json : [];
+    if (fallback?.status === "ready" && fallbackQuestions.length > 0) {
+      return {
+        pack: { ...fallback, served_model: "v31" },
+        questions: fallbackQuestions,
+        availableSchemes,
+        activeSchemeYear,
+        activeSyllabus,
+      };
+    }
   }
 
   const isGeneratingFresh =

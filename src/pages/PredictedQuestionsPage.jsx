@@ -10,8 +10,7 @@ import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQuestionsUnlockModal";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { ROUTES } from "../routes/paths";
-import { useGetPapersForSubjectQuery, useGetPredictedQuestionsPackQuery } from "../store/contentApi";
-import { examVariantLabel } from "../utils/examVariant";
+import { useGetPredictedQuestionsPackQuery } from "../store/contentApi";
 import { EMPTY_STATE } from "../styles/ui";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/PredictedQuestionsPage.scss";
@@ -33,8 +32,6 @@ function buildPreservedQuery(searchParams, schemeYear, selection = {}) {
   if (schemeYear && Number(schemeYear) > 0) {
     next.set("scheme", String(schemeYear));
   }
-  const modelVal = searchParams.get("model")?.trim();
-  if (modelVal === "v4" || modelVal === "v31") next.set("model", modelVal);
   const qs = next.toString();
   return qs ? `?${qs}` : "";
 }
@@ -98,79 +95,6 @@ function AlertCircleIcon({ size = 20 }) {
   );
 }
 
-// Compact list of the subject's completed past papers. Each row links
-// straight to that paper's viewer page (/questions/browse-paper/:id)
-// instead of the paper directory, so "View full paper" is one tap.
-function PastPapersList({ papers, preservedQuery, loading }) {
-  const list = useMemo(
-    () =>
-      (Array.isArray(papers) ? papers : [])
-        .filter((paper) => paper?.id)
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.year || 0) - Number(a.year || 0) ||
-            String(b.session || "").localeCompare(String(a.session || "")) ||
-            String(a.exam_variant || "").localeCompare(String(b.exam_variant || "")),
-        ),
-    [papers],
-  );
-
-  if (loading && list.length === 0) {
-    return (
-      <div className="predicted-past-papers__loading" role="status" aria-live="polite">
-        <Loader size="sm" label="Loading past exam papers…" />
-      </div>
-    );
-  }
-  if (list.length === 0) return null;
-
-  return (
-    <section className="predicted-past-papers" aria-label="Past exam papers" data-testid="predicted-past-papers">
-      <div className="predicted-past-papers__head">
-        <div>
-          <p className="predicted-past-papers__eyebrow">Past exam papers</p>
-          <h2 className="predicted-past-papers__title">View full paper</h2>
-        </div>
-        <span className="predicted-past-papers__count">
-          {list.length} {list.length === 1 ? "paper" : "papers"}
-        </span>
-      </div>
-      <ul className="predicted-past-papers__list">
-        {list.map((paper) => {
-          const qCount = Number(paper.total_questions) || 0;
-          const variant = examVariantLabel(paper.exam_variant ?? paper.examVariant);
-          const baseLabel = [paper.session, paper.year].filter(Boolean).join(" ") || "Exam session";
-          return (
-            <li key={paper.id}>
-              <Link
-                to={`${ROUTES.browsePaper}/${encodeURIComponent(paper.id)}${preservedQuery}`}
-                className="predicted-past-papers__item"
-                data-testid={`predicted-past-paper-${paper.id}`}
-              >
-                <span className="predicted-past-papers__year">{paper.year}</span>
-                <span className="predicted-past-papers__label">
-                  <span className="predicted-past-papers__session">
-                    <strong>{baseLabel}</strong>
-                    {variant ? <span className="predicted-past-papers__tag">{variant}</span> : null}
-                  </span>
-                  <span>
-                    {qCount} {qCount === 1 ? "question" : "questions"}
-                  </span>
-                </span>
-                <span className="predicted-past-papers__open">
-                  <span className="predicted-past-papers__open-long">View full paper →</span>
-                  <span className="predicted-past-papers__open-short">Open →</span>
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
 export default function PredictedQuestionsPage() {
   const { branchId, semester, subject } = useSelectedSubject();
   const location = useLocation();
@@ -178,8 +102,9 @@ export default function PredictedQuestionsPage() {
 
   const urlSchemeParam = Number(searchParams.get("scheme") || 0);
   const requestedScheme = urlSchemeParam === 2022 || urlSchemeParam === 2025 ? urlSchemeParam : null;
-  const urlModelParam = searchParams.get("model")?.trim();
-  const requestedModel = urlModelParam === "v4" ? "v4" : "v31";
+  // Gemini 4 predictions are shown by default (server falls back to Gemini 3.1
+  // until a subject's Gemini 4 pack exists).
+  const requestedModel = "v4";
 
   const [activeModule, setActiveModule] = useState("all");
   const [moduleScopeKey, setModuleScopeKey] = useState("");
@@ -193,11 +118,6 @@ export default function PredictedQuestionsPage() {
     refetch,
   } = useGetPredictedQuestionsPackQuery(
     { subjectId: subject?.id, schemeYear: requestedScheme, model: requestedModel },
-    { skip: !subject?.id },
-  );
-
-  const { data: pastPapers = [], isFetching: pastPapersLoading } = useGetPapersForSubjectQuery(
-    subject?.id,
     { skip: !subject?.id },
   );
 
@@ -226,13 +146,6 @@ export default function PredictedQuestionsPage() {
     () => (Array.isArray(pack?.availableSchemes) ? pack.availableSchemes : []),
     [pack],
   );
-  const availableModels = useMemo(() => {
-    const list = rawPack?.availableModels;
-    return Array.isArray(list) && list.length > 0
-      ? list
-      : [{ key: "v31", label: "Gemini 3.1", ready: true }, { key: "v4", label: "Gemini 4", ready: false }];
-  }, [rawPack]);
-
   const questions = useMemo(
     () => {
       const raw = Array.isArray(pack?.questions) ? pack.questions : [];
@@ -294,13 +207,6 @@ export default function PredictedQuestionsPage() {
     subjectId: subject?.id,
   });
   const currentReturnUrl = `${location.pathname}${preservedQuery}`;
-
-  function handleModelSelect(modelKey) {
-    const next = new URLSearchParams(searchParams);
-    if (modelKey === "v31") next.delete("model");
-    else next.set("model", modelKey);
-    setSearchParams(next, { replace: true });
-  }
 
   function handleSchemeSelect(schemeYear) {
     const next = new URLSearchParams(searchParams);
@@ -417,11 +323,6 @@ export default function PredictedQuestionsPage() {
               Browse Top Questions →
             </Link>
           </div>
-          <PastPapersList
-            papers={pastPapers}
-            preservedQuery={preservedQuery}
-            loading={pastPapersLoading}
-          />
           <StudentStudyNextBar mode="subject" />
         </section>
       ) : (
@@ -461,39 +362,6 @@ export default function PredictedQuestionsPage() {
                   })}
                 </div>
               ) : null}
-            </div>
-
-            <div className="predicted-questions-page__model-switch" role="radiogroup" aria-label="Prediction model">
-              <span className="predicted-questions-page__model-label">AI model</span>
-              <div className="predicted-questions-page__model-options">
-                {availableModels.map((m) => {
-                  const isActive = m.key === requestedModel;
-                  const disabled = !m.ready || isFetching;
-                  return (
-                    <button
-                      key={m.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      disabled={disabled}
-                      title={m.ready ? `Predicted by ${m.label}` : `${m.label} predictions are being prepared`}
-                      className={`predicted-questions-page__model-pill${
-                        isActive ? " predicted-questions-page__model-pill--active" : ""
-                      }${m.ready ? "" : " predicted-questions-page__model-pill--soon"}`}
-                      onClick={() => !isActive && handleModelSelect(m.key)}
-                      data-testid={`model-tab-${m.key}`}
-                    >
-                      {m.label}
-                      {m.ready ? null : <span className="predicted-questions-page__model-soon">Soon</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="predicted-questions-page__model-hint">
-                {requestedModel === "v4"
-                  ? "Gemini 4 reads the syllabus and picks the 40 questions."
-                  : "Gemini 3.1 reads the syllabus and picks the 40 questions."}
-              </p>
             </div>
 
             <div className="predicted-questions-page__hero-stats">
@@ -573,12 +441,6 @@ export default function PredictedQuestionsPage() {
               <Loader size="sm" label={`Loading ${requestedScheme || ""} scheme predicted questions…`} />
             </div>
           ) : null}
-
-          <PastPapersList
-            papers={pastPapers}
-            preservedQuery={preservedQuery}
-            loading={pastPapersLoading}
-          />
 
           <AdSenseSlot
             placement="top"
