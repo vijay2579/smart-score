@@ -959,7 +959,8 @@ function parseStoragePath(fullPath: string): {
 
   const schemeMatch = segments[2]?.match(/^(20\d\d)(?:\s*scheme)?$/i);
   if (schemeMatch && segments.length >= 7) {
-    const semMatch = segments[4]?.match(/^(\d)(?:st|nd|rd|th)?(?:\s*sem(?:ester)?)?$/i);
+    // Paths use "4th_SEM" (underscore) as well as "4th SEM".
+    const semMatch = segments[4]?.match(/^(\d)(?:st|nd|rd|th)?(?:[\s_]*sem(?:ester)?)?$/i);
     return {
       university_short_name: segments[0].toUpperCase(),
       program_code: segments[1].toUpperCase(),
