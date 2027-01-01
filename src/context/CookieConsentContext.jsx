@@ -15,7 +15,6 @@ function readStoredConsent() {
 
 export function CookieConsentProvider({ children }) {
   const [consent, setConsent] = useState(readStoredConsent);
-  const [isPreferencesOpen, setPreferencesOpen] = useState(false);
 
   const saveConsent = useCallback((advertising) => {
     const next = {
@@ -25,7 +24,6 @@ export function CookieConsentProvider({ children }) {
       updatedAt: new Date().toISOString(),
     };
     setConsent(next);
-    setPreferencesOpen(false);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       window.dispatchEvent(new CustomEvent("smartscore:cookie-consent", { detail: next }));
@@ -34,19 +32,13 @@ export function CookieConsentProvider({ children }) {
     }
   }, []);
 
-  const openPreferences = useCallback(() => setPreferencesOpen(true), []);
-  const closePreferences = useCallback(() => setPreferencesOpen(false), []);
-
   const value = useMemo(() => ({
     consent,
     hasDecision: Boolean(consent),
     advertisingAllowed: consent?.advertising === true,
-    isPreferencesOpen,
     acceptAll: () => saveConsent(true),
     rejectOptional: () => saveConsent(false),
-    openPreferences,
-    closePreferences,
-  }), [consent, isPreferencesOpen, saveConsent, openPreferences, closePreferences]);
+  }), [consent, saveConsent]);
 
   return <CookieConsentContext.Provider value={value}>{children}</CookieConsentContext.Provider>;
 }
