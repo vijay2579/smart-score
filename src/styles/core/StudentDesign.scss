@@ -529,7 +529,9 @@
     border-color: #d2ddea;
     border-radius: 0.7rem;
 
-    &[aria-pressed="true"] {
+    &[aria-pressed="true"],
+    &[aria-pressed="true"]:hover:not(:disabled),
+    &[aria-pressed="true"]:focus-visible {
       border-color: var(--student-accent);
       background: var(--student-accent);
       color: #fff;

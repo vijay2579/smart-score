@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { PageAccessProvider } from "./context/PageAccessContext";
@@ -17,6 +17,7 @@ import ConnectivityListener from "./components/core/ConnectivityListener";
 import GuestAccountState from "./components/core/GuestAccountState";
 import TrafficTracker from "./components/core/TrafficTracker";
 import StudentRouteMeta from "./components/core/StudentRouteMeta";
+import AppErrorBoundary from "./components/core/AppErrorBoundary";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import LegalLayout from "./layouts/LegalLayout";
@@ -31,43 +32,44 @@ import GuestRoute from "./routes/GuestRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RequireAdmin from "./routes/RequireAdmin";
 import { ROUTES } from "./routes/paths";
+import { lazyWithRetry } from "./utils/lazyWithRetry";
 
-const MostAppearedQuestionsPage = lazy(() => import("./pages/MostAppearedQuestionsPage"));
-const PredictionAnalysisPage = lazy(() => import("./pages/PredictionAnalysisPage"));
-const MostAskedTopicsPage = lazy(() => import("./pages/MostAskedTopicsPage"));
-const MostAskedKeywordsPage = lazy(() => import("./pages/MostAskedKeywordsPage"));
-const PredictedQuestionsPage = lazy(() => import("./pages/PredictedQuestionsPage"));
-const PaperViewerPage = lazy(() => import("./pages/PaperViewerPage"));
-const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
-const SyllabusSearchPage = lazy(() => import("./pages/SyllabusSearchPage"));
-const InsightsPage = lazy(() => import("./pages/InsightsPage"));
-const InsightReportPage = lazy(() => import("./pages/InsightReportPage"));
-const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
-const CompareQuestionPaperPage = lazy(() => import("./pages/CompareQuestionPaperPage"));
-const VtuResultsPage = lazy(() => import("./pages/VtuResultsPage"));
-const CgpaCalculatorPage = lazy(() => import("./pages/CgpaCalculatorPage"));
-const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
-const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsPage"));
-const AdminCreditPaymentsPage = lazy(() => import("./pages/admin/AdminCreditPaymentsPage"));
-const AdminAiToolsPage = lazy(() => import("./pages/admin/AdminAiToolsPage"));
-const AdminPaperPredictionsPage = lazy(() => import("./pages/admin/AdminPaperPredictionsPage"));
-const AdminInsightsPage = lazy(() => import("./pages/admin/AdminInsightsPage"));
-const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
-const AdminFeedbackPage = lazy(() => import("./pages/admin/AdminFeedbackPage"));
-const AdminPaperIssuesPage = lazy(() => import("./pages/admin/AdminPaperIssuesPage"));
-const AdminReprocessQueuePage = lazy(() => import("./pages/admin/AdminReprocessQueuePage"));
-const AdminAiSettingsPage = lazy(() => import("./pages/admin/AdminAiSettingsPage"));
-const AdminPaperCoveragePage = lazy(() => import("./pages/admin/AdminPaperCoveragePage"));
-const AdminUserActivityPage = lazy(() => import("./pages/admin/AdminUserActivityPage"));
-const AdminPaperContributionsPage = lazy(() => import("./pages/admin/AdminPaperContributionsPage"));
-const AdminImportPapersPage = lazy(() => import("./pages/admin/AdminImportPapersPage"));
-const AdminSecurityEventsPage = lazy(() => import("./pages/admin/AdminSecurityEventsPage"));
-const AdminShareLinksPage = lazy(() => import("./pages/admin/AdminShareLinksPage"));
-const AdminTrafficPage = lazy(() => import("./pages/admin/AdminTrafficPage"));
-const AdminCommonSubjectsPage = lazy(() => import("./pages/admin/AdminCommonSubjectsPage"));
-const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
-const TermsPage = lazy(() => import("./pages/TermsPage"));
-const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
+const MostAppearedQuestionsPage = lazyWithRetry(() => import("./pages/MostAppearedQuestionsPage"));
+const PredictionAnalysisPage = lazyWithRetry(() => import("./pages/PredictionAnalysisPage"));
+const MostAskedTopicsPage = lazyWithRetry(() => import("./pages/MostAskedTopicsPage"));
+const MostAskedKeywordsPage = lazyWithRetry(() => import("./pages/MostAskedKeywordsPage"));
+const PredictedQuestionsPage = lazyWithRetry(() => import("./pages/PredictedQuestionsPage"));
+const PaperViewerPage = lazyWithRetry(() => import("./pages/PaperViewerPage"));
+const BookmarksPage = lazyWithRetry(() => import("./pages/BookmarksPage"));
+const SyllabusSearchPage = lazyWithRetry(() => import("./pages/SyllabusSearchPage"));
+const InsightsPage = lazyWithRetry(() => import("./pages/InsightsPage"));
+const InsightReportPage = lazyWithRetry(() => import("./pages/InsightReportPage"));
+const SharedReportPage = lazyWithRetry(() => import("./pages/SharedReportPage"));
+const CompareQuestionPaperPage = lazyWithRetry(() => import("./pages/CompareQuestionPaperPage"));
+const VtuResultsPage = lazyWithRetry(() => import("./pages/VtuResultsPage"));
+const CgpaCalculatorPage = lazyWithRetry(() => import("./pages/CgpaCalculatorPage"));
+const AdminUsersPage = lazyWithRetry(() => import("./pages/admin/AdminUsersPage"));
+const AdminPaymentsPage = lazyWithRetry(() => import("./pages/admin/AdminPaymentsPage"));
+const AdminCreditPaymentsPage = lazyWithRetry(() => import("./pages/admin/AdminCreditPaymentsPage"));
+const AdminAiToolsPage = lazyWithRetry(() => import("./pages/admin/AdminAiToolsPage"));
+const AdminPaperPredictionsPage = lazyWithRetry(() => import("./pages/admin/AdminPaperPredictionsPage"));
+const AdminInsightsPage = lazyWithRetry(() => import("./pages/admin/AdminInsightsPage"));
+const AdminSettingsPage = lazyWithRetry(() => import("./pages/admin/AdminSettingsPage"));
+const AdminFeedbackPage = lazyWithRetry(() => import("./pages/admin/AdminFeedbackPage"));
+const AdminPaperIssuesPage = lazyWithRetry(() => import("./pages/admin/AdminPaperIssuesPage"));
+const AdminReprocessQueuePage = lazyWithRetry(() => import("./pages/admin/AdminReprocessQueuePage"));
+const AdminAiSettingsPage = lazyWithRetry(() => import("./pages/admin/AdminAiSettingsPage"));
+const AdminPaperCoveragePage = lazyWithRetry(() => import("./pages/admin/AdminPaperCoveragePage"));
+const AdminUserActivityPage = lazyWithRetry(() => import("./pages/admin/AdminUserActivityPage"));
+const AdminPaperContributionsPage = lazyWithRetry(() => import("./pages/admin/AdminPaperContributionsPage"));
+const AdminImportPapersPage = lazyWithRetry(() => import("./pages/admin/AdminImportPapersPage"));
+const AdminSecurityEventsPage = lazyWithRetry(() => import("./pages/admin/AdminSecurityEventsPage"));
+const AdminShareLinksPage = lazyWithRetry(() => import("./pages/admin/AdminShareLinksPage"));
+const AdminTrafficPage = lazyWithRetry(() => import("./pages/admin/AdminTrafficPage"));
+const AdminCommonSubjectsPage = lazyWithRetry(() => import("./pages/admin/AdminCommonSubjectsPage"));
+const PrivacyPolicyPage = lazyWithRetry(() => import("./pages/PrivacyPolicyPage"));
+const TermsPage = lazyWithRetry(() => import("./pages/TermsPage"));
+const RefundPolicyPage = lazyWithRetry(() => import("./pages/RefundPolicyPage"));
 
 function HomeRedirect() {
   return <Navigate to={ROUTES.dashboard} replace />;
@@ -193,7 +195,9 @@ function App() {
                         <PaymentHelpProvider>
                           <FeedbackProvider>
                             <AdSenseProvider>
-                              <AppRoutes />
+                              <AppErrorBoundary>
+                                <AppRoutes />
+                              </AppErrorBoundary>
                             </AdSenseProvider>
                           </FeedbackProvider>
                         </PaymentHelpProvider>

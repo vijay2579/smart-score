@@ -117,7 +117,7 @@ export default function SearchableSelect({
     setOpen(true);
 
     const timer = window.setTimeout(() => {
-      inputRef.current?.focus({ preventScroll: true });
+      (externalInputRef?.current || containerRef.current?.querySelector("input"))?.focus({ preventScroll: true });
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -184,23 +184,40 @@ export default function SearchableSelect({
       const viewHeight = vv ? vv.height : window.innerHeight;
       const viewBottom = viewTop + viewHeight;
       const viewRight = vv ? vv.offsetLeft + vv.width : window.innerWidth;
+      const headerEl = document.querySelector(".app-header, header");
+      const headerBottom = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom) : 0;
+      const safeTop = Math.max(viewTop + 6, headerBottom + 4);
       const gap = 4;
       const maxHeight = Math.max(160, Math.min(288, viewHeight * 0.5));
-      const spaceBelow = viewBottom - rect.bottom - gap;
-      const spaceAbove = rect.top - viewTop - gap;
+      const spaceBelow = viewBottom - rect.bottom - gap - 6;
+      const spaceAbove = rect.top - safeTop - gap;
       // Prefer opening downward (below the field) unless the field is in
       // the lower part of the screen AND there is clearly more room above.
-      const openAbove = spaceBelow < Math.min(160, maxHeight) && spaceAbove > spaceBelow;
+      const openAbove = spaceBelow < 110 && spaceAbove > spaceBelow + 24;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
       const popupHeight = Math.max(64, Math.min(maxHeight, availableSpace));
       const width = Math.min(rect.width, viewRight - viewLeft - 8);
-      const top = openAbove ? rect.top - popupHeight - gap : rect.bottom + gap;
-      setPopupPosition({
-        top: Math.max(viewTop + 4, Math.min(top, viewBottom - popupHeight - 4)),
-        left: Math.max(viewLeft + 4, Math.min(rect.left, viewRight - width - 4)),
-        width,
-        maxHeight: popupHeight,
-      });
+      const left = Math.max(viewLeft + 4, Math.min(rect.left, viewRight - width - 4));
+      if (openAbove) {
+        const icbHeight = document.documentElement.clientHeight || window.innerHeight;
+        const bottom = Math.max(4, icbHeight - rect.top + gap);
+        setPopupPosition({
+          top: undefined,
+          bottom,
+          left,
+          width,
+          maxHeight: popupHeight,
+        });
+      } else {
+        const top = Math.max(safeTop, rect.bottom + gap);
+        setPopupPosition({
+          top,
+          bottom: undefined,
+          left,
+          width,
+          maxHeight: popupHeight,
+        });
+      }
     }
 
     function updatePosition() {
@@ -393,7 +410,14 @@ export default function SearchableSelect({
         createPortal(
           <div
             ref={popupRef}
-            style={{ position: "fixed", top: popupPosition.top, left: popupPosition.left, width: popupPosition.width, maxHeight: popupPosition.maxHeight, overflowY: "auto" }}
+            style={{
+              position: "fixed",
+              ...(popupPosition.bottom !== undefined ? { bottom: popupPosition.bottom } : { top: popupPosition.top }),
+              left: popupPosition.left,
+              width: popupPosition.width,
+              maxHeight: popupPosition.maxHeight,
+              overflowY: "auto",
+            }}
             className={`searchable-select__menu z-[60]${menuClassName ? ` ${menuClassName}` : ""}`}
           >
             {loading && (
