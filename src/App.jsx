@@ -44,6 +44,7 @@ const MostAskedTopicsPage = lazyWithRetry(() => import("./pages/MostAskedTopicsP
 const MostAskedKeywordsPage = lazyWithRetry(() => import("./pages/MostAskedKeywordsPage"));
 const PredictedQuestionsPage = lazyWithRetry(() => import("./pages/PredictedQuestionsPage"));
 const PaperViewerPage = lazyWithRetry(() => import("./pages/PaperViewerPage"));
+const QuestionAppearancesPage = lazyWithRetry(() => import("./pages/QuestionAppearancesPage"));
 const BookmarksPage = lazyWithRetry(() => import("./pages/BookmarksPage"));
 const SyllabusSearchPage = lazyWithRetry(() => import("./pages/SyllabusSearchPage"));
 const InsightsPage = lazyWithRetry(() => import("./pages/InsightsPage"));
@@ -147,6 +148,7 @@ function AppRoutes() {
           <Route path={ROUTES.predicted} element={<LazyPage component={PredictedQuestionsPage} />} />
           <Route path={ROUTES.browsePaper} element={<LazyPage component={PaperViewerPage} />} />
           <Route path={`${ROUTES.browsePaper}/:paperId`} element={<LazyPage component={PaperViewerPage} />} />
+          <Route path={`${ROUTES.questionAppearances}/:questionId`} element={<LazyPage component={QuestionAppearancesPage} />} />
           <Route path={ROUTES.syllabusSearch} element={<LazyPage component={SyllabusSearchPage} />} />
         </Route>
       </Route>

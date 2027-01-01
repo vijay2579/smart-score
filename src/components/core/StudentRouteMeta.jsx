@@ -64,6 +64,12 @@ const ROUTE_META = [
       "Browse and open past VTU exam question papers organized by branch, semester, subject code, and exam session.",
   },
   {
+    match: (p) => p.startsWith("/questions/appearances/"),
+    title: "VTU Question Previous Appearances & Exam History | Smart Score",
+    description:
+      "See every past VTU exam session where this question appeared, including exam date, question number, scheme, marks, and exact wording.",
+  },
+  {
     match: (p) => p.startsWith("/questions/most-asked-topics/"),
     title: "VTU High-Weightage Syllabus Topic Questions | Smart Score",
     description:

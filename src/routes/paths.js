@@ -13,6 +13,7 @@ export const ROUTES = {
   mostKeywords: "/questions/most-asked-keywords",
   predicted: "/questions/predicted",
   browsePaper: "/questions/browse-paper",
+  questionAppearances: "/questions/appearances",
   bookmarks: "/bookmarks",
   syllabusSearch: "/search/syllabus",
   insights: "/insights",

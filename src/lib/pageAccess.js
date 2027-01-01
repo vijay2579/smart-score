@@ -24,6 +24,7 @@ export function pageKeyForPath(pathname) {
   if (path.startsWith(`${ROUTES.browsePaper}/`)) return "browsePaper";
   if (path.startsWith(`${ROUTES.mostTopics}/`)) return "mostTopics";
   if (path.startsWith(`${ROUTES.mostKeywords}/`)) return "mostKeywords";
+  if (path.startsWith(`${ROUTES.questionAppearances}/`)) return "mostAppeared";
   return STUDENT_PAGES.find((page) => page.path === path)?.key ?? null;
 }
 

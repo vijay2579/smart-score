@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import SearchableSelect from "../components/core/SearchableSelect";
 import AdSenseSlot from "../components/core/AdSenseSlot";
@@ -383,44 +383,48 @@ export default function PublicOverviewPage() {
                       const schemes = subjectSchemes(subjectRow);
                       const showInfeedAfter = index === 5 && filteredSubjects.length >= 7;
                       return (
-                        <li key={subjectRow.id || `${label}-${code}`}>
-                          <article className="public-overview__subject">
-                            <div className="public-overview__subject-main">
-                              {code && code !== label ? <p className="public-overview__subject-code">{code}</p> : null}
-                              <h3>{label}</h3>
-                            </div>
-                            {schemes.length ? (
-                              <div className="public-overview__schemes" aria-label={`Schemes for ${label}`}>
-                                {schemes.map((schemeName) => <span key={`${label}-${schemeName}`}>{schemeName}</span>)}
+                        <Fragment key={subjectRow.id || `${label}-${code}`}>
+                          <li>
+                            <article className="public-overview__subject">
+                              <div className="public-overview__subject-main">
+                                {code && code !== label ? <p className="public-overview__subject-code">{code}</p> : null}
+                                <h3>{label}</h3>
                               </div>
-                            ) : null}
-                            <div className="public-overview__subject-actions">
-                              <Link
-                                className="public-overview__view-questions"
-                                data-testid="public-open-subject"
-                                to={buildSubjectDeepLink(ROUTES.mostAppeared, {
-                                  branchId: activeBranchId,
-                                  semester: activeSemester,
-                                  subjectId: subjectRow.id,
-                                })}
-                                state={{
-                                  fromPublicOverview: true,
-                                  publicCatalog: { search: submittedSearch, scheme: activeScheme, page: 1 },
-                                }}
-                                onClick={() => selectSubject(subjectRow)}
-                              >
-                                View questions
-                              </Link>
-                            </div>
-                          </article>
+                              {schemes.length ? (
+                                <div className="public-overview__schemes" aria-label={`Schemes for ${label}`}>
+                                  {schemes.map((schemeName) => <span key={`${label}-${schemeName}`}>{schemeName}</span>)}
+                                </div>
+                              ) : null}
+                              <div className="public-overview__subject-actions">
+                                <Link
+                                  className="public-overview__view-questions"
+                                  data-testid="public-open-subject"
+                                  to={buildSubjectDeepLink(ROUTES.mostAppeared, {
+                                    branchId: activeBranchId,
+                                    semester: activeSemester,
+                                    subjectId: subjectRow.id,
+                                  })}
+                                  state={{
+                                    fromPublicOverview: true,
+                                    publicCatalog: { search: submittedSearch, scheme: activeScheme, page: 1 },
+                                  }}
+                                  onClick={() => selectSubject(subjectRow)}
+                                >
+                                  View questions
+                                </Link>
+                              </div>
+                            </article>
+                          </li>
                           {showInfeedAfter ? (
-                            <AdSenseSlot
-                              placement="infeed"
-                              slotOrder={2}
-                              contextKey={`catalog-feed:${activeBranchId}:${activeSemester}`}
-                            />
+                            <li className="public-overview__ad-row">
+                              <AdSenseSlot
+                                placement="infeed"
+                                slotOrder={2}
+                                contextKey={`catalog-feed:${activeBranchId}:${activeSemester}`}
+                              />
+                            </li>
                           ) : null}
-                        </li>
+                        </Fragment>
                       );
                     })}
                   </ul>

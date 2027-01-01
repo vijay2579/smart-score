@@ -496,6 +496,11 @@
     }
   }
 
+  &__ad-row {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
   &__subject {
     display: flex;
     flex-direction: column;

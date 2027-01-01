@@ -77,6 +77,7 @@ test("isStudentAdRoute allows public student content pages", () => {
     "/questions/most-appeared",
     "/questions/browse-paper",
     "/questions/browse-paper/123",
+    "/questions/appearances/q-123",
     "/questions/most-asked-topics",
     "/questions/most-asked-keywords",
     "/questions/predicted",
@@ -156,4 +157,22 @@ test("public/sitemap.xml excludes login-walled routes and includes deep-linked s
   assert.doesNotMatch(xml, /<loc>https:\/\/www\.smart-score\.in\/compare-question-paper<\/loc>/);
   assert.match(xml, /\/questions\/most-appeared\?branch=/);
   assert.match(xml, /\/questions\/browse-paper\/[0-9a-f-]+/);
+});
+
+test("PreviousAppearances navigates to a dedicated page instead of a popup modal", () => {
+  const triggerSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/core/PreviousAppearances.jsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(triggerSrc, /createPortal|role="dialog"/);
+  assert.match(triggerSrc, /ROUTES\.questionAppearances/);
+
+  const pageSrc = fs.readFileSync(
+    path.join(rootDir, "src/pages/QuestionAppearancesPage.jsx"),
+    "utf8",
+  );
+  assert.match(pageSrc, /data-testid="appearances-back-button"/);
+  assert.match(pageSrc, /placement="top"/);
+  assert.match(pageSrc, /placement="infeed"/);
+  assert.match(pageSrc, /placement="bottom"/);
 });
