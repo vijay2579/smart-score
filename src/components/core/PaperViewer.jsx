@@ -85,9 +85,9 @@ export default function PaperViewer({ paperId, paper, subject }) {
       })
       .filter(Boolean);
     const shareText = [
-      `${subjectTitle}${sessionTitle ? ` (${sessionTitle})` : ""} – VTU Past Paper on Smart Score:`,
+      `${subjectTitle}${sessionTitle ? ` (${sessionTitle})` : ""} – VTU Previous Paper:`,
       ...previewLines,
-      `Read all ${allItems.length} questions on Smart Score:\n${shareUrl}`,
+      shareUrl,
     ].join("\n");
 
     if (navigator.share) {
