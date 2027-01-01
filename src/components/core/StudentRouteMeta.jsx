@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
-const SITE_ORIGIN = "https://smart-score.in";
+const SITE_ORIGIN = "https://www.smart-score.in";
 
 const DEFAULT_META = {
   title: "Smart Score – VTU Predicted Questions & Past Papers",

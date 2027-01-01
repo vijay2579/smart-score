@@ -10,4 +10,4 @@ Allow: /
 Disallow: /admin/
 Disallow: /account/
 
-Sitemap: https://smart-score.in/sitemap.xml
+Sitemap: https://www.smart-score.in/sitemap.xml
