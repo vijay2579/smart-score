@@ -1144,6 +1144,12 @@ async function ensureActiveScheme(supabase: any, universityId: string, programId
     .eq("university_id", universityId)
     .eq("program_id", programId)
     .is("year_end", null)
+    // Several open-ended schemes can coexist (e.g. "2025 Scheme" and an
+    // auto-created "(unverified)" row), so pick deterministically: the
+    // newest active scheme wins instead of failing on multiple rows.
+    .order("is_active", { ascending: false, nullsFirst: false })
+    .order("year_start", { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   if (error) throw new Error(`Scheme lookup failed: ${error.message}`);
 
