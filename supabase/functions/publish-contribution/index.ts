@@ -66,6 +66,8 @@ function guessSchemeYear(code: string | null): number | null {
   const m = c.match(/^(\d{2})/);
   if (m) {
     const n = parseInt(m[1], 10);
+    // VTU 2025 scheme: students admitted from 2024, so 24xx/25xx/26xx codes.
+    if (n >= 24 && n <= 26) return 2025;
     return n >= 10 ? 2000 + n : null;
   }
   return null;
