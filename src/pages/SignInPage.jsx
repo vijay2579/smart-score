@@ -6,6 +6,11 @@ import { clearTrustedSignInIntent, setTrustedSignInIntent } from "../utils/trust
 import Banner from "../components/core/Banner";
 import "../styles/component/LoginForm.scss";
 
+// Captured at module load, before supabase-js strips the OAuth callback
+// parameters from the URL, so we can tell "came back from Google" apart
+// from a fresh visit if no session ends up being created.
+const OAUTH_RETURNED = typeof window !== "undefined" && /[?&#](code|error|error_description)=/.test(window.location.search + window.location.hash);
+
 function GoogleIcon(props) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" {...props}>
@@ -30,7 +35,7 @@ function GoogleIcon(props) {
 }
 
 export default function SignInPage({ administratorOnly = false }) {
-  const { signInWithGoogle, signInWithPassword, error, clearError } = useAuth();
+  const { signInWithGoogle, signInWithPassword, error, clearError, session, loading } = useAuth();
   const passwordLoginEnabled = import.meta.env.VITE_ENABLE_PASSWORD_LOGIN === "true";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -81,7 +86,14 @@ export default function SignInPage({ administratorOnly = false }) {
     }
   }
 
-  const displayError = localError || error;
+  // Google sent the student back, but no session was created (cancelled,
+  // expired link, or storage blocked) — say so instead of silently
+  // showing the form again.
+  const oauthFailed = OAUTH_RETURNED && !loading && !session && !submitting;
+  const oauthError = oauthFailed && !localError && !error
+    ? "We couldn't complete your Google sign-in. Please tap \"Continue with Google\" again and allow cookies for this site."
+    : "";
+  const displayError = localError || error || oauthError;
 
   return (
     <div className="login-form">
