@@ -531,10 +531,12 @@
 
     &[aria-pressed="true"],
     &[aria-pressed="true"]:hover:not(:disabled),
+    &[aria-pressed="true"]:focus,
+    &[aria-pressed="true"]:active,
     &[aria-pressed="true"]:focus-visible {
       border-color: var(--student-accent);
       background: var(--student-accent);
-      color: #fff;
+      color: #fff !important;
       box-shadow: 0 5px 14px -9px rgba(40, 88, 200, 0.8);
     }
   }

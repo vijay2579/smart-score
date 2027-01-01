@@ -57,9 +57,15 @@ export default function ShareReportDialog({ reportId, onClose }) {
         if (cancelled) return;
         if (shared && shared.reportId.toLowerCase() === reportId.toLowerCase() && !shared.locked) {
           setUrl(reportShareUrl(token));
+          const sampleQuestions = (shared.questions || [])
+            .slice(0, 2)
+            .map((q) => String(q?.question_text || "").replace(/\s+/g, " ").trim())
+            .filter(Boolean)
+            .map((text) => (text.length > 95 ? `${text.slice(0, 95)}…` : text));
           setShare({
             subjectName: shared.subjectName,
             count: shared.questionCount || shared.questions.length || 40,
+            sampleQuestions,
           });
         }
         else setError("This report is unavailable for sharing.");
@@ -91,7 +97,11 @@ export default function ShareReportDialog({ reportId, onClose }) {
   }
 
   const message = share
-    ? `Preview ${share.subjectName}: ${share.count} predicted questions on Smart Score. Tap the link to open the shared report in the app.`
+    ? [
+        `${share.subjectName} – ${share.count} VTU Predicted Questions on Smart Score:`,
+        ...(share.sampleQuestions || []).map((q, i) => `Q${i + 1}. ${q}`),
+        `View all ${share.count} questions on Smart Score:`,
+      ].join("\n")
     : "";
   const shareText = url ? `${message}\n${url}` : "";
 
@@ -151,7 +161,7 @@ export default function ShareReportDialog({ reportId, onClose }) {
                   <p className="share-dialog__preview-desc">
                     Preview selected questions, then open the shared report in Smart Score. Sign in to view the full set.
                   </p>
-                  <p className="share-dialog__preview-domain">smtscore</p>
+                  <p className="share-dialog__preview-domain">www.smart-score.in</p>
                 </div>
               </div>
             )}

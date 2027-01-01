@@ -382,7 +382,7 @@ export default function SubscriptionsPage() {
               Billing & invoices
             </h2>
             <p className="subs-section-head__detail">
-              Successful subject unlocks and credit purchases. Download a tax invoice for any payment below.
+              Successful subject unlocks and credit purchases. View a tax invoice for any payment below.
             </p>
           </div>
 

@@ -1,4 +1,5 @@
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { usePaywallSettings } from "../../context/PaywallSettingsContext";
 import { useSubjectAccess } from "../../hooks/useSubjectAccess";
 import { useGetPaperQuestionsQuery } from "../../store/contentApi";
@@ -21,6 +22,7 @@ const paperLabel = formatPaperLabel;
 // bookmarking across both pages.
 export default function PaperViewer({ paperId, paper, subject }) {
   const { profile } = useAuth();
+  const { showToast } = useToast();
   const { hasAccess, isPaidSubject, pricing } = useSubjectAccess(subject?.id);
   const { freeQuestionsPerSection } = usePaywallSettings();
   const {
@@ -66,6 +68,42 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const showPaywall = isLocked && allItems.length > 0;
   const paperPdfUrl = hasAccess ? resolveQuestionPaperPdfUrl(paper) : null;
 
+  async function handleSharePaper() {
+    const shareUrl = `${window.location.origin}/questions/browse-paper/${paperId}`;
+    const subjectTitle = subject?.full_name || subject?.canonical_name || "VTU Question Paper";
+    const previewLines = visibleItems
+      .slice(0, 2)
+      .map(({ appearance }, idx) => {
+        const raw = String(appearance.question_text || appearance.question?.question_text || "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!raw) return "";
+        const short = raw.length > 90 ? `${raw.slice(0, 90)}…` : raw;
+        return `Q${idx + 1}. ${short}`;
+      })
+      .filter(Boolean);
+    const shareText = [
+      `${subjectTitle}${sessionTitle ? ` (${sessionTitle})` : ""} – VTU Past Paper on Smart Score:`,
+      ...previewLines,
+      `Read all ${allItems.length} questions on Smart Score:\n${shareUrl}`,
+    ].join("\n");
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${subjectTitle} | Smart Score`, text: shareText, url: shareUrl });
+        return;
+      } catch {
+        // Fall back to clipboard copy when share sheet is dismissed or unavailable.
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast("Preview & link copied — paste in WhatsApp or any chat!");
+    } catch {
+      showToast("Copy this page link from your browser bar to share.");
+    }
+  }
+
   return (
     <div className="student-paper-view">
       <header className="student-paper-header">
@@ -83,16 +121,13 @@ export default function PaperViewer({ paperId, paper, subject }) {
           </h2>
           {programLine ? <p className="student-paper-header__sub">{programLine}</p> : null}
         </div>
-        {paperPdfUrl ? (
-          <a
-            href={paperPdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="student-paper-header__pdf"
-          >
-            Open PDF ↗
-          </a>
-        ) : null}
+        <button
+          type="button"
+          onClick={handleSharePaper}
+          className="student-paper-header__pdf"
+        >
+          Share link ↗
+        </button>
       </header>
 
       <div className="report-question-list-page">

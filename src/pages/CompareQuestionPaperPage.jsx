@@ -18,13 +18,12 @@ import {
   useGetMySearchInsightsQuery,
 } from "../store/contentApi";
 import { ROUTES } from "../routes/paths";
+import { useToast } from "../context/ToastContext";
 import {
-  downloadAnnotatedQuestionPaper,
   getQuestionPaperPageCount,
   MAX_COMPARISON_PDF_PAGES,
   validateQuestionPaperFile,
 } from "../utils/questionPaperComparison";
-import { downloadComparisonReport } from "../utils/comparisonReportExport";
 import "../styles/component/CompareQuestionPaperPage.scss";
 
 function getErrorMessage(error) {
@@ -105,6 +104,7 @@ function SignedInCompareQuestionPaperPage() {
   const [deleteQuestionPaperComparison, { isLoading: isDeletingComparison }] = useDeleteQuestionPaperComparisonMutation();
   const [searchParams, setSearchParams] = useSearchParams();
   const savedComparisonId = searchParams.get("comparison");
+  const { showToast } = useToast();
   const [savedReportError, setSavedReportError] = useState("");
   const [comparisonToDelete, setComparisonToDelete] = useState(null);
   const [deleteComparisonError, setDeleteComparisonError] = useState("");
@@ -112,12 +112,7 @@ function SignedInCompareQuestionPaperPage() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [comparison, setComparison] = useState(null);
   const comparisonReportRef = useRef(null);
-  const [pendingSavedExportId, setPendingSavedExportId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
-  const [downloadError, setDownloadError] = useState("");
-  const [exportError, setExportError] = useState("");
-  const [exportingFormat, setExportingFormat] = useState("");
-  const [isDownloading, setIsDownloading] = useState(false);
   const [compareElapsedSeconds, setCompareElapsedSeconds] = useState(0);
   const [comparisonStartedAt, setComparisonStartedAt] = useState(null);
 
@@ -266,7 +261,6 @@ function SignedInCompareQuestionPaperPage() {
 	setComparison(null);
 	setSearchParams({}, { replace: true });
 	setErrorMessage(file ? validateQuestionPaperFile(file) || "" : "");
-	setDownloadError("");
   }
 
   async function handleCompare(event) {
@@ -282,7 +276,6 @@ function SignedInCompareQuestionPaperPage() {
 	}
 
 	setErrorMessage("");
-	setDownloadError("");
 	setComparison(null);
 	try {
 	  if (selectedFile.type === "application/pdf") {
@@ -304,83 +297,14 @@ function SignedInCompareQuestionPaperPage() {
 	}
   }
 
-  async function handleDownload() {
-  if (!selectedFile || !comparison) return;
-  setIsDownloading(true);
-  setDownloadError("");
-  try {
-	await downloadAnnotatedQuestionPaper(
-	  selectedFile,
-	  comparison.matches ?? [],
-	  Number(comparison.estimatedCoveredMarks) || 0,
-	);
-  } catch (error) {
-	  setDownloadError(error?.message || "Could not prepare the download.");
-  } finally {
-	  setIsDownloading(false);
-  }
-  }
-
-  async function handleExportReport(format) {
-  if (!comparison) return;
-  setExportingFormat(format);
-  setExportError("");
-  try {
-	const reportName = [comparison.subjectName, comparison.reportHeadline || "comparison-report"]
-	  .filter(Boolean)
-	  .join("-")
-	  .replace(/[^a-z0-9-_]+/gi, "-")
-	  .replace(/^-+|-+$/g, "") || "question-paper-comparison";
-	await downloadComparisonReport(comparisonReportRef.current, format, reportName);
-  } catch (error) {
-	  setExportError(error?.message || "Could not prepare the comparison report export.");
-  } finally {
-	  setExportingFormat("");
-  }
-  }
-
-  useEffect(() => {
-  if (!pendingSavedExportId || comparison?.comparisonReportId !== pendingSavedExportId) return undefined;
-  let isCurrent = true;
-  const exportSavedReport = async () => {
-	await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
-	if (!isCurrent) return;
+  async function handleCopyComparisonLink(comparisonId) {
+	const link = `${window.location.origin}${ROUTES.compareQuestionPaper}?comparison=${comparisonId}`;
 	try {
-	  const reportName = [comparison.subjectName, comparison.reportHeadline || "comparison-report"]
-		.filter(Boolean)
-		.join("-")
-		.replace(/[^a-z0-9-_]+/gi, "-")
-		.replace(/^-+|-+$/g, "") || "question-paper-comparison";
-	  await downloadComparisonReport(comparisonReportRef.current, "pdf", reportName);
-	} catch (error) {
-	  if (isCurrent) setExportError(error?.message || "Could not prepare the comparison report PDF.");
-	} finally {
-	  if (isCurrent) {
-		setExportingFormat("");
-		setPendingSavedExportId("");
-	  }
+	  await navigator.clipboard.writeText(link);
+	  showToast("Comparison link copied");
+	} catch {
+	  showToast("Copy the link from your browser address bar.");
 	}
-  };
-  exportSavedReport();
-  return () => {
-	isCurrent = false;
-  };
-  }, [comparison, pendingSavedExportId]);
-
-  function handleExportSavedReport(saved) {
-  if (!saved.result || !Array.isArray(saved.result.extractedQuestions)) {
-	setExportError("This saved report is incomplete and cannot be downloaded.");
-	return;
-  }
-  setExportError("");
-  setExportingFormat(saved.id);
-  setComparison({
-	...saved.result,
-	comparisonReportId: saved.id,
-	alreadyAvailable: true,
-  });
-  setSearchParams({ comparison: saved.id }, { replace: true });
-  setPendingSavedExportId(saved.id);
   }
 
   return (
@@ -532,23 +456,22 @@ function SignedInCompareQuestionPaperPage() {
 					  : "This result is saved for 30 days. Each new comparison search costs 1 credit; if a result for the same paper already exists, you can reuse it without a charge."}</p>
 				  </div>
 				  {comparison.comparisonReportId && (
-					<div className="paper-compare__saved-actions" data-comparison-export-ignore>
-					  <Link to={`${ROUTES.compareQuestionPaper}?comparison=${comparison.comparisonReportId}`}>
-						{comparison.alreadyAvailable ? "View report" : "View / share report"}
-					  </Link>
-					  <button
-						className="paper-compare__download-report-inline"
-						type="button"
-						onClick={() => handleExportReport("pdf")}
-						disabled={Boolean(exportingFormat)}
-					  >
-						{exportingFormat === "pdf" ? "Preparing PDF…" : "Download report"}
-					  </button>
-					  <button type="button" onClick={() => setComparisonToDelete({ id: comparison.comparisonReportId, result: comparison })}>
-						Remove report
-					  </button>
-					</div>
-				  )}
+						<div className="paper-compare__saved-actions" data-comparison-export-ignore>
+						  <Link to={`${ROUTES.compareQuestionPaper}?comparison=${comparison.comparisonReportId}`}>
+							View report
+						  </Link>
+						  <button
+							className="paper-compare__download-report-inline"
+							type="button"
+							onClick={() => handleCopyComparisonLink(comparison.comparisonReportId)}
+						  >
+							Copy link
+						  </button>
+						  <button type="button" onClick={() => setComparisonToDelete({ id: comparison.comparisonReportId, result: comparison })}>
+							Remove report
+						  </button>
+						</div>
+					  )}
 				</div>
 
 				{comparisonQuestions.length === 0 ? (
@@ -604,25 +527,7 @@ function SignedInCompareQuestionPaperPage() {
 				  </>
 				)}
 
-				{selectedFile && (
-				  <div className="paper-compare__download-area" data-comparison-export-ignore>
-					<AppButton type="button" variant="primary" onClick={handleDownload} disabled={isDownloading}>
-					  {isDownloading ? "Preparing marked paper…" : `Download predicted paper · ${comparison.estimatedCoveredMarks} marks covered`}
-					</AppButton>
-					{downloadError && <p className="paper-compare__error" role="alert">{downloadError}</p>}
-				  </div>
-				)}
-				<div className="paper-compare__export-actions" data-comparison-export-ignore>
-				  <strong>Download the full comparison report</strong>
-				  <AppButton type="button" variant="outline" onClick={() => handleExportReport("image")} disabled={Boolean(exportingFormat)}>
-					{exportingFormat === "image" ? "Preparing screenshot…" : "Download full-page screenshot (PNG)"}
-				  </AppButton>
-				  <AppButton type="button" variant="outline" onClick={() => handleExportReport("pdf")} disabled={Boolean(exportingFormat)}>
-					{exportingFormat === "pdf" ? "Preparing PDF…" : "Download as PDF"}
-				  </AppButton>
-				  {exportError && <p className="paper-compare__error" role="alert">{exportError}</p>}
-				</div>
-			  </section>
+				  </section>
 			)}
 			<section className="paper-compare__history" aria-labelledby="paper-compare-history-title">
 			  <div className="paper-compare__history-heading">
@@ -635,11 +540,10 @@ function SignedInCompareQuestionPaperPage() {
 			  {savedComparisonsLoading ? (
 				<Loader label="Loading saved comparison reports…" size="sm" />
 			  ) : savedComparisons.length > 0 ? (
-				<>
-				  {exportError && <p className="paper-compare__error" role="alert">{exportError}</p>}
-				  {deleteComparisonError && <p className="paper-compare__error" role="alert">{deleteComparisonError}</p>}
-				  <ul className="paper-compare__history-list">
-				  {savedComparisons.map((saved) => (
+					<>
+					  {deleteComparisonError && <p className="paper-compare__error" role="alert">{deleteComparisonError}</p>}
+					  <ul className="paper-compare__history-list">
+					  {savedComparisons.map((saved) => (
 					<li key={saved.id}>
 					  <div>
 						<strong>{saved.result?.subjectName || "Question-paper comparison"}</strong>
@@ -647,19 +551,18 @@ function SignedInCompareQuestionPaperPage() {
 						<small>Compared {new Date(saved.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {saved.result?.extractedQuestions?.length ?? 0} questions · {saved.result?.estimatedCoveredMarks ?? 0} predicted marks</small>
 					  </div>
 					  <div className="paper-compare__history-actions paper-compare__saved-actions">
-						<Link to={`${ROUTES.compareQuestionPaper}?comparison=${saved.id}`}>View / share report</Link>
-						<button
-						  className="paper-compare__download-report-inline"
-						  type="button"
-						  onClick={() => handleExportSavedReport(saved)}
-						  disabled={Boolean(exportingFormat)}
-						>
-						  {exportingFormat === saved.id ? "Preparing PDF…" : "Download report"}
-						</button>
-						<button type="button" onClick={() => setComparisonToDelete(saved)} aria-label={`Remove ${saved.result?.subjectName || "question-paper comparison"} report`}>
-						  Remove report
-						</button>
-					  </div>
+							<Link to={`${ROUTES.compareQuestionPaper}?comparison=${saved.id}`}>View report</Link>
+							<button
+							  className="paper-compare__download-report-inline"
+							  type="button"
+							  onClick={() => handleCopyComparisonLink(saved.id)}
+							>
+							  Copy link
+							</button>
+							<button type="button" onClick={() => setComparisonToDelete(saved)} aria-label={`Remove ${saved.result?.subjectName || "question-paper comparison"} report`}>
+							  Remove report
+							</button>
+						  </div>
 					</li>
 				  ))}
 				  </ul>

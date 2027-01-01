@@ -14,38 +14,6 @@ function DonateIcon(props) {
 export default function DonateWidget() {
   const { donationQrUrl, donationButtonEnabled } = usePaywallSettings();
   const [isOpen, setIsOpen] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState("");
-
-  async function handleDownloadQr() {
-    setIsDownloading(true);
-    setDownloadError("");
-
-    try {
-      const response = await fetch(donationQrUrl);
-      if (!response.ok) throw new Error(`QR download failed with status ${response.status}`);
-
-      const image = await response.blob();
-      const extension = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-      }[image.type] ?? "png";
-      const downloadUrl = URL.createObjectURL(image);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = `smart-score-donation-qr.${extension}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-    } catch (error) {
-      console.error("Could not download donation QR code", error);
-      setDownloadError("Could not download the QR code. Please try again.");
-    } finally {
-      setIsDownloading(false);
-    }
-  }
 
   useEffect(() => {
 	if (!isOpen) return undefined;
@@ -91,16 +59,9 @@ export default function DonateWidget() {
 					<div><strong>Open your preferred UPI app</strong><small>Tap “Scan QR” or the QR scanner option</small></div>
 				  </div>
 				  <div className="donate-widget__qr-frame">
-					<img src={donationQrUrl} alt="Donation QR code to scan with a UPI app" />
-				  </div>
-				  <button type="button" className="donate-widget__download" onClick={handleDownloadQr} disabled={isDownloading}>
-					<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-					  <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
-					</svg>
-					{isDownloading ? "Preparing download…" : "Download QR code"}
-				  </button>
-				  {downloadError && <p className="donate-widget__download-error" role="status">{downloadError}</p>}
-				  <div className="donate-widget__scan-heading donate-widget__scan-heading--last">
+						<img src={donationQrUrl} alt="Donation QR code to scan with a UPI app" />
+					  </div>
+					  <div className="donate-widget__scan-heading donate-widget__scan-heading--last">
 					<span className="donate-widget__step">2</span>
 					<div><strong>Scan the code and enter an amount</strong><small>Give only if you wish—any amount is appreciated</small></div>
 				  </div>

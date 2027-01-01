@@ -34,7 +34,7 @@ export default function SubjectPaywall({
     (fullLock
       ? "Unlock this subject to view your predicted exam paper, the full archive, and AI reports."
       : isPreviewVariant
-        ? `Free preview only. Unlock ${subjectLabel} for all questions, filters, downloads, and AI insights.`
+        ? `Free preview only. Unlock ${subjectLabel} for all questions, filters, and AI insights.`
         : `Free limit reached. Unlock ${subjectLabel} for the full bank, predicted exam paper, and premium reports.`);
 
   const paywallBody = isCompact ? (

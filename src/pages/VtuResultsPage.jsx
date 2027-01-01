@@ -13,7 +13,7 @@ import {
   useStartVtuFetchSessionMutation,
   useSubmitVtuFetchResultMutation,
 } from "../store/contentApi";
-import { CloseIcon, DownloadIcon } from "../components/icons";
+import { CloseIcon } from "../components/icons";
 import {
   formatCgpa,
   formatGradePoints,
@@ -22,7 +22,6 @@ import {
   isValidUsn,
   normalizeUsnInput,
 } from "../utils/vtuResults";
-import { downloadVtuResultPdf } from "../utils/vtuResultsPdf";
 import { invokeAuthenticatedEdgeFunction } from "../utils/supabase";
 import "../styles/component/DashboardOverview.scss";
 import "../styles/component/VtuResultsPage.scss";
@@ -621,16 +620,6 @@ export default function VtuResultsPage() {
               <AppButton type="submit" size="sm" disabled={loading || awaitingLookup}>
                 {loading || awaitingLookup ? "Getting…" : "Get result"}
               </AppButton>
-              <button
-                type="button"
-                className="vtu-results__download-btn"
-                onClick={() => downloadVtuResultPdf(result, activeSemRow?.semester)}
-                disabled={!showResult || !activeSemRow}
-                aria-label="Download PDF"
-                title="Download PDF"
-              >
-                <DownloadIcon className="vtu-results__download-icon" />
-              </button>
             </form>
           </div>
 

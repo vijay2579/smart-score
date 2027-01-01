@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import AppButton from "../core/AppButton";
-import { CloseIcon, DownloadIcon } from "../icons";
+import { CloseIcon } from "../icons";
 import useModalDismiss from "../../hooks/useModalDismiss";
 import {
   isPaymentQueryAttachmentPdf,
@@ -15,17 +15,6 @@ export default function PaymentQueryAttachmentViewModal({ signedUrl, path, onClo
   useModalDismiss(onClose);
 
   if (!signedUrl) return null;
-
-  function handleDownload() {
-    const link = document.createElement("a");
-    link.href = signedUrl;
-    link.download = fileName;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }
 
   return createPortal(
     <div className="invoice-view-modal payment-attachment-view-modal" role="dialog" aria-modal="true" aria-label="Payment attachment preview">
@@ -53,10 +42,6 @@ export default function PaymentQueryAttachmentViewModal({ signedUrl, path, onClo
         <footer className="invoice-view-modal__foot">
           <AppButton type="button" variant="outline" onClick={onClose}>
             Close
-          </AppButton>
-          <AppButton type="button" variant="secondary" onClick={handleDownload}>
-            <DownloadIcon className="invoice-view-modal__download-icon" />
-            Download
           </AppButton>
         </footer>
       </div>

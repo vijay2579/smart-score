@@ -197,7 +197,17 @@ function SignedInInsightReportPage() {
                 </header>
 
                 {!previewLocked && report.questions?.length > 0 && (
-                  <ReportPdfActions subjectName={report.subjectName} questions={report.questions} />
+                  <ReportPdfActions
+                    subjectName={report.subjectName}
+                    questions={report.questions}
+                    onShare={() => {
+                      if (!isAdmin && reportShareSettings && !reportShareSettings.enabled) {
+                        showToast("Sharing report links is turned off right now. Please try again later.", { type: "error" });
+                        return;
+                      }
+                      setShowShareDialog(true);
+                    }}
+                  />
                 )}
 
                 <div className="dashboard-hub__spotlight">

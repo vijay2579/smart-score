@@ -2,7 +2,6 @@ import { useState } from "react";
 import AppButton from "../core/AppButton";
 import HoverPopover from "../core/HoverPopover";
 import { usePaymentHelp } from "../../context/PaymentHelpContext";
-import { DownloadIcon } from "../icons";
 import InvoiceViewModal from "./InvoiceViewModal";
 import {
   formatPaymentAmount,
@@ -34,12 +33,6 @@ function DisputeIcon(props) {
       <path d="M4 22v-7" />
     </svg>
   );
-}
-
-function handleDownload(invoice) {
-  import("../../utils/invoicePdf").then(({ downloadInvoicePdf }) => {
-    downloadInvoicePdf(invoice);
-  });
 }
 
 function ActionTip({ label, children }) {
@@ -181,19 +174,6 @@ export default function PaymentHistoryTable({ payments, profile, user, paymentQu
                         >
                           <ViewIcon className="subs-billing__invoice-icon" />
                           <span className="subs-billing__action-text">View</span>
-                        </AppButton>
-                      </ActionTip>
-                      <ActionTip label="Download invoice">
-                        <AppButton
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="subs-billing__icon-btn subs-billing__icon-btn--download"
-                          aria-label="Download invoice PDF"
-                          onClick={() => handleDownload(invoice)}
-                        >
-                          <DownloadIcon className="subs-billing__invoice-icon" />
-                          <span className="subs-billing__action-text">Download</span>
                         </AppButton>
                       </ActionTip>
                     </div>

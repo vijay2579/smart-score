@@ -1,15 +1,9 @@
 import { createPortal } from "react-dom";
 import AppButton from "../core/AppButton";
-import { CloseIcon, DownloadIcon } from "../icons";
+import { CloseIcon } from "../icons";
 import useModalDismiss from "../../hooks/useModalDismiss";
 import InvoicePreview from "./InvoicePreview";
 import "../../styles/component/InvoiceViewModal.scss";
-
-function handleDownload(invoice) {
-  import("../../utils/invoicePdf").then(({ downloadInvoicePdf }) => {
-    downloadInvoicePdf(invoice);
-  });
-}
 
 export default function InvoiceViewModal({ invoice, onClose }) {
   useModalDismiss(onClose);
@@ -34,10 +28,6 @@ export default function InvoiceViewModal({ invoice, onClose }) {
         <footer className="invoice-view-modal__foot">
           <AppButton type="button" variant="outline" size="sm" onClick={onClose}>
             Close
-          </AppButton>
-          <AppButton type="button" variant="secondary" size="sm" onClick={() => handleDownload(invoice)}>
-            <DownloadIcon className="invoice-view-modal__download-icon" />
-            Download PDF
           </AppButton>
         </footer>
       </div>
