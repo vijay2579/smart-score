@@ -1,3 +1,4 @@
+import { PREDICTED_ANSWERS_VISIBLE } from "../../utils/predictedFeatures";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -52,7 +53,7 @@ export default function PredictedQuestionsUnlockModal({
   const isUpgradeFromQuestions = hasQuestionsAccess && !hasAnswersAccess && access?.activeTier === "questions";
 
   const showQuestionsOnlyOption = questionsOnlyPaywallEnabled && !hasQuestionsAccess;
-  const showAnswersOption = answersPaywallEnabled && !hasAnswersAccess;
+  const showAnswersOption = PREDICTED_ANSWERS_VISIBLE && answersPaywallEnabled && !hasAnswersAccess;
 
   const defaultTier = useMemo(() => {
     if (initialTier === "questions" && showQuestionsOnlyOption) return "questions";
@@ -271,8 +272,7 @@ export default function PredictedQuestionsUnlockModal({
           <strong>
             {guaranteeMarks}+ marks out of {guaranteeTotal}
           </strong>
-          , the <strong>entire amount will be returned within {refundHours} hours</strong> — available for{" "}
-          <strong>both Questions Only and Questions and Answers</strong>.
+          , the <strong>entire amount will be returned within {refundHours} hours</strong>{PREDICTED_ANSWERS_VISIBLE ? <> — available for{" "}<strong>both Questions Only and Questions and Answers</strong>.</> : "."}
         </div>
 
         <div className="predicted-unlock-modal__tiers" role="radiogroup" aria-label="Choose access tier">

@@ -1,3 +1,4 @@
+import { PREDICTED_ANSWERS_VISIBLE } from "../utils/predictedFeatures";
 import { Fragment, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import AdSenseSlot from "../components/core/AdSenseSlot";
@@ -227,7 +228,8 @@ export default function PredictedQuestionsPage() {
   const hasQuestionsAccess = Boolean(access?.hasQuestionsAccess);
   const hasAnswersAccess = Boolean(access?.hasAnswersAccess);
   const needsQuestionsUnlock = Boolean(settings?.questionsOnlyPaywallEnabled && !hasQuestionsAccess);
-  const needsAnswersUnlock = Boolean(settings?.answersPaywallEnabled && !hasAnswersAccess);
+  const needsAnswersUnlock =
+    PREDICTED_ANSWERS_VISIBLE && Boolean(settings?.answersPaywallEnabled && !hasAnswersAccess);
   const guaranteeMarks = Number(settings?.refundGuaranteeMarks ?? 110);
   const guaranteeTotal = Number(settings?.refundGuaranteeTotalMarks ?? 200);
   const refundHours = Number(settings?.refundWindowHours ?? 24);
@@ -397,7 +399,8 @@ export default function PredictedQuestionsPage() {
                       {guaranteeMarks}+ / {guaranteeTotal} marks
                     </strong>{" "}
                     from these predicted questions &amp; get your entire amount back within{" "}
-                    <strong>{refundHours} hours</strong> (both plans).
+                    <strong>{refundHours} hours</strong>
+                    {PREDICTED_ANSWERS_VISIBLE ? " (both plans)." : "."}
                   </span>
                 </div>
                 <div className="predicted-questions-page__guarantee-cta">
@@ -581,6 +584,7 @@ export default function PredictedQuestionsPage() {
                         Ways asked in past exams{waysLabelCount > 0 ? ` (${waysLabelCount}×)` : ""} →
                       </Link>
 
+                      {PREDICTED_ANSWERS_VISIBLE ? (
                       <Link
                         to={`${ROUTES.predicted}/${encodeURIComponent(q.id)}/answer${preservedQuery}`}
                         state={linkState}
@@ -593,6 +597,7 @@ export default function PredictedQuestionsPage() {
                       >
                         {q.answerUnlocked ? "Read 10-Mark Answer →" : "View 10-Mark Answer →"}
                       </Link>
+                      ) : null}
                     </div>
                   </article>
 
@@ -626,7 +631,7 @@ export default function PredictedQuestionsPage() {
                 <p className="predicted-locked-section__sub">
                   {activeModule === "all"
                     ? `You've seen the ${unlockedQuestions.length} free preview questions. Unlock the remaining ${lockedQuestions.length} syllabus-predicted questions across all modules (both 2022 & 2025 schemes).`
-                    : `Unlock the full ${pack.totalQuestions}-question syllabus list to view all Module ${activeModule} predicted questions, their past exam wordings, and 10-mark model answers.`}
+                    : `Unlock the full ${pack.totalQuestions}-question syllabus list to view all Module ${activeModule} predicted questions, their past exam wordings${PREDICTED_ANSWERS_VISIBLE ? ", and 10-mark model answers" : ""}.`}
                 </p>
 
                 {lockedModuleBreakdown.length > 0 ? (
@@ -696,7 +701,7 @@ export default function PredictedQuestionsPage() {
                     <strong>
                       {guaranteeMarks}+ marks out of {guaranteeTotal}
                     </strong>
-                    , your entire amount is returned within <strong>{refundHours} hours</strong> — applies to both plans. Pay via Razorpay or UPI QR.
+                    , your entire amount is returned within <strong>{refundHours} hours</strong>. Pay via Razorpay or UPI QR.
                   </span>
                 </div>
               </section>

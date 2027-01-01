@@ -1,3 +1,4 @@
+import { PREDICTED_ANSWERS_VISIBLE } from "../utils/predictedFeatures";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import AdSenseSlot from "../components/core/AdSenseSlot";
@@ -160,7 +161,7 @@ export default function PredictedQuestionWaysPage() {
             showFigures
           />
           <div className="predicted-subpage__cross-links">
-            <Link
+            {PREDICTED_ANSWERS_VISIBLE ? <Link
               to={`${ROUTES.predicted}/${encodeURIComponent(questionId)}/answer${preservedQuery}`}
               state={{
                 question,
@@ -173,7 +174,7 @@ export default function PredictedQuestionWaysPage() {
               className="predicted-q-card__action predicted-q-card__action--answer"
             >
               {data?.access?.hasAnswersAccess ? "Read 10-Mark Model Answer →" : "View 10-Mark Answer →"}
-            </Link>
+            </Link> : null}
           </div>
         </section>
       ) : null}
@@ -217,7 +218,7 @@ export default function PredictedQuestionWaysPage() {
               {data.settings?.refundGuaranteeTotalMarks ?? 200}
             </strong>
             , your entire amount will be returned within{" "}
-            <strong>{data.settings?.refundWindowHours ?? 24} hours</strong> — available for both Questions Only and Questions and Answers.
+            <strong>{data.settings?.refundWindowHours ?? 24} hours</strong>.
           </div>
           <div className="predicted-subpage__lock-actions">
             {data.settings?.questionsOnlyPaywallEnabled ? (
@@ -232,7 +233,7 @@ export default function PredictedQuestionWaysPage() {
                 Questions Only · {formatInr(data.settings?.questionsOnlyAmount ?? 99)}
               </button>
             ) : null}
-            {data.settings?.answersPaywallEnabled ? (
+            {PREDICTED_ANSWERS_VISIBLE && data.settings?.answersPaywallEnabled ? (
               <button
                 type="button"
                 className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--primary"

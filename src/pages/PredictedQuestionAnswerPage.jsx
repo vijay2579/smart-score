@@ -10,6 +10,7 @@ import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQues
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { ROUTES } from "../routes/paths";
 import { useGetPredictedQuestionAnswerQuery } from "../store/contentApi";
+import { PREDICTED_ANSWERS_VISIBLE } from "../utils/predictedFeatures";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/StudentDetailPages.scss";
 import "../styles/component/PredictedQuestionsPage.scss";
@@ -77,7 +78,7 @@ export default function PredictedQuestionAnswerPage() {
 
   const { data, isFetching, isError, error, refetch } = useGetPredictedQuestionAnswerQuery(
     { subjectId, questionId, schemeYear },
-    { skip: !subjectId || !questionId },
+    { skip: !PREDICTED_ANSWERS_VISIBLE || !subjectId || !questionId },
   );
 
   useEffect(() => {
@@ -116,6 +117,45 @@ export default function PredictedQuestionAnswerPage() {
           Number(data?.settings?.questionsOnlyAmount ?? 99),
       )
     : Number(data?.settings?.questionsWithAnswersAmount ?? 249);
+
+  // Model answers are temporarily hidden from students (no Gemini call is
+  // made: the query above is skipped) until pricing/refund terms are final.
+  if (!PREDICTED_ANSWERS_VISIBLE) {
+    return (
+      <PageShell className="predicted-subpage">
+        <div className="student-back-bar">
+          <button type="button" className="student-back-btn" onClick={handleBack}>
+            ← {returnLabel}
+          </button>
+          {subject ? (
+            <span className="student-back-meta">{subjectDisplayName(subject)}</span>
+          ) : null}
+        </div>
+        <section className="predicted-subpage__lock-card" data-testid="predicted-answer-hidden">
+          <h2>10-mark model answers are coming soon</h2>
+          <p>
+            We&apos;re finalising the 10-mark VTU model answers for these predicted questions. Until then, use
+            <strong> Ways asked in past exams</strong> and the free predicted questions to prepare.
+          </p>
+          <div className="predicted-subpage__lock-actions">
+            <Link
+              to={`${ROUTES.predicted}/${encodeURIComponent(questionId)}/ways${preservedQuery}`}
+              className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--primary"
+            >
+              Ways asked in past exams →
+            </Link>
+            <button
+              type="button"
+              className="predicted-questions-page__unlock-btn predicted-questions-page__unlock-btn--outline"
+              onClick={handleBack}
+            >
+              ← {returnLabel}
+            </button>
+          </div>
+        </section>
+      </PageShell>
+    );
+  }
 
   const markSplit = Array.isArray(answer?.markSplit) ? answer.markSplit : [];
   const keyPoints = Array.isArray(answer?.keyPoints) ? answer.keyPoints : [];
