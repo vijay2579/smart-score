@@ -20,7 +20,7 @@ import {
   getDefaultBranchId,
   getDefaultSemester,
   getSchemeOptions,
-  subjectCode,
+  subjectCodeShort,
   subjectLabel,
   subjectSchemes,
   resetBrowseFilters,
@@ -359,7 +359,7 @@ export default function PublicOverviewPage() {
                   <ul className="public-overview__subject-list" aria-label="Available subjects" tabIndex={0}>
                     {filteredSubjects.map((subjectRow) => {
                       const label = subjectLabel(subjectRow);
-                      const code = subjectCode(subjectRow);
+                      const code = subjectCodeShort(subjectRow);
                       const schemes = subjectSchemes(subjectRow);
                       return (
                         <li key={subjectRow.id || `${label}-${code}`}>

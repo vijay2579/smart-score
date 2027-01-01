@@ -21,6 +21,7 @@ function isMobileViewport() {
 export default function ResponsiveFilterDisclosure({
   title,
   context,
+  compactContext,
   detail,
   kicker = "Study filters",
   activeFilterCount = 0,
@@ -53,12 +54,20 @@ export default function ResponsiveFilterDisclosure({
           <span className="responsive-filter-disclosure__kicker">{kicker}</span>
           <strong className="responsive-filter-disclosure__title" title={title}>{title}</strong>
           {context ? <span className="responsive-filter-disclosure__context">{context}</span> : null}
+          {compactContext ? (
+            <span className="responsive-filter-disclosure__context-compact">{compactContext}</span>
+          ) : null}
           {detail ? <span className="responsive-filter-disclosure__detail">{detail}</span> : null}
           {showFilterCount ? (
-            <span className="responsive-filter-disclosure__count" aria-live="polite">
+            <span
+              className={`responsive-filter-disclosure__count${
+                activeFilterCount > 0 ? " responsive-filter-disclosure__count--active" : ""
+              }`}
+              aria-live="polite"
+            >
               {activeFilterCount > 0
-                ? `${activeFilterCount} active filter${activeFilterCount === 1 ? "" : "s"}`
-                : "No facet filters"}
+                ? `${activeFilterCount} filter${activeFilterCount === 1 ? "" : "s"} on`
+                : "No filters"}
             </span>
           ) : null}
         </div>
@@ -68,10 +77,11 @@ export default function ResponsiveFilterDisclosure({
           className="responsive-filter-disclosure__toggle"
           aria-expanded={panelVisible}
           aria-controls={panelId}
+          aria-label={expanded ? "Hide filters" : closedLabel}
           data-testid="mobile-filter-toggle"
           onClick={() => setExpanded(!expanded)}
         >
-          <span>{expanded ? "Hide filters" : closedLabel}</span>
+          <span className="responsive-filter-disclosure__toggle-label">{expanded ? "Hide" : closedLabel}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
           </svg>

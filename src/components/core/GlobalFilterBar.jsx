@@ -199,6 +199,7 @@ export default function GlobalFilterBar() {
   const subjectSummary = subjectName
     ? subjectName
     : "Choose a subject";
+  const compactContext = semester != null ? `Sem ${semester}` : branchId ? "Choose sem" : "Choose branch";
   const contextSummary = [
     branchId ? (subject?.branch_name || subject?.branch?.name || "Branch selected") : "Choose a branch",
     semester != null ? `Semester ${semester}` : "Choose a semester",
@@ -236,6 +237,7 @@ export default function GlobalFilterBar() {
         <ResponsiveFilterDisclosure
           title={subjectSummary}
           context={contextSummary}
+          compactContext={compactContext}
           detail={isPaperArchivePage ? paper ? formatPaperLabel(paper) : "Choose an exam session" : null}
           kicker={isPaperArchivePage ? "Paper filters" : "Study filters"}
           activeFilterCount={activeFilterCount}

@@ -35,6 +35,15 @@ export function subjectCode(subject) {
   return stringValue(subject?.canonical_name);
 }
 
+// Canonical names can be slugs like "BE-COMMON-SEM1-1BCHEC102"; show the
+// trailing subject code only so phone cards stay one line.
+export function subjectCodeShort(subject) {
+  const code = subjectCode(subject);
+  if (!code.includes("-")) return code;
+  const parts = code.split("-");
+  return parts[parts.length - 1] || code;
+}
+
 export function subjectSchemes(subject) {
   if (!Array.isArray(subject?.scheme_names)) return [];
   return subject.scheme_names.map(stringValue).filter(Boolean);
