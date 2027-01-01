@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AppButton from "../core/AppButton";
 import PageShell from "../core/PageShell";
+import AdSenseSlot from "../core/AdSenseSlot";
+import StudentStudyNextBar from "../core/StudentStudyNextBar";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { ROUTES, UNIT_SEARCH_TITLE } from "../../routes/paths";
@@ -196,6 +198,11 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
         <div className="page-with-action-footer__scroll syllabus-search-page__scroll">
           <div className="syllabus-search">
             <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
+            <AdSenseSlot
+              placement="top"
+              slotOrder={1}
+              contextKey={`pub-syllabus-top:${subject?.id || "none"}`}
+            />
             <p className="mb-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm leading-relaxed text-blue-900">
               Search the selected subject’s existing question bank without login. This is a read-only keyword match; it does not create an AI report or spend credits.
             </p>
@@ -250,6 +257,12 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
               ) : null}
             </section>
           ) : null}
+          <StudentStudyNextBar mode="auto" />
+          <AdSenseSlot
+            placement="bottom"
+            slotOrder={2}
+            contextKey={`pub-syllabus-bottom:${subject?.id || "none"}:${result ? "res" : "idle"}`}
+          />
         </div>
         <div className="page-action-footer syllabus-search-page__footer">
           <AppButton type="submit" fullWidth disabled={!canSubmit} className="syllabus-search-page__submit" data-testid="syllabus-preview-search-button">{searchState.isLoading ? "Searching…" : "Find matching questions"}</AppButton>

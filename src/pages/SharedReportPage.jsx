@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import SmartScoreLogo from "../components/core/SmartScoreLogo";
 import Loader from "../components/core/Loader";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useAuth } from "../context/AuthContext";
 import { ROUTES } from "../routes/paths";
 import { setPostLoginPath } from "../utils/postLoginPath";
@@ -141,6 +143,8 @@ export default function SharedReportPage() {
               </p>
             </section>
 
+            <AdSenseSlot placement="top" slotOrder={1} contextKey={`share-top:${token}`} />
+
             {locked && (
               <section className="share-page__cta">
                 <div>
@@ -176,6 +180,11 @@ export default function SharedReportPage() {
                     <QuestionCard key={q.id || `${activeGroup.unit}-${i}`} q={q} number={i + 1} locked={locked} />
                   ))}
                 </ol>
+                <AdSenseSlot
+                  placement="infeed"
+                  slotOrder={2}
+                  contextKey={`share-mid:${token}:${activeGroup.unit}`}
+                />
                 {locked && (
                   <div className="share-locked" aria-label="Locked questions">
                     <ul className="share-locked__list" aria-hidden="true">
@@ -209,6 +218,9 @@ export default function SharedReportPage() {
                 <button type="button" className="share-page__cta-btn" onClick={goSignIn}>Sign in to continue</button>
               </section>
             )}
+
+            <StudentStudyNextBar mode="general" />
+            <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`share-bottom:${token}`} />
           </>
         )}
       </main>

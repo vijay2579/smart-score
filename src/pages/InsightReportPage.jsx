@@ -5,6 +5,8 @@ import ConfirmDialog from "../components/core/ConfirmDialog";
 import GuestAccountState from "../components/core/GuestAccountState";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import ReportPdfActions from "../components/report/ReportPdfActions";
 import ShareReportDialog from "../components/report/ShareReportDialog";
@@ -177,6 +179,7 @@ function SignedInInsightReportPage() {
 
         {!isLoading && report && (
           <div className="dashboard-overview insights-page__report-shell">
+            <AdSenseSlot placement="top" slotOrder={1} contextKey={`insight-top:${report.id}`} />
             <section
               ref={reportContainerRef}
               className="dashboard-hub insights-page__report-frame report-with-section-nav report-frame--compact"
@@ -229,6 +232,8 @@ function SignedInInsightReportPage() {
                 </div>
               </div>
             </section>
+            <StudentStudyNextBar mode="auto" />
+            <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`insight-bottom:${report.id}`} />
           </div>
         )}
         {showShareDialog && report && (

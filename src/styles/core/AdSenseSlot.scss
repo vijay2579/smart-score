@@ -1,0 +1,130 @@
+.adsense-slot {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0.75rem auto;
+  padding: 0.5rem 0.65rem 0.6rem;
+  border: 1px solid #e2eaf4;
+  border-radius: 0.85rem;
+  background: linear-gradient(180deg, #fafcff 0%, #f5f8fd 100%);
+  box-sizing: border-box;
+  overflow: hidden;
+
+  &__eyebrow {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8293a8;
+    text-align: center;
+  }
+
+  &__frame {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  &__ins {
+    width: 100%;
+    min-width: 0;
+  }
+
+  &--top {
+    margin-top: 0.25rem;
+    margin-bottom: 0.85rem;
+
+    .adsense-slot__frame {
+      min-height: 90px;
+    }
+  }
+
+  &--infeed {
+    margin: 0.85rem 0;
+
+    .adsense-slot__frame {
+      min-height: 110px;
+    }
+  }
+
+  &--bottom {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+
+    .adsense-slot__frame {
+      min-height: 96px;
+    }
+  }
+
+  // Wireframe preview mode (?previewAds=1) for layout verification before slot IDs are saved.
+  &--preview {
+    border: 1.5px dashed #7ba3e8;
+    background:
+      repeating-linear-gradient(
+        -45deg,
+        rgba(40, 88, 200, 0.03),
+        rgba(40, 88, 200, 0.03) 10px,
+        rgba(255, 255, 255, 0.7) 10px,
+        rgba(255, 255, 255, 0.7) 20px
+      );
+    padding: 0.8rem 1rem;
+    text-align: center;
+  }
+
+  &__preview-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+
+    .adsense-slot__eyebrow {
+      margin: 0;
+      color: #2858c8;
+    }
+  }
+
+  &__preview-exit {
+    border: 1px solid #c4d7f5;
+    border-radius: 999px;
+    background: #ffffff;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #3a5482;
+    cursor: pointer;
+
+    &:hover {
+      border-color: #2858c8;
+      color: #1f48aa;
+    }
+  }
+
+  &__preview-hint {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #4f6480;
+  }
+
+  @media (max-width: 767px) {
+    margin: 0.6rem auto;
+    padding: 0.4rem 0.5rem 0.5rem;
+    border-radius: 0.75rem;
+
+    &--top .adsense-slot__frame {
+      min-height: 100px;
+    }
+
+    &--infeed .adsense-slot__frame,
+    &--bottom .adsense-slot__frame {
+      min-height: 100px;
+    }
+  }
+}

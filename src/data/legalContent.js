@@ -1,22 +1,14 @@
 // Content for the /privacy-policy, /terms, and /refund-policy pages
 // (see src/components/legal/LegalPage.jsx for the renderer).
-//
-// IMPORTANT — before shipping to real paying users, fill in the
-// bracketed placeholders below (legal entity name, registered address,
-// GSTIN, governing-law jurisdiction) with your actual registered
-// business details. Razorpay and Indian consumer-protection rules
-// require these to be accurate, not placeholders. Everything else here
-// (data collected, third-party processors, subscription/credit
-// mechanics, dispute flow) reflects what the product actually does.
 const LEGAL_ENTITY = {
   name: "Smart Score",
-  registeredAddress: "[Add your registered business address here]",
-  gstin: "[Add your GSTIN here, if registered]",
-  supportEmail: "support@smart-score.in",
-  jurisdiction: "[Add your governing-law jurisdiction, e.g. courts of <city>, India]",
+  registeredAddress: "Bengaluru, Karnataka, India",
+  gstin: "Not applicable",
+  supportEmail: "ashwinidn1994@gmail.com",
+  jurisdiction: "the courts of Bengaluru, Karnataka, India",
 };
 
-const LEGAL_LAST_UPDATED = "14 July 2026";
+const LEGAL_LAST_UPDATED = "1 January 2027";
 
 export const PRIVACY_POLICY = {
   title: "Privacy Policy",
@@ -61,6 +53,7 @@ export const PRIVACY_POLICY = {
         "Google — provides Google Sign-In for authentication.",
         "Razorpay — processes all payments for subject unlocks and search-credit purchases. Razorpay is PCI-DSS compliant; Smart Score never touches your raw card or bank credentials.",
         "Google Gemini (Google AI) — processes uploaded past-paper PDFs to extract questions, and processes the syllabus text you paste into Predicted Questions to generate matched questions and your AI study report.",
+        "Google AdSense — displays advertisements on public student-facing study pages to help keep Smart Score accessible. Google and its partners may use cookies or local storage to serve ads based on your prior visits to Smart Score or other websites. You can opt out of personalised advertising anytime via Google Ad Settings (adssettings.google.com) or aboutads.info.",
       ],
     },
     {

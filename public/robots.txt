@@ -1,0 +1,13 @@
+# Allow Google AdSense crawler full access to public student study pages
+User-agent: Mediapartners-Google
+Allow: /
+Disallow: /admin/
+Disallow: /account/
+
+# Allow general search crawlers on public student routes
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /account/
+
+Sitemap: https://smart-score.in/sitemap.xml

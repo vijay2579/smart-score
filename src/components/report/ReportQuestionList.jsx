@@ -2,6 +2,7 @@ import { forwardRef, useMemo, useRef } from "react";
 import { Virtuoso } from "react-virtuoso";
 import useNearestScrollParent from "../../hooks/useNearestScrollParent";
 import ReportQuestionItem from "../core/ReportQuestionItem";
+import AdSenseSlot from "../core/AdSenseSlot";
 import "../../styles/component/QuestionSetAnalyticsReport.scss";
 import "../../styles/component/ReportQuestionList.scss";
 
@@ -31,6 +32,7 @@ export default function ReportQuestionList({
   startIndex = 0,
   className = "",
   schemeIds,
+  showInfeedAd = true,
 }) {
   const tierById = useMemo(() => {
     const map = new Map();
@@ -85,6 +87,13 @@ export default function ReportQuestionList({
                     hideAppearances={hideAppearances}
                   />
                 </div>
+                {showInfeedAd && index === 4 && orderedQuestions.length >= 6 ? (
+                  <AdSenseSlot
+                    placement="infeed"
+                    slotOrder={2}
+                    contextKey={`qlist:${question.id}`}
+                  />
+                ) : null}
               </div>
             );
           }}

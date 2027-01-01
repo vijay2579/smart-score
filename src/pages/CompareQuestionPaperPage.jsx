@@ -4,6 +4,8 @@ import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import SearchableSelect from "../components/core/SearchableSelect";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -44,6 +46,8 @@ function PublicCompareQuestionPaperPage() {
           </div>
         </header>
 
+        <AdSenseSlot placement="top" slotOrder={1} contextKey="compare-pub-top" />
+
         <section className="paper-compare__empty" aria-labelledby="comparison-how-title">
           <p className="paper-compare__eyebrow">How this page works</p>
           <h2 id="comparison-how-title">Review a real paper against your own prediction report</h2>
@@ -77,6 +81,9 @@ function PublicCompareQuestionPaperPage() {
             <Link className="text-blue-700 underline-offset-2 hover:underline" to={ROUTES.insights}>Predicted Questions Reports</Link>
           </nav>
         </section>
+
+        <StudentStudyNextBar mode="general" />
+        <AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-pub-bottom" />
       </main>
     </PageShell>
   );
@@ -387,12 +394,13 @@ function SignedInCompareQuestionPaperPage() {
 		  <div className={`paper-compare__credit-pill${hasCredits ? "" : " paper-compare__credit-pill--empty"}`}>
 			<strong>{creditsLoading ? "…" : creditsError ? "—" : credits?.balance ?? 0}</strong>
 			<span>credits</span>
-			<small>{isAdmin ? "No charge" : "1 per new comparison"}</small>
-		  </div>
-		</header>
-		{creditsError && <p className="paper-compare__error" role="alert">Couldn’t load your credit balance. Refresh before comparing.</p>}
+				<small>{isAdmin ? "No charge" : "1 per new comparison"}</small>
+			  </div>
+			</header>
+			<AdSenseSlot placement="top" slotOrder={1} contextKey="compare-top" />
+			{creditsError && <p className="paper-compare__error" role="alert">Couldn’t load your credit balance. Refresh before comparing.</p>}
 
-		{reportsLoading && <Loader label="Loading your saved reports…" size="md" />}
+			{reportsLoading && <Loader label="Loading your saved reports…" size="md" />}
 		{savedReportLoading && <Loader label="Loading the saved comparison…" size="md" />}
 		{reportsError && <p className="paper-compare__error">Couldn’t load your reports. Please refresh and try again.</p>}
 		{savedComparisonId && savedReportError && <p className="paper-compare__error" role="alert">{savedReportError}</p>}
@@ -657,14 +665,16 @@ function SignedInCompareQuestionPaperPage() {
 				  </ul>
 				</>
 			  ) : (
-				<p className="paper-compare__history-empty">Your generated comparison reports will appear here.</p>
-			  )}
-			</section>
-		  </>
-		)}
-			  {comparisonToDelete && (
-				<ConfirmDialog
-					  title="Remove this comparison report?"
+					<p className="paper-compare__history-empty">Your generated comparison reports will appear here.</p>
+				  )}
+				</section>
+			  </>
+			)}
+			<StudentStudyNextBar mode="auto" />
+			<AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-bottom" />
+				  {comparisonToDelete && (
+					<ConfirmDialog
+						  title="Remove this comparison report?"
 					  message="This permanently removes the saved comparison. You can compare the paper again later."
 					  confirmLabel="Remove report"
 					  danger

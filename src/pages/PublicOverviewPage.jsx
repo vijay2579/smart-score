@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import SearchableSelect from "../components/core/SearchableSelect";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useAuth } from "../context/AuthContext";
 import {
   PUBLIC_VTU_PROGRAM_ID,
@@ -191,6 +193,14 @@ export default function PublicOverviewPage() {
           </div>
         </section>
 
+        {!catalogError ? (
+          <AdSenseSlot
+            placement="top"
+            slotOrder={1}
+            contextKey={`catalog:${activeBranchId || "all"}:${activeSemester || "all"}`}
+          />
+        ) : null}
+
         {catalogError ? (
           <div className="public-overview__notice" role="alert">
             <div>
@@ -359,10 +369,11 @@ export default function PublicOverviewPage() {
                   </div>
                 ) : (
                   <ul className="public-overview__subject-list" aria-label="Available subjects" tabIndex={0}>
-                    {filteredSubjects.map((subjectRow) => {
+                    {filteredSubjects.map((subjectRow, index) => {
                       const label = subjectLabel(subjectRow);
                       const code = subjectCodeShort(subjectRow);
                       const schemes = subjectSchemes(subjectRow);
+                      const showInfeedAfter = index === 5 && filteredSubjects.length >= 7;
                       return (
                         <li key={subjectRow.id || `${label}-${code}`}>
                           <article className="public-overview__subject">
@@ -390,6 +401,13 @@ export default function PublicOverviewPage() {
                               </Link>
                             </div>
                           </article>
+                          {showInfeedAfter ? (
+                            <AdSenseSlot
+                              placement="infeed"
+                              slotOrder={2}
+                              contextKey={`catalog-feed:${activeBranchId}:${activeSemester}`}
+                            />
+                          ) : null}
                         </li>
                       );
                     })}
@@ -412,14 +430,90 @@ export default function PublicOverviewPage() {
           </section>
         </section>
 
+        <StudentStudyNextBar mode="general" />
+
+        {!catalogError ? (
+          <AdSenseSlot
+            placement="bottom"
+            slotOrder={3}
+            contextKey={`catalog-bottom:${activeBranchId || "all"}:${activeSemester || "all"}`}
+          />
+        ) : null}
+
         <p className="public-overview__footnote">
           Browsing the catalog does not create an account. Sign in remains optional for existing account-only features.
         </p>
+
+        <section className="public-overview__guide" aria-labelledby="vtu-study-guide-heading">
+          <div className="public-overview__guide-head">
+            <p className="public-overview__section-label">About Smart Score</p>
+            <h2 id="vtu-study-guide-heading">Built for VTU 2022 &amp; 2025 Scheme Exam Preparation</h2>
+            <p>
+              Smart Score organizes real Visvesvaraya Technological University (VTU) previous semester question papers
+              by branch, semester, subject code, and module so students can focus on recurring concepts instead of
+              manually sorting scattered PDFs before exams.
+            </p>
+          </div>
+
+          <div className="public-overview__guide-grid">
+            <article className="public-overview__guide-card">
+              <h3>Module-Wise Top Questions</h3>
+              <p>
+                See which questions appear repeatedly across VTU exam sessions, complete with marks weightage and
+                direct module filtering for structured revision.
+              </p>
+            </article>
+            <article className="public-overview__guide-card">
+              <h3>Dedicated Previous Papers</h3>
+              <p>
+                Open any past VTU exam session on its own clean reading page to practice full question papers, check
+                marks distribution, and compare patterns across years.
+              </p>
+            </article>
+            <article className="public-overview__guide-card">
+              <h3>AI Key Topics &amp; Syllabus Search</h3>
+              <p>
+                Explore high-weightage syllabus topics, recurring exam keywords, official VTU syllabus coverage, and
+                instant SGPA/CGPA calculations — all free to browse without signing in.
+              </p>
+            </article>
+          </div>
+
+          <div className="public-overview__faq">
+            <h3>Quick Questions</h3>
+            <dl>
+              <div>
+                <dt>Which VTU schemes and semesters are supported?</dt>
+                <dd>
+                  Smart Score covers VTU 2022 and 2025 scheme subjects across major engineering branches (CSE, ISE, ECE,
+                  EEE, ME, Civil, AIML, Data Science, and common 1st-year cycles), with new exam papers added regularly.
+                </dd>
+              </div>
+              <div>
+                <dt>Do I need to sign in to browse previous papers or calculate CGPA?</dt>
+                <dd>
+                  No. The subject catalog, Top Questions, Previous Papers, AI Key Topics, Keyword Trends, Official
+                  Syllabus Search, and VTU CGPA Calculator are open to all students without an account.
+                </dd>
+              </div>
+              <div>
+                <dt>How can I report a missing subject or contact the Smart Score team?</dt>
+                <dd>
+                  Reach us anytime at{" "}
+                  <a href="mailto:ashwinidn1994@gmail.com">ashwinidn1994@gmail.com</a> with your VTU subject code,
+                  scheme, and semester.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
       </main>
 
       <footer className="public-overview__footer">
+        <a href="mailto:ashwinidn1994@gmail.com">Contact</a>
         <Link to={ROUTES.terms}>Terms</Link>
         <Link to={ROUTES.privacyPolicy}>Privacy</Link>
+        <Link to={ROUTES.refundPolicy}>Refund Policy</Link>
         <Link to={ROUTES.adminSignIn}>Administrator sign in</Link>
       </footer>
     </div>

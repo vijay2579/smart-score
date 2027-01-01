@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import AppButton from "./AppButton";
 import MultiSelectFilter from "./MultiSelectFilter";
 import PaperPicker from "./PaperPicker";
@@ -60,6 +60,7 @@ function FilterChip({ label, onRemove }) {
 // they persist while navigating between Top Questions, Starred questions, etc.
 export default function GlobalFilterBar() {
   const { pathname: locationPathname } = useLocation();
+  const navigate = useNavigate();
   const pathname = normalizeStudentPathname(locationPathname);
   const { user } = useAuth();
   const { branchId, semester, subject, selectionReady } = useSelectedSubject();
@@ -84,16 +85,18 @@ export default function GlobalFilterBar() {
   const { paper, setPaper } = usePaperArchive();
   const prevSubjectId = useRef(subject?.id);
   const subjectAnchorRef = useRef(null);
-  const [sessionFocusRequest, setSessionFocusRequest] = useState(0);
   const { subjectMismatchMessage, dismissSubjectMismatch } = useSyllabusSearchAlert();
 
   const isBookmarksPage = pathname === ROUTES.bookmarks;
-  const isPaperArchivePage = pathname === ROUTES.browsePaper;
+  const isPaperArchivePage =
+    pathname === ROUTES.browsePaper || pathname.startsWith(`${ROUTES.browsePaper}/`);
   const isModelPapersPage = pathname === ROUTES.predicted;
   const isSyllabusSearchPage = pathname === ROUTES.syllabusSearch;
   const isPredictionAnalysisPage = pathname === ROUTES.predictionAnalysis;
-  const isTopicsPage = pathname === ROUTES.mostTopics;
-  const isKeywordsPage = pathname === ROUTES.mostKeywords;
+  const isTopicsPage =
+    pathname === ROUTES.mostTopics || pathname.startsWith(`${ROUTES.mostTopics}/`);
+  const isKeywordsPage =
+    pathname === ROUTES.mostKeywords || pathname.startsWith(`${ROUTES.mostKeywords}/`);
   // Facet dropdowns (Marks/Topic/Type/Appearance) need the Top Questions bank.
   const needsMostAppearedForFacets =
     pathname === ROUTES.mostAppeared || isTopicsPage || isKeywordsPage;
@@ -126,16 +129,18 @@ export default function GlobalFilterBar() {
   }, [subject?.id, clearAll, consumePresetForSubject]);
 
   useEffect(() => {
-    if (!isPaperArchivePage || !subject?.id || paper || isLocked) return;
-    // Focus is an imperative handoff to the paper picker after route entry.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSessionFocusRequest((count) => count + 1);
-  }, [isPaperArchivePage, subject?.id, pathname, paper, isLocked]);
-
-  useEffect(() => {
     if (!isPaperArchivePage || !isLocked || !paper) return;
     setPaper(null);
   }, [isPaperArchivePage, isLocked, paper, setPaper]);
+
+  function handlePaperPickerChange(nextPaper) {
+    setPaper(nextPaper ?? null);
+    if (nextPaper?.id) {
+      navigate(`${ROUTES.browsePaper}/${nextPaper.id}`);
+    } else if (pathname !== ROUTES.browsePaper) {
+      navigate(ROUTES.browsePaper);
+    }
+  }
 
   const { data: availableSchemes = [] } = useGetSchemesForSubjectQuery(subject?.id, {
     skip: !subject?.id || !supportsSchemeFilter,
@@ -225,9 +230,9 @@ export default function GlobalFilterBar() {
   // Prediction Analysis is subject-only; Topics/Keywords use the same facets as Top Questions.
   const showQuestionFacetFilters = showFilters && !isPredictionAnalysisPage;
 
-  const requiredSelectionComplete = Boolean(subject) && (!isPaperArchivePage || Boolean(paper) || isLocked);
+  const requiredSelectionComplete = Boolean(subject);
   const disclosureSelectionKey = `${pathname}:${subject?.id ?? "none"}:${isPaperArchivePage ? paper?.id ?? "none" : ""}`;
-  const returnLabel = isPaperArchivePage ? "Back to paper"
+  const returnLabel = isPaperArchivePage ? "Back to papers"
     : isTopicsPage ? "Back to topics"
       : isKeywordsPage ? "Back to keywords"
         : isBookmarksPage ? "Back to starred questions"
@@ -256,7 +261,7 @@ export default function GlobalFilterBar() {
           title={subjectSummary}
           context={contextSummary}
           compactContext={compactContext}
-          detail={isPaperArchivePage ? paper ? formatPaperLabel(paper) : "Choose an exam session" : null}
+          detail={isPaperArchivePage && paper ? formatPaperLabel(paper) : null}
           kicker={isPaperArchivePage ? "Paper filters" : "Study filters"}
           activeFilterCount={activeFilterCount}
           showFilterCount={showFilters && !isPredictionCompactBar}
@@ -265,7 +270,7 @@ export default function GlobalFilterBar() {
           closedLabel={!subject ? "Choose subject" : isPaperArchivePage && !paper ? "Choose session" : "Filters"}
           returnLabel={returnLabel}
         >
-        {({ panelVisible }) => (
+        {() => (
         <>
         <div className="global-filter-bar__row">
           <div
@@ -304,10 +309,10 @@ export default function GlobalFilterBar() {
                   bar
                   subjectId={subject?.id}
                   paper={paper}
-                  onChange={setPaper}
+                  onChange={handlePaperPickerChange}
                   locked={isLocked && Boolean(subject)}
                   className="w-full"
-                  focusRequest={panelVisible ? sessionFocusRequest : 0}
+                  focusRequest={0}
                   menuClassName="searchable-select__menu--sessions"
                 />
               </div>

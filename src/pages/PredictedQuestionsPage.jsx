@@ -1,6 +1,8 @@
 import PageShell from "../components/core/PageShell";
 import PublicPredictionView from "../components/predictionAnalysis/PublicPredictionView";
 import Loader from "../components/core/Loader";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedExamPaperLocked from "../components/core/PredictedExamPaperLocked";
 import ModelPapersSection from "../components/core/ModelPapersSection";
 import { useAuth } from "../context/AuthContext";
@@ -28,7 +30,12 @@ function SignedInPredictedQuestionsPage() {
       )}
       {subject && !accessLoading && (
         hasAccess ? (
-          <ModelPapersSection subjectId={subject.id} />
+          <>
+            <AdSenseSlot placement="top" slotOrder={1} contextKey={`predicted:${subject.id}`} />
+            <ModelPapersSection subjectId={subject.id} />
+            <StudentStudyNextBar mode="subject" />
+            <AdSenseSlot placement="bottom" slotOrder={2} contextKey={`predicted:${subject.id}`} />
+          </>
         ) : (
           <PredictedExamPaperLocked subject={subject} pricing={pricing} />
         )

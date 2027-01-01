@@ -4,6 +4,8 @@ import { SparkleIcon } from "../components/icons";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import GuestAccountState from "../components/core/GuestAccountState";
 import AppButton from "../components/core/AppButton";
 import { useAuth } from "../context/AuthContext";
@@ -339,6 +341,10 @@ function SignedInInsightsPage() {
       <div className="insights-page">
         {!isLoading && <InsightsHero overview={overview} paymentsEnabled={paymentsEnabled} />}
 
+        {!isLoading && !errorMessage ? (
+          <AdSenseSlot placement="top" slotOrder={1} contextKey="insights-list-top" />
+        ) : null}
+
         {isLoading && (
           <header className="insights-page__hero insights-page__hero--loading">
             <span className="insights-page__accent" aria-hidden="true" />
@@ -378,6 +384,12 @@ function SignedInInsightsPage() {
             ))}
           </div>
         )}
+        {!isLoading && !errorMessage ? (
+          <>
+            <StudentStudyNextBar mode="auto" />
+            <AdSenseSlot placement="bottom" slotOrder={2} contextKey="insights-list-bottom" />
+          </>
+        ) : null}
         {reportToDelete && (
           <ConfirmDialog
             title="Remove this predicted questions report?"

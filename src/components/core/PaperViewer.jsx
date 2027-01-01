@@ -6,6 +6,7 @@ import { groupPaperQuestions } from "../../utils/paperQuestions";
 import Loader from "./Loader";
 import QuestionCard from "./QuestionCard";
 import SubjectPaywall from "./SubjectPaywall";
+import AdSenseSlot from "./AdSenseSlot";
 import { resolveQuestionPaperPdfUrl } from "../../utils/questionPaperUrl";
 import { formatPaperLabel } from "../../utils/examVariant";
 import { EMPTY_STATE } from "../../styles/ui";
@@ -71,25 +72,33 @@ export default function PaperViewer({ paperId, paper, subject }) {
       </div>
 
       <div className="px-6 pb-2">
-        {visibleItems.map(({ appearance, rank, groupLabel, subLabel, hideDivider }) => (
-          <QuestionCard
-            key={appearance.id}
-            paperStyle
-            rank={rank}
-            groupLabel={groupLabel}
-            subLabel={subLabel}
-            hideDivider={hideDivider}
-            question={{
-              id: appearance.question?.id,
-              question_text: appearance.question_text || appearance.question?.question_text || "—",
-              content: appearance.content,
-              marks: appearance.question?.marks,
-              difficulty: appearance.question?.difficulty,
-              topic_name: appearance.question?.topic?.name,
-            }}
-            showBookmark={Boolean(appearance.question?.id)}
-            pdfUrl={paperPdfUrl}
-          />
+        {visibleItems.map(({ appearance, rank, groupLabel, subLabel, hideDivider }, index) => (
+          <div key={appearance.id}>
+            <QuestionCard
+              paperStyle
+              rank={rank}
+              groupLabel={groupLabel}
+              subLabel={subLabel}
+              hideDivider={hideDivider}
+              question={{
+                id: appearance.question?.id,
+                question_text: appearance.question_text || appearance.question?.question_text || "—",
+                content: appearance.content,
+                marks: appearance.question?.marks,
+                difficulty: appearance.question?.difficulty,
+                topic_name: appearance.question?.topic?.name,
+              }}
+              showBookmark={Boolean(appearance.question?.id)}
+              pdfUrl={paperPdfUrl}
+            />
+            {index === 4 && visibleItems.length >= 8 ? (
+              <AdSenseSlot
+                placement="infeed"
+                slotOrder={2}
+                contextKey={`paper-mid:${paperId}`}
+              />
+            ) : null}
+          </div>
         ))}
 
         {showPaywall && (

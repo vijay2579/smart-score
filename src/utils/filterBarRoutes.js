@@ -17,5 +17,11 @@ export function normalizeStudentPathname(pathname) {
 
 /** Question filters on syllabus search stay hidden until a report exists (see GlobalFilterBar). */
 export function showsGlobalFilterBar(pathname) {
-  return FILTER_BAR_ROUTES.has(normalizeStudentPathname(pathname));
+  const normalized = normalizeStudentPathname(pathname);
+  if (FILTER_BAR_ROUTES.has(normalized)) return true;
+  return (
+    normalized.startsWith(`${ROUTES.browsePaper}/`) ||
+    normalized.startsWith(`${ROUTES.mostTopics}/`) ||
+    normalized.startsWith(`${ROUTES.mostKeywords}/`)
+  );
 }

@@ -4,6 +4,8 @@ import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import PageShell from "../components/core/PageShell";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
@@ -288,6 +290,11 @@ function SyllabusSearchForm({ onBack }) {
         <div className="page-with-action-footer__scroll syllabus-search-page__scroll">
           <div className="syllabus-search">
             <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
+            <AdSenseSlot
+              placement="top"
+              slotOrder={1}
+              contextKey={`syllabus-top:${subject?.id || "none"}`}
+            />
 
             {!user && (
               <p className="my-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
@@ -553,6 +560,13 @@ function SyllabusSearchForm({ onBack }) {
               )}
             </div>
           )}
+
+          <StudentStudyNextBar mode="auto" />
+          <AdSenseSlot
+            placement="bottom"
+            slotOrder={2}
+            contextKey={`syllabus-bottom:${subject?.id || "none"}:${result ? "res" : "idle"}`}
+          />
         </div>
 
         {formReady ? (

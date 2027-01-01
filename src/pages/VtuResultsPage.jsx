@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AppButton from "../components/core/AppButton";
 import Banner from "../components/core/Banner";
 import Loader from "../components/core/Loader";
+import AdSenseSlot from "../components/core/AdSenseSlot";
+import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import SearchableSelect from "../components/core/SearchableSelect";
 import { PAGE_SHELL } from "../styles/ui";
@@ -586,6 +588,7 @@ export default function VtuResultsPage() {
   return (
     <div className={`vtu-results ${PAGE_SHELL}`}>
       <div className="dashboard-overview">
+        <AdSenseSlot placement="top" slotOrder={1} contextKey="vtu-results-top" />
         <section className="dashboard-hub vtu-results__hub" aria-label="VTU results">
           <div className="vtu-results__sticky">
             <form className="vtu-results__form" onSubmit={handleGetResult}>
@@ -646,6 +649,14 @@ export default function VtuResultsPage() {
               <div className="dashboard-hub__loading">
                 <Loader label="Looking up result…" />
               </div>
+            ) : null}
+
+            {!showLookupLoading ? (
+              <AdSenseSlot
+                placement="infeed"
+                slotOrder={2}
+                contextKey={`vtu-results-mid:${activeLookupUsn || "idle"}`}
+              />
             ) : null}
 
             {showResult ? (
@@ -787,6 +798,12 @@ export default function VtuResultsPage() {
             ) : null}
           </div>
         </section>
+        <StudentStudyNextBar mode="general" />
+        <AdSenseSlot
+          placement="bottom"
+          slotOrder={3}
+          contextKey={`vtu-results-bottom:${activeLookupUsn || "idle"}`}
+        />
       </div>
 
       {fetchOpen ? (

@@ -21,6 +21,9 @@ export const STUDENT_PAGES = Object.freeze([
 export function pageKeyForPath(pathname) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (/^\/insights\/[^/]+$/.test(path)) return "insightReport";
+  if (path.startsWith(`${ROUTES.browsePaper}/`)) return "browsePaper";
+  if (path.startsWith(`${ROUTES.mostTopics}/`)) return "mostTopics";
+  if (path.startsWith(`${ROUTES.mostKeywords}/`)) return "mostKeywords";
   return STUDENT_PAGES.find((page) => page.path === path)?.key ?? null;
 }
 

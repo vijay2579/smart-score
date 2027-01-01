@@ -12,9 +12,11 @@ import { FeedbackProvider } from "./context/FeedbackContext";
 import { OnboardingTourProvider } from "./context/OnboardingTourContext";
 import { SyllabusSearchAlertProvider } from "./context/SyllabusSearchAlertContext";
 import { PaywallSettingsProvider } from "./context/PaywallSettingsContext";
+import { AdSenseProvider } from "./context/AdSenseContext";
 import ConnectivityListener from "./components/core/ConnectivityListener";
 import GuestAccountState from "./components/core/GuestAccountState";
 import TrafficTracker from "./components/core/TrafficTracker";
+import StudentRouteMeta from "./components/core/StudentRouteMeta";
 import AppLayout from "./layouts/AppLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import LegalLayout from "./layouts/LegalLayout";
@@ -96,6 +98,7 @@ function AppRoutes() {
     <>
       {/* Counts every page view (anonymous or signed in) for Admin → Traffic. */}
       <TrafficTracker />
+      <StudentRouteMeta />
     <Routes>
       <Route path={ROUTES.home} element={<HomeRedirect />} />
 
@@ -130,9 +133,12 @@ function AppRoutes() {
           <Route path={ROUTES.mostAppeared} element={<LazyPage component={MostAppearedQuestionsPage} />} />
           <Route path={ROUTES.predictionAnalysis} element={<LazyPage component={PredictionAnalysisPage} />} />
           <Route path={ROUTES.mostTopics} element={<LazyPage component={MostAskedTopicsPage} />} />
+          <Route path={`${ROUTES.mostTopics}/:topicId`} element={<LazyPage component={MostAskedTopicsPage} />} />
           <Route path={ROUTES.mostKeywords} element={<LazyPage component={MostAskedKeywordsPage} />} />
+          <Route path={`${ROUTES.mostKeywords}/:keyword`} element={<LazyPage component={MostAskedKeywordsPage} />} />
           <Route path={ROUTES.predicted} element={<LazyPage component={PredictedQuestionsPage} />} />
           <Route path={ROUTES.browsePaper} element={<LazyPage component={PaperViewerPage} />} />
+          <Route path={`${ROUTES.browsePaper}/:paperId`} element={<LazyPage component={PaperViewerPage} />} />
           <Route path={ROUTES.syllabusSearch} element={<LazyPage component={SyllabusSearchPage} />} />
         </Route>
       </Route>
@@ -186,7 +192,9 @@ function App() {
                       <UpgradeModalProvider>
                         <PaymentHelpProvider>
                           <FeedbackProvider>
-                            <AppRoutes />
+                            <AdSenseProvider>
+                              <AppRoutes />
+                            </AdSenseProvider>
                           </FeedbackProvider>
                         </PaymentHelpProvider>
                       </UpgradeModalProvider>
