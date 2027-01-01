@@ -757,6 +757,361 @@
   }
 }
 
+
+// ---- Scheme segmented control + compact mobile layout ----
+.vtu-picker {
+  &__grabber {
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: center;
+    padding-top: 0.45rem;
+    background: #fff;
+
+    span {
+      width: 2.6rem;
+      height: 0.3rem;
+      border-radius: 999px;
+      background: v.$slate-300;
+    }
+  }
+
+  &__scheme {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 16rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__scheme-label {
+    color: v.$slate-600;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__scheme-options {
+    display: inline-flex;
+    border: 1px solid v.$slate-300;
+    border-radius: 0.75rem;
+    background: #fff;
+    padding: 0.2rem;
+  }
+
+  &__scheme-chip {
+    min-width: 4.4rem;
+    min-height: 2.35rem;
+    border: 0;
+    border-radius: 0.55rem;
+    background: transparent;
+    color: v.$slate-600;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+
+    &:hover {
+      background: v.$blue-50;
+      color: v.$blue-700;
+    }
+
+    &--active {
+      background: v.$blue-600;
+      color: #fff;
+      box-shadow: 0 4px 10px -6px rgba(37, 99, 235, 0.8);
+    }
+  }
+
+  &__scheme-chip:focus-visible {
+    outline: 3px solid rgba(v.$blue-400, 0.6);
+    outline-offset: 2px;
+  }
+
+  &__text-button--compact,
+  &__add-button--compact {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-height: 2.25rem;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .vtu-picker {
+    &__dialog {
+      height: 95dvh;
+      border-radius: 1.1rem 1.1rem 0 0;
+    }
+
+    &__header {
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.85rem 0.65rem;
+      background: #fff;
+    }
+
+    &__eyebrow {
+      font-size: 0.62rem;
+    }
+
+    &__heading {
+      h2 {
+        margin-top: 0.1rem;
+        font-size: 1rem;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      p {
+        display: none;
+      }
+    }
+
+    &__close {
+      width: 2.4rem;
+      height: 2.4rem;
+      font-size: 1.4rem;
+    }
+
+    &__controls {
+      align-items: center;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      padding: 0.5rem 0.85rem;
+    }
+
+    &__scheme {
+      flex: 0 0 auto;
+    }
+
+    &__scheme-options {
+      flex: 1 1 auto;
+    }
+
+    &__scheme-chip {
+      flex: 1 1 0;
+      min-width: 3.6rem;
+      min-height: 2.15rem;
+      font-size: 0.84rem;
+    }
+
+    &__context {
+      flex: 1 1 100%;
+      gap: 0.3rem;
+      padding: 0;
+
+      span {
+        padding: 0.25rem 0.55rem;
+        font-size: 0.72rem;
+      }
+    }
+
+    &__body {
+      padding: 0.6rem 0.6rem 0.9rem;
+      background: #f8fafc;
+    }
+
+    // Slim, single-line course header
+    &__course-card {
+      margin-bottom: 0.55rem;
+      padding: 0.6rem 0.7rem;
+      border-radius: 0.8rem;
+    }
+
+    &__course-title-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.5rem;
+
+      .vtu-picker__course-kicker {
+        display: none;
+      }
+
+      h3 {
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1.2;
+      }
+
+      p {
+        margin-top: 0.1rem;
+        font-size: 0.78rem;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      > div {
+        min-width: 0;
+      }
+    }
+
+    &__scheme-badge {
+      align-self: center;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.66rem;
+    }
+
+    &__course-meta {
+      margin-top: 0.35rem;
+      gap: 0.3rem;
+      font-size: 0.7rem;
+
+      span {
+        padding: 0.15rem 0.4rem;
+      }
+
+      // Hide the long branch list on phones; semester stays visible
+      span + span {
+        display: none;
+      }
+    }
+
+    &__source {
+      margin-top: 0.45rem;
+      padding: 0.4rem 0.5rem;
+      border-radius: 0.4rem;
+    }
+
+    &__source-detail {
+      font-size: 0.7rem;
+      line-height: 1.35;
+
+      a {
+        display: none;
+      }
+    }
+
+    &__source-title {
+      font-size: 0.72rem;
+    }
+
+    &__modules {
+      gap: 0.4rem;
+    }
+
+    // Compact one-row module header with small inline actions
+    &__module {
+      border-radius: 0.7rem;
+    }
+
+    &__module-header {
+      align-items: center;
+      flex-direction: row;
+      gap: 0.4rem;
+      padding: 0.35rem 0.4rem 0.35rem 0.6rem;
+    }
+
+    &__module-toggle {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.45rem;
+      min-height: 2.5rem;
+    }
+
+    &__module-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.6rem;
+      height: 1.6rem;
+      border-radius: 0.45rem;
+      background: v.$blue-50;
+      font-size: 0.78rem;
+    }
+
+    &__module-title {
+      font-size: 0.82rem;
+      line-height: 1.25;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    &__module-actions {
+      width: auto;
+      gap: 0.25rem;
+    }
+
+    &__module-actions > button {
+      flex: 0 0 auto;
+    }
+
+    &__action-label {
+      display: none;
+    }
+
+    &__text-button--compact,
+    &__add-button--compact {
+      width: 2.25rem;
+      min-height: 2.25rem;
+      padding: 0;
+      border-radius: 0.55rem;
+      font-size: 1rem;
+    }
+
+    &__module-body {
+      max-height: 46dvh;
+      padding: 0.7rem;
+      font-size: 0.82rem;
+      line-height: 1.6;
+    }
+
+    // Slim footer: one status line + two buttons side by side
+    &__footer {
+      align-items: center;
+      flex-direction: row;
+      gap: 0.5rem;
+      padding: 0.55rem 0.6rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    &__footer-hint {
+      display: none;
+    }
+
+    &__footer-copy strong {
+      font-size: 0.76rem;
+    }
+
+    &__footer-actions {
+      width: auto;
+      flex: 0 0 auto;
+    }
+
+    &__footer-actions > button {
+      flex: 0 0 auto;
+      min-height: 2.4rem;
+      padding: 0.35rem 0.7rem;
+      font-size: 0.74rem;
+    }
+
+    &__state {
+      min-height: 9rem;
+      padding: 1rem;
+    }
+  }
+}
+
+// On phones the module chip shows just the number ("M 1" would waste space)
+@media (max-width: 720px) {
+  .vtu-picker__module-word {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vtu-picker__dialog,
   .vtu-picker__spinner,

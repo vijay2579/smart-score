@@ -70,16 +70,16 @@ function ModuleCard({ module, index, onCopy, onAdd, courseId }) {
           aria-expanded={open}
           aria-controls={contentId}
         >
-          <span className="vtu-picker__module-number">Module {module.n}</span>
+          <span className="vtu-picker__module-number" aria-label={`Module ${module.n}`}><span className="vtu-picker__module-word" aria-hidden="true">Module </span>{module.n}</span>
           <span className="vtu-picker__module-title">{module.title || "Syllabus content"}</span>
           <span className={`vtu-picker__chevron${open ? " vtu-picker__chevron--open" : ""}`} aria-hidden="true">⌄</span>
         </button>
         <div className="vtu-picker__module-actions">
-          <button type="button" className="vtu-picker__text-button" onClick={() => onCopy(module)}>
-            Copy
+          <button type="button" className="vtu-picker__text-button vtu-picker__text-button--compact" onClick={() => onCopy(module)} aria-label={`Copy module ${module.n}`}>
+            <span aria-hidden="true">⧉</span><span className="vtu-picker__action-label">Copy</span>
           </button>
-          <button type="button" className="vtu-picker__add-button" onClick={() => onAdd(module)}>
-            Add
+          <button type="button" className="vtu-picker__add-button vtu-picker__add-button--compact" onClick={() => onAdd(module)} aria-label={`Add module ${module.n} to the syllabus box`}>
+            <span aria-hidden="true">+</span><span className="vtu-picker__action-label">Add</span>
           </button>
         </div>
       </div>
@@ -265,12 +265,12 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   }
 
 
-  function handleSchemeChange(event) {
-    const next = event.target.value ? Number(event.target.value) : null;
+  function selectScheme(next) {
       setManualScheme(next);
     setPickedId(null);
     setBrowseOpen(false);
   }
+
 
   async function handleCopy(module) {
     const ok = await copyText(module ? module.text : fullText);
@@ -311,6 +311,7 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
         aria-describedby="vtu-picker-description"
         onKeyDown={handleDialogKeyDown}
       >
+        <div className="vtu-picker__grabber" aria-hidden="true"><span /></div>
         <header className="vtu-picker__header">
           <div className="vtu-picker__heading">
             <span className="vtu-picker__eyebrow">VTU syllabus library</span>
@@ -333,18 +334,26 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
         </header>
 
         <div className="vtu-picker__controls">
-          <label className="vtu-picker__control">
-            <span>Scheme</span>
-            <select value={scheme ?? ""} onChange={handleSchemeChange} aria-label="VTU syllabus scheme">
-              <option value="">Choose a scheme</option>
-              {SCHEMES.map((value) => <option key={value} value={value}>{value} scheme</option>)}
-            </select>
-          </label>
+          <div className="vtu-picker__scheme" role="group" aria-label="VTU syllabus scheme">
+            <span className="vtu-picker__scheme-label">Scheme</span>
+            <div className="vtu-picker__scheme-options">
+              {SCHEMES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`vtu-picker__scheme-chip${scheme === value ? " vtu-picker__scheme-chip--active" : ""}`}
+                  aria-pressed={scheme === value}
+                  onClick={() => selectScheme(scheme === value ? null : value)}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </div>
           {subjectCode ? (
             <div className="vtu-picker__context" aria-label="Selected course context">
               <span><b>Course</b> {subjectCode}</span>
               {subjectSemester ? <span><b>Semester</b> {subjectSemester}</span> : null}
-              {scheme ? <span><b>Selected scheme</b> {scheme}</span> : null}
             </div>
           ) : null}
         </div>
@@ -404,8 +413,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
                           <h4>This course has no module headings</h4>
                         </div>
                         <div className="vtu-picker__module-actions">
-                          <button type="button" className="vtu-picker__text-button" onClick={() => handleCopy(null)}>Copy</button>
-                          <button type="button" className="vtu-picker__add-button" onClick={() => handleAdd(null)}>Add</button>
+                          <button type="button" className="vtu-picker__text-button vtu-picker__text-button--compact" onClick={() => handleCopy(null)}>Copy</button>
+                          <button type="button" className="vtu-picker__add-button vtu-picker__add-button--compact" onClick={() => handleAdd(null)}>Add</button>
                         </div>
                       </div>
                       <div className="vtu-picker__module-body">{other}</div>
@@ -485,8 +494,8 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
 
         <footer className="vtu-picker__footer">
           <div className="vtu-picker__footer-copy">
-            <strong>{fullText ? (modules.length ? `${modules.length} module${modules.length === 1 ? "" : "s"} ready` : "Unsectioned syllabus text ready") : "No syllabus selected"}</strong>
-            <span>Add to the search box or copy text for later.</span>
+            <strong>{fullText ? (modules.length ? `${modules.length} module${modules.length === 1 ? "" : "s"} ready` : "Syllabus text ready") : "No syllabus selected"}</strong>
+            <span className="vtu-picker__footer-hint">Add to the search box or copy text for later.</span>
           </div>
           <div className="vtu-picker__footer-actions">
             <button type="button" className="vtu-picker__secondary-action" disabled={!fullText} onClick={() => handleCopy(null)}>
