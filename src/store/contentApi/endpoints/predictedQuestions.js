@@ -177,11 +177,12 @@ function normalizeAnswerResponse(data) {
 export function buildPredictedQuestionsEndpoints(builder) {
   return {
     getPredictedQuestionsPack: builder.query({
-      async queryFn({ subjectId, schemeYear = null }) {
+      async queryFn({ subjectId, schemeYear = null, model = null }) {
         if (!subjectId) {
           return { error: { status: "CUSTOM_ERROR", message: "Subject is required." } };
         }
         const body = { action: "getPack", subjectId };
+        if (model === "v4" || model === "v31") body.model = model;
         if (schemeYear != null && Number.isFinite(Number(schemeYear)) && Number(schemeYear) > 0) {
           body.schemeYear = Number(schemeYear);
         }

@@ -33,6 +33,8 @@ function buildPreservedQuery(searchParams, schemeYear, selection = {}) {
   if (schemeYear && Number(schemeYear) > 0) {
     next.set("scheme", String(schemeYear));
   }
+  const modelVal = searchParams.get("model")?.trim();
+  if (modelVal === "v4" || modelVal === "v31") next.set("model", modelVal);
   const qs = next.toString();
   return qs ? `?${qs}` : "";
 }
@@ -176,6 +178,8 @@ export default function PredictedQuestionsPage() {
 
   const urlSchemeParam = Number(searchParams.get("scheme") || 0);
   const requestedScheme = urlSchemeParam === 2022 || urlSchemeParam === 2025 ? urlSchemeParam : null;
+  const urlModelParam = searchParams.get("model")?.trim();
+  const requestedModel = urlModelParam === "v4" ? "v4" : "v31";
 
   const [activeModule, setActiveModule] = useState("all");
   const [moduleScopeKey, setModuleScopeKey] = useState("");
@@ -188,7 +192,7 @@ export default function PredictedQuestionsPage() {
     error,
     refetch,
   } = useGetPredictedQuestionsPackQuery(
-    { subjectId: subject?.id, schemeYear: requestedScheme },
+    { subjectId: subject?.id, schemeYear: requestedScheme, model: requestedModel },
     { skip: !subject?.id },
   );
 
@@ -203,10 +207,12 @@ export default function PredictedQuestionsPage() {
   const rawPackSubjectId = rawPack?.subject?.id ?? null;
   const pack = useMemo(
     () =>
-      rawPack && (!rawPackSubjectId || !subject?.id || rawPackSubjectId === subject.id)
+      rawPack &&
+      (!rawPackSubjectId || !subject?.id || rawPackSubjectId === subject.id) &&
+      (!rawPack.requestedModel || rawPack.requestedModel === requestedModel)
         ? rawPack
         : null,
-    [rawPack, rawPackSubjectId, subject?.id],
+    [rawPack, rawPackSubjectId, subject?.id, requestedModel],
   );
 
   const nextScopeKey = `${subject?.id || ""}:${pack?.activeSchemeYear || ""}`;
@@ -220,6 +226,13 @@ export default function PredictedQuestionsPage() {
     () => (Array.isArray(pack?.availableSchemes) ? pack.availableSchemes : []),
     [pack],
   );
+  const availableModels = useMemo(() => {
+    const list = rawPack?.availableModels;
+    return Array.isArray(list) && list.length > 0
+      ? list
+      : [{ key: "v31", label: "Gemini 3.1", ready: true }, { key: "v4", label: "Gemini 4", ready: false }];
+  }, [rawPack]);
+
   const questions = useMemo(
     () => {
       const raw = Array.isArray(pack?.questions) ? pack.questions : [];
@@ -281,6 +294,13 @@ export default function PredictedQuestionsPage() {
     subjectId: subject?.id,
   });
   const currentReturnUrl = `${location.pathname}${preservedQuery}`;
+
+  function handleModelSelect(modelKey) {
+    const next = new URLSearchParams(searchParams);
+    if (modelKey === "v31") next.delete("model");
+    else next.set("model", modelKey);
+    setSearchParams(next, { replace: true });
+  }
 
   function handleSchemeSelect(schemeYear) {
     const next = new URLSearchParams(searchParams);
@@ -441,6 +461,39 @@ export default function PredictedQuestionsPage() {
                   })}
                 </div>
               ) : null}
+            </div>
+
+            <div className="predicted-questions-page__model-switch" role="radiogroup" aria-label="Prediction model">
+              <span className="predicted-questions-page__model-label">AI model</span>
+              <div className="predicted-questions-page__model-options">
+                {availableModels.map((m) => {
+                  const isActive = m.key === requestedModel;
+                  const disabled = !m.ready || isFetching;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      disabled={disabled}
+                      title={m.ready ? `Predicted by ${m.label}` : `${m.label} predictions are being prepared`}
+                      className={`predicted-questions-page__model-pill${
+                        isActive ? " predicted-questions-page__model-pill--active" : ""
+                      }${m.ready ? "" : " predicted-questions-page__model-pill--soon"}`}
+                      onClick={() => !isActive && handleModelSelect(m.key)}
+                      data-testid={`model-tab-${m.key}`}
+                    >
+                      {m.label}
+                      {m.ready ? null : <span className="predicted-questions-page__model-soon">Soon</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="predicted-questions-page__model-hint">
+                {requestedModel === "v4"
+                  ? "Gemini 4 reads the syllabus and picks the 40 questions."
+                  : "Gemini 3.1 reads the syllabus and picks the 40 questions."}
+              </p>
             </div>
 
             <div className="predicted-questions-page__hero-stats">

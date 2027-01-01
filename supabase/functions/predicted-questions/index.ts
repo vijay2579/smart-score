@@ -321,6 +321,42 @@ async function callGeminiJson(
   }
 }
 
+// Two prediction engines are kept side by side for every subject so students
+// can compare them. Only the keyword-extraction model differs; retrieval,
+// embeddings, dedupe and the 40-question selection stay identical.
+const MODEL_FAMILIES = {
+  v31: { key: "v31", label: "Gemini 3.1", model: "gemini-3.1-flash-lite", thinkingLevel: "" },
+  v4: { key: "v4", label: "Gemini 4", model: "gemini-4-hydrogen", thinkingLevel: "low" },
+} as const;
+type ModelFamilyKey = keyof typeof MODEL_FAMILIES;
+const DEFAULT_MODEL_FAMILY: ModelFamilyKey = "v31";
+const MODEL_FAMILY_ORDER: ModelFamilyKey[] = ["v31", "v4"];
+
+function normalizeModelFamily(value: unknown): ModelFamilyKey {
+  return value === "v4" || value === "v31" ? value : DEFAULT_MODEL_FAMILY;
+}
+
+async function loadAvailableModels(db: any, subjectId: string) {
+  const { data } = await db
+    .from("predicted_question_pack")
+    .select("model_family, scheme_year, status, questions_json")
+    .eq("subject_id", subjectId)
+    .eq("status", "ready");
+  const rows = Array.isArray(data) ? data : [];
+  return MODEL_FAMILY_ORDER.map((key) => {
+    const ready = rows.filter(
+      (r: any) => normalizeModelFamily(r.model_family) === key && Array.isArray(r.questions_json) && r.questions_json.length > 0,
+    );
+    return {
+      key,
+      label: MODEL_FAMILIES[key].label,
+      model: MODEL_FAMILIES[key].model,
+      ready: ready.length > 0,
+      questionCount: Math.max(0, ...ready.map((r: any) => r.questions_json.length)),
+    };
+  });
+}
+
 async function resolveOrBuildPack(
   db: any,
   geminiKey: string,
@@ -328,7 +364,9 @@ async function resolveOrBuildPack(
   completedPaperCount: number,
   requestedSchemeYear: number | null,
   forceRegenerate: boolean,
+  modelFamily: ModelFamilyKey = DEFAULT_MODEL_FAMILY,
 ) {
+  const family = MODEL_FAMILIES[modelFamily];
   const syllabi = await resolveSubjectSyllabiByScheme(db, subject);
   const availableSchemes = syllabi.map((s) => ({
     scheme: s.scheme,
@@ -350,6 +388,7 @@ async function resolveOrBuildPack(
     .select("*")
     .eq("subject_id", subject.id)
     .eq("scheme_year", activeSchemeYear)
+    .eq("model_family", modelFamily)
     .maybeSingle();
 
   const cachedQuestions = Array.isArray(cached?.questions_json) ? cached.questions_json : [];
@@ -382,15 +421,14 @@ async function resolveOrBuildPack(
 
   if (!geminiKey) throw httpError(500, "Server misconfigured: missing GEMINI_API_KEY");
 
-  const ai = await loadAiSettings(db);
-  const chosen = resolveReportModel(ai, "syllabusReport");
-  const model = chosen.model || "gemini-2.5-flash";
-  const thinkingLevel = chosen.thinkingLevel || "";
+  const model = family.model;
+  const thinkingLevel = family.thinkingLevel;
 
   await db.from("predicted_question_pack").upsert(
     {
       subject_id: subject.id,
       scheme_year: activeSchemeYear,
+      model_family: modelFamily,
       syllabus_id: activeSyllabus?.syllabusId ?? null,
       syllabus_code: activeSyllabus?.code ?? null,
       syllabus_title: activeSyllabus?.title ?? null,
@@ -399,7 +437,7 @@ async function resolveOrBuildPack(
       generated_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     },
-    { onConflict: "subject_id,scheme_year" },
+    { onConflict: "subject_id,scheme_year,model_family" },
   );
 
   try {
@@ -415,6 +453,7 @@ async function resolveOrBuildPack(
     const finalRow = {
       subject_id: subject.id,
       scheme_year: activeSchemeYear,
+      model_family: modelFamily,
       syllabus_id: activeSyllabus?.syllabusId ?? null,
       syllabus_code: activeSyllabus?.code ?? null,
       syllabus_title: activeSyllabus?.title ?? null,
@@ -432,7 +471,7 @@ async function resolveOrBuildPack(
 
     const { error: saveErr } = await db
       .from("predicted_question_pack")
-      .upsert(finalRow, { onConflict: "subject_id,scheme_year" });
+      .upsert(finalRow, { onConflict: "subject_id,scheme_year,model_family" });
     if (saveErr) throw new Error(saveErr.message);
 
     return {
@@ -451,7 +490,8 @@ async function resolveOrBuildPack(
         updated_at: new Date().toISOString(),
       })
       .eq("subject_id", subject.id)
-      .eq("scheme_year", activeSchemeYear);
+      .eq("scheme_year", activeSchemeYear)
+      .eq("model_family", modelFamily);
     throw err;
   }
 }
@@ -507,6 +547,8 @@ Deno.serve(async (req) => {
           subject,
           availableSchemes: [],
           activeSchemeYear: null,
+          availableModels,
+          requestedModel,
           questions: [],
           settings,
           access,
@@ -514,6 +556,8 @@ Deno.serve(async (req) => {
       }
 
       const forceRegenerate = Boolean(body?.forceRegenerate) && Boolean(user?.isAdmin);
+      const requestedModel = normalizeModelFamily(body?.model);
+      const availableModels = await loadAvailableModels(db, subjectId);
       const packResult = await resolveOrBuildPack(
         db,
         geminiKey,
@@ -521,6 +565,7 @@ Deno.serve(async (req) => {
         completedPaperCount,
         requestedSchemeYear,
         forceRegenerate,
+        requestedModel,
       );
 
       if (packResult.status === "generating") {
@@ -532,6 +577,8 @@ Deno.serve(async (req) => {
           subject,
           availableSchemes: packResult.availableSchemes,
           activeSchemeYear: packResult.activeSchemeYear,
+          availableModels,
+          requestedModel,
           questions: [],
           settings,
           access,
@@ -631,6 +678,8 @@ Deno.serve(async (req) => {
         subject,
         availableSchemes: packResult.availableSchemes,
         activeSchemeYear: packResult.activeSchemeYear,
+        availableModels,
+        requestedModel,
         activeSyllabus: packResult.activeSyllabus
           ? {
               scheme: packResult.activeSyllabus.scheme,
