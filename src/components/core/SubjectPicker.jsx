@@ -145,8 +145,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     [branchId, fetchSubjectOptions, programId, schemeFilter, semester],
   );
 
-  function handleBranchChange(event) {
-    const nextBranchId = event.target.value || null;
+  function applyBranchChange(nextBranchId) {
     setBranchId(nextBranchId);
     if (isGuest) {
       setProgramId(PUBLIC_VTU_PROGRAM_ID);
@@ -180,22 +179,21 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     return (
       <label className={`subject-picker__branch-field ${fieldClassName}`}>
         <span className={hideLabel ? "subject-picker__sr-only" : undefined}>Branch</span>
-        <select
-          value={branchId ?? ""}
-          onChange={handleBranchChange}
+        <SearchableSelect
+          displayValue={branchLabel}
+          onChange={(option) => applyBranchChange(option?.value || null)}
+          options={branchOptions.map((branch) => ({
+            value: String(branch.id),
+            label: `${branch.name}${branch.code ? ` (${branch.code})` : ""}`,
+          }))}
+          getOptionKey={(option) => option.value}
+          getOptionLabel={(option) => option.label}
+          placeholder={branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "Search branches…"}
           disabled={branchDisabled}
+          selectionAsPlaceholder
+          emptyListMessage="No branch matches."
           className={inputClassName}
-          aria-label="Branch"
-        >
-          <option value="">
-            {branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "Choose a branch"}
-          </option>
-          {branchOptions.map((branch) => (
-            <option key={branch.id} value={branch.id}>
-              {branch.name}{branch.code ? ` (${branch.code})` : ""}
-            </option>
-          ))}
-        </select>
+        />
       </label>
     );
   }

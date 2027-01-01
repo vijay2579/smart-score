@@ -114,7 +114,7 @@ function EmptyState({ title, copy }) {
 
 // Loads a stored VTU syllabus for the selected subject into the syllabus box.
 // This component never substitutes a different code, title, or scheme.
-export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
+export default function VtuSyllabusPicker({ onClose, onPick, subject, initialSearch = "" }) {
   const { showToast } = useToast();
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -130,7 +130,7 @@ export default function VtuSyllabusPicker({ onClose, onPick, subject }) {
   const [browseOpen, setBrowseOpen] = useState(false);
   const [branch, setBranch] = useState(ALL_BRANCHES);
   const [semester, setSemester] = useState(subjectSemester);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
 
   // Both scheme lists are small and cached; loading both lets the scheme be
   // derived from the course code without a follow-up render cycle.

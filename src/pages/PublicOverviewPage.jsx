@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import SearchableSelect from "../components/core/SearchableSelect";
 import { useAuth } from "../context/AuthContext";
 import {
   PUBLIC_VTU_PROGRAM_ID,
@@ -122,8 +123,8 @@ export default function PublicOverviewPage() {
   const hasActiveFilters = Boolean(search.trim() || submittedSearch || activeScheme);
   const selectedBranch = branches.find((branch) => branchId(branch) === activeBranchId);
 
-  function handleBranchChange(event) {
-    setBranchId(event.target.value || null);
+  function applyBranchChange(value) {
+    setBranchId(value || null);
     if (!user) {
       setProgramId(PUBLIC_VTU_PROGRAM_ID);
       setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
@@ -212,21 +213,22 @@ export default function PublicOverviewPage() {
 
             <label className="public-overview__field" htmlFor="public-branch-select">
               <span>Branch</span>
-              <select
+              <SearchableSelect
                 id="public-branch-select"
-                value={activeBranchId}
-                onChange={handleBranchChange}
+                displayValue={selectedBranch ? `${selectedBranch.name}${selectedBranch.code ? ` (${selectedBranch.code})` : ""}` : ""}
+                onChange={(option) => applyBranchChange(option?.value ?? "")}
+                options={branches.map((branch) => ({
+                  value: branchId(branch),
+                  label: `${branch.name}${branch.code ? ` (${branch.code})` : ""}`,
+                }))}
+                getOptionKey={(option) => option.value}
+                getOptionLabel={(option) => option.label}
+                placeholder={branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "Search branches…"}
                 disabled={branchesLoading || branches.length === 0 || Boolean(branchesError)}
-              >
-                <option value="">
-                  {branchesLoading ? "Loading branches…" : branchesError ? "Branches unavailable" : "No branches available"}
-                </option>
-                {branches.map((branch) => (
-                  <option key={branchId(branch)} value={branchId(branch)}>
-                    {branch.name}{branch.code ? ` (${branch.code})` : ""}
-                  </option>
-                ))}
-              </select>
+                selectionAsPlaceholder
+                emptyListMessage="No branch matches."
+                className="public-overview__select"
+              />
             </label>
 
             <fieldset className="public-overview__choice-group">

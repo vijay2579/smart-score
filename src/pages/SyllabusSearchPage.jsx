@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import AppButton from "../components/core/AppButton";
 import ConfirmDialog from "../components/core/ConfirmDialog";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
@@ -69,7 +69,10 @@ function SyllabusSearchForm({ onBack }) {
   const reportContainerRef = useRef(null);
   const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
   const [showBuyCredits, setShowBuyCredits] = useState(false);
-  const [showSyllabusPicker, setShowSyllabusPicker] = useState(false);
+  // Global search can deep-link here with a course to open straight away.
+  const searchOpenRequest = useLocation().state?.openSyllabusFor ?? null;
+  const [syllabusInitialSearch, setSyllabusInitialSearch] = useState(searchOpenRequest?.code ?? "");
+  const [showSyllabusPicker, setShowSyllabusPicker] = useState(Boolean(searchOpenRequest));
   const [searchBySyllabus, { isLoading, error }] =
     useSearchBySyllabusMutation();
   const { setPageFilterPool, clearAll: clearFilters, selectedMarks, selectedTopics, selectedTypes, selectedAppearances } =
@@ -569,7 +572,11 @@ function SyllabusSearchForm({ onBack }) {
       {showSyllabusPicker && subject && (
       <VtuSyllabusPicker
         subject={subject}
-        onClose={() => setShowSyllabusPicker(false)}
+        initialSearch={syllabusInitialSearch}
+        onClose={() => {
+          setShowSyllabusPicker(false);
+          setSyllabusInitialSearch("");
+        }}
         onPick={(picked, mode) => {
           if (mode === "append") {
             setText((current) => {
@@ -582,6 +589,7 @@ function SyllabusSearchForm({ onBack }) {
           setText(cutAtBoundary(picked, MAX_CHARS));
           setTipEmphasis(false);
           setShowSyllabusPicker(false);
+          setSyllabusInitialSearch("");
         }}
       />
       )}

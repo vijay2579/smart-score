@@ -76,7 +76,7 @@ export default function AppLayout() {
 
   return (
     <div className={`app-layout flex flex-col bg-slate-50${isAdminRoute ? "" : " app-layout--student"}`}>
-      <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} />
+      <Header onToggleSidebar={() => setSidebarOpen((open) => !open)} showSearch={!isAdminRoute} />
       <div className="app-layout__body relative flex min-h-0 min-w-0 flex-1">
         <Sidebar
           isOpen={sidebarOpen}

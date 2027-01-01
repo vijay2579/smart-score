@@ -14,6 +14,7 @@ import { ROUTES, VTU_RESULTS_LABEL } from "../../routes/paths";
 import { CoinIcon, ResultIcon } from "../icons/sidebar";
 import { SIDEBAR_COLLAPSED_WIDTH } from "../../utils/sidebarWidth";
 import SmartScoreLogo from "./SmartScoreLogo";
+import GlobalSearch from "./GlobalSearch";
 import TakeTourButton from "./TakeTourButton";
 import FeedbackWidget from "./FeedbackWidget";
 import LockedSubjectHint from "./LockedSubjectHint";
@@ -51,7 +52,7 @@ function headerNavClassName({ isActive }) {
   return `app-header__nav-link${isActive ? " app-header__nav-link--active" : ""}`;
 }
 
-export default function Header({ onToggleSidebar }) {
+export default function Header({ onToggleSidebar, showSearch = false }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { paymentsEnabled } = usePaywallSettings();
@@ -129,6 +130,8 @@ export default function Header({ onToggleSidebar }) {
           </NavLink>
           {user && !profile?.is_admin ? <FeedbackWidget variant="nav" /> : null}
         </nav>
+
+        {showSearch ? <GlobalSearch /> : null}
 
         <div className="app-header__right">
           {user ? (

@@ -16,6 +16,8 @@ export default function SearchableSelect({
   onFocus,
   onBlur,
   fetchOptions,
+  /** Static option list: filtered locally instead of calling fetchOptions. */
+  options: staticOptions,
   getOptionKey,
   getOptionLabel,
   getOptionDescription,
@@ -46,6 +48,11 @@ export default function SearchableSelect({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [popupPosition, setPopupPosition] = useState(null);
+  // Latest props for local filtering (avoids re-running the effect for inline callbacks).
+  const latest = useRef({ options: staticOptions, getOptionLabel, getOptionDescription });
+  useEffect(() => {
+    latest.current = { options: staticOptions, getOptionLabel, getOptionDescription };
+  }, [staticOptions, getOptionLabel, getOptionDescription]);
   const containerRef = useRef(null);
   const popupRef = useRef(null);
   const inputRef = useRef(null);
@@ -80,7 +87,19 @@ export default function SearchableSelect({
     const delay = query.trim() ? 250 : 0;
     const timer = setTimeout(async () => {
       setLoading(true);
-      const results = await fetchOptions(query);
+      let results;
+      const local = latest.current;
+      if (Array.isArray(local.options)) {
+        const q = query.trim().toLowerCase();
+        results = local.options
+          .filter((option) =>
+            !q ||
+            String(local.getOptionLabel?.(option) ?? "").toLowerCase().includes(q) ||
+            String(local.getOptionDescription?.(option) ?? "").toLowerCase().includes(q))
+          .slice(0, 60);
+      } else {
+        results = await fetchOptions(query);
+      }
       if (active) {
         setOptions(results);
         setLoading(false);

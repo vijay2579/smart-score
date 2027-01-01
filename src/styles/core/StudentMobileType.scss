@@ -464,3 +464,28 @@ $student-mobile-max: 639px;
     }
   }
 }
+
+// ── Phone: slightly shorter fields so more fits above the keyboard ──
+@media (max-width: $student-mobile-max) {
+  .app-student-surface {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+    select,
+    .searchable-select__input {
+      min-height: 2.375rem;
+      height: 2.375rem;
+    }
+
+    textarea {
+      min-height: 6rem;
+    }
+
+    .searchable-select__field {
+      min-height: 2.375rem;
+    }
+
+    // Keep the menu rows comfortable to tap.
+    .searchable-select__option {
+      min-height: 2.5rem;
+    }
+  }
+}
