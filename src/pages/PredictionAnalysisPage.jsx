@@ -386,6 +386,6 @@ function SignedInPredictionAnalysisPage() {
 
 export default function PredictionAnalysisPage() {
   const { user, loading } = useAuth();
-  if (user && loading) return <Loader label="Loading your account…" />;
+  if (user && loading) return <Loader size="lg" centered label="Loading your account…" />;
   return user ? <SignedInPredictionAnalysisPage /> : <PublicPredictionView />;
 }

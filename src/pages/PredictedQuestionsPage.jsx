@@ -39,6 +39,6 @@ function SignedInPredictedQuestionsPage() {
 
 export default function PredictedQuestionsPage() {
   const { user, loading } = useAuth();
-  if (user && loading) return <Loader label="Loading your account…" />;
+  if (user && loading) return <Loader size="lg" centered label="Loading your account…" />;
   return user ? <SignedInPredictedQuestionsPage /> : <PublicPredictionView upcoming />;
 }

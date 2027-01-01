@@ -15,8 +15,9 @@ const MONTH = { JAN: "Jan", JUL: "Jul" };
 const STATUS = {
   parsed: { label: "Parsed", dot: "bg-emerald-500", chip: "border-emerald-200 bg-emerald-50 text-emerald-800" },
   corpus: { label: "Available", dot: "bg-amber-400", chip: "border-amber-200 bg-amber-50 text-amber-800" },
+  pending: { label: "Processing", dot: "bg-sky-500 animate-pulse", chip: "border-sky-200 bg-sky-50 text-sky-800" },
+  failed: { label: "Failed", dot: "bg-orange-500", chip: "border-orange-200 bg-orange-50 text-orange-800" },
   missing: { label: "Missing", dot: "bg-rose-500", chip: "border-rose-200 bg-rose-50 text-rose-700" },
-  pending: { label: "Processing", dot: "bg-sky-400", chip: "border-sky-200 bg-sky-50 text-sky-800" },
   none: { label: "Not held", dot: "bg-slate-200", chip: "border-slate-200 bg-slate-50 text-slate-400" },
   after: { label: "Not examined", dot: "bg-slate-100", chip: "border-dashed border-slate-200 bg-white text-slate-300" },
 };
@@ -51,15 +52,26 @@ function examLabel(e) {
 function coverageOf(row) {
   const corpus = new Set(row.corpus_exams ?? []);
   const parsed = new Set(row.parsed_exams ?? []);
+  const processing = new Set(row.processing_exams ?? []);
+  const failed = new Set(row.failed_exams ?? []);
   const exams = {};
   for (const e of EXAMS) {
-    exams[e] = parsed.has(e) ? "parsed" : corpus.has(e) ? "corpus" : row.pending_papers > 0 ? "missing" : "missing";
+    if (parsed.has(e)) exams[e] = "parsed";
+    else if (processing.has(e)) exams[e] = "pending";
+    else if (corpus.has(e)) exams[e] = "corpus";
+    else if (failed.has(e)) exams[e] = "failed";
+    else exams[e] = "missing";
   }
-  return { exams, corpus, parsed };
+  return { exams, corpus, parsed, processing, failed };
 }
 
 function windowOf(row) {
-  const seen = [...(row.corpus_exams ?? []), ...(row.parsed_exams ?? [])]
+  const seen = [
+    ...(row.corpus_exams ?? []),
+    ...(row.parsed_exams ?? []),
+    ...(row.processing_exams ?? []),
+    ...(row.failed_exams ?? []),
+  ]
     .map((e) => EXAMS.indexOf(e))
     .filter((i) => i >= 0);
   const lastSeen = seen.length ? Math.max(...seen) : null;
@@ -72,7 +84,9 @@ function windowOf(row) {
 function hasMissingInWindow(r) {
   const { exams } = coverageOf(r);
   const win = windowOf(r);
-  for (let i = win.start; i <= win.end; i += 1) if (exams[EXAMS[i]] === "missing") return true;
+  for (let i = win.start; i <= win.end; i += 1) {
+    if (exams[EXAMS[i]] === "missing" || exams[EXAMS[i]] === "failed") return true;
+  }
   return false;
 }
 
@@ -87,7 +101,7 @@ function ProgressBar({ pct, className = "" }) {
 function Legend({ className = "" }) {
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 ${className}`}>
-      {["parsed", "corpus", "missing"].map((s) => (
+      {["parsed", "corpus", "pending", "failed", "missing"].map((s) => (
         <span key={s} className="inline-flex items-center gap-1">
           <span className={`h-2 w-2 rounded-full ${STATUS[s].dot}`} /> {STATUS[s].label}
         </span>
@@ -98,9 +112,18 @@ function Legend({ className = "" }) {
 
 // Only exams from the subject's first exam (never earlier than its scheme's first
 // exam) up to the last exam it was held in are shown; older exams are not rendered.
-function ExamChips({ exams, win }) {
+function ExamChips({ exams, win, variantPapers = 0 }) {
   const start = win?.start ?? 0;
-  const end = win ? Math.max(win.end, win.start) : EXAMS.length - 1;
+  const end = win ? win.end : EXAMS.length - 1;
+  if (win && win.end < win.start) {
+    return (
+      <p className="text-[11px] italic text-slate-400">
+        {variantPapers > 0
+          ? "Makeup / supplementary papers only (no regular exam paper in window)"
+          : "Not examined in the last 4 years"}
+      </p>
+    );
+  }
   const cells = EXAMS.map((e, i) => ({ e, i })).filter(({ i }) => i >= start && i <= end);
   if (!cells.length) return <p className="text-[11px] italic text-slate-400">Not examined in the last 4 years</p>;
   return (
@@ -179,11 +202,35 @@ export default function AdminPaperCoveragePage() {
   const [open, setOpen] = useState({});
 
   const aliveRef = useRef(true);
+  const realtimeTimerRef = useRef(null);
+  const [realtimeLive, setRealtimeLive] = useState(false);
+
+  const fetchAllCoverageRows = useCallback(async () => {
+    const pageSize = 1000;
+    const all = [];
+    let from = 0;
+    while (true) {
+      const { data, error: pageErr } = await supabase
+        .from("paper_subject_coverage")
+        .select("*")
+        .order("scheme_year", { ascending: false })
+        .order("code", { ascending: true })
+        .order("semester", { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (pageErr) return { data: null, error: pageErr };
+      const batch = data ?? [];
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+      from += pageSize;
+    }
+    return { data: all, error: null };
+  }, []);
+
   const load = useCallback(async () => {
     setRefreshing(true);
     const [cov, br] = await Promise.all([
-      supabase.from("paper_subject_coverage").select("*").limit(2000),
-      supabase.from("branch").select("code,name").limit(100),
+      fetchAllCoverageRows(),
+      supabase.from("branch").select("code,name").limit(200),
     ]);
     if (!aliveRef.current) return;
     setRefreshing(false);
@@ -198,18 +245,46 @@ export default function AdminPaperCoveragePage() {
     setBranches(map);
     setRows(cov.data ?? []);
     setUpdatedAt(new Date());
-  }, []);
+  }, [fetchAllCoverageRows]);
 
-  // Live numbers: reload on open and every 60s, so imports and reprocessed
-  // papers show up without a manual page refresh.
+  // Auto-update whenever a new paper is inserted or changes processing_status
+  // via Supabase Realtime, plus tab-focus refresh and a 30s fallback poll.
   useEffect(() => {
     aliveRef.current = true;
     const first = setTimeout(load, 0);
-    const t = setInterval(load, 60_000);
+    const poll = setInterval(load, 30_000);
+
+    const scheduleReload = () => {
+      if (!aliveRef.current) return;
+      clearTimeout(realtimeTimerRef.current);
+      realtimeTimerRef.current = setTimeout(() => {
+        if (aliveRef.current) load();
+      }, 1200);
+    };
+
+    const channel = supabase
+      .channel("paper-coverage-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "question_paper" },
+        scheduleReload,
+      )
+      .subscribe((status) => {
+        if (aliveRef.current) setRealtimeLive(status === "SUBSCRIBED");
+      });
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && aliveRef.current) load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
       aliveRef.current = false;
       clearTimeout(first);
-      clearInterval(t);
+      clearInterval(poll);
+      clearTimeout(realtimeTimerRef.current);
+      document.removeEventListener("visibilitychange", onVisible);
+      supabase.removeChannel(channel);
     };
   }, [load]);
 
@@ -233,7 +308,7 @@ export default function AdminPaperCoveragePage() {
         const st = exams[EXAMS[i]];
         o.applicable += 1;
         if (st === "parsed") o.parsed += 1;
-        else if (st === "corpus") o.corpusOnly += 1;
+        else if (st === "corpus" || st === "pending") o.corpusOnly += 1;
         else { o.missing += 1; hasMissing = true; }
       }
       if (!hasMissing) o.full += 1;
@@ -263,7 +338,7 @@ export default function AdminPaperCoveragePage() {
         (b.semesters[r.semester] ??= []).push(r);
       }
     }
-    for (const b of Object.values(out)) {
+    for (const [bCode, b] of Object.entries(out)) {
       for (const sem of Object.keys(b.semesters)) {
         if (onlyMissing) b.semesters[sem] = b.semesters[sem].filter((r) => hasMissingInWindow(r));
         const list = b.semesters[sem]
@@ -272,7 +347,7 @@ export default function AdminPaperCoveragePage() {
         if (list.length) b.semesters[sem] = { list };
         else delete b.semesters[sem];
       }
-      if (!Object.keys(b.semesters).length) delete out[b.code];
+      if (!Object.keys(b.semesters).length) delete out[bCode];
     }
     return out;
   }, [rows, activeScheme, query, onlyMissing, branchFilter, showInactive]);
@@ -290,7 +365,7 @@ export default function AdminPaperCoveragePage() {
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !isOpen(k) }));
   const branchName = (c) => BRANCH_LABELS[c] ?? branches[c] ?? c;
 
-  if (rows === null) return <Loader label="Loading paper coverage" />;
+  if (rows === null) return <Loader size="lg" centered label="Loading paper coverage…" />;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-3 pb-10 pt-3 sm:gap-4 sm:px-5 sm:pt-4">
@@ -298,9 +373,13 @@ export default function AdminPaperCoveragePage() {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-base font-semibold text-slate-900 sm:text-lg">Paper coverage</h1>
-          <p className="truncate text-[11px] text-slate-500 sm:text-xs">
+          <p className="flex items-center gap-1.5 truncate text-[11px] text-slate-500 sm:text-xs">
+            <span
+              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${realtimeLive ? "bg-emerald-500" : "bg-slate-300"}`}
+              title={realtimeLive ? "Live updates connected" : "Polling every 30s"}
+            />
             {updatedAt
-              ? `Updated ${updatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · auto every 60s`
+              ? `${realtimeLive ? "Live" : "Auto"} · updated ${updatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
               : "Loading latest numbers…"}
           </p>
         </div>
@@ -471,7 +550,10 @@ export default function AdminPaperCoveragePage() {
                         {list.map((r) => {
                           const { exams } = coverageOf(r);
                           const win = windowOf(r);
-                          const miss = EXAMS.filter((e, i) => i >= win.start && i <= win.end && exams[e] === "missing").length;
+                          const hasRegularWindow = win.start < EXAMS.length && win.end >= win.start;
+                          const miss = hasRegularWindow
+                            ? EXAMS.filter((e, i) => i >= win.start && i <= win.end && (exams[e] === "missing" || exams[e] === "failed")).length
+                            : 0;
                           return (
                             <div key={`${r.code}-${r.semester}`} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
                               <div className="flex items-start gap-2">
@@ -487,7 +569,7 @@ export default function AdminPaperCoveragePage() {
                                   </div>
                                   <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-slate-700">{r.title || r.subject_full_name || "—"}</p>
                                 </div>
-                                {win.start < EXAMS.length && (
+                                {hasRegularWindow ? (
                                   <span
                                     className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                                       miss === 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
@@ -495,10 +577,14 @@ export default function AdminPaperCoveragePage() {
                                   >
                                     {miss === 0 ? "Complete" : `${miss} missing`}
                                   </span>
-                                )}
+                                ) : r.variant_papers > 0 ? (
+                                  <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    Makeup/supp only
+                                  </span>
+                                ) : null}
                               </div>
                               <div className="mt-1.5">
-                                <ExamChips exams={exams} win={win} />
+                                <ExamChips exams={exams} win={win} variantPapers={r.variant_papers} />
                               </div>
                             </div>
                           );

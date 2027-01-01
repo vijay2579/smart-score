@@ -29,7 +29,7 @@ export default function QuestionListPageShell({
 
       {subject && isLoading && (
         <div className="pred-analysis-page-loading" role="status" aria-live="polite">
-          <Loader label={loadingLabel} size="sm" />
+          <Loader label={loadingLabel} size="lg" />
           {loadingDetail ? <p className="pred-analysis-page-loading__detail">{loadingDetail}</p> : null}
         </div>
       )}

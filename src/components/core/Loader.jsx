@@ -1,50 +1,66 @@
 import "../../styles/core/Loader.scss";
 
-const DOT_COUNT = 4;
-const DOT_DELAY_S = 0.15;
-
 const SIZE_PX = {
-  sm: 5,
-  md: 7,
-  lg: 9,
+  sm: 18,
+  md: 28,
+  lg: 42,
 };
 
-const GAP_CLASS = {
-  sm: "gap-1",
-  md: "gap-1.5",
-  lg: "gap-2",
+const STROKE_PX = {
+  sm: 2.5,
+  md: 3,
+  lg: 3.5,
 };
 
 const LABEL_CLASS = {
-  sm: "text-xs",
-  md: "text-sm",
-  lg: "text-sm",
+  sm: "loader__label loader__label--sm",
+  md: "loader__label loader__label--md",
+  lg: "loader__label loader__label--lg",
 };
 
-// A 4-dot loader that waves left to right in the app's primary blue —
-// the polished, on-brand stand-in for a plain "Loading…" string,
-// scalable from small inline cues (buttons, dropdown rows) up to
-// full-page suspense fallbacks.
-export default function Loader({ label, size = "md", className = "" }) {
-  const dotSize = SIZE_PX[size] ?? SIZE_PX.md;
+/**
+ * Modern, crisp dual-ring spinner loader.
+ * Pass `centered` (or use `size="lg"` in page fallbacks) to center cleanly in the viewport/card.
+ */
+export default function Loader({ label, size = "md", centered = false, className = "" }) {
+  const px = SIZE_PX[size] ?? SIZE_PX.md;
+  const stroke = STROKE_PX[size] ?? STROKE_PX.md;
+  const rootClass = [
+    "loader",
+    `loader--${size}`,
+    centered ? "loader--centered" : "loader--inline",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <span className={`inline-flex items-center ${GAP_CLASS[size] ?? GAP_CLASS.md} ${className}`} role="status">
-      <span className={`inline-flex items-center ${GAP_CLASS[size] ?? GAP_CLASS.md}`} aria-hidden="true">
-        {Array.from({ length: DOT_COUNT }, (_, i) => (
-          <span
-            key={i}
-            className="loader-dots__dot"
-            style={{
-              width: dotSize,
-              height: dotSize,
-              animationDelay: `${i * DOT_DELAY_S}s`,
-            }}
+    <span className={rootClass} role="status" aria-live="polite">
+      <span
+        className="loader__spinner"
+        style={{ width: px, height: px }}
+        aria-hidden="true"
+      >
+        <svg className="loader__svg" viewBox="0 0 40 40" fill="none">
+          <circle
+            className="loader__track"
+            cx="20"
+            cy="20"
+            r="16"
+            strokeWidth={stroke}
           />
-        ))}
+          <circle
+            className="loader__arc"
+            cx="20"
+            cy="20"
+            r="16"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+          />
+        </svg>
       </span>
       {label ? (
-        <span className={`${LABEL_CLASS[size] ?? LABEL_CLASS.md} text-slate-500`}>{label}</span>
+        <span className={LABEL_CLASS[size] ?? LABEL_CLASS.md}>{label}</span>
       ) : (
         <span className="sr-only">Loading…</span>
       )}
