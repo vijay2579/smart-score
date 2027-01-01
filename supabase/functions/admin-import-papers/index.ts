@@ -415,7 +415,11 @@ async function previewOne(service: any, path: string, defaults: any): Promise<Pr
     row.file_hash = hash;
 
     const meta = await extractMetadataFromPdf(bytes);
-    const semester = parseSemester(meta.semester);
+    // Some scraped PDFs print only the subject code; fall back to the
+    // caller-supplied semester (e.g. from the zip folder path).
+    const parsedSemester = parseSemester(meta.semester);
+    const defaultSemester = parseSemester(defaults?.semester);
+    const semester = parsedSemester == null || parsedSemester === "combined" ? defaultSemester : parsedSemester;
     const session = parseSessionToken(meta.session);
     const gYear = typeof meta.year === "string" ? parseInt(meta.year, 10) : meta.year;
     const year = session ? resolveSessionYear(meta.session, session, gYear) : gYear;

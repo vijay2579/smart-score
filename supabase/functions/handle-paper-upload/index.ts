@@ -2008,7 +2008,9 @@ async function extractMetadataWithGemini(pdfBase64: string, attempt = 1): Promis
   if (typeof parsed.subject_name !== "string" || !parsed.subject_name.trim() || parsed.subject_name.length > 1000 ||
     !Number.isInteger(parsed.year) || parsed.year < 1900 || parsed.year > 2100 ||
     typeof parsed.session !== "string" || !parsed.session.trim() || parsed.session.length > 128 ||
-    typeof parsed.semester !== "string" && typeof parsed.semester !== "number" ||
+    // Scraped papers (e.g. VTUGO) print only the subject code; the semester is
+    // then taken from the .../<SEMESTER>/<CODE>/ storage path below.
+    parsed.semester != null && typeof parsed.semester !== "string" && typeof parsed.semester !== "number" ||
     parsed.subject_code != null && (typeof parsed.subject_code !== "string" || parsed.subject_code.length > 50) ||
     parsed.exam_variant != null && (typeof parsed.exam_variant !== "string" || parsed.exam_variant.length > 100)) {
     throw new Error(
