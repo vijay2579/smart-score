@@ -1743,3 +1743,168 @@
     padding: 0.85rem;
   }
 }
+
+/* "View full paper" — past exam papers list (links straight to the paper viewer) */
+.predicted-past-papers {
+  margin: 0 0 1.1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 1.1rem;
+  background: #fff;
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.06);
+}
+
+.predicted-past-papers__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+}
+
+.predicted-past-papers__eyebrow {
+  margin: 0 0 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.predicted-past-papers__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.predicted-past-papers__count {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.predicted-past-papers__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0.55rem;
+}
+
+.predicted-past-papers__item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.85rem;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: #93c5fd;
+    background: #eff6ff;
+  }
+}
+
+.predicted-past-papers__year {
+  flex: 0 0 auto;
+  min-width: 3.2rem;
+  text-align: center;
+  padding: 0.35rem 0.4rem;
+  border-radius: 0.6rem;
+  background: #e0ecff;
+  color: #1e3a8a;
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+
+.predicted-past-papers__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+
+  strong {
+    color: #0f172a;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  span {
+    color: #64748b;
+    font-size: 0.78rem;
+  }
+}
+
+.predicted-past-papers__session {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.predicted-past-papers__tag {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #475569;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-weight: 600;
+}
+
+.predicted-past-papers__open {
+  flex: 0 0 auto;
+  color: #1d4ed8;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.predicted-past-papers__loading {
+  margin: 0 0 1rem;
+}
+
+@media (max-width: 640px) {
+  .predicted-past-papers {
+    padding: 0.85rem;
+  }
+
+  .predicted-past-papers__list {
+    grid-template-columns: 1fr;
+  }
+
+  .predicted-past-papers__open {
+    font-size: 0.75rem;
+  }
+}
+
+.predicted-past-papers__open-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .predicted-past-papers__open-long {
+    display: none;
+  }
+
+  .predicted-past-papers__open-short {
+    display: inline;
+  }
+}

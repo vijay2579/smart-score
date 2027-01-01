@@ -10,7 +10,8 @@ import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQuestionsUnlockModal";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { ROUTES } from "../routes/paths";
-import { useGetPredictedQuestionsPackQuery } from "../store/contentApi";
+import { useGetPapersForSubjectQuery, useGetPredictedQuestionsPackQuery } from "../store/contentApi";
+import { examVariantLabel } from "../utils/examVariant";
 import { EMPTY_STATE } from "../styles/ui";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/PredictedQuestionsPage.scss";
@@ -95,6 +96,79 @@ function AlertCircleIcon({ size = 20 }) {
   );
 }
 
+// Compact list of the subject's completed past papers. Each row links
+// straight to that paper's viewer page (/questions/browse-paper/:id)
+// instead of the paper directory, so "View full paper" is one tap.
+function PastPapersList({ papers, preservedQuery, loading }) {
+  const list = useMemo(
+    () =>
+      (Array.isArray(papers) ? papers : [])
+        .filter((paper) => paper?.id)
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(b.year || 0) - Number(a.year || 0) ||
+            String(b.session || "").localeCompare(String(a.session || "")) ||
+            String(a.exam_variant || "").localeCompare(String(b.exam_variant || "")),
+        ),
+    [papers],
+  );
+
+  if (loading && list.length === 0) {
+    return (
+      <div className="predicted-past-papers__loading" role="status" aria-live="polite">
+        <Loader size="sm" label="Loading past exam papers…" />
+      </div>
+    );
+  }
+  if (list.length === 0) return null;
+
+  return (
+    <section className="predicted-past-papers" aria-label="Past exam papers" data-testid="predicted-past-papers">
+      <div className="predicted-past-papers__head">
+        <div>
+          <p className="predicted-past-papers__eyebrow">Past exam papers</p>
+          <h2 className="predicted-past-papers__title">View full paper</h2>
+        </div>
+        <span className="predicted-past-papers__count">
+          {list.length} {list.length === 1 ? "paper" : "papers"}
+        </span>
+      </div>
+      <ul className="predicted-past-papers__list">
+        {list.map((paper) => {
+          const qCount = Number(paper.total_questions) || 0;
+          const variant = examVariantLabel(paper.exam_variant ?? paper.examVariant);
+          const baseLabel = [paper.session, paper.year].filter(Boolean).join(" ") || "Exam session";
+          return (
+            <li key={paper.id}>
+              <Link
+                to={`${ROUTES.browsePaper}/${encodeURIComponent(paper.id)}${preservedQuery}`}
+                className="predicted-past-papers__item"
+                data-testid={`predicted-past-paper-${paper.id}`}
+              >
+                <span className="predicted-past-papers__year">{paper.year}</span>
+                <span className="predicted-past-papers__label">
+                  <span className="predicted-past-papers__session">
+                    <strong>{baseLabel}</strong>
+                    {variant ? <span className="predicted-past-papers__tag">{variant}</span> : null}
+                  </span>
+                  <span>
+                    {qCount} {qCount === 1 ? "question" : "questions"}
+                  </span>
+                </span>
+                <span className="predicted-past-papers__open">
+                  <span className="predicted-past-papers__open-long">View full paper →</span>
+                  <span className="predicted-past-papers__open-short">Open →</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function PredictedQuestionsPage() {
   const { branchId, semester, subject } = useSelectedSubject();
   const location = useLocation();
@@ -115,6 +189,11 @@ export default function PredictedQuestionsPage() {
     refetch,
   } = useGetPredictedQuestionsPackQuery(
     { subjectId: subject?.id, schemeYear: requestedScheme },
+    { skip: !subject?.id },
+  );
+
+  const { data: pastPapers = [], isFetching: pastPapersLoading } = useGetPapersForSubjectQuery(
+    subject?.id,
     { skip: !subject?.id },
   );
 
@@ -317,13 +396,12 @@ export default function PredictedQuestionsPage() {
             <Link to={`${ROUTES.mostAppeared}${preservedQuery}`} className="predicted-questions-page__action-btn">
               Browse Top Questions →
             </Link>
-            <Link
-              to={`${ROUTES.browsePaper}${preservedQuery}`}
-              className="predicted-questions-page__action-btn predicted-questions-page__action-btn--ghost"
-            >
-              Open Previous Papers →
-            </Link>
           </div>
+          <PastPapersList
+            papers={pastPapers}
+            preservedQuery={preservedQuery}
+            loading={pastPapersLoading}
+          />
           <StudentStudyNextBar mode="subject" />
         </section>
       ) : (
@@ -442,6 +520,12 @@ export default function PredictedQuestionsPage() {
               <Loader size="sm" label={`Loading ${requestedScheme || ""} scheme predicted questions…`} />
             </div>
           ) : null}
+
+          <PastPapersList
+            papers={pastPapers}
+            preservedQuery={preservedQuery}
+            loading={pastPapersLoading}
+          />
 
           <AdSenseSlot
             placement="top"
