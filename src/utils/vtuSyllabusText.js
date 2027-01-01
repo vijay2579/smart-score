@@ -137,14 +137,35 @@ export function normalizeVtuCourseCode(value) {
   return COURSE_CODE.test(token) ? token : null;
 }
 
-/** Match only the exact code and explicitly selected scheme from the loaded list. */
+/**
+ * Match the exact code in the explicitly selected scheme. Some stored
+ * subjects join two printed codes (e.g. "BCHEC102202" = BCHEC102/BCHEC202),
+ * so as a fallback take the longest stored course code that is a prefix of
+ * the subject code, but only when exactly one course fits.
+ */
 export function matchVtuSyllabusCourse(rows, subject, scheme) {
   const subjectCode = normalizeVtuCourseCode(getSubjectCourseCode(subject));
   const selectedScheme = Number(scheme);
   if (!subjectCode || !Number.isInteger(selectedScheme)) return null;
-  return (Array.isArray(rows) ? rows : []).find((row) => (
-    Number(row?.scheme) === selectedScheme && normalizeVtuCourseCode(row?.code) === subjectCode
-  )) ?? null;
+  const inScheme = (Array.isArray(rows) ? rows : []).filter((row) => Number(row?.scheme) === selectedScheme);
+  const exact = inScheme.find((row) => normalizeVtuCourseCode(row?.code) === subjectCode);
+  if (exact) return exact;
+
+  let best = null;
+  let bestLen = 0;
+  let tie = false;
+  inScheme.forEach((row) => {
+    const code = normalizeVtuCourseCode(row?.code);
+    if (!code || code.length < 6 || !subjectCode.startsWith(code)) return;
+    if (code.length > bestLen) {
+      best = row;
+      bestLen = code.length;
+      tie = false;
+    } else if (code.length === bestLen && normalizeVtuCourseCode(best?.code) !== code) {
+      tie = true;
+    }
+  });
+  return tie ? null : best;
 }
 
 export function syllabusRowMatchesSelection(row, selected) {
