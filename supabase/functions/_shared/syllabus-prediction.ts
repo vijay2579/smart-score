@@ -579,7 +579,7 @@ export function selectDistinctMatchedQuestions(
         (Number(b.question.ai_importance_score) || 0) - (Number(a.question.ai_importance_score) || 0),
     );
 
-  const picked: { question: MatchedQuestion; module: number }[] = [];
+  const picked: { question: MatchedQuestion; module: number; relevance: number }[] = [];
   const perModule = new Map<number, number>();
   for (const entry of rankedEntries) {
     if (picked.length >= MAX_QUESTIONS) break;
@@ -587,7 +587,7 @@ export function selectDistinctMatchedQuestions(
     const used = perModule.get(mod) ?? 0;
     if (used >= MAX_QUESTIONS_PER_MODULE) continue;
     perModule.set(mod, used + 1);
-    picked.push({ question: { ...entry.question, unit_number: mod || null }, module: mod });
+    picked.push({ question: { ...entry.question, unit_number: mod || null }, module: mod, relevance: entry.relevance });
   }
 
   const pickedIds = new Set(picked.map((entry) => entry.question.id));
@@ -608,12 +608,22 @@ export function selectDistinctMatchedQuestions(
       pickedIds.add(q.id);
       if (key) normalizedPicked.add(key);
       perModule.set(mod, (used += 1));
-      picked.push({ question: { ...q, unit_number: mod || null }, module: mod });
+      picked.push({ question: { ...q, unit_number: mod || null }, module: mod, relevance: 0 });
     }
   }
 
+  // Module-wise ordering: modules ascend (unassigned last); inside each module
+  // questions are sorted by previous exam appearances (high -> low).
   return picked
-    .sort((a, b) => (a.module === 0 ? 1 : 0) - (b.module === 0 ? 1 : 0) || a.module - b.module)
+    .sort(
+      (a, b) =>
+        (a.module === 0 ? 1 : 0) - (b.module === 0 ? 1 : 0) ||
+        a.module - b.module ||
+        (Number(b.question.occurrence_count) || 0) - (Number(a.question.occurrence_count) || 0) ||
+        (Number(b.question.marks) || 0) - (Number(a.question.marks) || 0) ||
+        (b.relevance ?? 0) - (a.relevance ?? 0) ||
+        (Number(b.question.ai_importance_score) || 0) - (Number(a.question.ai_importance_score) || 0),
+    )
     .map(({ question }) => question);
 }
 

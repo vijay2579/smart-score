@@ -50,11 +50,19 @@ async function fetchFirstSubject(fetchSubjectOptions, branchId, programId, semes
 // first subject in that semester (fallback: semester 1 if the primary had none).
 export default function useAutoSelectOverviewSubject() {
   const { profile } = useAuth();
-  const { subject, setSubject, semester, setSemester, selectionReady } = useSelectedSubject();
+  const {
+    branchId: selectedBranchId,
+    programId: selectedProgramId,
+    subject,
+    setSubject,
+    semester,
+    setSemester,
+    selectionReady,
+  } = useSelectedSubject();
   const [fetchSubjectOptions] = useLazyGetSubjectOptionsQuery();
 
-  const branchId = profile?.branch_id;
-  const programId = profile?.program_id;
+  const branchId = selectedBranchId || profile?.branch_id;
+  const programId = selectedProgramId || profile?.program_id;
 
   const { data: semesterOptions = [], isSuccess: semestersReady } = useGetSubjectSemesterOptionsQuery(
     { branchId, programId },

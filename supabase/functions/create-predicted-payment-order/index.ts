@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
     }
 
     if (existingAccess?.access_tier === "questions_with_answers") {
-      throw httpError(409, "You already have Predicted Questions + 10-Mark Answers unlocked for this subject.");
+      throw httpError(409, "You already have Predicted Questions and Answers unlocked for this subject.");
     }
     if (existingAccess?.access_tier === "questions" && accessTier === "questions") {
       throw httpError(409, "You already have Predicted Questions unlocked for this subject.");

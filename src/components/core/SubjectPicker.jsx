@@ -61,6 +61,7 @@ const SUBJECT_QUERY_ROUTES = new Set([
   ROUTES.predicted,
   ROUTES.predictionAnalysis,
   ROUTES.syllabusSearch,
+  ROUTES.bookmarks,
 ]);
 
 function isPublicStudyRoute(pathname) {
@@ -261,6 +262,37 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
       navigate(target, { replace: true });
     }
   }
+
+  // 3. Keep the URL query string (?branch=...&sem=...&subject=...) synced with
+  // the persisted academic selection whenever a study route opens without
+  // explicit deep-link parameters, so reloads and shared links keep the exact
+  // same branch, semester, and subject across all pages.
+  useEffect(() => {
+    if (!selectionReady || !SUBJECT_QUERY_ROUTES.has(pathname)) return;
+    if (urlBranchId || urlSemNumber != null || urlSubjectId) return;
+    if (!branchId && semester == null && !subject?.id) return;
+    const params = new URLSearchParams(location.search);
+    if (branchId) params.set("branch", String(branchId));
+    if (semester != null) params.set("sem", String(semester));
+    if (subject?.id) params.set("subject", String(subject.id));
+    const nextSearch = params.toString();
+    const target = nextSearch ? `${location.pathname}?${nextSearch}` : location.pathname;
+    if (`${location.pathname}${location.search}` !== target) {
+      navigate(target, { replace: true });
+    }
+  }, [
+    branchId,
+    location.pathname,
+    location.search,
+    navigate,
+    pathname,
+    selectionReady,
+    semester,
+    subject?.id,
+    urlBranchId,
+    urlSemNumber,
+    urlSubjectId,
+  ]);
 
   const fetchOptions = useCallback(
     async (search) => {

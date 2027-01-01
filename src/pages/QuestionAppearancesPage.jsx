@@ -52,12 +52,14 @@ function parseSchemeIdsParam(raw) {
     .filter(Boolean);
 }
 
-function preserveSubjectQuery(searchParams) {
+function preserveSubjectQuery(searchParams, selection = {}) {
   const next = new URLSearchParams();
-  for (const key of ["branch", "sem", "subject"]) {
-    const val = searchParams.get(key)?.trim();
-    if (val) next.set(key, val);
-  }
+  const branchVal = searchParams.get("branch")?.trim() || (selection.branchId ? String(selection.branchId) : "");
+  const semVal = searchParams.get("sem")?.trim() || (selection.semester != null ? String(selection.semester) : "");
+  const subjectVal = searchParams.get("subject")?.trim() || (selection.subjectId ? String(selection.subjectId) : "");
+  if (branchVal) next.set("branch", branchVal);
+  if (semVal) next.set("sem", semVal);
+  if (subjectVal) next.set("subject", subjectVal);
   const qs = next.toString();
   return qs ? `?${qs}` : "";
 }
@@ -68,7 +70,7 @@ export default function QuestionAppearancesPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { subject } = useSelectedSubject();
+  const { branchId, semester, subject } = useSelectedSubject();
 
   const stateQuestion = location.state?.question ?? null;
   const returnTo = typeof location.state?.returnTo === "string" ? location.state.returnTo : "";
@@ -118,7 +120,11 @@ export default function QuestionAppearancesPage() {
   }, [appearances]);
 
   const totalAppearances = primaryQuestion?.occurrence_count ?? appearances.length;
-  const subjectQuery = preserveSubjectQuery(searchParams);
+  const subjectQuery = preserveSubjectQuery(searchParams, {
+    branchId,
+    semester,
+    subjectId: subjectId || subject?.id,
+  });
   const fallbackBackPath = returnTo || `${ROUTES.mostAppeared}${subjectQuery}`;
 
   useEffect(() => {

@@ -39,7 +39,7 @@ function selectionKey(userId, branchId) {
 // student starts on the profile branch, but can browse another branch; that
 // choice is then persisted under the account + selected branch key.
 export function SelectedSubjectProvider({ children }) {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [branchId, setBranchIdState] = useState(null);
   const [programId, setProgramIdState] = useState(null);
   const [universityId, setUniversityIdState] = useState(null);
@@ -57,24 +57,25 @@ export function SelectedSubjectProvider({ children }) {
   // Hydrate during layout so the first painted picker already has the saved
   // academic context. Guest and account records are separate storage domains.
   useLayoutEffect(() => {
-    // Auth session and profile arrive separately. Keep account state gated until
-    // the profile scope is known, but never let an empty guest startup hide the
-    // usable selector.
-    if (userId && !profileBranchId) {
+    // Auth session and profile arrive separately. Keep account state gated only
+    // while auth/profile is still loading, so accounts without a saved profile
+    // branch (e.g. admins or incomplete profiles) still hydrate and persist
+    // their selected branch, semester, and subject across all pages.
+    if (userId && authLoading && !profileBranchId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectionReady(false);
       return;
     }
 
-    const hydrationKey = userId ? `${userId}:${profileBranchId}` : "guest";
+    const hydrationKey = userId ? `${userId}:${profileBranchId ?? "none"}` : "guest";
     if (hydratedAccountRef.current === hydrationKey) return;
     hydratedAccountRef.current = hydrationKey;
 
     if (userId) {
       const saved = loadLatestSelectedSubject(userId) ?? loadSelectedSubject(userId, profileBranchId);
-      setBranchIdState(saved?.branchId ?? profileBranchId);
-      setProgramIdState(saved?.programId ?? profileProgramId);
-      setUniversityIdState(saved?.universityId ?? profileUniversityId);
+      setBranchIdState(saved?.branchId ?? profileBranchId ?? null);
+      setProgramIdState(saved?.programId ?? profileProgramId ?? null);
+      setUniversityIdState(saved?.universityId ?? profileUniversityId ?? null);
       setSemester(saved?.semester ?? null);
       setSubject(saved?.subject ?? null);
       setSelectionReady(true);
@@ -88,12 +89,12 @@ export function SelectedSubjectProvider({ children }) {
     setSemester(saved?.semester ?? null);
     setSubject(saved?.subject ?? null);
     setSelectionReady(true);
-  }, [userId, profileBranchId, profileProgramId, profileUniversityId]);
+  }, [authLoading, userId, profileBranchId, profileProgramId, profileUniversityId]);
 
   // Profile data can fill missing IDs after hydration, without overwriting a
   // valid branch chosen by the student or the restored latest selection.
   useEffect(() => {
-    const hydrationKey = userId && profileBranchId ? `${userId}:${profileBranchId}` : null;
+    const hydrationKey = userId ? `${userId}:${profileBranchId ?? "none"}` : null;
     if (!userId || hydratedAccountRef.current !== hydrationKey) return;
     setProgramIdState((current) => current ?? profileProgramId);
     setUniversityIdState((current) => current ?? profileUniversityId);

@@ -14,12 +14,14 @@ import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/StudentDetailPages.scss";
 import "../styles/component/PredictedQuestionsPage.scss";
 
-function preserveQuery(searchParams, schemeYear) {
+function preserveQuery(searchParams, schemeYear, selection = {}) {
   const next = new URLSearchParams();
-  for (const key of ["branch", "sem", "subject"]) {
-    const val = searchParams.get(key)?.trim();
-    if (val) next.set(key, val);
-  }
+  const branchVal = searchParams.get("branch")?.trim() || (selection.branchId ? String(selection.branchId) : "");
+  const semVal = searchParams.get("sem")?.trim() || (selection.semester != null ? String(selection.semester) : "");
+  const subjectVal = searchParams.get("subject")?.trim() || (selection.subjectId ? String(selection.subjectId) : "");
+  if (branchVal) next.set("branch", branchVal);
+  if (semVal) next.set("sem", semVal);
+  if (subjectVal) next.set("subject", subjectVal);
   if (schemeYear && Number(schemeYear) > 0) {
     next.set("scheme", String(schemeYear));
   }
@@ -59,7 +61,7 @@ export default function PredictedQuestionAnswerPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { subject } = useSelectedSubject();
+  const { branchId, semester, subject } = useSelectedSubject();
 
   const stateQuestion = location.state?.question ?? null;
   const subjectId = location.state?.subjectId ?? subject?.id ?? searchParams.get("subject") ?? "";
@@ -83,7 +85,11 @@ export default function PredictedQuestionAnswerPage() {
   }, [questionId]);
 
   const activeScheme = data?.activeSchemeYear ?? schemeYear ?? 0;
-  const preservedQuery = preserveQuery(searchParams, activeScheme);
+  const preservedQuery = preserveQuery(searchParams, activeScheme, {
+    branchId,
+    semester,
+    subjectId: subjectId || subject?.id,
+  });
   const fallbackBackPath = returnTo || `${ROUTES.predicted}${preservedQuery}`;
   const question = data?.question ?? stateQuestion;
   const answer = data?.answer ?? null;
@@ -314,8 +320,8 @@ export default function PredictedQuestionAnswerPage() {
                 data-testid="unlock-answer-page-btn"
               >
                 {isUpgradeFromQuestions
-                  ? `Upgrade to 10-Mark Answers · ${formatInr(payableAmount)}`
-                  : `Unlock Questions + 10-Mark Answers · ${formatInr(payableAmount)}`}
+                  ? `Upgrade to Questions and Answers · ${formatInr(payableAmount)}`
+                  : `Unlock Questions and Answers · ${formatInr(payableAmount)}`}
               </button>
               <span className="predicted-answer-lock-panel__hint">
                 Pay via Razorpay or UPI QR code

@@ -24,6 +24,53 @@ const CORS_HEADERS = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GENERATING_STALE_MS = 3 * 60 * 1000;
 
+function getPackQuestionGroupIds(q: any): string[] {
+  const ids = Array.isArray(q?.merged_question_ids) && q.merged_question_ids.length > 0
+    ? q.merged_question_ids
+    : [q?.id];
+  return ids.filter((id: any) => UUID_RE.test(String(id))).map(String);
+}
+
+// Order every pack (including already-cached packs) module-wise (Module 1..5,
+// unassigned last) and within each module by previous exam appearances from
+// high to low, then marks descending, then original rank ascending.
+function sortPackQuestionsModuleWise(
+  questions: any[],
+  appearanceCountByQuestionId?: Map<string, number>,
+) {
+  return [...questions]
+    .map((q: any, originalIdx: number) => {
+      const groupIds = getPackQuestionGroupIds(q);
+      const dbCount = appearanceCountByQuestionId
+        ? groupIds.reduce((sum, id) => sum + (appearanceCountByQuestionId.get(id) ?? 0), 0)
+        : 0;
+      const effectiveOccurrences = Math.max(Number(q?.occurrence_count ?? 0), dbCount);
+      const modNum = Number(q?.module_number ?? 0);
+      return {
+        q,
+        originalIdx,
+        originalRank: Number(q?.rank ?? originalIdx + 1),
+        moduleNumber: Number.isFinite(modNum) && modNum > 0 ? modNum : 0,
+        effectiveOccurrences,
+        marks: Number(q?.marks ?? 0),
+      };
+    })
+    .sort(
+      (a, b) =>
+        (a.moduleNumber === 0 ? 1 : 0) - (b.moduleNumber === 0 ? 1 : 0) ||
+        a.moduleNumber - b.moduleNumber ||
+        b.effectiveOccurrences - a.effectiveOccurrences ||
+        b.marks - a.marks ||
+        a.originalRank - b.originalRank ||
+        a.originalIdx - b.originalIdx,
+    )
+    .map((entry, idx) => ({
+      ...entry.q,
+      rank: idx + 1,
+      occurrence_count: entry.effectiveOccurrences,
+    }));
+}
+
 function httpError(status: number, message: string) {
   const err = new Error(message) as Error & { status: number };
   err.status = status;
@@ -528,14 +575,22 @@ Deno.serve(async (req) => {
         appearancesByQuestionId.set(qid, list);
       }
 
-      const projectedQuestions = packResult.questions.map((q: any, idx: number) => {
+      const appearanceCountByQuestionId = new Map<string, number>();
+      for (const [qid, list] of appearancesByQuestionId.entries()) {
+        appearanceCountByQuestionId.set(qid, list.length);
+      }
+
+      const sortedPackQuestions = sortPackQuestionsModuleWise(
+        packResult.questions,
+        appearanceCountByQuestionId,
+      );
+
+      const projectedQuestions = sortedPackQuestions.map((q: any, idx: number) => {
         const rank = Number(q.rank ?? idx + 1);
         const isFreePreview = rank <= settings.freeQuestionsCount;
         const unlocked = access.hasQuestionsAccess || isFreePreview;
         const enrich = enrichById.get(String(q.id));
-        const groupIds = Array.isArray(q.merged_question_ids) && q.merged_question_ids.length > 0
-          ? q.merged_question_ids
-          : [q.id];
+        const groupIds = getPackQuestionGroupIds(q);
         const rawWordings = groupIds.flatMap((id: string) => appearancesByQuestionId.get(String(id)) ?? []);
         const distinctSet = new Set(
           rawWordings
@@ -612,9 +667,23 @@ Deno.serve(async (req) => {
       );
       for (const p of orderedPacks) {
         const list = Array.isArray(p.questions_json) ? p.questions_json : [];
-        const found = list.find((item: any) => String(item.id) === questionId);
-        if (found) {
-          matchedPackQuestion = found;
+        const rawMatch = list.find((item: any) => String(item.id) === questionId);
+        if (rawMatch) {
+          const packRelatedIds = [...new Set(list.flatMap((item: any) => getPackQuestionGroupIds(item)))];
+          const packAppCounts = new Map<string, number>();
+          if (packRelatedIds.length > 0) {
+            const { data: packAppRows } = await db
+              .from("question_appearance")
+              .select("question_id")
+              .in("question_id", packRelatedIds);
+            for (const row of packAppRows ?? []) {
+              const qid = String(row.question_id);
+              packAppCounts.set(qid, (packAppCounts.get(qid) ?? 0) + 1);
+            }
+          }
+          const sortedList = sortPackQuestionsModuleWise(list, packAppCounts);
+          matchedPackQuestion =
+            sortedList.find((item: any) => String(item.id) === questionId) ?? rawMatch;
           matchedSchemeYear = p.scheme_year;
           break;
         }

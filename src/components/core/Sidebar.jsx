@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useSelectedSubject } from "../../context/SelectedSubjectContext";
 import { ROUTES, PAST_PAPERS_NAV_LABEL, AI_INSIGHTS_NAV_LABEL } from "../../routes/paths";
+import { buildSubjectDeepLink } from "../../utils/publicVtuBrowse";
 import "../../styles/core/Sidebar.scss";
 import {
   ADMIN_NAV_SECTIONS,
@@ -25,6 +27,17 @@ import {
 } from "../icons/sidebar";
 import { syncExpandedSidebarWidthCssVar } from "../../utils/sidebarWidth";
 
+const STUDY_SELECTION_ROUTES = new Set([
+  ROUTES.mostAppeared,
+  ROUTES.mostTopics,
+  ROUTES.mostKeywords,
+  ROUTES.browsePaper,
+  ROUTES.bookmarks,
+  ROUTES.predicted,
+  ROUTES.syllabusSearch,
+  ROUTES.predictionAnalysis,
+]);
+
 function SidebarNavLink({
   to,
   icon: Icon,
@@ -39,15 +52,20 @@ function SidebarNavLink({
   resetNavigationState = false,
 }) {
   const navigate = useNavigate();
+  const { branchId, semester, subject } = useSelectedSubject();
+  const resolvedTo =
+    !admin && STUDY_SELECTION_ROUTES.has(to) && (branchId || semester != null || subject?.id)
+      ? buildSubjectDeepLink(to, { branchId, semester, subjectId: subject?.id })
+      : to;
   return (
     <NavLink
-      to={to}
+      to={resolvedTo}
       end={end}
       onClick={(event) => {
         onClose?.();
         if (resetNavigationState) {
           event.preventDefault();
-          navigate(to, { state: null });
+          navigate(resolvedTo, { state: null });
         }
       }}
       title={collapsed ? label : undefined}

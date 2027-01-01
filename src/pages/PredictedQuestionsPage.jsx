@@ -20,12 +20,14 @@ function formatInr(amount) {
   return `₹${Number.isInteger(num) ? num : num.toFixed(2)}`;
 }
 
-function buildPreservedQuery(searchParams, schemeYear) {
+function buildPreservedQuery(searchParams, schemeYear, selection = {}) {
   const next = new URLSearchParams();
-  for (const key of ["branch", "sem", "subject"]) {
-    const val = searchParams.get(key)?.trim();
-    if (val) next.set(key, val);
-  }
+  const branchVal = searchParams.get("branch")?.trim() || (selection.branchId ? String(selection.branchId) : "");
+  const semVal = searchParams.get("sem")?.trim() || (selection.semester != null ? String(selection.semester) : "");
+  const subjectVal = searchParams.get("subject")?.trim() || (selection.subjectId ? String(selection.subjectId) : "");
+  if (branchVal) next.set("branch", branchVal);
+  if (semVal) next.set("sem", semVal);
+  if (subjectVal) next.set("subject", subjectVal);
   if (schemeYear && Number(schemeYear) > 0) {
     next.set("scheme", String(schemeYear));
   }
@@ -72,8 +74,28 @@ function ShieldCheckIcon({ size = 18 }) {
   );
 }
 
+function AlertCircleIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+  );
+}
+
 export default function PredictedQuestionsPage() {
-  const { subject } = useSelectedSubject();
+  const { branchId, semester, subject } = useSelectedSubject();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -108,7 +130,19 @@ export default function PredictedQuestionsPage() {
     [pack],
   );
   const questions = useMemo(
-    () => (Array.isArray(pack?.questions) ? pack.questions : []),
+    () => {
+      const raw = Array.isArray(pack?.questions) ? pack.questions : [];
+      return [...raw].sort((a, b) => {
+        const modA = Number(a.moduleNumber || 0);
+        const modB = Number(b.moduleNumber || 0);
+        return (
+          (modA === 0 ? 1 : 0) - (modB === 0 ? 1 : 0) ||
+          modA - modB ||
+          Number(b.occurrenceCount || 0) - Number(a.occurrenceCount || 0) ||
+          Number(a.rank || 0) - Number(b.rank || 0)
+        );
+      });
+    },
     [pack],
   );
 
@@ -150,7 +184,11 @@ export default function PredictedQuestionsPage() {
   }, [lockedQuestions]);
 
   const activeSchemeYear = pack?.activeSchemeYear || requestedScheme || 0;
-  const preservedQuery = buildPreservedQuery(searchParams, activeSchemeYear);
+  const preservedQuery = buildPreservedQuery(searchParams, activeSchemeYear, {
+    branchId,
+    semester,
+    subjectId: subject?.id,
+  });
   const currentReturnUrl = `${location.pathname}${preservedQuery}`;
 
   function handleSchemeSelect(schemeYear) {
@@ -212,14 +250,55 @@ export default function PredictedQuestionsPage() {
         <section className="predicted-questions-page__ineligible">
           <p className="predicted-questions-page__eyebrow">Predicted Questions</p>
           <h1 className="predicted-questions-page__title">{subjectName}</h1>
-          <p className="predicted-questions-page__ineligible-msg">
-            {pack?.ineligibleReason ||
-              `Predicted Questions require at least ${pack?.minCompletedPapers ?? 4} completed past papers (${pack?.completedPaperCount ?? 0} available so far).`}
-          </p>
-          <div className="predicted-questions-page__ineligible-meta">
-            <span>
-              Available papers: <strong>{pack?.completedPaperCount ?? 0}</strong> / {pack?.minCompletedPapers ?? 4} required
-            </span>
+          <div
+            className="predicted-questions-page__ineligible-callout"
+            role="status"
+            data-testid="predicted-ineligible-callout"
+          >
+            <div className="predicted-questions-page__ineligible-icon">
+              <AlertCircleIcon size={20} />
+            </div>
+            <div className="predicted-questions-page__ineligible-body">
+              <p className="predicted-questions-page__ineligible-heading">
+                Not enough past exam papers yet
+              </p>
+              <p className="predicted-questions-page__ineligible-msg">
+                {pack?.ineligibleReason ? (
+                  pack.ineligibleReason
+                ) : (
+                  <>
+                    Predicted Questions require{" "}
+                    <strong>at least {pack?.minCompletedPapers ?? 4} completed past papers</strong>{" "}
+                    (<strong>{pack?.completedPaperCount ?? 0} available so far</strong>).
+                  </>
+                )}
+              </p>
+              <div className="predicted-questions-page__ineligible-meta">
+                <span className="predicted-questions-page__ineligible-pill">
+                  Available papers:{" "}
+                  <strong>
+                    {pack?.completedPaperCount ?? 0} / {pack?.minCompletedPapers ?? 4} required
+                  </strong>
+                </span>
+                <div
+                  className="predicted-questions-page__ineligible-bar"
+                  aria-hidden="true"
+                >
+                  <span
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((Number(pack?.completedPaperCount ?? 0) || 0) /
+                            Math.max(1, Number(pack?.minCompletedPapers ?? 4) || 4)) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
           <div className="predicted-questions-page__ineligible-links">
             <Link to={`${ROUTES.mostAppeared}${preservedQuery}`} className="predicted-questions-page__action-btn">
@@ -282,7 +361,7 @@ export default function PredictedQuestionsPage() {
               </span>
               {hasAnswersAccess ? (
                 <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--success">
-                  Full Access · Questions + 10M Answers
+                  Full Access · Questions and Answers
                 </span>
               ) : hasQuestionsAccess ? (
                 <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--success">
@@ -329,8 +408,8 @@ export default function PredictedQuestionsPage() {
                       data-testid="unlock-questions-answers-btn"
                     >
                       {hasQuestionsAccess
-                        ? `10M Answers · ${formatInr(upgradeAnswersAmount)}`
-                        : `Questions + Answers · ${formatInr(fullBundleAmount)}`}
+                        ? `Add Answers · ${formatInr(upgradeAnswersAmount)}`
+                        : `Questions and Answers · ${formatInr(fullBundleAmount)}`}
                     </button>
                   ) : null}
                 </div>
@@ -473,7 +552,7 @@ export default function PredictedQuestionsPage() {
                             >
                               <LockIcon size={14} />
                               <span>
-                                Unlock 10-Mark Answer · {formatInr(upgradeAnswersAmount)}
+                                Unlock Answer · {formatInr(upgradeAnswersAmount)}
                               </span>
                             </button>
                           </div>
@@ -577,7 +656,7 @@ export default function PredictedQuestionsPage() {
                     <div className="predicted-locked-section__plan predicted-locked-section__plan--featured">
                       <div className="predicted-locked-section__plan-top">
                         <span className="predicted-locked-section__plan-name">
-                          Questions + 10-Mark Answers
+                          Questions and Answers
                           <span className="predicted-locked-section__best-tag">Best Value</span>
                         </span>
                         <strong className="predicted-locked-section__plan-price">
@@ -593,7 +672,7 @@ export default function PredictedQuestionsPage() {
                         onClick={() => openUnlock("questions_with_answers")}
                         data-testid="locked-section-unlock-answers-btn"
                       >
-                        Unlock Questions + Answers · {formatInr(upgradeAnswersAmount)}
+                        Unlock Questions and Answers · {formatInr(upgradeAnswersAmount)}
                       </button>
                     </div>
                   ) : null}

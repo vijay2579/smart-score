@@ -29,7 +29,7 @@ function UsersCheckIcon(props) {
 }
 
 function tierLabel(tier) {
-  return tier === "questions_with_answers" ? "Questions + 10-Mark Answers" : "Questions Only";
+  return tier === "questions_with_answers" ? "Questions and Answers" : "Questions Only";
 }
 
 function formatDate(iso) {
@@ -289,7 +289,7 @@ export default function PredictedQuestionsManualAccessCard({ subjects = [] }) {
                 className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[12px] text-slate-900"
               >
                 <option value="questions">Questions Only</option>
-                <option value="questions_with_answers">Questions + 10-Mark Answers</option>
+                <option value="questions_with_answers">Questions and Answers</option>
               </select>
             </label>
             <label className="flex flex-col gap-0.5">

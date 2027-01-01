@@ -106,8 +106,8 @@ export default function PredictedQuestionsUnlockModal({
     selectedTier === "questions"
       ? "40 Predicted Questions Only"
       : isUpgradeFromQuestions
-        ? "Upgrade to 10-Mark Answers"
-        : "40 Predicted Questions + 10-Mark Answers";
+        ? "Upgrade to Questions and Answers"
+        : "40 Predicted Questions and Answers";
 
   const contactEmail = settings?.contactEmail || "ashwinidn1994@gmail.com";
   const whatsappDigits = sanitizeWhatsappNumber(settings?.contactWhatsapp);
@@ -272,7 +272,7 @@ export default function PredictedQuestionsUnlockModal({
             {guaranteeMarks}+ marks out of {guaranteeTotal}
           </strong>
           , the <strong>entire amount will be returned within {refundHours} hours</strong> — available for{" "}
-          <strong>both Questions Only and Questions + 10-Mark Answers</strong>.
+          <strong>both Questions Only and Questions and Answers</strong>.
         </div>
 
         <div className="predicted-unlock-modal__tiers" role="radiogroup" aria-label="Choose access tier">
@@ -317,7 +317,7 @@ export default function PredictedQuestionsUnlockModal({
             >
               <div className="predicted-unlock-modal__tier-top">
                 <span className="predicted-unlock-modal__tier-name">
-                  {isUpgradeFromQuestions ? "Add 10-Mark Answers" : "Questions + 10-Mark Answers"}
+                  {isUpgradeFromQuestions ? "Add Answers" : "Questions and Answers"}
                   <span className="predicted-unlock-modal__tier-badge">Best Value</span>
                 </span>
                 <span className="predicted-unlock-modal__tier-price">

@@ -14,12 +14,14 @@ import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/StudentDetailPages.scss";
 import "../styles/component/PredictedQuestionsPage.scss";
 
-function preserveQuery(searchParams, schemeYear) {
+function preserveQuery(searchParams, schemeYear, selection = {}) {
   const next = new URLSearchParams();
-  for (const key of ["branch", "sem", "subject"]) {
-    const val = searchParams.get(key)?.trim();
-    if (val) next.set(key, val);
-  }
+  const branchVal = searchParams.get("branch")?.trim() || (selection.branchId ? String(selection.branchId) : "");
+  const semVal = searchParams.get("sem")?.trim() || (selection.semester != null ? String(selection.semester) : "");
+  const subjectVal = searchParams.get("subject")?.trim() || (selection.subjectId ? String(selection.subjectId) : "");
+  if (branchVal) next.set("branch", branchVal);
+  if (semVal) next.set("sem", semVal);
+  if (subjectVal) next.set("subject", subjectVal);
   if (schemeYear && Number(schemeYear) > 0) {
     next.set("scheme", String(schemeYear));
   }
@@ -46,7 +48,7 @@ export default function PredictedQuestionWaysPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { subject } = useSelectedSubject();
+  const { branchId, semester, subject } = useSelectedSubject();
 
   const stateQuestion = location.state?.question ?? null;
   const subjectId = location.state?.subjectId ?? subject?.id ?? searchParams.get("subject") ?? "";
@@ -71,7 +73,11 @@ export default function PredictedQuestionWaysPage() {
   }, [questionId]);
 
   const activeScheme = data?.activeSchemeYear ?? schemeYear ?? 0;
-  const preservedQuery = preserveQuery(searchParams, activeScheme);
+  const preservedQuery = preserveQuery(searchParams, activeScheme, {
+    branchId,
+    semester,
+    subjectId: subjectId || subject?.id,
+  });
   const fallbackBackPath = returnTo || `${ROUTES.predicted}${preservedQuery}`;
   const question = data?.question ?? stateQuestion;
   const subjectForModal =
@@ -211,7 +217,7 @@ export default function PredictedQuestionWaysPage() {
               {data.settings?.refundGuaranteeTotalMarks ?? 200}
             </strong>
             , your entire amount will be returned within{" "}
-            <strong>{data.settings?.refundWindowHours ?? 24} hours</strong> — available for both Questions Only and Questions + 10-Mark Answers.
+            <strong>{data.settings?.refundWindowHours ?? 24} hours</strong> — available for both Questions Only and Questions and Answers.
           </div>
           <div className="predicted-subpage__lock-actions">
             {data.settings?.questionsOnlyPaywallEnabled ? (
@@ -235,7 +241,7 @@ export default function PredictedQuestionWaysPage() {
                   setUnlockOpen(true);
                 }}
               >
-                Questions + 10-Mark Answers · {formatInr(data.settings?.questionsWithAnswersAmount ?? 249)}
+                Questions and Answers · {formatInr(data.settings?.questionsWithAnswersAmount ?? 249)}
               </button>
             ) : null}
           </div>

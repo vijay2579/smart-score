@@ -75,16 +75,18 @@ export default function PublicOverviewPage() {
   const defaultBranchId = getDefaultBranchId(branches);
   const activeBranchId = branches.some((branch) => branchId(branch) === selectedBranchId)
     ? selectedBranchId
-    : defaultBranchId;
+    : (selectedBranchId || defaultBranchId);
 
   useEffect(() => {
-    if (!selectionReady || !activeBranchId) return;
-    if (selectedBranchId !== activeBranchId) setBranchId(activeBranchId);
+    if (!selectionReady || branchesLoading || branches.length === 0) return;
+    const validSelected = branches.some((branch) => branchId(branch) === selectedBranchId);
+    const targetBranch = validSelected ? selectedBranchId : defaultBranchId;
+    if (targetBranch && selectedBranchId !== targetBranch) setBranchId(targetBranch);
     if (!user) {
       if (programId !== PUBLIC_VTU_PROGRAM_ID) setProgramId(PUBLIC_VTU_PROGRAM_ID);
       if (universityId !== PUBLIC_VTU_UNIVERSITY_ID) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
     }
-  }, [activeBranchId, programId, selectionReady, selectedBranchId, setBranchId, setProgramId, setUniversityId, universityId, user]);
+  }, [branches, branchesLoading, defaultBranchId, programId, selectionReady, selectedBranchId, setBranchId, setProgramId, setUniversityId, universityId, user]);
 
   const {
     currentData: semesters = [],
@@ -101,13 +103,14 @@ export default function PublicOverviewPage() {
     : defaultSemester;
 
   useEffect(() => {
-    if (!selectionReady || !activeSemester) return;
+    if (!selectionReady || branchesLoading || semestersLoading || semesters.length === 0) return;
+    if (!activeSemester) return;
     const nextSemester = Number(activeSemester);
     if (selectedSemester !== nextSemester) {
       setSemester(nextSemester);
       if (selectedSubject && Number(selectedSubject.semester) !== nextSemester) setSubject(null);
     }
-  }, [activeSemester, selectedSemester, selectedSubject, selectionReady, setSemester, setSubject]);
+  }, [activeSemester, branchesLoading, selectedSemester, selectedSubject, selectionReady, semesters.length, semestersLoading, setSemester, setSubject]);
 
   const {
     currentData: subjects = [],

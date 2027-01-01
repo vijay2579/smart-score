@@ -218,7 +218,7 @@ export default function PredictedQuestionsSettingsCard({
       compact
       defaultMinimized={false}
       title="Predicted Questions pricing & UPI QR"
-      description="Separate paywall switches and amounts for Questions Only vs Questions + 10-Mark Answers, plus QR code checkout"
+      description="Separate paywall switches and amounts for Questions Only vs Questions and Answers, plus QR code checkout"
       minimizedDescription={minimizedSummary}
     >
       <div className="space-y-3 px-3 py-2.5 text-[12px] leading-snug">
@@ -251,10 +251,10 @@ export default function PredictedQuestionsSettingsCard({
             />
             <span className="min-w-0">
               <span className="block text-[12px] font-semibold text-slate-900">
-                Apply amount to Questions + 10-Mark Answers
+                Apply amount to Questions and Answers
               </span>
               <span className="block text-[10px] text-slate-600">
-                ON: 10-mark answers require ₹{questionsWithAnswersAmount || 0} tier. OFF: All 10-mark answers are open to students.
+                ON: Questions and Answers tier requires ₹{questionsWithAnswersAmount || 0}. OFF: All answers are open to students.
               </span>
             </span>
           </label>
@@ -271,7 +271,7 @@ export default function PredictedQuestionsSettingsCard({
           <AdminNumberField
             id="predicted-questions-answers-amount"
             compact
-            label="Questions + Answers (₹)"
+            label="Questions and Answers (₹)"
             value={questionsWithAnswersAmount}
             onChange={(event) => setQuestionsWithAnswersAmount(event.target.value)}
           />
@@ -293,7 +293,7 @@ export default function PredictedQuestionsSettingsCard({
 
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 space-y-1.5">
           <div className="text-[11px] font-semibold text-emerald-900">
-            100% Refund Guarantee (applies to both Questions Only &amp; Questions + 10-Mark Answers)
+            100% Refund Guarantee (applies to both Questions Only &amp; Questions and Answers)
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <AdminNumberField
@@ -319,7 +319,7 @@ export default function PredictedQuestionsSettingsCard({
             />
           </div>
           <p className="text-[10px] text-emerald-800">
-            Shown to students: &ldquo;If you don&apos;t get {refundGuaranteeMarks || 110}+ marks out of {refundGuaranteeTotalMarks || 200}, your entire amount will be returned within {refundWindowHours || 24} hours — available for both Questions Only and Questions + 10-Mark Answers.&rdquo;
+            Shown to students: &ldquo;If you don&apos;t get {refundGuaranteeMarks || 110}+ marks out of {refundGuaranteeTotalMarks || 200}, your entire amount will be returned within {refundWindowHours || 24} hours — available for both Questions Only and Questions and Answers.&rdquo;
           </p>
         </div>
 
