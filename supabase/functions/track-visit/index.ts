@@ -88,6 +88,16 @@ function clientIp(request: Request): string {
   return fwd.split(",")[0]?.trim() ?? "";
 }
 
+// "/dashboard/", "/dashboard?tab=1" and "/dashboard" are the same page:
+// drop query/hash and trailing slashes so page totals never split.
+function canonicalPath(path: string): string {
+  let p = path.split("#")[0].split("?")[0] || "/";
+  if (!p.startsWith("/")) p = "/" + p;
+  p = p.replace(/\/{2,}/g, "/");
+  if (p.length > 1) p = p.replace(/\/+$/, "");
+  return p || "/";
+}
+
 // IP is used only to recognise this browser's earlier rows (unique visitor
 // fallback) and is never stored: only a short salted hash is kept.
 async function ipHash(ip: string): Promise<string | null> {
@@ -129,8 +139,9 @@ Deno.serve(async (request) => {
     return json({ ok: true });
   }
 
-  const path = str(body.path, 300);
-  if (!path || !path.startsWith("/")) return json({ error: "Invalid path" }, 400);
+  const rawPath = str(body.path, 300);
+  if (!rawPath || !rawPath.startsWith("/")) return json({ error: "Invalid path" }, 400);
+  const path = canonicalPath(rawPath);
 
   const userAgent = (request.headers.get("user-agent") ?? "").slice(0, 300);
   if (!userAgent) return json({ ok: true, skipped: "no user agent" });
@@ -153,6 +164,7 @@ Deno.serve(async (request) => {
   const ip = clientIp(request);
   const country =
     str(request.headers.get("cf-ipcountry"), 2) ??
+    str(request.headers.get("cloudfront-viewer-country"), 2) ??
     str(request.headers.get("x-vercel-ip-country"), 2) ??
     str(request.headers.get("x-country"), 2);
 
