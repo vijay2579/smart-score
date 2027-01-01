@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import PageShell from "../components/core/PageShell";
 import Loader from "../components/core/Loader";
 import AdSenseSlot from "../components/core/AdSenseSlot";
@@ -18,6 +18,7 @@ import "../styles/component/StudentDetailPages.scss";
 
 export default function PaperViewerPage() {
   const { paperId } = useParams();
+  const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { subject } = useSelectedSubject();
@@ -87,15 +88,7 @@ export default function PaperViewerPage() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [paperId]);
 
-  if (!subject) {
-    return (
-      <PageShell>
-        <div className={EMPTY_STATE}>Select a subject to browse its previous question papers.</div>
-      </PageShell>
-    );
-  }
-
-  if (isLocked) {
+  if (subject && isLocked) {
     return (
       <PageShell>
         <SubjectPaywall
@@ -110,8 +103,9 @@ export default function PaperViewerPage() {
   }
 
   // Dedicated Question Paper page: /questions/browse-paper/:paperId
+  // Works both from the Previous Papers directory and from cold shared links.
   if (paperId) {
-    if (!activePaper && papersLoading) {
+    if (subject && !activePaper && papersLoading) {
       return (
         <PageShell>
           <div className="pred-analysis-page-loading" role="status" aria-live="polite">
@@ -121,37 +115,44 @@ export default function PaperViewerPage() {
       );
     }
 
-    if (!activePaper && !papersLoading) {
-      return (
-        <PageShell>
-          <div className="student-back-bar">
-            <Link to={ROUTES.browsePaper} className="student-back-btn" onClick={() => setPaper(null)}>
-              ← Back to all previous papers
-            </Link>
-          </div>
-          <div className={EMPTY_STATE}>
-            This question paper wasn&apos;t found for {subjectDisplayName(subject)}. Choose a session from the list.
-          </div>
-        </PageShell>
-      );
-    }
+    const sharedTitle = searchParams.get("title")?.trim() || "";
+    const sharedSession = searchParams.get("session")?.trim() || "";
+    const resolvedPaper = activePaper ?? {
+      id: paperId,
+      session: sharedSession || null,
+      year: null,
+    };
+    const resolvedSubject = activePaper && subject
+      ? subject
+      : {
+          id: null,
+          full_name: sharedTitle || "VTU Previous Question Paper",
+          canonical_name: sharedTitle || "VTU Previous Question Paper",
+        };
+    const resolvedLabel = activePaper ? formatPaperLabel(activePaper) : sharedSession;
+    const hasSubjectDirectory = Boolean(activePaper && subject);
 
     return (
       <PageShell>
         <div className="student-back-bar">
-          <Link to={ROUTES.browsePaper} className="student-back-btn" onClick={() => setPaper(null)}>
-            ← Back to all previous papers
+          <Link
+            to={hasSubjectDirectory ? ROUTES.browsePaper : ROUTES.dashboard}
+            className="student-back-btn"
+            onClick={() => setPaper(null)}
+          >
+            {hasSubjectDirectory ? "← Back to all previous papers" : "← Explore all VTU subjects"}
           </Link>
           <span className="student-back-meta">
-            {subjectDisplayName(subject)} · {formatPaperLabel(activePaper)}
+            {subjectDisplayName(resolvedSubject)}
+            {resolvedLabel ? ` · ${resolvedLabel}` : ""}
           </span>
         </div>
 
-        <AdSenseSlot placement="top" slotOrder={1} contextKey={`paper-top:${activePaper.id}`} />
+        <AdSenseSlot placement="top" slotOrder={1} contextKey={`paper-top:${resolvedPaper.id}`} />
 
-        <PaperViewer paperId={activePaper.id} paper={activePaper} subject={subject} />
+        <PaperViewer paperId={resolvedPaper.id} paper={resolvedPaper} subject={resolvedSubject} />
 
-        {otherPapers.length > 0 ? (
+        {hasSubjectDirectory && otherPapers.length > 0 ? (
           <section className="student-related-strip" aria-label="More previous papers for this subject">
             <div className="student-related-strip__head">
               <h2 className="student-related-strip__title">
@@ -179,8 +180,16 @@ export default function PaperViewerPage() {
           </section>
         ) : null}
 
-        <StudentStudyNextBar mode="subject" />
-        <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`paper-bottom:${activePaper.id}`} />
+        <StudentStudyNextBar mode={hasSubjectDirectory ? "subject" : "general"} />
+        <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`paper-bottom:${resolvedPaper.id}`} />
+      </PageShell>
+    );
+  }
+
+  if (!subject) {
+    return (
+      <PageShell>
+        <div className={EMPTY_STATE}>Select a subject to browse its previous question papers.</div>
       </PageShell>
     );
   }

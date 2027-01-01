@@ -103,7 +103,6 @@ export default function SharedReportPage() {
       <header className="share-page__header">
         <Link to={session ? ROUTES.dashboard : ROUTES.signIn} className="share-page__brand" aria-label="Smart Score">
           <SmartScoreLogo markSize={26} />
-          <span>Smart Score</span>
         </Link>
         {session ? (
           <Link to={ROUTES.dashboard} className="share-page__nav-link">Dashboard</Link>

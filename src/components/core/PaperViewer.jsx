@@ -67,8 +67,12 @@ export default function PaperViewer({ paperId, paper, subject }) {
   const showPaywall = isLocked && allItems.length > 0;
 
   async function handleSharePaper() {
-    const shareUrl = `${window.location.origin}/questions/browse-paper/${paperId}`;
     const subjectTitle = subject?.full_name || subject?.canonical_name || "VTU Question Paper";
+    const params = new URLSearchParams();
+    if (subjectTitle && subjectTitle !== "VTU Previous Question Paper") params.set("title", subjectTitle);
+    if (sessionTitle) params.set("session", sessionTitle);
+    const qs = params.toString();
+    const shareUrl = `${window.location.origin}/questions/browse-paper/${paperId}${qs ? `?${qs}` : ""}`;
     const previewLines = visibleItems
       .slice(0, 2)
       .map(({ appearance }, idx) => {
