@@ -144,6 +144,9 @@
 }
 
 .searchable-select__menu {
+  /* Portaled to <body>: must sit above modal dialogs (upload form backdrop
+     is z-index 1000) or taps on options are intercepted by the dialog. */
+  z-index: 1100;
   max-height: 16.5rem;
   overflow-y: auto;
   border-radius: 0.9rem;

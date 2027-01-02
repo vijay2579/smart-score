@@ -418,7 +418,7 @@ export default function SearchableSelect({
               maxHeight: popupPosition.maxHeight,
               overflowY: "auto",
             }}
-            className={`searchable-select__menu z-[60]${menuClassName ? ` ${menuClassName}` : ""}`}
+            className={`searchable-select__menu z-[1100]${menuClassName ? ` ${menuClassName}` : ""}`}
           >
             {loading && (
               <div className="searchable-select__menu-status">
