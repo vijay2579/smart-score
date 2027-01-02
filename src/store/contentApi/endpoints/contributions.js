@@ -13,6 +13,20 @@ export function buildContributionEndpoints(builder) {
 	return { subjectIds: [...new Set((data ?? []).map((row) => row.subject_id))] };
   }
 
+  const SUBJECT_ID_CHUNK = 60;
+  // PostgREST rejects very long `id.in.(...)` filters (first-year "common"
+  // branches link ~1,000 subjects), so fetch subjects in bounded chunks.
+  async function fetchSubjectsInChunks(select, subjectIds, decorate) {
+	const rows = [];
+	for (let i = 0; i < subjectIds.length; i += SUBJECT_ID_CHUNK) {
+		const chunk = subjectIds.slice(i, i + SUBJECT_ID_CHUNK);
+		const { data, error } = await decorate(supabase.from("subject").select(select).in("id", chunk));
+		if (error) return { error };
+		rows.push(...(data ?? []));
+	}
+	return { data: rows };
+  }
+
   return {
 	getContributionUniversities: builder.query({
 	  async queryFn() {
@@ -64,11 +78,16 @@ export function buildContributionEndpoints(builder) {
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
 		const common = await commonSubjectIds(branchIds);
 		if (common.error) return { error: common.error };
-		const { data, error } = await supabase.from("subject")
+		const byBranch = await supabase.from("subject")
 		  .select("subject_alias(semester)")
-		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
+		  .in("branch_id", branchIds)
 		  .eq("is_active", true);
-		if (error) return { error };
+		if (byBranch.error) return { error: byBranch.error };
+		const byCommon = common.subjectIds.length
+		  ? await fetchSubjectsInChunks("subject_alias(semester)", common.subjectIds, (q) => q.eq("is_active", true))
+		  : { data: [] };
+		if (byCommon.error) return { error: byCommon.error };
+		const data = [...(byBranch.data ?? []), ...(byCommon.data ?? [])];
 		const years = new Set();
 		(data ?? []).forEach((row) => (row.subject_alias ?? []).forEach((alias) => {
 		  const semester = Number(alias.semester);
@@ -91,13 +110,18 @@ export function buildContributionEndpoints(builder) {
 		const branchIds = [...new Set([branchId, ...(commonBranches ?? []).map((row) => row.id)])];
 		const common = await commonSubjectIds(branchIds);
 		if (common.error) return { error: common.error };
-		const { data, error } = await supabase.from("subject")
-		  .select("id,canonical_name,full_name,branch_id,branch:branch_id(id,name),subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))")
-		  .or([`branch_id.in.(${branchIds.join(",")})`, common.subjectIds.length ? `id.in.(${common.subjectIds.join(",")})` : null].filter(Boolean).join(","))
-		  .eq("is_active", true)
-		  .in("subject_alias.semester", semesters)
-		  .order("full_name");
-		if (error) return { error };
+		const select = "id,canonical_name,full_name,branch_id,branch:branch_id(id,name),subject_alias!inner(id,semester,scheme:scheme_id(id,name,year_start,is_active))";
+		const decorate = (q) => q.eq("is_active", true).in("subject_alias.semester", semesters);
+		const byBranch = await decorate(supabase.from("subject").select(select).in("branch_id", branchIds));
+		if (byBranch.error) return { error: byBranch.error };
+		const byCommon = common.subjectIds.length
+		  ? await fetchSubjectsInChunks(select, common.subjectIds, decorate)
+		  : { data: [] };
+		if (byCommon.error) return { error: byCommon.error };
+		const seen = new Set();
+		const data = [...(byBranch.data ?? []), ...(byCommon.data ?? [])]
+		  .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
+		  .sort((a, b) => String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")));
 		return {
 		  data: (data ?? []).map((subject) => ({
 			...subject,

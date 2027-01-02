@@ -100,16 +100,33 @@ export function buildSubjectEndpoints(builder) {
           .in("branch_id", branchIds);
         if (memberError) return { error: memberError };
         const memberIds = [...new Set((memberRows ?? []).map((row) => row.subject_id))];
-        const subjectFilter = memberIds.length
-          ? `branch_id.in.(${branchIds.join(",")}),id.in.(${memberIds.join(",")})`
-          : `branch_id.in.(${branchIds.join(",")})`;
-
-        const { data: subjects, error: subjectError } = await supabase
+        // PostgREST rejects very long id.in.(...) filters (common branches can
+        // link ~1,000 subjects), so fetch by primary branch plus bounded chunks.
+        const byPrimary = await supabase
           .from("subject")
           .select("id, subject_alias ( id, semester )")
-          .or(subjectFilter)
+          .in("branch_id", branchIds)
           .eq("is_active", true);
-        if (subjectError) return { error: subjectError };
+        if (byPrimary.error) return { error: byPrimary.error };
+        const seenSubject = new Set();
+        const subjects = [...(byPrimary.data ?? [])];
+        (byPrimary.data ?? []).forEach((row) => seenSubject.add(row.id));
+        const MEMBER_CHUNK = 60;
+        for (let offset = 0; offset < memberIds.length; offset += MEMBER_CHUNK) {
+          const chunk = memberIds.slice(offset, offset + MEMBER_CHUNK);
+          const { data: chunkRows, error: chunkError } = await supabase
+            .from("subject")
+            .select("id, subject_alias ( id, semester )")
+            .in("id", chunk)
+            .eq("is_active", true);
+          if (chunkError) return { error: chunkError };
+          (chunkRows ?? []).forEach((row) => {
+            if (!seenSubject.has(row.id)) {
+              seenSubject.add(row.id);
+              subjects.push(row);
+            }
+          });
+        }
 
         // PostgREST caps every response at 1000 rows. The old nested
         // select (topic -> question, alias -> paper) silently dropped

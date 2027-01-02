@@ -65,7 +65,7 @@ export default function PredictedQuestionsUnlockModal({
 
   const [selectedTier, setSelectedTier] = useState(defaultTier);
   const [prevOpenKey, setPrevOpenKey] = useState(`${open}:${defaultTier}`);
-  const [paymentTab, setPaymentTab] = useState("razorpay");
+  const [paymentTab, setPaymentTab] = useState("qr");
   const [upiReference, setUpiReference] = useState("");
   const [studentNote, setStudentNote] = useState("");
   const [qrSubmittedOrder, setQrSubmittedOrder] = useState(null);
