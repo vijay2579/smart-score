@@ -307,15 +307,33 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     let cancelled = false;
     fetchSubjectOptions({ branchId, programId: programId || PUBLIC_VTU_PROGRAM_ID, semester, search: "" })
       .unwrap()
-      .then((options) => {
+      .then(async (options) => {
         if (cancelled) return;
         const list = Array.isArray(options) ? options : [];
         if (list.length === 0) return;
-        if (!list.some((option) => String(option.id) === String(subject.id))) {
-          setSubject(null);
-          // Drop the stale ?subject= so effect 2 can auto-pick a valid one.
-          syncSubjectUrl(branchId, semester, null);
+        if (list.some((option) => String(option.id) === String(subject.id))) return;
+        // The unfiltered list can be truncated (alphabetically-late subjects
+        // like BEE401 "Electric Motors" fall past the cap), so absence there
+        // does NOT prove the subject is invalid. Confirm with a targeted
+        // search by name/code before dropping anything.
+        const term = (subject.full_name || subject.canonical_name || "").trim();
+        if (term) {
+          try {
+            const matches = await fetchSubjectOptions({
+              branchId,
+              programId: programId || PUBLIC_VTU_PROGRAM_ID,
+              semester,
+              search: term,
+            }).unwrap();
+            if (cancelled) return;
+            if ((matches || []).some((option) => String(option.id) === String(subject.id))) return;
+          } catch {
+            return;
+          }
         }
+        setSubject(null);
+        // Drop the stale ?subject= so effect 2 can auto-pick a valid one.
+        syncSubjectUrl(branchId, semester, null);
       })
       .catch(() => {});
 

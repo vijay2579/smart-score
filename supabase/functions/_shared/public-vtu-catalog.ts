@@ -121,5 +121,8 @@ export function sanitizePublicSubjects(rows: unknown[]): Array<{
     const paperCount = Number.isFinite(rawPaperCount) && rawPaperCount > 0 ? Math.min(Math.floor(rawPaperCount), 500) : 0;
 
     return [{ id: boundedLabel(value.id, 64), canonical_name: canonicalName, full_name: fullName, semester, scheme_names: schemeNames, paper_count: paperCount, exact_semester: value.exact_semester === true }];
-  }).slice(0, 60);
+  // Match the get_subject_options RPC LIMIT (200). A lower cap silently
+  // dropped alphabetically-later subjects (e.g. BEE401 "Electric Motors"
+  // is #65 of 171 for EEE Sem 4) so the picker could never select them.
+  }).slice(0, 200);
 }
