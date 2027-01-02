@@ -69,7 +69,7 @@ const SHOW_ADMIN_PAYMENT_NAV = false;
 export const ADMIN_COMMERCE_NAV_ITEMS = [
   { to: ROUTES.adminInsights, label: "Insights", icon: ChartIcon },
   { to: ROUTES.adminPayments, label: "Subject unlocks", icon: PaymentsIcon },
-  { to: ROUTES.adminCreditPayments, label: "Search credit packs", icon: CoinIcon, hidden: !SHOW_ADMIN_PAYMENT_NAV },
+  { to: ROUTES.adminCreditPayments, label: "Credit payments", icon: CoinIcon },
   { to: ROUTES.adminFeedback, label: "Payment disputes", icon: FeedbackIcon, hidden: !SHOW_ADMIN_PAYMENT_NAV },
   { to: ROUTES.adminSettings, label: "Settings", icon: SettingsIcon },
 ].filter((item) => !item.hidden);
