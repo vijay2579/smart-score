@@ -39,6 +39,7 @@ import VtuSyllabusPicker from "../components/syllabus/VtuSyllabusPicker";
 import { cutAtBoundary } from "../utils/vtuSyllabusText";
 import SyllabusSearchProgress from "../components/syllabus/SyllabusSearchProgress";
 import PublicSyllabusSearch from "../components/syllabus/PublicSyllabusSearch";
+import { readSyllabusSearchDraft } from "../utils/syllabusSearchDraft";
 import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
@@ -50,7 +51,7 @@ const MIN_RESULT_WAIT_MS = 22_000;
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
 
-function SyllabusSearchForm({ onBack }) {
+function SyllabusSearchForm({ onBack, initialText = "" }) {
   const navigate = useNavigate();
   const { profile, user } = useAuth();
   const isAdmin = Boolean(profile?.is_admin);
@@ -65,7 +66,7 @@ function SyllabusSearchForm({ onBack }) {
     pricing,
     isLoading: accessLoading,
   } = useSubjectAccess(subject?.id);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => initialText.slice(0, MAX_CHARS));
   const [tipEmphasis, setTipEmphasis] = useState(false);
   const [result, setResult] = useState(null);
   const [showPaperRequirement, setShowPaperRequirement] = useState(false);
@@ -333,7 +334,7 @@ function SyllabusSearchForm({ onBack }) {
             <h1 className="syllabus-search__title">{UNIT_SEARCH_TITLE}</h1>
             {!user && (
               <p className="my-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-                Browse the official syllabus and prepare your text without login. Generating and saving an AI report requires your account and available credits.
+                Predict exam questions from your VTU syllabus in seconds. Each search uses 1 credit and the report is saved to Saved Predictions.
               </p>
             )}
 
@@ -641,17 +642,33 @@ function SyllabusSearchForm({ onBack }) {
 
 export default function SyllabusSearchPage() {
   const { user } = useAuth();
-  const { subject } = useSelectedSubject();
-  const [showPaidForm, setShowPaidForm] = useState(false);
+  const { subject, selectionReady, setBranchId, setProgramId, setUniversityId, setSemester, setSubject } = useSelectedSubject();
+  const [draft] = useState(() => readSyllabusSearchDraft());
+  const [publicPreviewRequested, setPublicPreviewRequested] = useState(false);
+  const draftAppliedRef = useRef(false);
 
-  if (showPaidForm && user?.id) {
+  useEffect(() => {
+    if (!draft || draftAppliedRef.current) return;
+    if (!selectionReady && !user?.id) return;
+    draftAppliedRef.current = true;
+    if (draft.branchId) setBranchId(draft.branchId);
+    if (draft.programId) setProgramId(draft.programId);
+    if (draft.universityId) setUniversityId(draft.universityId);
+    if (draft.semester) setSemester(draft.semester);
+    if (draft.subject && draft.subject.id !== subject?.id) {
+      setSubject({ id: draft.subject.id, canonical_name: draft.subject.label, full_name: draft.subject.label, semester: draft.semester });
+    }
+  }, [draft, selectionReady, setBranchId, setProgramId, setSemester, setSubject, setUniversityId, subject?.id, user?.id]);
+
+  if (user?.id && !publicPreviewRequested) {
     return (
       <SyllabusSearchForm
         key={`paid:${user.id}:${subject?.id ?? "none"}`}
-        onBack={() => setShowPaidForm(false)}
+        initialText={draft?.text ?? ""}
+        onBack={() => setPublicPreviewRequested(true)}
       />
     );
   }
 
-  return <PublicSyllabusSearch onOpenPaid={() => setShowPaidForm(true)} />;
+  return <PublicSyllabusSearch onOpenPaid={() => setPublicPreviewRequested(false)} />;
 }

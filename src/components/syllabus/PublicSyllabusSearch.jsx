@@ -171,9 +171,18 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
     navigate(`${ROUTES.signIn}?next=${encodeURIComponent(ROUTES.syllabusSearch)}`);
   }
 
+  function handlePrimary() {
+    saveSyllabusSearchDraft(currentDraft(false));
+    if (signedIn) {
+      onOpenPaid?.();
+      return;
+    }
+    goToSignIn(false);
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
-    runSearch();
+    handlePrimary();
   }
 
   function handlePaste(event) {
@@ -191,7 +200,7 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
   const signedIn = Boolean(user?.id);
   const showCta = Boolean(result?.previewLocked && result.totalQuestions > result.returnedQuestions);
   const countLabel = result?.totalQuestions === 1 ? "question" : "questions";
-  const canSubmit = Boolean(subject?.id && text.trim() && !searchState.isLoading && !settingsLoading && !settingsError);
+  const canStart = Boolean(subject?.id && text.trim());
 
   return (
     <PageShell className="syllabus-search-page">
@@ -263,19 +272,16 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
           ) : null}
           <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-600" aria-labelledby="syllabus-guide-heading">
             <h2 id="syllabus-guide-heading" className="text-base font-bold text-slate-900">
-              How VTU Syllabus Question Matching Works
+              How Syllabus Prediction Works
             </h2>
             <p className="mt-2">
-              Paste any module or full unit from your VTU 2022 or 2025 scheme syllabus (or click <strong>Load VTU syllabus</strong> after selecting a subject) to find past university exam questions that cover those exact topics. Results are grouped module-wise with marks and topic tags so you can prioritise recurring exam concepts.
+              Paste any module or full unit from your VTU 2022 or 2025 scheme syllabus (or click <strong>Load VTU syllabus</strong> after selecting a subject). Smart Score predicts 8 exam questions per module, up to 40, using previous VTU papers and AI, ranked by how often they appeared. Each search uses 1 credit and the report is saved to Saved Predictions.
             </p>
           </section>
           <StudentFooter />
         </div>
         <div className="page-action-footer syllabus-search-page__footer">
-          <AppButton type="submit" fullWidth disabled={!canSubmit} className="syllabus-search-page__submit" data-testid="syllabus-preview-search-button">{searchState.isLoading ? "Searching…" : "Find matching questions"}</AppButton>
-          <div className="mt-2 text-center">
-            {signedIn ? <button type="button" className="text-xs font-bold text-indigo-700 underline-offset-2 hover:underline" onClick={() => { saveSyllabusSearchDraft(currentDraft(false)); onOpenPaid?.(); }}>Open the separate saved AI report generator</button> : <button type="button" className="text-xs font-bold text-indigo-700 underline-offset-2 hover:underline" onClick={() => goToSignIn(false)}>Sign in to generate an AI report</button>}
-          </div>
+          <AppButton type="button" fullWidth disabled={!canStart} className="syllabus-search-page__submit" data-testid="syllabus-preview-search-button" onClick={handlePrimary}>{searchState.isLoading ? "Searching…" : "Find predicted questions"}</AppButton>
         </div>
       </form>
       {pickerOpen && subject ? <VtuSyllabusPicker subject={subject} onClose={() => setPickerOpen(false)} onPick={(picked, mode) => { setText((current) => cutAtBoundary(mode === "append" && current.trim() ? `${current.trim()}\n\n${picked}` : picked, SYLLABUS_REPORT_LIMITS.maxTextLength)); setPickerOpen(false); }} /> : null}
