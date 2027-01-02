@@ -116,7 +116,6 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
   const balance = credits?.balance ?? 0;
   const hasCredits = balance > 0;
   const reportPaywallEnabled = credits?.reportPaywallEnabled ?? true;
-  const reportPriceAmount = credits?.reportPriceAmount ?? 49;
   const creditRequired = reportPaywallEnabled && !isAdmin;
   const busy = isLoading || searching;
   const openingPayment = buyStatus === "preparing";
