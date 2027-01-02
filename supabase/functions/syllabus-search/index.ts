@@ -635,15 +635,36 @@ Deno.serve(async (req) => {
       throw httpError(400, "Set your university and branch in Profile before searching");
     }
 
-    const { data: subject, error: subjectError } = await db
+    // Accept the subject when it belongs to the student's university and
+    // either sits on their branch, is linked to their branch via
+    // subject_branch, or sits on a common branch (e.g. 1st-year common
+    // subjects taught to every branch). The old primary-branch-only check
+    // rejected all common subjects for regular-branch students.
+    const { data: subjectRow, error: subjectError } = await db
       .from("subject")
       .select("id, canonical_name, full_name, university_id, branch_id")
       .eq("id", subjectId)
       .eq("university_id", profile.university_id)
-      .eq("branch_id", profile.branch_id)
       .eq("is_active", true)
       .maybeSingle();
     if (subjectError) throw httpError(500, subjectError.message);
+    let subject = subjectRow;
+    if (subject && subject.branch_id !== profile.branch_id) {
+      const [{ data: branchLink }, { data: subjectBranchRow }] = await Promise.all([
+        db
+          .from("subject_branch")
+          .select("subject_id")
+          .eq("subject_id", subjectId)
+          .eq("branch_id", profile.branch_id)
+          .maybeSingle(),
+        db
+          .from("branch")
+          .select("is_common")
+          .eq("id", subject.branch_id)
+          .maybeSingle(),
+      ]);
+      if (!branchLink && !subjectBranchRow?.is_common) subject = null;
+    }
     if (!subject) {
       throw httpError(403, "Subject is not available for your university and branch");
     }
