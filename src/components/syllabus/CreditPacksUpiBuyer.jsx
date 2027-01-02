@@ -35,8 +35,12 @@ export default function CreditPacksUpiBuyer({ defaultCredits = 1, onSubmitted })
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(null);
 
+  // NOTE: this component renders inside the Predict by Syllabus page's
+  // <form>, and browsers ignore nested forms — a submit-type button in a
+  // nested <form> never fires its onSubmit. Use a plain <div> and call
+  // this from the button's onClick instead so submissions always work.
   async function handleSubmit(event) {
-    event.preventDefault();
+    event?.preventDefault();
     setError("");
     if (!selected) {
       setError("Choose a credit pack first.");
@@ -71,7 +75,7 @@ export default function CreditPacksUpiBuyer({ defaultCredits = 1, onSubmitted })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" data-testid="credit-packs-upi-buyer">
+    <div className="space-y-4" data-testid="credit-packs-upi-buyer">
       <div>
         <p className="mb-2 text-sm font-bold text-slate-900">Choose a credit pack</p>
         {packsLoading ? (
@@ -155,11 +159,11 @@ export default function CreditPacksUpiBuyer({ defaultCredits = 1, onSubmitted })
             </label>
           </div>
           {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{error}</p> : null}
-          <AppButton type="submit" fullWidth disabled={isSubmitting} data-testid="credit-upi-submit">
+          <AppButton type="button" fullWidth disabled={isSubmitting} onClick={handleSubmit} data-testid="credit-upi-submit">
             {isSubmitting ? "Submitting…" : `I have paid · Add ${selected.credits} credit${Number(selected.credits) === 1 ? "" : "s"}`}
           </AppButton>
         </>
       ) : null}
-    </form>
+    </div>
   );
 }
