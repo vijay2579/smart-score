@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Loader from "../components/core/Loader";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useAuth } from "../context/AuthContext";
 import { ROUTES } from "../routes/paths";
 import { setPostLoginPath } from "../utils/postLoginPath";
@@ -205,7 +204,6 @@ export default function SharedReportPage() {
               </section>
             )}
 
-            <StudentStudyNextBar mode="general" />
             <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`share-bottom:${token}`} />
           </>
         )}

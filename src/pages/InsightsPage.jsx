@@ -5,7 +5,6 @@ import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import GuestAccountState from "../components/core/GuestAccountState";
 import AppButton from "../components/core/AppButton";
 import { useAuth } from "../context/AuthContext";
@@ -385,7 +384,6 @@ function SignedInInsightsPage() {
         )}
         {!isLoading && !errorMessage ? (
           <>
-            <StudentStudyNextBar mode="auto" />
             {reports.length > 0 ? (
               <AdSenseSlot placement="bottom" slotOrder={2} contextKey="insights-list-bottom" />
             ) : null}

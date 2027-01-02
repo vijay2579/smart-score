@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { calculateCgpa, MAX_CGPA_SEMESTERS } from "../utils/cgpa";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import "../styles/component/CgpaCalculatorPage.scss";
 
 const INITIAL_ROWS = [
@@ -264,7 +263,6 @@ export default function CgpaCalculatorPage() {
           <p className="cgpa-page__privacy-note">Calculated locally in this browser. No login, account data, academic lookup, upload or database write is used.</p>
         </section>
 
-        <StudentStudyNextBar mode="general" />
         <AdSenseSlot placement="bottom" slotOrder={3} contextKey="cgpa-bottom" />
       </main>
     </div>

@@ -3,7 +3,6 @@ import AppButton from "../components/core/AppButton";
 import Banner from "../components/core/Banner";
 import Loader from "../components/core/Loader";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import SearchableSelect from "../components/core/SearchableSelect";
 import { PAGE_SHELL } from "../styles/ui";
@@ -787,7 +786,6 @@ export default function VtuResultsPage() {
             ) : null}
           </div>
         </section>
-        <StudentStudyNextBar mode="general" />
         <AdSenseSlot
           placement="bottom"
           slotOrder={3}

@@ -5,7 +5,6 @@ import ConfirmDialog from "../components/core/ConfirmDialog";
 import PaymentProcessingOverlay from "../components/core/PaymentProcessingOverlay";
 import PageShell from "../components/core/PageShell";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import StudentFooter from "../components/core/StudentFooter";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import SubjectPaywall from "../components/core/SubjectPaywall";
@@ -574,7 +573,6 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
             </div>
           )}
 
-          <StudentStudyNextBar mode="auto" />
           {showReportSections ? (
             <AdSenseSlot
               placement="bottom"

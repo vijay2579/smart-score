@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import AppButton from "../core/AppButton";
 import PageShell from "../core/PageShell";
 import AdSenseSlot from "../core/AdSenseSlot";
-import StudentStudyNextBar from "../core/StudentStudyNextBar";
 import StudentFooter from "../core/StudentFooter";
 import { useAuth } from "../../context/AuthContext";
 import { useSelectedSubject } from "../../context/SelectedSubjectContext";
@@ -262,7 +261,6 @@ export default function PublicSyllabusSearch({ onOpenPaid }) {
               ) : null}
             </section>
           ) : null}
-          <StudentStudyNextBar mode="auto" />
           {result && result.questions.length > 0 ? (
             <AdSenseSlot
               placement="bottom"

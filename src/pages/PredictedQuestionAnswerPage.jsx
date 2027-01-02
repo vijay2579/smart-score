@@ -5,7 +5,6 @@ import BookmarkButton from "../components/core/BookmarkButton";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionText from "../components/core/QuestionText";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQuestionsUnlockModal";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { ROUTES } from "../routes/paths";
@@ -451,7 +450,6 @@ export default function PredictedQuestionAnswerPage() {
         </article>
       ) : null}
 
-      <StudentStudyNextBar mode="subject" />
 
       <AdSenseSlot
         placement="bottom"

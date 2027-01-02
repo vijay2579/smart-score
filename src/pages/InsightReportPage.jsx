@@ -6,7 +6,6 @@ import GuestAccountState from "../components/core/GuestAccountState";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
 import ShareReportDialog from "../components/report/ShareReportDialog";
 import SubjectPaywall from "../components/core/SubjectPaywall";
@@ -198,7 +197,6 @@ function SignedInInsightReportPage() {
                 </div>
               </div>
             </section>
-            <StudentStudyNextBar mode="auto" />
             <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`insight-bottom:${report.id}`} />
           </div>
         )}

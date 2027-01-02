@@ -7,7 +7,6 @@ import BookmarkButton from "../components/core/BookmarkButton";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionText from "../components/core/QuestionText";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQuestionsUnlockModal";
 import { useAuth } from "../context/AuthContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
@@ -342,7 +341,6 @@ export default function PredictedQuestionsPage() {
               Browse Top Questions →
             </Link>
           </div>
-          <StudentStudyNextBar mode="subject" />
         </section>
       ) : (
         <>
@@ -849,7 +847,6 @@ export default function PredictedQuestionsPage() {
             ) : null}
           </section>
 
-          <StudentStudyNextBar mode="subject" />
 
           <AdSenseSlot
             placement="bottom"

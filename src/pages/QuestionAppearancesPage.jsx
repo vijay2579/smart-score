@@ -5,7 +5,6 @@ import BookmarkButton from "../components/core/BookmarkButton";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import QuestionText from "../components/core/QuestionText";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
@@ -311,7 +310,6 @@ export default function QuestionAppearancesPage() {
             )}
           </section>
 
-          <StudentStudyNextBar mode="subject" />
 
           {hasLoadedContent ? (
             <AdSenseSlot

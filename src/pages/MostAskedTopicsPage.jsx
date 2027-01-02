@@ -7,7 +7,6 @@ import ReportQuestionList from "../components/report/ReportQuestionList";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import LockedSubjectPaywallFooter from "../components/core/LockedSubjectPaywallFooter";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
 import { useQuestionFilterSelections } from "../context/QuestionFiltersContext";
 import { usePaywallSettings } from "../context/PaywallSettingsContext";
@@ -157,7 +156,6 @@ function TopicDetailView({
             </section>
           ) : null}
 
-          <StudentStudyNextBar mode="subject" />
           <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`topic-bottom:${topic.id}`} />
         </>
       )}

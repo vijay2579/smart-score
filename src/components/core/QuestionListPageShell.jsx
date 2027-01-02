@@ -1,7 +1,6 @@
 import Loader from "./Loader";
 import PageShell from "./PageShell";
 import AdSenseSlot from "./AdSenseSlot";
-import StudentStudyNextBar from "./StudentStudyNextBar";
 import { EMPTY_STATE } from "../../styles/ui";
 import "../../styles/core/QuestionListPageShell.scss";
 
@@ -25,7 +24,6 @@ export default function QuestionListPageShell({
   children,
   footer = null,
   showAds = true,
-  showStudyNext = true,
   adContextKey = "",
 }) {
   const showContent = Boolean(subject && !isLoading && !isError && hasVisibleItems);
@@ -65,7 +63,7 @@ export default function QuestionListPageShell({
         <AdSenseSlot placement="top" slotOrder={1} contextKey={subjectKey} />
       ) : null}
       {showContent ? children : null}
-      {showContent && showStudyNext ? <StudentStudyNextBar mode="subject" /> : null}
+      
       {showContent && showAds ? (
         <AdSenseSlot placement="bottom" slotOrder={3} contextKey={subjectKey} />
       ) : null}

@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import SearchableSelect from "../components/core/SearchableSelect";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import { useAuth } from "../context/AuthContext";
 import { useCookieConsent } from "../context/CookieConsentContext";
 import {
@@ -449,7 +448,6 @@ export default function PublicOverviewPage() {
           </section>
         </section>
 
-        <StudentStudyNextBar mode="general" />
 
         {!catalogError ? (
           <AdSenseSlot

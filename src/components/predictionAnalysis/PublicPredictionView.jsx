@@ -4,7 +4,6 @@ import { useGetModulePredictedQuestionsQuery, useGetPredictionRetrospectiveAnaly
 import ReportQuestionList from "../report/ReportQuestionList";
 import Loader from "../core/Loader";
 import AdSenseSlot from "../core/AdSenseSlot";
-import StudentStudyNextBar from "../core/StudentStudyNextBar";
 import StudentFooter from "../core/StudentFooter";
 import { ROUTES } from "../../routes/paths";
 
@@ -56,7 +55,6 @@ export default function PublicPredictionView({ upcoming = false }) {
       {subject && !query.isFetching && !query.error && questions.length === 0 ? <p className="mt-5 rounded-xl border bg-white p-4 text-sm text-slate-600">No existing shortlist is available for this subject yet. You can still browse its recorded questions and papers.</p> : null}
       {subject && !query.isFetching && !query.error ? (
         <>
-          <StudentStudyNextBar mode="subject" />
           {questions.length > 0 ? (
             <AdSenseSlot
               placement="bottom"

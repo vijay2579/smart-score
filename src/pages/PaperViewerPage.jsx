@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import PageShell from "../components/core/PageShell";
 import Loader from "../components/core/Loader";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import PaperViewer from "../components/core/PaperViewer";
 import { usePaperArchive } from "../context/PaperArchiveContext";
@@ -180,7 +179,6 @@ export default function PaperViewerPage() {
           </section>
         ) : null}
 
-        <StudentStudyNextBar mode={hasSubjectDirectory ? "subject" : "general"} />
         <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`paper-bottom:${resolvedPaper.id}`} />
       </PageShell>
     );
@@ -269,7 +267,6 @@ export default function PaperViewerPage() {
             })}
           </ul>
 
-          <StudentStudyNextBar mode="subject" />
           <AdSenseSlot placement="bottom" slotOrder={3} contextKey={`paper-dir-bottom:${subject.id}`} />
         </>
       )}

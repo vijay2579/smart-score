@@ -5,7 +5,6 @@ import ConfirmDialog from "../components/core/ConfirmDialog";
 import Loader from "../components/core/Loader";
 import PageShell from "../components/core/PageShell";
 import AdSenseSlot from "../components/core/AdSenseSlot";
-import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import SearchableSelect from "../components/core/SearchableSelect";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -79,7 +78,6 @@ function PublicCompareQuestionPaperPage() {
           </nav>
         </section>
 
-        <StudentStudyNextBar mode="general" />
       </main>
     </PageShell>
   );
@@ -572,7 +570,6 @@ function SignedInCompareQuestionPaperPage() {
 				</section>
 			  </>
 			)}
-			<StudentStudyNextBar mode="auto" />
 				{!reportsLoading && (reports.length > 0 || comparison || savedComparisons.length > 0) ? (
 				  <AdSenseSlot placement="bottom" slotOrder={2} contextKey="compare-bottom" />
 				) : null}
