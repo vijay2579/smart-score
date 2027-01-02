@@ -229,7 +229,7 @@ export default function PredictedQuestionWaysPage() {
                   setUnlockOpen(true);
                 }}
               >
-                Questions Only · {formatInr(data.settings?.questionsOnlyAmount ?? 99)}
+                Predicted Questions · {formatInr(data.settings?.questionsOnlyAmount ?? 99)}
               </button>
             ) : null}
             {PREDICTED_ANSWERS_VISIBLE && data.settings?.answersPaywallEnabled ? (
@@ -362,6 +362,7 @@ export default function PredictedQuestionWaysPage() {
         open={unlockOpen}
         onClose={() => setUnlockOpen(false)}
         subject={subjectForModal}
+        schemeYear={activeScheme || null}
         initialTier={unlockTier}
         settings={data?.settings}
         access={data?.access}

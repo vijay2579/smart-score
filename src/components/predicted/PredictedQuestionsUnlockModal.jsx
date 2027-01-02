@@ -23,6 +23,7 @@ export default function PredictedQuestionsUnlockModal({
   open,
   onClose,
   subject,
+  schemeYear = null,
   initialTier = "questions_with_answers",
   settings,
   access,
@@ -100,7 +101,7 @@ export default function PredictedQuestionsUnlockModal({
     selectedTier === "questions" ? questionsOnlyAmount : answersPayableAmount;
   const selectedTierLabel =
     selectedTier === "questions"
-      ? "40 Predicted Questions Only"
+      ? "40 Predicted Questions"
       : isUpgradeFromQuestions
         ? "Upgrade to Questions and Answers"
         : "40 Predicted Questions and Answers";
@@ -245,7 +246,7 @@ export default function PredictedQuestionsUnlockModal({
               {subjectName}
             </h2>
             <p className="predicted-unlock-modal__subtitle">
-              Unlocks both 2022 and 2025 scheme prediction lists for {validityDays} days.
+              Unlocks the {schemeYear ? `${schemeYear} scheme ` : ""}prediction list for {validityDays} days.
             </p>
           </div>
           <button
@@ -268,7 +269,7 @@ export default function PredictedQuestionsUnlockModal({
             <strong>
               {guaranteeMarks}+ marks out of {guaranteeTotal}
             </strong>
-            , the <strong>entire amount will be returned within {refundHours} hours</strong>{PREDICTED_ANSWERS_VISIBLE ? <> — available for{" "}<strong>both Questions Only and Questions and Answers</strong>.</> : "."}
+            , the <strong>entire amount will be returned within {refundHours} hours</strong>{PREDICTED_ANSWERS_VISIBLE ? <> — available for{" "}<strong>both Predicted Questions and Questions and Answers</strong>.</> : "."}
           </div>
         ) : null}
 
@@ -287,7 +288,7 @@ export default function PredictedQuestionsUnlockModal({
               }}
             >
               <div className="predicted-unlock-modal__tier-top">
-                <span className="predicted-unlock-modal__tier-name">Questions Only</span>
+                <span className="predicted-unlock-modal__tier-name">Predicted Questions</span>
                 <span className="predicted-unlock-modal__tier-price">
                   {formatInr(questionsOnlyAmount)}
                 </span>

@@ -341,7 +341,7 @@ export default function PredictedQuestionAnswerPage() {
               </div>
               <h2>10-Mark Answer Locked</h2>
               <p>
-                Unlock full 10-mark VTU model answers for all 40 predicted questions in this subject — covering both 2022 &amp; 2025 schemes.
+                Unlock full 10-mark VTU model answers for all 40 predicted questions in this subject{activeScheme ? ` — ${activeScheme} scheme` : ""}.
               </p>
               <div className="predicted-questions-page__guarantee">
                 <strong>100% Full Refund Guarantee:</strong> If you don&apos;t get{" "}
@@ -461,6 +461,7 @@ export default function PredictedQuestionAnswerPage() {
         open={unlockOpen}
         onClose={() => setUnlockOpen(false)}
         subject={subjectForModal}
+        schemeYear={activeScheme || null}
         initialTier="questions_with_answers"
         settings={data?.settings}
         access={data?.access}

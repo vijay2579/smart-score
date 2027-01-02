@@ -675,7 +675,7 @@ export default function PredictedQuestionsPage() {
 
                 <p className="predicted-locked-section__sub">
                   {activeModule === "all"
-                    ? `You've seen the ${unlockedQuestions.length} free preview questions. Unlock the remaining ${lockedQuestions.length} syllabus-predicted questions across all modules (both 2022 & 2025 schemes).`
+                    ? `You've seen the ${unlockedQuestions.length} free preview questions. Unlock the remaining ${lockedQuestions.length} syllabus-predicted questions across all modules${activeSchemeYear ? ` (${activeSchemeYear} scheme)` : ""}.`
                     : `Unlock the full ${pack.totalQuestions}-question syllabus list to view all Module ${activeModule} predicted questions, their past exam wordings${PREDICTED_ANSWERS_VISIBLE ? ", and 10-mark model answers" : ""}.`}
                 </p>
 
@@ -786,13 +786,13 @@ export default function PredictedQuestionsPage() {
                   {needsQuestionsUnlock ? (
                     <div className="predicted-locked-section__plan">
                       <div className="predicted-locked-section__plan-top">
-                        <span className="predicted-locked-section__plan-name">Questions Only</span>
+                        <span className="predicted-locked-section__plan-name">Predicted Questions</span>
                         <strong className="predicted-locked-section__plan-price">
                           {formatInr(questionsOnlyAmount)}
                         </strong>
                       </div>
                       <p className="predicted-locked-section__plan-desc">
-                        All {pack.totalQuestions} predicted questions + past exam wordings (2022 &amp; 2025 schemes).
+                        All {pack.totalQuestions} predicted questions + past exam wordings{activeSchemeYear ? ` (${activeSchemeYear} scheme)` : ""}.
                       </p>
                       <button
                         type="button"
@@ -858,6 +858,7 @@ export default function PredictedQuestionsPage() {
             open={unlockModal.open}
             onClose={() => setUnlockModal((prev) => ({ ...prev, open: false }))}
             subject={subject}
+            schemeYear={activeSchemeYear || null}
             initialTier={unlockModal.tier}
             settings={settings}
             access={access}
