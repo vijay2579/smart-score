@@ -11,18 +11,12 @@ import {
 } from "../../store/contentApi";
 import { getErrorMessage, openRazorpayCheckout } from "../../utils/razorpayCheckout";
 import { subjectDisplayName } from "../../utils/subjectDisplay";
+import { normalizeWhatsappNumber } from "../../utils/whatsapp";
 
 function formatInr(amount) {
   const num = Number(amount ?? 0);
   if (!Number.isFinite(num)) return "₹0";
   return `₹${Number.isInteger(num) ? num : num.toFixed(2)}`;
-}
-
-function sanitizeWhatsappNumber(raw) {
-  const digits = String(raw || "").replace(/\D+/g, "");
-  if (!digits) return "";
-  if (digits.length === 10) return `91${digits}`;
-  return digits;
 }
 
 export default function PredictedQuestionsUnlockModal({
@@ -112,7 +106,7 @@ export default function PredictedQuestionsUnlockModal({
         : "40 Predicted Questions and Answers";
 
   const contactEmail = settings?.contactEmail || "ashwinidn1994@gmail.com";
-  const whatsappDigits = sanitizeWhatsappNumber(settings?.contactWhatsapp);
+  const whatsappDigits = normalizeWhatsappNumber(settings?.contactWhatsapp);
   const userEmail = user?.email || profile?.email || "";
 
   const contactMessage = [

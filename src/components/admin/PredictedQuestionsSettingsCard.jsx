@@ -379,7 +379,7 @@ export default function PredictedQuestionsSettingsCard({
               type="text"
               value={contactWhatsapp}
               onChange={(event) => setContactWhatsapp(event.target.value)}
-              placeholder="e.g. 9876543210"
+              placeholder="e.g. 9876543210 or +91 9876543210"
               className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[12px] text-slate-900 focus:border-indigo-500 focus:outline-none"
             />
           </label>

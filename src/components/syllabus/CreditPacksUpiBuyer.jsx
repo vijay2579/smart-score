@@ -6,6 +6,7 @@ import {
   useSubmitCreditUpiRequestMutation,
 } from "../../store/contentApi";
 import { formatCurrency } from "../../utils/currency";
+import { normalizeWhatsappNumber } from "../../utils/whatsapp";
 
 const MAX_CREDITS = 5;
 
@@ -64,7 +65,7 @@ export default function CreditPacksUpiBuyer({ defaultCredits = 1, onSubmitted })
   }
 
   if (submitted) {
-    const whatsappDigits = String(settings?.contactWhatsapp || "").replace(/\D/g, "");
+    const whatsappDigits = normalizeWhatsappNumber(settings?.contactWhatsapp);
     const whatsappMessage = [
       `Hi Smart Score team, I paid ${formatCurrency(submitted.amount, "INR")} via UPI QR for ${submitted.credits} credit${submitted.credits === 1 ? "" : "s"}.`,
       submittedUtr ? `UPI UTR / Transaction ID: ${submittedUtr}` : null,
