@@ -600,6 +600,9 @@ Deno.serve(async (req) => {
     const completedPaperCount = await countCompletedPapers(db, subjectId);
 
     if (action === "getPack") {
+      const requestedModel = normalizeModelFamily(body?.model);
+      const availableModels = await loadAvailableModels(db, subjectId);
+
       if (completedPaperCount < MIN_COMPLETED_PAPERS) {
         return jsonResponse({
           eligible: false,
@@ -617,8 +620,6 @@ Deno.serve(async (req) => {
       }
 
       const forceRegenerate = Boolean(body?.forceRegenerate) && Boolean(user?.isAdmin);
-      const requestedModel = normalizeModelFamily(body?.model);
-      const availableModels = await loadAvailableModels(db, subjectId);
       const packResult = await resolveOrBuildPack(
         db,
         geminiKey,
