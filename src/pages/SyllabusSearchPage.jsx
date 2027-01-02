@@ -473,7 +473,7 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
                     No search credits left
                   </p>
                   <p className="syllabus-search__blocked-message">
-                    Buy a credit above (₹{reportPriceAmount} per prediction) or upload a new question paper to earn 1 free credit.
+                    Upload a new question paper to earn 1 credit, then search again.
                   </p>
                 </div>
               </div>
@@ -496,7 +496,7 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
                 <div className="syllabus-search__meta">
                   <span>
                     {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
-                    {creditRequired ? <>{" · "}1 credit (₹{reportPriceAmount})</> : <>{" · "}Free</>}
+                    {creditRequired ? <>{" · "}1 credit per search</> : <>{" · "}Free</>}
                   </span>
                 </div>
               </>
