@@ -1,6 +1,6 @@
 import { PREDICTED_ANSWERS_VISIBLE } from "../utils/predictedFeatures";
 import { Fragment, useMemo, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AdSenseSlot from "../components/core/AdSenseSlot";
 import BookmarkButton from "../components/core/BookmarkButton";
 import Loader from "../components/core/Loader";
@@ -8,9 +8,15 @@ import PageShell from "../components/core/PageShell";
 import QuestionText from "../components/core/QuestionText";
 import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import PredictedQuestionsUnlockModal from "../components/predicted/PredictedQuestionsUnlockModal";
+import { useAuth } from "../context/AuthContext";
 import { useSelectedSubject } from "../context/SelectedSubjectContext";
+import { useToast } from "../context/ToastContext";
 import { ROUTES } from "../routes/paths";
-import { useGetPredictedQuestionsPackQuery } from "../store/contentApi";
+import {
+  useGetMySearchCreditsQuery,
+  useGetPredictedQuestionsPackQuery,
+  useUnlockPredictedQuestionsWithCreditMutation,
+} from "../store/contentApi";
 import { EMPTY_STATE } from "../styles/ui";
 import { subjectDisplayName } from "../utils/subjectDisplay";
 import "../styles/component/PredictedQuestionsPage.scss";
@@ -96,9 +102,19 @@ function AlertCircleIcon({ size = 20 }) {
 }
 
 export default function PredictedQuestionsPage() {
+  const { user, profile } = useAuth();
+  const isAdmin = Boolean(profile?.is_admin);
+  const { showToast } = useToast();
+  const navigate = useNavigate();
   const { branchId, semester, subject } = useSelectedSubject();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { data: creditInfo, refetch: refetchCredits } = useGetMySearchCreditsQuery(undefined, {
+    skip: !user?.id || isAdmin,
+  });
+  const [unlockWithCredit, { isLoading: isUnlockingCredit }] =
+    useUnlockPredictedQuestionsWithCreditMutation();
+  const creditBalance = Number(creditInfo?.balance ?? 0);
 
   const urlSchemeParam = Number(searchParams.get("scheme") || 0);
   const requestedScheme = urlSchemeParam === 2022 || urlSchemeParam === 2025 ? urlSchemeParam : null;
@@ -238,6 +254,7 @@ export default function PredictedQuestionsPage() {
   const guaranteeMarks = Number(settings?.refundGuaranteeMarks ?? 110);
   const guaranteeTotal = Number(settings?.refundGuaranteeTotalMarks ?? 200);
   const refundHours = Number(settings?.refundWindowHours ?? 24);
+  const refundGuaranteeVisible = settings?.refundGuaranteeVisible !== false;
   const freeCount = Number(settings?.freeQuestionsCount ?? 5);
   const questionsOnlyAmount = Number(settings?.questionsOnlyAmount ?? 99);
   const fullBundleAmount = Number(settings?.questionsWithAnswersAmount ?? 249);
@@ -371,7 +388,7 @@ export default function PredictedQuestionsPage() {
               <span className="predicted-questions-page__stat-chip">
                 <strong>{pack.completedPaperCount}</strong> Past Papers
               </span>
-              {hasAnswersAccess ? (
+              {hasAnswersAccess && hasQuestionsAccess ? (
                 <span className="predicted-questions-page__stat-chip predicted-questions-page__stat-chip--success">
                   Full Access · Questions and Answers
                 </span>
@@ -384,9 +401,38 @@ export default function PredictedQuestionsPage() {
                   {freeCount} Free Preview · {Math.max(0, pack.totalQuestions - freeCount)} Locked
                 </span>
               )}
+              <button
+                type="button"
+                className="predicted-questions-page__mini-btn predicted-questions-page__mini-btn--outline"
+                data-testid="share-predicted-questions-btn"
+                onClick={async () => {
+                  const shareUrl = `${window.location.origin}${ROUTES.predicted}${preservedQuery}`;
+                  const shareTitle = `${subjectName} · ${pack.totalQuestions} Predicted Questions`;
+                  try {
+                    if (navigator.share) {
+                      await navigator.share({
+                        title: shareTitle,
+                        text: `Preview ${freeCount} predicted exam questions for ${subjectName} on Smart Score`,
+                        url: shareUrl,
+                      });
+                      return;
+                    }
+                  } catch {
+                    // Fall back to clipboard copy when share sheet is dismissed or unsupported.
+                  }
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    showToast(`Share link copied! Anyone with the link can preview ${freeCount} questions.`);
+                  } catch {
+                    showToast(shareUrl);
+                  }
+                }}
+              >
+                Share Link ({freeCount} Qs Preview)
+              </button>
             </div>
 
-            {needsQuestionsUnlock || needsAnswersUnlock ? (
+            {refundGuaranteeVisible && (needsQuestionsUnlock || needsAnswersUnlock) ? (
               <div className="predicted-questions-page__guarantee-strip" data-testid="predicted-refund-guarantee">
                 <div className="predicted-questions-page__guarantee-text">
                   <span className="predicted-questions-page__guarantee-icon">
@@ -646,6 +692,75 @@ export default function PredictedQuestionsPage() {
 
                 <div className="predicted-locked-section__plans">
                   {needsQuestionsUnlock ? (
+                    <div className="predicted-locked-section__plan predicted-locked-section__plan--featured">
+                      <div className="predicted-locked-section__plan-top">
+                        <span className="predicted-locked-section__plan-name">
+                          Unlock with 1 Credit
+                          <span className="predicted-locked-section__best-tag">1 Subject</span>
+                        </span>
+                        <strong className="predicted-locked-section__plan-price">
+                          1 Credit
+                        </strong>
+                      </div>
+                      <p className="predicted-locked-section__plan-desc">
+                        {!user?.id
+                          ? "Sign in to unlock this subject with 1 credit — upload a new question paper to earn 1 free credit, or pay."
+                          : creditBalance >= 1
+                            ? `You have ${creditBalance} ${creditBalance === 1 ? "credit" : "credits"} available. Use 1 credit to unlock all ${pack.totalQuestions} predicted questions for this subject.`
+                            : "You have 0 credits left. Upload a new VTU question paper to earn 1 free credit, or unlock via payment."}
+                      </p>
+                      {!user?.id ? (
+                        <button
+                          type="button"
+                          className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
+                          onClick={() =>
+                            navigate(
+                              `${ROUTES.signIn}?next=${encodeURIComponent(`${ROUTES.predicted}${preservedQuery}`)}`,
+                            )
+                          }
+                          data-testid="locked-section-signin-credit-btn"
+                        >
+                          Sign in to Unlock with Credit
+                        </button>
+                      ) : creditBalance >= 1 ? (
+                        <button
+                          type="button"
+                          disabled={isUnlockingCredit}
+                          className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
+                          onClick={async () => {
+                            try {
+                              await unlockWithCredit({ subjectId: subject.id }).unwrap();
+                              await Promise.all([refetch(), refetchCredits()]);
+                              showToast(`Unlocked all ${pack.totalQuestions} predicted questions for ${subjectName}!`);
+                            } catch (err) {
+                              showToast(
+                                err?.data?.message || err?.message || "Could not unlock with credit.",
+                                { type: "error" },
+                              );
+                            }
+                          }}
+                          data-testid="locked-section-unlock-credit-btn"
+                        >
+                          {isUnlockingCredit
+                            ? "Unlocking…"
+                            : `Use 1 Credit (${creditBalance} left)`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
+                          onClick={() =>
+                            window.dispatchEvent(new CustomEvent("smart-score:open-paper-upload"))
+                          }
+                          data-testid="locked-section-upload-paper-btn"
+                        >
+                          Upload New Paper (Earn 1 Free Credit)
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {needsQuestionsUnlock ? (
                     <div className="predicted-locked-section__plan">
                       <div className="predicted-locked-section__plan-top">
                         <span className="predicted-locked-section__plan-name">Questions Only</span>
@@ -693,16 +808,18 @@ export default function PredictedQuestionsPage() {
                   ) : null}
                 </div>
 
-                <div className="predicted-locked-section__guarantee">
-                  <ShieldCheckIcon size={16} />
-                  <span>
-                    <strong>100% Refund Guarantee:</strong> If you don&apos;t get{" "}
-                    <strong>
-                      {guaranteeMarks}+ marks out of {guaranteeTotal}
-                    </strong>
-                    , your entire amount is returned within <strong>{refundHours} hours</strong>. Pay via Razorpay or UPI QR.
-                  </span>
-                </div>
+                {refundGuaranteeVisible ? (
+                  <div className="predicted-locked-section__guarantee">
+                    <ShieldCheckIcon size={16} />
+                    <span>
+                      <strong>100% Refund Guarantee:</strong> If you don&apos;t get{" "}
+                      <strong>
+                        {guaranteeMarks}+ marks out of {guaranteeTotal}
+                      </strong>
+                      , your entire amount is returned within <strong>{refundHours} hours</strong>. Pay via Razorpay or UPI QR.
+                    </span>
+                  </div>
+                ) : null}
               </section>
             ) : null}
           </section>

@@ -18,6 +18,7 @@ import {
   useGetSecuritySettingsQuery,
   useGrantAdminSearchCreditsMutation,
   useResetUserDevicesMutation,
+  useSetAllUsersSearchCreditsMutation,
 } from "../../store/contentApi";
 import { SECURITY_DEFAULTS } from "../../config/securityDefaults";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
@@ -295,6 +296,7 @@ export default function AdminUsersPage() {
   const [creditGrantDialog, setCreditGrantDialog] = useState(null);
   const [creditGrantFeedback, setCreditGrantFeedback] = useState(null);
   const [grantSearchCredits, { isLoading: isGrantingCredits }] = useGrantAdminSearchCreditsMutation();
+  const [setAllUsersCredits, { isLoading: isSettingAllCredits }] = useSetAllUsersSearchCreditsMutation();
   const [universityFilterOptions, setUniversityFilterOptions] = useState([]);
   const [collegeFilterOptions, setCollegeFilterOptions] = useState([]);
   const [semesterFilterOptions, setSemesterFilterOptions] = useState([]);
@@ -364,7 +366,28 @@ export default function AdminUsersPage() {
   const showTableHeader = !isLoading && rows.length > 0;
 
   async function confirmCreditGrant() {
-    if (!creditGrantDialog || !validCreditAmount) return;
+    if (!creditGrantDialog) return;
+
+    if (creditGrantDialog.mode === "setAll") {
+      const targetBalance = creditGrantDialog.balance ?? 2;
+      try {
+        const result = await setAllUsersCredits({ balance: targetBalance }).unwrap();
+        const affectedUsers = Number(result?.affected_users ?? 0);
+        setCreditGrantFeedback({
+          type: "success",
+          message: `Set search credits to ${targetBalance} for ${affectedUsers} ${affectedUsers === 1 ? "user" : "users"}.`,
+        });
+        setCreditGrantDialog(null);
+      } catch (setError) {
+        setCreditGrantFeedback({
+          type: "error",
+          message: setError?.message ?? "Could not set search credits. Please try again.",
+        });
+      }
+      return;
+    }
+
+    if (!validCreditAmount) return;
 
     try {
       const result = await grantSearchCredits({
@@ -572,13 +595,26 @@ export default function AdminUsersPage() {
             <AppButton
               type="button"
               size="xs"
-              disabled={!validCreditAmount || isGrantingCredits}
+              disabled={!validCreditAmount || isGrantingCredits || isSettingAllCredits}
               onClick={() => {
                 setCreditGrantFeedback(null);
                 setCreditGrantDialog({ scope: "all" });
               }}
             >
               Grant to all existing users
+            </AppButton>
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={isGrantingCredits || isSettingAllCredits}
+              onClick={() => {
+                setCreditGrantFeedback(null);
+                setCreditGrantDialog({ mode: "setAll", balance: 2 });
+              }}
+              data-testid="admin-set-all-credits-2-btn"
+            >
+              Set all users' credits to 2
             </AppButton>
             <span className="text-[10px] text-slate-500">Whole number, 1–10,000</span>
           </div>
@@ -705,14 +741,26 @@ export default function AdminUsersPage() {
       </div>
       {creditGrantDialog && (
         <ConfirmDialog
-          title={creditGrantDialog.scope === "all" ? "Grant credits to all users?" : "Grant search credits?"}
-          message={
-            creditGrantDialog.scope === "all"
-              ? `Add ${parsedCreditAmount} search credits to every existing user account? This cannot be undone.`
-              : `Add ${parsedCreditAmount} search credits to ${fullName(creditGrantDialog.user)}? This cannot be undone.`
+          title={
+            creditGrantDialog.mode === "setAll"
+              ? `Set all users' credits to ${creditGrantDialog.balance ?? 2}?`
+              : creditGrantDialog.scope === "all"
+                ? "Grant credits to all users?"
+                : "Grant search credits?"
           }
-          confirmLabel="Grant credits"
-          loading={isGrantingCredits}
+          message={
+            creditGrantDialog.mode === "setAll"
+              ? `Replace every existing user's search credit balance with ${creditGrantDialog.balance ?? 2} credits? This overwrites their current balance.`
+              : creditGrantDialog.scope === "all"
+                ? `Add ${parsedCreditAmount} search credits to every existing user account? This cannot be undone.`
+                : `Add ${parsedCreditAmount} search credits to ${fullName(creditGrantDialog.user)}? This cannot be undone.`
+          }
+          confirmLabel={
+            creditGrantDialog.mode === "setAll"
+              ? `Set all to ${creditGrantDialog.balance ?? 2} credits`
+              : "Grant credits"
+          }
+          loading={isGrantingCredits || isSettingAllCredits}
           onCancel={() => setCreditGrantDialog(null)}
           onConfirm={confirmCreditGrant}
         />

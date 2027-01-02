@@ -71,6 +71,44 @@ function sortPackQuestionsModuleWise(
     }));
 }
 
+// Select the free preview question IDs from a module-sorted pack:
+// Pass 1 picks the #1 most-asked question from each module (Modules 1..5).
+// Pass 2 tops up by highest occurrence count if freeQuestionsCount > module count.
+function selectFreePreviewQuestionIds(sortedQuestions: any[], freeQuestionsCount: number): Set<string> {
+  const freeIds = new Set<string>();
+  const freeLimit = Math.max(0, Number(freeQuestionsCount ?? 5));
+  if (freeLimit <= 0 || !Array.isArray(sortedQuestions) || sortedQuestions.length === 0) {
+    return freeIds;
+  }
+
+  const seenModules = new Set<number>();
+  for (let i = 0; i < sortedQuestions.length && freeIds.size < freeLimit; i++) {
+    const q = sortedQuestions[i];
+    const mod = Number(q?.module_number ?? 0);
+    if (mod >= 1 && mod <= 5 && !seenModules.has(mod) && q?.id) {
+      seenModules.add(mod);
+      freeIds.add(String(q.id));
+    }
+  }
+
+  if (freeIds.size < freeLimit) {
+    const remaining = sortedQuestions
+      .map((item: any, idx: number) => ({
+        id: item?.id ? String(item.id) : "",
+        idx,
+        occ: Number(item?.occurrence_count ?? 0),
+      }))
+      .filter((item) => item.id && !freeIds.has(item.id))
+      .sort((a, b) => b.occ - a.occ || a.idx - b.idx);
+    for (const item of remaining) {
+      if (freeIds.size >= freeLimit) break;
+      freeIds.add(item.id);
+    }
+  }
+
+  return freeIds;
+}
+
 function httpError(status: number, message: string) {
   const err = new Error(message) as Error & { status: number };
   err.status = status;
@@ -154,6 +192,7 @@ async function loadPredictedSettings(db: any) {
     refundGuaranteeMarks: settings ? Number(settings.refund_guarantee_marks ?? 110) : 110,
     refundGuaranteeTotalMarks: settings ? Number(settings.refund_guarantee_total_marks ?? 200) : 200,
     refundWindowHours: settings ? Number(settings.refund_window_hours ?? 24) : 24,
+    refundGuaranteeVisible: settings ? settings.refund_guarantee_visible !== false : true,
   };
 }
 
@@ -654,9 +693,14 @@ Deno.serve(async (req) => {
         appearanceCountByQuestionId,
       );
 
+      const freePreviewIds = selectFreePreviewQuestionIds(
+        sortedPackQuestions,
+        settings.freeQuestionsCount,
+      );
+
       const projectedQuestions = sortedPackQuestions.map((q: any, idx: number) => {
         const rank = Number(q.rank ?? idx + 1);
-        const isFreePreview = rank <= settings.freeQuestionsCount;
+        const isFreePreview = freePreviewIds.has(String(q.id));
         const unlocked = access.hasQuestionsAccess || isFreePreview;
         const enrich = enrichById.get(String(q.id));
         const groupIds = getPackQuestionGroupIds(q);
@@ -730,6 +774,7 @@ Deno.serve(async (req) => {
         .eq("status", "ready");
 
       let matchedPackQuestion: any = null;
+      let matchedIsFreePreview = false;
       let matchedSchemeYear: number | null = requestedSchemeYear;
       const orderedPacks = (packs ?? []).sort((a: any, b: any) =>
         requestedSchemeYear
@@ -755,6 +800,10 @@ Deno.serve(async (req) => {
           const sortedList = sortPackQuestionsModuleWise(list, packAppCounts);
           matchedPackQuestion =
             sortedList.find((item: any) => String(item.id) === questionId) ?? rawMatch;
+          matchedIsFreePreview = selectFreePreviewQuestionIds(
+            sortedList,
+            settings.freeQuestionsCount,
+          ).has(questionId);
           matchedSchemeYear = p.scheme_year;
           break;
         }
@@ -782,7 +831,7 @@ Deno.serve(async (req) => {
       }
 
       const rank = Number(matchedPackQuestion.rank ?? 999);
-      const isFreeQuestion = rank <= settings.freeQuestionsCount;
+      const isFreeQuestion = matchedIsFreePreview || rank <= settings.freeQuestionsCount;
       const canViewQuestion = access.hasQuestionsAccess || isFreeQuestion;
 
       if (action === "getQuestionWays") {
@@ -1006,6 +1055,33 @@ Return ONLY valid JSON matching the schema.`;
         answer: answer10Marks,
         settings,
         access,
+      });
+    }
+
+    if (action === "unlockWithCredit") {
+      if (!user) throw httpError(401, "Sign in to unlock predicted questions with a credit.");
+      const { data: rpcData, error: rpcError } = await db.rpc(
+        "unlock_predicted_subject_with_credit",
+        {
+          p_user_id: user.id,
+          p_subject_id: subjectId,
+          p_validity_days: settings.validityDays || 180,
+        },
+      );
+      if (rpcError) throw httpError(500, rpcError.message);
+      const outcome = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+      if (!outcome?.ok) {
+        throw httpError(
+          402,
+          "No credits left. Upload a new question paper or pay to unlock this subject's predicted questions.",
+        );
+      }
+      const refreshedAccess = await loadUserAccessForSubject(db, user, subjectId, settings);
+      return jsonResponse({
+        ok: true,
+        alreadyUnlocked: Boolean(outcome.already_unlocked),
+        creditsRemaining: Number(outcome.balance ?? 0),
+        access: refreshedAccess,
       });
     }
 

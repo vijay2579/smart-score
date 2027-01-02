@@ -339,6 +339,24 @@ export function buildAdminEndpoints(builder) {
       ],
     }),
 
+    setAllUsersSearchCredits: builder.mutation({
+      async queryFn({ balance }) {
+        if (!Number.isInteger(balance) || balance < 0 || balance > 10000) {
+          return { error: { message: "Credits must be a whole number between 0 and 10000." } };
+        }
+
+        const { data, error } = await supabase.rpc("admin_set_all_users_search_credits", {
+          p_balance: balance,
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "AdminUsers", id: "LIST" },
+        { type: "SearchCredits", id: "ME" },
+      ],
+    }),
+
     // ── Admin: shared Predicted Questions links ──────────────────
     // RPC-based (security definer + is_admin_user) because
     // syllabus_search_report is only readable by its owner via RLS.

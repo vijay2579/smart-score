@@ -47,6 +47,7 @@ export default function PredictedQuestionsUnlockModal({
   const guaranteeMarks = Number(settings?.refundGuaranteeMarks ?? 110);
   const guaranteeTotal = Number(settings?.refundGuaranteeTotalMarks ?? 200);
   const refundHours = Number(settings?.refundWindowHours ?? 24);
+  const refundGuaranteeVisible = settings?.refundGuaranteeVisible !== false;
 
   const hasQuestionsAccess = Boolean(access?.hasQuestionsAccess);
   const hasAnswersAccess = Boolean(access?.hasAnswersAccess);
@@ -264,16 +265,18 @@ export default function PredictedQuestionsUnlockModal({
           </button>
         </div>
 
-        <div
-          className="predicted-unlock-modal__guarantee"
-          data-testid="modal-refund-guarantee"
-        >
-          <strong>100% Money-Back Guarantee:</strong> If you don&apos;t get{" "}
-          <strong>
-            {guaranteeMarks}+ marks out of {guaranteeTotal}
-          </strong>
-          , the <strong>entire amount will be returned within {refundHours} hours</strong>{PREDICTED_ANSWERS_VISIBLE ? <> — available for{" "}<strong>both Questions Only and Questions and Answers</strong>.</> : "."}
-        </div>
+        {refundGuaranteeVisible ? (
+          <div
+            className="predicted-unlock-modal__guarantee"
+            data-testid="modal-refund-guarantee"
+          >
+            <strong>100% Money-Back Guarantee:</strong> If you don&apos;t get{" "}
+            <strong>
+              {guaranteeMarks}+ marks out of {guaranteeTotal}
+            </strong>
+            , the <strong>entire amount will be returned within {refundHours} hours</strong>{PREDICTED_ANSWERS_VISIBLE ? <> — available for{" "}<strong>both Questions Only and Questions and Answers</strong>.</> : "."}
+          </div>
+        ) : null}
 
         <div className="predicted-unlock-modal__tiers" role="radiogroup" aria-label="Choose access tier">
           {showQuestionsOnlyOption ? (
@@ -296,8 +299,13 @@ export default function PredictedQuestionsUnlockModal({
                 </span>
               </div>
               <p className="predicted-unlock-modal__tier-desc">
-                All 40 syllabus-predicted questions + Multiple ways each question can be asked.{" "}
-                <strong>100% refund within {refundHours}h if &lt; {guaranteeMarks}/{guaranteeTotal} marks.</strong>
+                All 40 syllabus-predicted questions + Multiple ways each question can be asked.
+                {refundGuaranteeVisible ? (
+                  <>
+                    {" "}
+                    <strong>100% refund within {refundHours}h if &lt; {guaranteeMarks}/{guaranteeTotal} marks.</strong>
+                  </>
+                ) : null}
               </p>
             </button>
           ) : null}
@@ -328,8 +336,12 @@ export default function PredictedQuestionsUnlockModal({
                 {isUpgradeFromQuestions
                   ? "Upgrade your existing unlock to read structured 10-mark VTU answers for all 40 questions."
                   : "All 40 predicted questions + Multiple ways asked + full 10-mark VTU model answers for all 40 questions."}
-                {" "}
-                <strong>100% refund within {refundHours}h if &lt; {guaranteeMarks}/{guaranteeTotal} marks.</strong>
+                {refundGuaranteeVisible ? (
+                  <>
+                    {" "}
+                    <strong>100% refund within {refundHours}h if &lt; {guaranteeMarks}/{guaranteeTotal} marks.</strong>
+                  </>
+                ) : null}
               </p>
             </button>
           ) : null}

@@ -47,15 +47,15 @@ export const ROUTES = {
 };
 
 /** Student-facing syllabus search label (custom module/topic search). */
-export const UNIT_SEARCH_LABEL = "Syllabus Search";
-export const UNIT_SEARCH_TITLE = "Syllabus Search";
+export const UNIT_SEARCH_LABEL = "Predict by Syllabus";
+export const UNIT_SEARCH_TITLE = "Predict by Syllabus";
 
 /** Dedicated syllabus-based 40-question Predicted Questions page under Useful AI insights. */
-export const PREDICTED_QUESTIONS_LABEL = "Predicted Questions";
+export const PREDICTED_QUESTIONS_LABEL = "Predicted 40 Questions";
 
 /** Saved Predicted Questions search reports (sidebar + list page). */
-export const INSIGHTS_LABEL = "Predicted Questions Reports";
-export const INSIGHTS_TITLE = "Predicted Questions Reports";
+export const INSIGHTS_LABEL = "Saved Predictions";
+export const INSIGHTS_TITLE = "Saved Predictions";
 
 /** Starred questions students save to revise later (sidebar + list page). */
 export const STARRED_QUESTIONS_LABEL = "Starred questions";

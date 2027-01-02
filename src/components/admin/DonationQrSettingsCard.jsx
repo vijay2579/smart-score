@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppButton from "../core/AppButton";
 import AdminSettingsCard from "./AdminSettingsCard";
 
 const MAX_QR_BYTES = 5 * 1024 * 1024;
-const ALLOWED_QR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_QR_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+const ALLOWED_QR_EXTS = /\.(png|jpe?g|webp)$/i;
 
 function DonationIcon(props) {
   return (
@@ -25,9 +26,8 @@ export default function DonationQrSettingsCard({
   const [file, setFile] = useState(null);
   const [buttonEnabled, setButtonEnabled] = useState(donationButtonEnabled);
   const [previousVisibility, setPreviousVisibility] = useState(donationButtonEnabled);
-  const [preview, setPreview] = useState({ file: null, url: "" });
   const [validationError, setValidationError] = useState("");
-  const previewUrl = preview.file === file ? preview.url : "";
+  const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]);
 
   if (donationButtonEnabled !== previousVisibility) {
     setPreviousVisibility(donationButtonEnabled);
@@ -42,21 +42,20 @@ export default function DonationQrSettingsCard({
   }
 
   useEffect(() => {
-	if (!file) return undefined;
-	const reader = new FileReader();
-	reader.onload = () => {
-	  if (typeof reader.result === "string") setPreview({ file, url: reader.result });
+	if (!previewUrl) return undefined;
+	return () => {
+	  URL.revokeObjectURL(previewUrl);
 	};
-	reader.readAsDataURL(file);
-	return () => reader.abort();
-  }, [file]);
+  }, [previewUrl]);
 
   function handleFileChange(event) {
 	const nextFile = event.target.files?.[0] ?? null;
 	event.target.value = "";
 	setValidationError("");
 	if (!nextFile) return;
-	if (!ALLOWED_QR_TYPES.has(nextFile.type)) {
+	const mimeOk = ALLOWED_QR_TYPES.has(String(nextFile.type || "").toLowerCase());
+	const extOk = ALLOWED_QR_EXTS.test(String(nextFile.name || ""));
+	if (!mimeOk && !extOk) {
 	  setValidationError("Choose a PNG, JPEG, or WebP QR-code image.");
 	  return;
 	}

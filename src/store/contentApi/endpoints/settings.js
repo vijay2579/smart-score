@@ -186,59 +186,86 @@ export function buildSettingsEndpoints(builder) {
 
     saveDonationQrCode: builder.mutation({
       async queryFn({ file, remove = false }) {
-        const allowedTypes = new Map([
-          ["image/png", "png"],
-          ["image/jpeg", "jpg"],
-          ["image/webp", "webp"],
-        ]);
-        if (!remove && (!file || !allowedTypes.has(file.type))) {
-          return { error: { message: "Choose a PNG, JPEG, or WebP QR-code image." } };
-        }
-        if (!remove && file.size > 5 * 1024 * 1024) {
-          return { error: { message: "The QR-code image must be 5 MB or smaller." } };
-        }
-
-        const { data: current, error: currentError } = await supabase
-          .from("paywall_settings")
-          .select("donation_qr_path")
-          .eq("id", 1)
-          .maybeSingle();
-        if (currentError) return { error: currentError };
-
-        const previousPath = current?.donation_qr_path ?? null;
-        let nextPath = null;
-        if (!remove) {
-          const extension = allowedTypes.get(file.type);
-          nextPath = `qr/${crypto.randomUUID()}.${extension}`;
-          const { error: uploadError } = await supabase.storage.from("donation-qr").upload(nextPath, file, {
-            cacheControl: "3600",
-            contentType: file.type,
-            upsert: false,
-          });
-          if (uploadError) return { error: uploadError };
-        }
-
-        const { error: saveError } = await supabase.from("paywall_settings").upsert(
-          { id: 1, donation_qr_path: nextPath, updated_at: new Date().toISOString() },
-          { onConflict: "id" },
-        );
-        if (saveError) {
-          if (nextPath) {
-            const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([nextPath]);
-            if (cleanupError) console.error("Could not clean up an unlinked donation QR upload", cleanupError);
+        try {
+          const allowedTypes = new Map([
+            ["image/png", { ext: "png", contentType: "image/png" }],
+            ["image/jpeg", { ext: "jpg", contentType: "image/jpeg" }],
+            ["image/jpg", { ext: "jpg", contentType: "image/jpeg" }],
+            ["image/webp", { ext: "webp", contentType: "image/webp" }],
+          ]);
+          const extToMeta = new Map([
+            ["png", { ext: "png", contentType: "image/png" }],
+            ["jpg", { ext: "jpg", contentType: "image/jpeg" }],
+            ["jpeg", { ext: "jpg", contentType: "image/jpeg" }],
+            ["webp", { ext: "webp", contentType: "image/webp" }],
+          ]);
+          let meta = null;
+          if (!remove && file) {
+            const rawType = String(file.type || "").toLowerCase().trim();
+            meta = allowedTypes.get(rawType) ?? null;
+            if (!meta) {
+              const extMatch = String(file.name || "").toLowerCase().match(/\.([a-z0-9]+)$/);
+              meta = extToMeta.get(extMatch?.[1] || "") ?? null;
+            }
           }
-          return { error: saveError };
-        }
+          if (!remove && !meta) {
+            return { error: { status: "CUSTOM_ERROR", message: "Choose a PNG, JPEG, or WebP QR-code image." } };
+          }
+          if (!remove && file.size > 5 * 1024 * 1024) {
+            return { error: { status: "CUSTOM_ERROR", message: "The QR-code image must be 5 MB or smaller." } };
+          }
 
-        if (previousPath && previousPath !== nextPath) {
-          const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([previousPath]);
-          if (cleanupError) console.error("Donation QR was updated, but the previous image could not be removed", cleanupError);
-        }
+          const { data: current, error: currentError } = await supabase
+            .from("paywall_settings")
+            .select("donation_qr_path")
+            .eq("id", 1)
+            .maybeSingle();
+          if (currentError) {
+            return { error: { status: "CUSTOM_ERROR", message: currentError.message || "Could not read donation QR settings." } };
+          }
 
-        const donationQrUrl = nextPath
-          ? supabase.storage.from("donation-qr").getPublicUrl(nextPath).data.publicUrl
-          : null;
-        return { data: { donationQrUrl } };
+          const previousPath = current?.donation_qr_path ?? null;
+          let nextPath = null;
+          if (!remove) {
+            const randomId =
+              typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+            nextPath = `qr/${randomId}.${meta.ext}`;
+            const { error: uploadError } = await supabase.storage.from("donation-qr").upload(nextPath, file, {
+              cacheControl: "3600",
+              contentType: meta.contentType,
+              upsert: false,
+            });
+            if (uploadError) {
+              return { error: { status: "CUSTOM_ERROR", message: uploadError.message || "Could not upload QR image." } };
+            }
+          }
+
+          const { error: saveError } = await supabase.from("paywall_settings").upsert(
+            { id: 1, donation_qr_path: nextPath, updated_at: new Date().toISOString() },
+            { onConflict: "id" },
+          );
+          if (saveError) {
+            if (nextPath) {
+              const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([nextPath]);
+              if (cleanupError) console.error("Could not clean up an unlinked donation QR upload", cleanupError);
+            }
+            return { error: { status: "CUSTOM_ERROR", message: saveError.message || "Could not save donation QR path." } };
+          }
+
+          if (previousPath && previousPath !== nextPath) {
+            const { error: cleanupError } = await supabase.storage.from("donation-qr").remove([previousPath]);
+            if (cleanupError) console.error("Donation QR was updated, but the previous image could not be removed", cleanupError);
+          }
+
+          const donationQrUrl = nextPath
+            ? supabase.storage.from("donation-qr").getPublicUrl(nextPath).data.publicUrl
+            : null;
+          return { data: { donationQrUrl } };
+        } catch (err) {
+          return { error: { status: "CUSTOM_ERROR", message: err?.message || "Unexpected error while uploading QR code." } };
+        }
       },
       invalidatesTags: [{ type: "PaywallSettings", id: "CONFIG" }],
     }),

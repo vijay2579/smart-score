@@ -8,7 +8,6 @@ import AdSenseSlot from "../components/core/AdSenseSlot";
 import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import StudentFooter from "../components/core/StudentFooter";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
-import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../context/AuthContext";
 import useFacetedQuestionFilters from "../hooks/useFacetedQuestionFilters";
@@ -45,6 +44,8 @@ import { normalizeSyllabusQueryText } from "../utils/formatSyllabusQueryText";
 
 const MAX_CHARS = 8_000;
 const MIN_REPORT_PAPER_COUNT = 4;
+const TIMER_TOTAL_SECONDS = 30;
+const MIN_RESULT_WAIT_MS = 22_000;
 /** Stable empty list — `?? []` would allocate a new array every render and
  *  re-trigger the pageFilterPool effect in a loop (URL changes, content stuck). */
 const EMPTY_QUESTIONS = [];
@@ -68,8 +69,12 @@ function SyllabusSearchForm({ onBack }) {
   const [tipEmphasis, setTipEmphasis] = useState(false);
   const [result, setResult] = useState(null);
   const [showPaperRequirement, setShowPaperRequirement] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(TIMER_TOTAL_SECONDS);
   const textareaRef = useRef(null);
   const reportContainerRef = useRef(null);
+  const mountedRef = useRef(true);
+  const timerRef = useRef(null);
   const { showSubjectMismatch, dismissSubjectMismatch } = useSyllabusSearchAlert();
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   // Global search can deep-link here with a course to open straight away.
@@ -109,12 +114,23 @@ function SyllabusSearchForm({ onBack }) {
     : paymentsEnabled && isPaidSubject && !hasAccess;
   const balance = credits?.balance ?? 0;
   const hasCredits = balance > 0;
+  const reportPaywallEnabled = credits?.reportPaywallEnabled ?? true;
+  const reportPriceAmount = credits?.reportPriceAmount ?? 49;
+  const creditRequired = reportPaywallEnabled && !isAdmin;
+  const busy = isLoading || searching;
   const openingPayment = buyStatus === "preparing";
   const verifyingPayment = buyStatus === "verifying";
   const checkoutBusy =
     openingPayment || buyStatus === "awaiting_payment" || verifyingPayment;
 
-  useEffect(() => () => dismissSubjectMismatch(), [dismissSubjectMismatch]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      dismissSubjectMismatch();
+    };
+  }, [dismissSubjectMismatch]);
 
   const workingQuestions = useMemo(
     () => (previewLocked ? questions.slice(0, 6) : questions),
@@ -153,17 +169,17 @@ function SyllabusSearchForm({ onBack }) {
     Boolean(subject?.id) &&
     profileReady &&
     text.trim().length > 0 &&
-    !isLoading &&
+    !busy &&
     !papersLoading &&
     !papersError &&
-    (isAdmin || hasCredits) &&
+    (!creditRequired || hasCredits) &&
     !(creditsLoading && !isAdmin);
 
   const formReady =
     profileReady &&
     Boolean(subject?.id) &&
-    !isLoading &&
-    (!user || isAdmin || (!creditsLoading && hasCredits));
+    !busy &&
+    (!user || !creditRequired || (!creditsLoading && hasCredits));
 
   useEffect(() => {
     if (!formReady) return;
@@ -205,6 +221,16 @@ function SyllabusSearchForm({ onBack }) {
     }
 
     dismissSubjectMismatch();
+    setResult(null);
+    setSearching(true);
+    setSecondsLeft(TIMER_TOTAL_SECONDS);
+    const startedAt = Date.now();
+
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current = window.setInterval(() => {
+      const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
+      setSecondsLeft(Math.max(0, TIMER_TOTAL_SECONDS - elapsedSec));
+    }, 500);
 
     try {
       const data = await searchBySyllabus({
@@ -213,27 +239,41 @@ function SyllabusSearchForm({ onBack }) {
       }).unwrap();
 
       if (data?.subjectMismatch) {
+        if (!mountedRef.current) return;
         setResult(null);
         clearFilters();
         showSubjectMismatch(
           data.message ||
-            "These topics do not appear to be from the selected subject. Search credits are very expensive — please select the correct subject before searching again.",
+            "These topics do not appear to be from the selected subject. Search credits are valuable — please select the correct subject before searching again.",
         );
         return;
       }
+
+      const remainingWait = MIN_RESULT_WAIT_MS - (Date.now() - startedAt);
+      if (remainingWait > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, remainingWait));
+      }
+      if (!mountedRef.current) return;
 
       clearFilters();
       setResult(data);
       if (data?.reportId) {
         showToast(
-          `Your AI report is ready! It's also saved in ${INSIGHTS_LABEL} — open it anytime from the sidebar.`,
+          `Your predicted questions are ready! Also saved in ${INSIGHTS_LABEL}.`,
           { duration: 5500 },
         );
       }
     } catch {
-      setResult(null);
-      dismissSubjectMismatch();
+      if (mountedRef.current) {
+        setResult(null);
+        dismissSubjectMismatch();
+      }
     } finally {
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (mountedRef.current) setSearching(false);
       try {
         await refetchCredits();
       } catch {
@@ -271,7 +311,7 @@ function SyllabusSearchForm({ onBack }) {
     <PageShell className="syllabus-search-page">
       {onBack ? (
         <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-xs font-semibold text-slate-500">Separate signed-in AI report generator</p>
+          <p className="text-xs font-semibold text-slate-500">Predict 8 questions per pasted module (max 40)</p>
           <AppButton type="button" variant="secondary" size="xs" onClick={onBack}>
             Back to public search
           </AppButton>
@@ -297,11 +337,11 @@ function SyllabusSearchForm({ onBack }) {
               </p>
             )}
 
-            {!isAdmin && profile?.id && !creditsLoading && (
+            {!isAdmin && profile?.id && !creditsLoading && reportPaywallEnabled && (
               <SyllabusSearchCreditsPanel
                 balance={balance}
                 hasCredits={hasCredits}
-                paymentsEnabled={paymentsEnabled}
+                paymentsEnabled={reportPaywallEnabled}
                 showBuyCredits={showBuyCredits}
                 onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
                 packs={packs}
@@ -359,7 +399,7 @@ function SyllabusSearchForm({ onBack }) {
                     </p>
                     {!hasEnoughPapers && (
                       <p className="syllabus-search__paper-count-message">
-                        At least {MIN_REPORT_PAPER_COUNT} previous papers are required to generate an AI report.
+                        At least {MIN_REPORT_PAPER_COUNT} previous papers are required to predict questions.
                         This subject has {paperCount} {paperCount === 1 ? "paper" : "papers"} so far. Please refer to{" "}
                         <Link to={ROUTES.browsePaper} className="syllabus-search__paper-count-link">
                           Previous papers
@@ -408,7 +448,7 @@ function SyllabusSearchForm({ onBack }) {
                   ↑
                 </span>
               </div>
-            ) : user && !hasCredits && !isAdmin ? (
+            ) : user && creditRequired && !hasCredits ? (
               <div
                 className="syllabus-search__blocked syllabus-search__blocked--credits"
                 role="status"
@@ -432,14 +472,12 @@ function SyllabusSearchForm({ onBack }) {
                     No search credits left
                   </p>
                   <p className="syllabus-search__blocked-message">
-                    {paymentsEnabled
-                      ? "Buy a credit pack above to continue searching. Each search uses 1 credit."
-                      : "Each search uses 1 credit. Check back once more credits are available."}
+                    Buy a credit above (₹{reportPriceAmount} per prediction) or upload a new question paper to earn 1 free credit.
                   </p>
                 </div>
               </div>
-            ) : isLoading ? (
-              <SyllabusSearchProgress />
+            ) : busy ? (
+              <SyllabusSearchProgress secondsLeft={secondsLeft} totalSeconds={TIMER_TOTAL_SECONDS} />
             ) : (
               <>
                 <textarea
@@ -457,7 +495,7 @@ function SyllabusSearchForm({ onBack }) {
                 <div className="syllabus-search__meta">
                   <span>
                     {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
-                    {!isAdmin && <>{" · "}1 credit</>}
+                    {creditRequired ? <>{" · "}1 credit (₹{reportPriceAmount})</> : <>{" · "}Free</>}
                   </span>
                 </div>
               </>
@@ -466,30 +504,14 @@ function SyllabusSearchForm({ onBack }) {
 
           {errorMessage && <p className={`${BANNER_ERROR} mt-4`}>{errorMessage}</p>}
 
-          {!isLoading && result && (
+          {!busy && result && (
             <div className="syllabus-search__results mt-4">
-              {result.retrieval && (
-                <p className="syllabus-search__saved" role="status">
-                  {result.retrieval.mode === "hybrid"
-                    ? "Search used semantic similarity and keyword matching."
-                    : "Search used keywords only; semantic matching is temporarily unavailable."}
-                </p>
-              )}
               {showReportSections && (
                 <div
                   ref={reportContainerRef}
                   className="syllabus-search__report-frame report-with-section-nav report-frame--compact"
                 >
                   <div className="report-frame--compact__frame">
-                    <div className="report-frame--compact__query-wrap">
-                      <SearchQueryPanel
-                        sectionId={REPORT_SECTION_IDS.query}
-                        syllabusText={text.trim()}
-                        subjectName={subject?.full_name || subject?.canonical_name}
-                        className="report-frame--compact__query"
-                      />
-                    </div>
-
                     {result.reportId && (
                       <p className="syllabus-search__saved">
                         Saved to{" "}
@@ -501,7 +523,7 @@ function SyllabusSearchForm({ onBack }) {
                           to={`${ROUTES.insights}/${result.reportId}`}
                           className="syllabus-search__saved-link"
                         >
-                          open this report
+                          open saved predictions
                         </Link>
                         {result.expiresAt
                           ? ` · available until ${new Date(result.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
@@ -513,7 +535,7 @@ function SyllabusSearchForm({ onBack }) {
                       variant="modules"
                       previewLocked={previewLocked}
                       questions={reportQuestions}
-                      aiReport={result.aiReport}
+                      aiReport={null}
                       subjectLabel={subject?.full_name || subject?.canonical_name}
                       subjectId={subject?.id}
                       className="report-frame--compact__report"
@@ -525,8 +547,8 @@ function SyllabusSearchForm({ onBack }) {
                           subject={subject}
                           pricing={pricing}
                           variant="preview"
-                          title={`Unlock full AI reports for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
-                          description="See module-wise questions, coverage, and breakdown charts for this subject."
+                          title={`Unlock all predicted questions for ${subject?.full_name || subject?.canonical_name || "this subject"}`}
+                          description="See all module-wise predicted questions for this subject."
                         />
                       </div>
                     )}
@@ -536,11 +558,6 @@ function SyllabusSearchForm({ onBack }) {
 
               {!showReportSections && (
                 <>
-                  <SearchQueryPanel
-                    syllabusText={text.trim()}
-                    subjectName={subject?.full_name || subject?.canonical_name}
-                    className="syllabus-search__query"
-                  />
                   {questions.length === 0 ? (
                     <div className={EMPTY_STATE}>
                       {result.message ||
@@ -571,11 +588,11 @@ function SyllabusSearchForm({ onBack }) {
           <div className="page-action-footer syllabus-search-page__footer">
             {user ? (
               <AppButton type="submit" disabled={!canSearch} fullWidth className="syllabus-search-page__submit">
-                Generate AI report
+                Predict questions
               </AppButton>
             ) : (
               <Link className="app-btn app-btn--primary w-full text-center" to={`${ROUTES.signIn}?next=${encodeURIComponent(ROUTES.syllabusSearch)}`}>
-                Sign in to generate an AI report
+                Sign in to predict questions
               </Link>
             )}
           </div>
@@ -608,7 +625,7 @@ function SyllabusSearchForm({ onBack }) {
       {showPaperRequirement && (
         <ConfirmDialog
           title="More previous papers needed"
-          message={`At least ${MIN_REPORT_PAPER_COUNT} completed previous papers are required to generate an AI report for ${subjectLabel}. This subject currently has ${paperCount} ${paperCount === 1 ? "completed paper" : "completed papers"}.`}
+          message={`At least ${MIN_REPORT_PAPER_COUNT} completed previous papers are required to predict questions for ${subjectLabel}. This subject currently has ${paperCount} ${paperCount === 1 ? "completed paper" : "completed papers"}.`}
           confirmLabel="View Previous papers"
           cancelLabel="Close"
           onCancel={() => setShowPaperRequirement(false)}

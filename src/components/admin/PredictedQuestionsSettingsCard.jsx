@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppButton from "../core/AppButton";
 import AdminNumberField from "./AdminNumberField";
 import AdminSettingsCard from "./AdminSettingsCard";
 
 const MAX_QR_BYTES = 5 * 1024 * 1024;
-const ALLOWED_QR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_QR_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+const ALLOWED_QR_EXTS = /\.(png|jpe?g|webp)$/i;
 
 const DEFAULTS = {
   questionsOnlyPaywallEnabled: true,
@@ -16,6 +17,7 @@ const DEFAULTS = {
   refundGuaranteeMarks: 110,
   refundGuaranteeTotalMarks: 200,
   refundWindowHours: 24,
+  refundGuaranteeVisible: true,
   upiId: "",
   contactEmail: "ashwinidn1994@gmail.com",
   contactWhatsapp: "",
@@ -51,6 +53,7 @@ function settingsEqual(a, b) {
     Number(a.refundGuaranteeMarks) === Number(b.refundGuaranteeMarks) &&
     Number(a.refundGuaranteeTotalMarks) === Number(b.refundGuaranteeTotalMarks) &&
     Number(a.refundWindowHours) === Number(b.refundWindowHours) &&
+    Boolean(a.refundGuaranteeVisible ?? true) === Boolean(b.refundGuaranteeVisible ?? true) &&
     String(a.upiId || "").trim() === String(b.upiId || "").trim() &&
     String(a.contactEmail || "").trim() === String(b.contactEmail || "").trim() &&
     String(a.contactWhatsapp || "").trim() === String(b.contactWhatsapp || "").trim() &&
@@ -88,6 +91,9 @@ export default function PredictedQuestionsSettingsCard({
   const [refundWindowHours, setRefundWindowHours] = useState(
     String(initial.refundWindowHours ?? 24),
   );
+  const [refundGuaranteeVisible, setRefundGuaranteeVisible] = useState(
+    initial.refundGuaranteeVisible !== false,
+  );
   const [upiId, setUpiId] = useState(initial.upiId || "");
   const [contactEmail, setContactEmail] = useState(initial.contactEmail || DEFAULTS.contactEmail);
   const [contactWhatsapp, setContactWhatsapp] = useState(initial.contactWhatsapp || "");
@@ -97,9 +103,8 @@ export default function PredictedQuestionsSettingsCard({
   const [prevSettings, setPrevSettings] = useState(initial);
 
   const [qrFile, setQrFile] = useState(null);
-  const [qrPreview, setQrPreview] = useState({ file: null, url: "" });
   const [qrError, setQrError] = useState("");
-  const previewUrl = qrPreview.file === qrFile ? qrPreview.url : "";
+  const previewUrl = useMemo(() => (qrFile ? URL.createObjectURL(qrFile) : ""), [qrFile]);
 
   if (settings && settings !== prevSettings) {
     setPrevSettings(settings);
@@ -112,6 +117,7 @@ export default function PredictedQuestionsSettingsCard({
     setRefundGuaranteeMarks(String(settings.refundGuaranteeMarks ?? 110));
     setRefundGuaranteeTotalMarks(String(settings.refundGuaranteeTotalMarks ?? 200));
     setRefundWindowHours(String(settings.refundWindowHours ?? 24));
+    setRefundGuaranteeVisible(settings.refundGuaranteeVisible !== false);
     setUpiId(settings.upiId || "");
     setContactEmail(settings.contactEmail || DEFAULTS.contactEmail);
     setContactWhatsapp(settings.contactWhatsapp || "");
@@ -119,14 +125,11 @@ export default function PredictedQuestionsSettingsCard({
   }
 
   useEffect(() => {
-    if (!qrFile) return undefined;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setQrPreview({ file: qrFile, url: reader.result });
+    if (!previewUrl) return undefined;
+    return () => {
+      URL.revokeObjectURL(previewUrl);
     };
-    reader.readAsDataURL(qrFile);
-    return () => reader.abort();
-  }, [qrFile]);
+  }, [previewUrl]);
 
   const numericOk =
     questionsOnlyAmount !== "" &&
@@ -163,6 +166,7 @@ export default function PredictedQuestionsSettingsCard({
     refundGuaranteeMarks: Number(refundGuaranteeMarks),
     refundGuaranteeTotalMarks: Number(refundGuaranteeTotalMarks),
     refundWindowHours: Number(refundWindowHours),
+    refundGuaranteeVisible,
     qrImagePath: settings?.qrImagePath ?? null,
     upiId: upiId.trim(),
     contactEmail: contactEmail.trim() || DEFAULTS.contactEmail,
@@ -182,6 +186,7 @@ export default function PredictedQuestionsSettingsCard({
     setRefundGuaranteeMarks(String(initial.refundGuaranteeMarks ?? 110));
     setRefundGuaranteeTotalMarks(String(initial.refundGuaranteeTotalMarks ?? 200));
     setRefundWindowHours(String(initial.refundWindowHours ?? 24));
+    setRefundGuaranteeVisible(initial.refundGuaranteeVisible !== false);
     setUpiId(initial.upiId || "");
     setContactEmail(initial.contactEmail || DEFAULTS.contactEmail);
     setContactWhatsapp(initial.contactWhatsapp || "");
@@ -193,7 +198,9 @@ export default function PredictedQuestionsSettingsCard({
     event.target.value = "";
     setQrError("");
     if (!file) return;
-    if (!ALLOWED_QR_TYPES.has(file.type)) {
+    const mimeOk = ALLOWED_QR_TYPES.has(String(file.type || "").toLowerCase());
+    const extOk = ALLOWED_QR_EXTS.test(String(file.name || ""));
+    if (!mimeOk && !extOk) {
       setQrError("Choose a PNG, JPEG, or WebP QR-code image.");
       return;
     }
@@ -208,7 +215,9 @@ export default function PredictedQuestionsSettingsCard({
     questionsOnlyPaywallEnabled ? `Questions ₹${questionsOnlyAmount}` : "Questions Free",
     answersPaywallEnabled ? `With Answers ₹${questionsWithAnswersAmount}` : "Answers Free",
     `${freeQuestionsCount} free preview`,
-    `${refundGuaranteeMarks}+/${refundGuaranteeTotalMarks} refund guarantee`,
+    refundGuaranteeVisible
+      ? `${refundGuaranteeMarks}+/${refundGuaranteeTotalMarks} refund guarantee`
+      : "Refund guarantee hidden",
   ].join(" · ");
 
   return (
@@ -292,35 +301,55 @@ export default function PredictedQuestionsSettingsCard({
         </div>
 
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 space-y-1.5">
-          <div className="text-[11px] font-semibold text-emerald-900">
-            100% Refund Guarantee (applies to both Questions Only &amp; Questions and Answers)
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-semibold text-emerald-900">
+              100% Refund Guarantee (applies to both Questions Only &amp; Questions and Answers)
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-emerald-900">
+              <input
+                type="checkbox"
+                checked={refundGuaranteeVisible}
+                onChange={(event) => setRefundGuaranteeVisible(event.target.checked)}
+                className="h-3.5 w-3.5 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500/20"
+                data-testid="toggle-predicted-refund-guarantee-visible"
+              />
+              <span>{refundGuaranteeVisible ? "Shown to students" : "Hidden from students"}</span>
+            </label>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <AdminNumberField
-              id="predicted-refund-guarantee-marks"
-              compact
-              label="Guarantee Marks"
-              value={refundGuaranteeMarks}
-              onChange={(event) => setRefundGuaranteeMarks(event.target.value)}
-            />
-            <AdminNumberField
-              id="predicted-refund-total-marks"
-              compact
-              label="Out of Marks"
-              value={refundGuaranteeTotalMarks}
-              onChange={(event) => setRefundGuaranteeTotalMarks(event.target.value)}
-            />
-            <AdminNumberField
-              id="predicted-refund-window-hours"
-              compact
-              label="Refund Within (hrs)"
-              value={refundWindowHours}
-              onChange={(event) => setRefundWindowHours(event.target.value)}
-            />
-          </div>
-          <p className="text-[10px] text-emerald-800">
-            Shown to students: &ldquo;If you don&apos;t get {refundGuaranteeMarks || 110}+ marks out of {refundGuaranteeTotalMarks || 200}, your entire amount will be returned within {refundWindowHours || 24} hours — available for both Questions Only and Questions and Answers.&rdquo;
-          </p>
+          {refundGuaranteeVisible ? (
+            <>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <AdminNumberField
+                  id="predicted-refund-guarantee-marks"
+                  compact
+                  label="Guarantee Marks"
+                  value={refundGuaranteeMarks}
+                  onChange={(event) => setRefundGuaranteeMarks(event.target.value)}
+                />
+                <AdminNumberField
+                  id="predicted-refund-total-marks"
+                  compact
+                  label="Out of Marks"
+                  value={refundGuaranteeTotalMarks}
+                  onChange={(event) => setRefundGuaranteeTotalMarks(event.target.value)}
+                />
+                <AdminNumberField
+                  id="predicted-refund-window-hours"
+                  compact
+                  label="Refund Within (hrs)"
+                  value={refundWindowHours}
+                  onChange={(event) => setRefundWindowHours(event.target.value)}
+                />
+              </div>
+              <p className="text-[10px] text-emerald-800">
+                Shown to students: &ldquo;If you don&apos;t get {refundGuaranteeMarks || 110}+ marks out of {refundGuaranteeTotalMarks || 200}, your entire amount will be returned within {refundWindowHours || 24} hours — available for both Questions Only and Questions and Answers.&rdquo;
+              </p>
+            </>
+          ) : (
+            <p className="text-[10px] text-slate-600">
+              Hidden on the Predicted Questions page and unlock modal. Turn this on anytime to show the refund guarantee to students.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

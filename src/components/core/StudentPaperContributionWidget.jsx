@@ -35,6 +35,12 @@ export default function StudentPaperContributionWidget() {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [uploadState, setUploadState] = useState({ status: "idle", message: "", file: null, requestId: "" });
+
+  useEffect(() => {
+    const onOpenUpload = () => setOpen(true);
+    window.addEventListener("smart-score:open-paper-upload", onOpenUpload);
+    return () => window.removeEventListener("smart-score:open-paper-upload", onOpenUpload);
+  }, []);
   const [contribute, { isLoading }] = useContributeQuestionPaperMutation();
   const { data: settings } = useGetPaperContributionSettingsQuery();
   const { data: universities = [], isError: universitiesError } = useGetContributionUniversitiesQuery(undefined, { skip: !open });

@@ -40,13 +40,22 @@ function withEmptyModules(groups) {
  * Module-wise question groups. Desktop: tab bar with one module at a
  * time. Mobile: collapsible accordion, first module open.
  */
-export default function ModuleTabsAccordion({ groups: moduleGroups = [], topicsByUnit = new Map(), hideAppearances = false, className = "" }) {
+export default function ModuleTabsAccordion({
+  groups: moduleGroups = [],
+  topicsByUnit = new Map(),
+  hideAppearances = false,
+  includeEmptyModules = true,
+  className = "",
+}) {
   const isMobile = useIsMobile();
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(() => new Set([0]));
   const tabRefs = useRef([]);
 
-  const groups = useMemo(() => withEmptyModules(moduleGroups), [moduleGroups]);
+  const groups = useMemo(
+    () => (includeEmptyModules ? withEmptyModules(moduleGroups) : moduleGroups.map((g) => ({ ...g, empty: !g.items?.length }))),
+    [includeEmptyModules, moduleGroups],
+  );
   if (moduleGroups.length === 0) return null;
 
   if (isMobile) {

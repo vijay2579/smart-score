@@ -8,16 +8,13 @@ import PageShell from "../components/core/PageShell";
 import AdSenseSlot from "../components/core/AdSenseSlot";
 import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
 import QuestionSetAnalyticsReport from "../components/core/QuestionSetAnalyticsReport";
-import ReportPdfActions from "../components/report/ReportPdfActions";
 import ShareReportDialog from "../components/report/ShareReportDialog";
-import SearchQueryPanel from "../components/core/SearchQueryPanel";
 import SubjectPaywall from "../components/core/SubjectPaywall";
 import { useAuth } from "../context/AuthContext";
 import { useSubjectAccess } from "../hooks/useSubjectAccess";
 import { INSIGHTS_TITLE, ROUTES } from "../routes/paths";
 import { useDeleteMySearchInsightMutation, useGetReportShareSettingsQuery, useGetSearchInsightByIdQuery } from "../store/contentApi";
 import { useToast } from "../context/ToastContext";
-import { daysUntil, formatDate } from "../utils/date";
 import { REPORT_SECTION_IDS } from "../utils/reportSectionNav";
 import { revokeReportShareLink } from "../utils/reportShare";
 import { subjectDisplayName } from "../utils/subjectDisplay";
@@ -29,8 +26,7 @@ import "../styles/component/ReportQuestionList.scss";
 
 const PAYWALL_TITLE = (subject) => `Unlock full AI reports for ${subjectDisplayName(subject)}`;
 
-const PAYWALL_DESCRIPTION =
-  "See priority questions, coverage, and breakdown charts for this subject.";
+const PAYWALL_DESCRIPTION = "See all module-wise predicted questions for this subject.";
 
 function buildInsightSubject(report) {
   if (!report?.subjectId) return null;
@@ -91,22 +87,6 @@ function SignedInInsightReportPage() {
 
   const errorMessage =
     error?.message || (error ? "Couldn't load this report." : null);
-  const daysLeft = report ? daysUntil(report.expiresAt) : null;
-
-  const reportMeta = report
-    ? [
-        formatDate(report.createdAt),
-        report.keptWhileShared
-          ? "No expiry while shared"
-          : daysLeft != null
-          ? daysLeft === 0
-            ? "expires today"
-            : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
 
   async function handleDeleteReport() {
     try {
@@ -183,39 +163,15 @@ function SignedInInsightReportPage() {
             <section
               ref={reportContainerRef}
               className="dashboard-hub insights-page__report-frame report-with-section-nav report-frame--compact"
-              aria-label="AI insights report"
+              aria-label="Predicted questions"
             >
               <div className="report-frame--compact__frame">
-                <header className="dashboard-hub__intro report-frame--compact__query-wrap">
-                  <SearchQueryPanel
-                    sectionId={REPORT_SECTION_IDS.query}
-                    syllabusText={report.syllabusText}
-                    subjectName={report.subjectName}
-                    meta={reportMeta}
-                    className="report-frame--compact__query"
-                  />
-                </header>
-
-                {!previewLocked && report.questions?.length > 0 && (
-                  <ReportPdfActions
-                    subjectName={report.subjectName}
-                    questions={report.questions}
-                    onShare={() => {
-                      if (!isAdmin && reportShareSettings && !reportShareSettings.enabled) {
-                        showToast("Sharing report links is turned off right now. Please try again later.", { type: "error" });
-                        return;
-                      }
-                      setShowShareDialog(true);
-                    }}
-                  />
-                )}
-
                 <div className="dashboard-hub__spotlight">
                   <QuestionSetAnalyticsReport
                     variant="modules"
                     previewLocked={previewLocked}
                     questions={report.questions}
-                    aiReport={report.aiReport}
+                    aiReport={null}
                     subjectLabel={report.subjectName}
                     subjectId={report.subjectId}
                     className="report-frame--compact__report"

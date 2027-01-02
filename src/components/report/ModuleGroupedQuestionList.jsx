@@ -48,5 +48,5 @@ export default function ModuleGroupedQuestionList({ questions = [], subjectId })
 
   if (groups.length === 0) return null;
 
-  return <ModuleTabsAccordion groups={groups} topicsByUnit={topicsByUnit} />;
+  return <ModuleTabsAccordion groups={groups} topicsByUnit={topicsByUnit} includeEmptyModules={false} />;
 }

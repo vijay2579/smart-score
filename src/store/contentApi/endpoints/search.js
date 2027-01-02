@@ -347,6 +347,11 @@ export function buildSearchEndpoints(builder) {
             ),
             includedLimit: Number(row?.included_limit ?? 1),
             creditsPerSubject: Number(row?.credits_per_subject ?? 5),
+            reportPaywallEnabled:
+              typeof row?.report_paywall_enabled === "boolean"
+                ? row.report_paywall_enabled
+                : true,
+            reportPriceAmount: Number(row?.report_price_amount ?? 49),
             isPaidUser: Boolean(row?.is_paid_user),
             isAdmin: Boolean(row?.is_admin),
           },
@@ -385,7 +390,7 @@ export function buildSearchEndpoints(builder) {
             .order("sort_order", { ascending: true }),
           supabase
             .from("search_credit_settings")
-            .select("credits_per_subject, free_included_credits")
+            .select("credits_per_subject, free_included_credits, report_paywall_enabled, report_price_amount")
             .eq("id", 1)
             .maybeSingle(),
         ]);
@@ -395,6 +400,11 @@ export function buildSearchEndpoints(builder) {
           data: {
             creditsPerSubject: Number(settingsRes.data?.credits_per_subject ?? 5),
             freeIncludedCredits: Number(settingsRes.data?.free_included_credits ?? 1),
+            reportPaywallEnabled:
+              typeof settingsRes.data?.report_paywall_enabled === "boolean"
+                ? settingsRes.data.report_paywall_enabled
+                : true,
+            reportPriceAmount: Number(settingsRes.data?.report_price_amount ?? 49),
             packs: (packsRes.data ?? []).map((pack) => ({
               id: pack.id,
               credits: Number(pack.credits),
@@ -413,14 +423,24 @@ export function buildSearchEndpoints(builder) {
     }),
 
     saveSearchCreditPacks: builder.mutation({
-      async queryFn({ packs, creditsPerSubject, freeIncludedCredits }) {
+      async queryFn({
+        packs,
+        creditsPerSubject,
+        freeIncludedCredits,
+        reportPaywallEnabled = true,
+        reportPriceAmount = 49,
+      }) {
         const perSubject = Number(creditsPerSubject);
         const freeIncluded = Number(freeIncludedCredits);
+        const reportPrice = Number(reportPriceAmount);
         if (Number.isNaN(perSubject) || perSubject < 0) {
           return { error: { message: "Credits per subject must be 0 or more." } };
         }
         if (Number.isNaN(freeIncluded) || freeIncluded < 0) {
           return { error: { message: "Free included credits must be 0 or more." } };
+        }
+        if (Number.isNaN(reportPrice) || reportPrice < 0) {
+          return { error: { message: "Report price must be 0 or more." } };
         }
 
         const { error: settingsError } = await supabase.from("search_credit_settings").upsert(
@@ -428,6 +448,8 @@ export function buildSearchEndpoints(builder) {
             id: 1,
             credits_per_subject: perSubject,
             free_included_credits: freeIncluded,
+            report_paywall_enabled: Boolean(reportPaywallEnabled),
+            report_price_amount: reportPrice,
             updated_at: new Date().toISOString(),
           },
           { onConflict: "id" },

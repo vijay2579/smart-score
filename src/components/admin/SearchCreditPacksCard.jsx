@@ -54,6 +54,8 @@ export default function SearchCreditPacksCard({
   packs,
   creditsPerSubject: initialCreditsPerSubject = 5,
   freeIncludedCredits: initialFreeIncluded = 1,
+  reportPaywallEnabled: initialReportPaywallEnabled = true,
+  reportPriceAmount: initialReportPriceAmount = 49,
   onSave,
   isSaving,
   className = "",
@@ -61,9 +63,13 @@ export default function SearchCreditPacksCard({
   const [rows, setRows] = useState(packs ?? []);
   const [creditsPerSubject, setCreditsPerSubject] = useState(String(initialCreditsPerSubject));
   const [freeIncludedCredits, setFreeIncludedCredits] = useState(String(initialFreeIncluded));
+  const [reportPaywallEnabled, setReportPaywallEnabled] = useState(Boolean(initialReportPaywallEnabled));
+  const [reportPriceAmount, setReportPriceAmount] = useState(String(initialReportPriceAmount));
   const [prevPacks, setPrevPacks] = useState(packs);
   const [prevPerSubject, setPrevPerSubject] = useState(initialCreditsPerSubject);
   const [prevFreeIncluded, setPrevFreeIncluded] = useState(initialFreeIncluded);
+  const [prevReportPaywall, setPrevReportPaywall] = useState(initialReportPaywallEnabled);
+  const [prevReportPrice, setPrevReportPrice] = useState(initialReportPriceAmount);
 
   if (packs !== prevPacks) {
     setPrevPacks(packs);
@@ -76,6 +82,14 @@ export default function SearchCreditPacksCard({
   if (initialFreeIncluded !== prevFreeIncluded) {
     setPrevFreeIncluded(initialFreeIncluded);
     setFreeIncludedCredits(String(initialFreeIncluded));
+  }
+  if (initialReportPaywallEnabled !== prevReportPaywall) {
+    setPrevReportPaywall(initialReportPaywallEnabled);
+    setReportPaywallEnabled(Boolean(initialReportPaywallEnabled));
+  }
+  if (initialReportPriceAmount !== prevReportPrice) {
+    setPrevReportPrice(initialReportPriceAmount);
+    setReportPriceAmount(String(initialReportPriceAmount));
   }
 
   const packsValid = rows.every(
@@ -91,7 +105,9 @@ export default function SearchCreditPacksCard({
     creditsPerSubject !== "" && !Number.isNaN(Number(creditsPerSubject)) && Number(creditsPerSubject) >= 0;
   const freeIncludedValid =
     freeIncludedCredits !== "" && !Number.isNaN(Number(freeIncludedCredits)) && Number(freeIncludedCredits) >= 0;
-  const isValid = packsValid && perSubjectValid && freeIncludedValid;
+  const reportPriceValid =
+    reportPriceAmount !== "" && !Number.isNaN(Number(reportPriceAmount)) && Number(reportPriceAmount) >= 0;
+  const isValid = packsValid && perSubjectValid && freeIncludedValid && reportPriceValid;
 
   const normalizedPacks = rows.map((r) => ({
     id: r.id,
@@ -105,6 +121,8 @@ export default function SearchCreditPacksCard({
     isValid &&
     (Number(creditsPerSubject) !== Number(initialCreditsPerSubject) ||
       Number(freeIncludedCredits) !== Number(initialFreeIncluded) ||
+      Boolean(reportPaywallEnabled) !== Boolean(initialReportPaywallEnabled) ||
+      Number(reportPriceAmount) !== Number(initialReportPriceAmount) ||
       !packsEqual(
         normalizedPacks,
         (packs ?? []).map((p) => ({
@@ -130,6 +148,16 @@ export default function SearchCreditPacksCard({
     setRows(packs ?? []);
     setCreditsPerSubject(String(initialCreditsPerSubject));
     setFreeIncludedCredits(String(initialFreeIncluded));
+    setReportPaywallEnabled(Boolean(initialReportPaywallEnabled));
+    setReportPriceAmount(String(initialReportPriceAmount));
+  }
+
+  function handleReportPriceChange(value) {
+    setReportPriceAmount(value);
+    // Keep the 1-credit pack aligned with the per-report price.
+    setRows((current) =>
+      current.map((row) => (Number(row.credits) === 1 ? { ...row, amount: value } : row)),
+    );
   }
 
   return (
@@ -137,13 +165,39 @@ export default function SearchCreditPacksCard({
       tone="emerald"
       icon={CoinIcon}
       compact
-      title="Search credit packs"
-      description="Free credits, unlock bonus, and buyable packs"
-      minimizedDescription={`${rows.length} pack${rows.length === 1 ? "" : "s"} · ${initialFreeIncluded} free · ${initialCreditsPerSubject}/unlock`}
+      title="Report generation & credit packs"
+      description="Control ₹49 report generation pricing, free credits, and buyable packs"
+      minimizedDescription={`${initialReportPaywallEnabled ? `Paid ₹${initialReportPriceAmount}` : "Free"} · ${rows.length} pack${rows.length === 1 ? "" : "s"} · ${initialFreeIncluded} free`}
       className={className}
     >
       <div className="space-y-2 px-3 py-2.5 text-[12px] leading-snug">
+        <label className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2">
+          <input
+            type="checkbox"
+            checked={reportPaywallEnabled}
+            onChange={(e) => setReportPaywallEnabled(e.target.checked)}
+            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500/20"
+            data-testid="toggle-report-generation-paywall"
+          />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-slate-900">
+              Charge for report generation (₹{reportPriceAmount || 49} / credit)
+            </span>
+            <span className="block text-[10px] text-slate-600">
+              ON: Students need 1 credit (₹{reportPriceAmount || 49} or paper upload) per prediction. OFF: Prediction generation is free.
+            </span>
+          </span>
+        </label>
+
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-emerald-100 bg-emerald-50/50 px-2.5 py-1.5">
+          <AdminNumberField
+            id="credit-report-price"
+            compact
+            label="Report price (₹)"
+            min={0}
+            value={reportPriceAmount}
+            onChange={(e) => handleReportPriceChange(e.target.value)}
+          />
           <AdminNumberField
             id="credit-free-included"
             compact
@@ -212,6 +266,8 @@ export default function SearchCreditPacksCard({
                 packs: normalizedPacks,
                 creditsPerSubject: Number(creditsPerSubject),
                 freeIncludedCredits: Number(freeIncludedCredits),
+                reportPaywallEnabled,
+                reportPriceAmount: Number(reportPriceAmount),
               })
             }
             disabled={!isDirty || !isValid || isSaving}

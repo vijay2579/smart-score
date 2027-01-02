@@ -7,8 +7,42 @@ import {
 const ALLOWED_QR_TYPES = new Map([
   ["image/png", "png"],
   ["image/jpeg", "jpg"],
+  ["image/jpg", "jpg"],
   ["image/webp", "webp"],
 ]);
+
+const EXT_TO_MIME = new Map([
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["webp", "image/webp"],
+]);
+
+function resolveQrFileMeta(file) {
+  if (!file) return null;
+  const rawType = String(file.type || "").toLowerCase().trim();
+  if (ALLOWED_QR_TYPES.has(rawType)) {
+    const ext = ALLOWED_QR_TYPES.get(rawType);
+    return { ext, contentType: rawType === "image/jpg" ? "image/jpeg" : rawType };
+  }
+  const extMatch = String(file.name || "").toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = extMatch?.[1] || "";
+  if (EXT_TO_MIME.has(ext)) {
+    return { ext: ext === "jpeg" ? "jpg" : ext, contentType: EXT_TO_MIME.get(ext) };
+  }
+  return null;
+}
+
+function safeRandomId() {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // Fall back below when randomUUID is unavailable.
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 async function extractEdgeError(error, fallback) {
   if (!error) return fallback;
@@ -76,6 +110,7 @@ function normalizePredictedSettings(row, fallbackDonationQrPath = null) {
     refundGuaranteeMarks: Number(row?.refund_guarantee_marks ?? 110),
     refundGuaranteeTotalMarks: Number(row?.refund_guarantee_total_marks ?? 200),
     refundWindowHours: Number(row?.refund_window_hours ?? 24),
+    refundGuaranteeVisible: row ? row.refund_guarantee_visible !== false : true,
     updatedAt: row?.updated_at ?? null,
   };
 }
@@ -237,6 +272,28 @@ export function buildPredictedQuestionsEndpoints(builder) {
       keepUnusedDataFor: 300,
     }),
 
+    unlockPredictedQuestionsWithCredit: builder.mutation({
+      async queryFn({ subjectId }) {
+        const { data, error } = await invokeAuthenticatedEdgeFunction(
+          "predicted-questions",
+          { body: { action: "unlockWithCredit", subjectId } },
+        );
+        if (error) {
+          const message = await extractEdgeError(error, "Could not unlock with credit.");
+          return { error: { status: "CUSTOM_ERROR", message } };
+        }
+        if (data?.error) {
+          return { error: { status: "CUSTOM_ERROR", message: data.error } };
+        }
+        return { data };
+      },
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "PredictedQuestions", id: arg?.subjectId || "LIST" },
+        { type: "PredictedQuestions", id: "ALL" },
+        { type: "SearchCredits", id: "ME" },
+      ],
+    }),
+
     createPredictedPaymentOrder: builder.mutation({
       async queryFn({ subjectId, accessTier }) {
         const { data, error } = await invokeAuthenticatedEdgeFunction(
@@ -335,6 +392,7 @@ export function buildPredictedQuestionsEndpoints(builder) {
           p_refund_guarantee_marks: Number(payload.refundGuaranteeMarks ?? 110),
           p_refund_guarantee_total_marks: Number(payload.refundGuaranteeTotalMarks ?? 200),
           p_refund_window_hours: Number(payload.refundWindowHours ?? 24),
+          p_refund_guarantee_visible: payload.refundGuaranteeVisible !== false,
         });
         if (error) return { error };
         const row = Array.isArray(data) ? data[0] : data;
@@ -348,55 +406,87 @@ export function buildPredictedQuestionsEndpoints(builder) {
 
     savePredictedQuestionsQrCode: builder.mutation({
       async queryFn({ file, remove = false }) {
-        if (!remove && (!file || !ALLOWED_QR_TYPES.has(file.type))) {
-          return { error: { message: "Choose a PNG, JPEG, or WebP QR-code image." } };
-        }
-        if (!remove && file.size > 5 * 1024 * 1024) {
-          return { error: { message: "The QR-code image must be 5 MB or smaller." } };
-        }
-
-        const { data: current, error: currentError } = await supabase
-          .from("predicted_questions_settings")
-          .select("qr_image_path")
-          .eq("id", 1)
-          .maybeSingle();
-        if (currentError) return { error: currentError };
-
-        const previousPath = current?.qr_image_path ?? null;
-        let nextPath = null;
-        if (!remove) {
-          const ext = ALLOWED_QR_TYPES.get(file.type);
-          nextPath = `predicted-qr/${crypto.randomUUID()}.${ext}`;
-          const { error: uploadError } = await supabase.storage
-            .from("donation-qr")
-            .upload(nextPath, file, {
-              cacheControl: "3600",
-              contentType: file.type,
-              upsert: false,
-            });
-          if (uploadError) return { error: uploadError };
-        }
-
-        const { error: saveError } = await supabase.rpc("save_predicted_questions_qr_path", {
-          p_qr_image_path: nextPath,
-        });
-        if (saveError) {
-          if (nextPath) {
-            await supabase.storage.from("donation-qr").remove([nextPath]);
+        try {
+          const meta = remove ? null : resolveQrFileMeta(file);
+          if (!remove && !meta) {
+            return {
+              error: { status: "CUSTOM_ERROR", message: "Choose a PNG, JPEG, or WebP QR-code image." },
+            };
           }
-          return { error: saveError };
-        }
+          if (!remove && file.size > 5 * 1024 * 1024) {
+            return {
+              error: { status: "CUSTOM_ERROR", message: "The QR-code image must be 5 MB or smaller." },
+            };
+          }
 
-        if (previousPath && previousPath !== nextPath) {
-          await supabase.storage.from("donation-qr").remove([previousPath]);
-        }
+          const { data: current, error: currentError } = await supabase
+            .from("predicted_questions_settings")
+            .select("qr_image_path")
+            .eq("id", 1)
+            .maybeSingle();
+          if (currentError) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                message: currentError.message || "Could not read current QR settings.",
+              },
+            };
+          }
 
-        return {
-          data: {
-            qrImagePath: nextPath,
-            qrImageUrl: resolveQrPublicUrl(nextPath),
-          },
-        };
+          const previousPath = current?.qr_image_path ?? null;
+          let nextPath = null;
+          if (!remove) {
+            nextPath = `predicted-qr/${safeRandomId()}.${meta.ext}`;
+            const { error: uploadError } = await supabase.storage
+              .from("donation-qr")
+              .upload(nextPath, file, {
+                cacheControl: "3600",
+                contentType: meta.contentType,
+                upsert: false,
+              });
+            if (uploadError) {
+              return {
+                error: {
+                  status: "CUSTOM_ERROR",
+                  message: uploadError.message || "Could not upload QR image to storage.",
+                },
+              };
+            }
+          }
+
+          const { error: saveError } = await supabase.rpc("save_predicted_questions_qr_path", {
+            p_qr_image_path: nextPath,
+          });
+          if (saveError) {
+            if (nextPath) {
+              await supabase.storage.from("donation-qr").remove([nextPath]);
+            }
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                message: saveError.message || "Could not save QR image path.",
+              },
+            };
+          }
+
+          if (previousPath && previousPath !== nextPath) {
+            await supabase.storage.from("donation-qr").remove([previousPath]);
+          }
+
+          return {
+            data: {
+              qrImagePath: nextPath,
+              qrImageUrl: resolveQrPublicUrl(nextPath),
+            },
+          };
+        } catch (err) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              message: err?.message || "Unexpected error while uploading QR code.",
+            },
+          };
+        }
       },
       invalidatesTags: [
         { type: "PredictedQuestionsSettings", id: "CONFIG" },

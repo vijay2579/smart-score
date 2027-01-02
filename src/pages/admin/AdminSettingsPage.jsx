@@ -86,6 +86,8 @@ export default function AdminSettingsPage() {
   const creditPacks = creditConfig?.packs ?? [];
   const creditsPerSubject = creditConfig?.creditsPerSubject ?? 5;
   const freeIncludedCredits = creditConfig?.freeIncludedCredits ?? 1;
+  const reportPaywallEnabled = creditConfig?.reportPaywallEnabled ?? true;
+  const reportPriceAmount = creditConfig?.reportPriceAmount ?? 49;
 
   async function handleSavePaywall(nextSettings) {
     try {
@@ -255,6 +257,8 @@ export default function AdminSettingsPage() {
                 packs={creditPacks}
                 creditsPerSubject={creditsPerSubject}
                 freeIncludedCredits={freeIncludedCredits}
+                reportPaywallEnabled={reportPaywallEnabled}
+                reportPriceAmount={reportPriceAmount}
                 onSave={handleSaveCreditPacks}
                 isSaving={isSavingPacks}
               />

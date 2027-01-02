@@ -19,9 +19,9 @@ import { BANNER_ERROR, EMPTY_STATE } from "../styles/ui";
 import "../styles/component/InsightsPage.scss";
 
 const REPORT_FEATURES = [
-  { label: "Must-do list", detail: "High / medium / low priority questions" },
-  { label: "Coverage map", detail: "How much exam you cover with less study" },
-  { label: "Breakdown", detail: "Marks, types, and topics in your set" },
+  { label: "8 per module", detail: "Up to 40 predicted questions from your syllabus" },
+  { label: "Module-wise", detail: "Sorted by past exam appearances (high to low)" },
+  { label: "Saved 30 days", detail: "Re-open or share your predicted list anytime" },
 ];
 
 function HeroStat({ value, label, tone = "blue" }) {
@@ -75,14 +75,14 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
       <header className="insights-page__hero">
         <span className="insights-page__accent" aria-hidden="true" />
         <div>
-          <p className="insights-page__eyebrow">AI study reports</p>
+          <p className="insights-page__eyebrow">Saved predictions</p>
           <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
           <p className="insights-page__lead">
             Run a search on{" "}
             <Link to={ROUTES.syllabusSearch} className="insights-page__link">
               {UNIT_SEARCH_LABEL}
             </Link>{" "}
-            — internals, unit tests, or finals — and your full analytics report is saved here for 30 days, or longer while shared.
+            — internals, unit tests, or finals — and your predicted questions are saved here for 30 days, or longer while shared.
           </p>
         </div>
 
@@ -110,16 +110,16 @@ function InsightsHero({ overview, paymentsEnabled = true }) {
       <span className="insights-page__accent" aria-hidden="true" />
       <div>
         <p className="insights-page__eyebrow">
-          {overview.reportCount} active report{overview.reportCount === 1 ? "" : "s"} · unshared reports expire after 30 days
+          {overview.reportCount} saved prediction{overview.reportCount === 1 ? "" : "s"} · unshared lists expire after 30 days
         </p>
         <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
         <p className="insights-page__lead">
-          Re-open any search to see priority questions, coverage, and breakdown.
+          Re-open any saved syllabus search to view your module-wise predicted questions.
           {overview.highPriorityTotal > 0 && !paymentsEnabled && (
             <>
               {" "}
               You have <strong>{overview.highPriorityTotal} must-do questions</strong> flagged across
-              active reports.
+              saved predictions.
             </>
           )}
         </p>
@@ -227,7 +227,7 @@ function InsightCard({ report, onRemove }) {
         <div className="insights-card__top">
           <span className="insights-card__badge">
             <SparkleIcon className="insights-card__badge-icon" />
-            AI report
+            Predicted
           </span>
           {previewLocked ? (
             <span className="insights-card__lock-chip">Unlock subject to view</span>
@@ -246,8 +246,7 @@ function InsightCard({ report, onRemove }) {
 
         {previewLocked ? (
           <p className="insights-card__summary insights-card__summary--locked">
-            Full priority list and breakdown are locked for this subject. Open the
-            report to preview coverage, or unlock for everything.
+            Full predicted questions list is locked for this subject. Open to preview, or unlock for all questions.
           </p>
         ) : (
           report.summary && <p className="insights-card__summary">{report.summary}</p>
@@ -349,7 +348,7 @@ function SignedInInsightsPage() {
           <header className="insights-page__hero insights-page__hero--loading">
             <span className="insights-page__accent" aria-hidden="true" />
             <div>
-              <p className="insights-page__eyebrow">AI study reports</p>
+              <p className="insights-page__eyebrow">Saved predictions</p>
               <h1 className="insights-page__title">{INSIGHTS_TITLE}</h1>
             </div>
           </header>
@@ -366,13 +365,13 @@ function SignedInInsightsPage() {
 
         {!isLoading && !errorMessage && reports.length === 0 && (
           <div className={`${EMPTY_STATE} insights-page__empty`}>
-            <p>No reports yet.</p>
+            <p>No saved predictions yet.</p>
             <p className="insights-page__empty-hint">
               Run a search on{" "}
               <Link to={ROUTES.syllabusSearch} className="insights-page__link">
                 {UNIT_SEARCH_LABEL}
               </Link>{" "}
-              — your priority list, coverage, and breakdown will appear here for 30 days, or longer while shared.
+              — your predicted questions will appear here for 30 days, or longer while shared.
             </p>
           </div>
         )}
