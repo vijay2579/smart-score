@@ -141,24 +141,50 @@ export async function saveStudentDetails({
 
   const trimmedOtherCollege = collegeOtherName?.trim() || null;
 
+  const payload = {
+    first_name: firstName?.trim() || null,
+    last_name: lastName?.trim() || null,
+    college_id: trimmedOtherCollege ? null : collegeId || null,
+    college_other_name: trimmedOtherCollege,
+    university_id: universityId,
+    program_id: programId,
+    branch_id: branchId,
+    current_sem: currentSem,
+    phone,
+    is_verified: false,
+  };
+
   const { data, error } = await supabase
     .from("app_user")
-    .update({
-      first_name: firstName?.trim() || null,
-      last_name: lastName?.trim() || null,
-      college_id: trimmedOtherCollege ? null : collegeId || null,
-      college_other_name: trimmedOtherCollege,
-      university_id: universityId,
-      program_id: programId,
-      branch_id: branchId,
-      current_sem: currentSem,
-      phone,
-      is_verified: false,
-    })
+    .update(payload)
     .eq("id", user.id)
+    .select(PROFILE_SELECT)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (data) return data;
+
+  // No profile row yet (e.g. ensureAppUserProfile has not run or failed):
+  // create it with the submitted details instead of erroring out.
+  const { data: inserted, error: insertError } = await supabase
+    .from("app_user")
+    .insert({ id: user.id, ...payload })
     .select(PROFILE_SELECT)
     .single();
 
-  if (error) throw error;
-  return data;
+  if (!insertError) return inserted;
+
+  // Row appeared concurrently — retry the update once.
+  if (insertError.code === "23505") {
+    const { data: retried, error: retryError } = await supabase
+      .from("app_user")
+      .update(payload)
+      .eq("id", user.id)
+      .select(PROFILE_SELECT)
+      .single();
+    if (retryError) throw retryError;
+    return retried;
+  }
+
+  throw insertError;
 }
