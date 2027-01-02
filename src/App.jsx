@@ -119,8 +119,6 @@ function AppRoutes() {
         <Route path={ROUTES.refundPolicy} element={<LazyPage component={RefundPolicyPage} />} />
       </Route>
 
-      <Route path={ROUTES.shareReport} element={<LazyPage component={SharedReportPage} />} />
-
       <Route element={<GuestRoute />}>
         <Route element={<AuthLayout />}>
           <Route path={ROUTES.signIn} element={<SignInPage />} />
@@ -130,6 +128,9 @@ function AppRoutes() {
 
       <Route element={<AppLayout />}>
         <Route element={<StudentPageGuard />}>
+          {/* Shared predicted-questions links render inside the app shell
+              (header + sidebar + scrollable content) for guests and users. */}
+          <Route path={ROUTES.shareReport} element={<LazyPage component={SharedReportPage} />} />
           <Route path={ROUTES.dashboard} element={<PublicOverviewPage />} />
 
           <Route path={ROUTES.details} element={<GuestPersonalPage component={DetailsPage} title="Your profile details" description="Sign in to view and update your personal student details." />} />

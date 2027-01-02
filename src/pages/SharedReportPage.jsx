@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import SmartScoreLogo from "../components/core/SmartScoreLogo";
+import { useNavigate, useParams } from "react-router-dom";
 import Loader from "../components/core/Loader";
 import AdSenseSlot from "../components/core/AdSenseSlot";
 import StudentStudyNextBar from "../components/core/StudentStudyNextBar";
@@ -9,7 +8,6 @@ import { ROUTES } from "../routes/paths";
 import { setPostLoginPath } from "../utils/postLoginPath";
 import { fetchSharedReport, reportSharePath } from "../utils/reportShare";
 import { groupQuestionsByModule } from "../utils/reportModules";
-import "../styles/core/SmartScoreLogo.scss";
 import "../styles/component/SharedReport.scss";
 
 function questionPreview(text, max = 260) {
@@ -100,17 +98,6 @@ export default function SharedReportPage() {
 
   return (
     <div className="share-page">
-      <header className="share-page__header">
-        <Link to={session ? ROUTES.dashboard : ROUTES.signIn} className="share-page__brand" aria-label="Smart Score">
-          <SmartScoreLogo markSize={26} />
-        </Link>
-        {session ? (
-          <Link to={ROUTES.dashboard} className="share-page__nav-link">Dashboard</Link>
-        ) : (
-          <button type="button" className="share-page__nav-link" onClick={goSignIn}>Sign in</button>
-        )}
-      </header>
-
       <main className="share-page__main">
         {loading && (
           <div className="share-page__center"><Loader label="Loading shared report…" size="md" /></div>

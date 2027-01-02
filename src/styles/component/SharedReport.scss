@@ -184,41 +184,8 @@
 
 /* ---------- Public share page ---------- */
 .share-page {
-  min-height: 100vh;
   background: #f6f7fb;
   color: v.$slate-900;
-}
-.share-page__header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.65rem 1rem;
-  background: #fff;
-  border-bottom: 1px solid v.$slate-200;
-  padding-top: max(0.65rem, env(safe-area-inset-top));
-}
-.share-page__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 700;
-  color: v.$slate-900;
-  text-decoration: none;
-}
-.share-page__nav-link {
-  padding: 0.35rem 0.8rem;
-  border: 1px solid v.$slate-300;
-  border-radius: 999px;
-  background: #fff;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #1f3a8a;
-  cursor: pointer;
-  text-decoration: none;
 }
 .share-page__main {
   max-width: 52rem;
