@@ -15,13 +15,14 @@ import AppButton from "../../components/core/AppButton";
 import Banner from "../../components/core/Banner";
 import Loader from "../../components/core/Loader";
 import MultiSelectFilter from "../../components/core/MultiSelectFilter";
-import { useGetAdminCreditPaymentsQuery, useGetSearchCreditPacksQuery } from "../../store/contentApi";
+import { useGetAdminCreditPaymentsQuery, useGetSearchCreditPacksQuery, useReviewCreditUpiRequestMutation } from "../../store/contentApi";
+import { useToast } from "../../context/ToastContext";
 import { BADGE, BADGE_VARIANTS, EMPTY_STATE } from "../../styles/ui";
 import { formatPaymentAmount } from "../../utils/currency";
 import { formatDateOrDash } from "../../utils/date";
 
 const PAGE_SIZE = ADMIN_LIST_PAGE_SIZE;
-const HEADER_COLUMNS = ["Buyer", "Credits", "Amount", "Status", "Created"];
+const HEADER_COLUMNS = ["Buyer", "Credits", "Amount", "Status", "Created", "UPI action"];
 
 const TABLE_COLUMNS = (
   <colgroup>
@@ -29,7 +30,8 @@ const TABLE_COLUMNS = (
     <col className="w-[16%]" />
     <col className="w-[18%]" />
     <col className="w-[18%]" />
-    <col className="w-[20%]" />
+    <col className="w-[14%]" />
+    <col className="w-[14%]" />
   </colgroup>
 );
 
@@ -44,6 +46,26 @@ export default function AdminCreditPaymentsPage() {
   const [dateTo, setDateTo] = useState("");
 
   const resetToFirstPage = useAdminPageReset(setPage);
+  const { showToast } = useToast();
+  const [reviewRequest, { isLoading: isReviewing }] = useReviewCreditUpiRequestMutation();
+  const [reviewingId, setReviewingId] = useState(null);
+
+  async function reviewUpi(order, approve) {
+    if (!approve && !window.confirm("Reject this UPI request? The student won't get credits.")) return;
+    setReviewingId(order.id);
+    try {
+      const result = await reviewRequest({ orderId: order.id, approve }).unwrap();
+      showToast(
+        approve
+          ? `Added ${result?.credits ?? order.credits} credit(s) to ${order.user?.full_name || "the student"}.`
+          : "UPI request rejected.",
+      );
+    } catch (err) {
+      showToast(err?.data?.message || err?.message || "Could not update this request.", { type: "error" });
+    } finally {
+      setReviewingId(null);
+    }
+  }
 
   const { data: packs = [] } = useGetSearchCreditPacksQuery();
 
@@ -227,6 +249,9 @@ export default function AdminCreditPaymentsPage() {
                     <td className="px-3 py-2">
                       <p className="text-[12px] font-medium text-slate-900">{order.user?.full_name || "—"}</p>
                       <p className="text-[10px] text-slate-400">{order.user?.phone || "—"}</p>
+                      {order.payment_method === "upi_qr" ? (
+                        <p className="mt-0.5 text-[10px] font-semibold text-indigo-700">UPI QR</p>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2 text-[12px] font-semibold text-slate-900">
                       {order.credits} credit{Number(order.credits) === 1 ? "" : "s"}
@@ -250,7 +275,41 @@ export default function AdminCreditPaymentsPage() {
                         {order.status}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-[11px] text-slate-500">{formatDateOrDash(order.created_at)}</td>
+                    <td className="px-3 py-2 text-[11px] text-slate-500">
+                      {formatDateOrDash(order.created_at)}
+                      {order.upi_reference ? (
+                        <p className="mt-0.5 break-all text-[10px] text-slate-600">UTR: {order.upi_reference}</p>
+                      ) : null}
+                      {order.student_note ? (
+                        <p className="mt-0.5 text-[10px] text-slate-500">{order.student_note}</p>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      {order.payment_method === "upi_qr" && order.status === "pending" ? (
+                        <div className="flex flex-wrap gap-1">
+                          <AppButton
+                            type="button"
+                            size="xs"
+                            disabled={isReviewing && reviewingId === order.id}
+                            onClick={() => reviewUpi(order, true)}
+                            data-testid="approve-credit-upi"
+                          >
+                            Add credits
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            size="xs"
+                            variant="secondary"
+                            disabled={isReviewing && reviewingId === order.id}
+                            onClick={() => reviewUpi(order, false)}
+                          >
+                            Reject
+                          </AppButton>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

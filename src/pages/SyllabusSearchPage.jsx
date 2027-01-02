@@ -344,6 +344,7 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
                 paymentsEnabled={reportPaywallEnabled}
                 showBuyCredits={showBuyCredits}
                 onToggleBuyCredits={() => setShowBuyCredits((open) => !open)}
+                showBuyOption={Boolean(user?.id)}
                 packs={packs}
                 checkoutBusy={checkoutBusy}
                 openingPayment={openingPayment}
@@ -472,7 +473,7 @@ function SyllabusSearchForm({ onBack, initialText = "" }) {
                     No search credits left
                   </p>
                   <p className="syllabus-search__blocked-message">
-                    Upload a new question paper to earn 1 credit, then search again.
+                    Use “Buy credits” above, or upload a new question paper to earn 1 credit.
                   </p>
                 </div>
               </div>

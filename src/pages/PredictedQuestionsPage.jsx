@@ -1,3 +1,4 @@
+import CreditPacksUpiBuyer from "../components/syllabus/CreditPacksUpiBuyer";
 import { PREDICTED_ANSWERS_VISIBLE } from "../utils/predictedFeatures";
 import { Fragment, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -115,6 +116,7 @@ export default function PredictedQuestionsPage() {
   const [unlockWithCredit, { isLoading: isUnlockingCredit }] =
     useUnlockPredictedQuestionsWithCreditMutation();
   const creditBalance = Number(creditInfo?.balance ?? 0);
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
 
   const urlSchemeParam = Number(searchParams.get("scheme") || 0);
   const requestedScheme = urlSchemeParam === 2022 || urlSchemeParam === 2025 ? urlSchemeParam : null;
@@ -707,7 +709,7 @@ export default function PredictedQuestionsPage() {
                           ? "Sign in to unlock this subject with 1 credit — upload a new question paper to earn 1 free credit, or pay."
                           : creditBalance >= 1
                             ? `You have ${creditBalance} ${creditBalance === 1 ? "credit" : "credits"} available. Use 1 credit to unlock all ${pack.totalQuestions} predicted questions for this subject.`
-                            : "You have 0 credits left. Upload a new VTU question paper to earn 1 free credit, or unlock via payment."}
+                            : "You have 0 credits left. Buy credits via UPI, upload a new VTU question paper to earn 1 free credit, or unlock via payment."}
                       </p>
                       {!user?.id ? (
                         <button
@@ -746,17 +748,40 @@ export default function PredictedQuestionsPage() {
                             : `Use 1 Credit (${creditBalance} left)`}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
-                          onClick={() =>
-                            window.dispatchEvent(new CustomEvent("smart-score:open-paper-upload"))
-                          }
-                          data-testid="locked-section-upload-paper-btn"
-                        >
-                          Upload New Paper (Earn 1 Free Credit)
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--primary"
+                            onClick={() => setShowBuyCredits((open) => !open)}
+                            aria-expanded={showBuyCredits}
+                            data-testid="locked-section-buy-credits-btn"
+                          >
+                            {showBuyCredits ? "Hide Credit Packs" : "Buy Credits (UPI)"}
+                          </button>
+                          <button
+                            type="button"
+                            className="predicted-locked-section__plan-btn predicted-locked-section__plan-btn--outline"
+                            onClick={() =>
+                              window.dispatchEvent(new CustomEvent("smart-score:open-paper-upload"))
+                            }
+                            data-testid="locked-section-upload-paper-btn"
+                          >
+                            Upload New Paper (Earn 1 Free Credit)
+                          </button>
+                        </>
                       )}
+                    </div>
+                  ) : null}
+
+                  {needsQuestionsUnlock && user?.id && creditBalance < 1 && showBuyCredits ? (
+                    <div className="predicted-locked-section__plan">
+                      <CreditPacksUpiBuyer
+                        defaultCredits={1}
+                        onSubmitted={async () => {
+                          setShowBuyCredits(false);
+                          await refetchCredits();
+                        }}
+                      />
                     </div>
                   ) : null}
 

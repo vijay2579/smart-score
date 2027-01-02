@@ -473,6 +473,21 @@ export function buildAdminEndpoints(builder) {
     }),
 
     // Paginated admin read of syllabus-search credit pack purchases.
+    reviewCreditUpiRequest: builder.mutation({
+      async queryFn({ orderId, approve }) {
+        const { data, error } = await supabase.rpc("admin_review_credit_upi_request", {
+          p_order_id: orderId,
+          p_approve: Boolean(approve),
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [
+        { type: "AdminCreditPayments", id: "LIST" },
+        { type: "SearchCredits", id: "ME" },
+      ],
+    }),
+
     getAdminCreditPayments: builder.query({
       async queryFn({ page = 1, pageSize = 15, statuses, credits, dateFrom, dateTo, search = "" } = {}) {
         let matchingUserIds = null;
@@ -495,7 +510,8 @@ export function buildAdminEndpoints(builder) {
           .from("search_credit_order")
           .select(
             `id, credits, amount_total, amount_paid, currency, status,
-             gateway_order_id, gateway_payment_id, created_at,
+             gateway_order_id, gateway_payment_id, payment_method, upi_reference,
+             student_note, reviewed_at, created_at,
              user:user_id ( id, full_name, phone ),
              pack:pack_id ( id, credits, amount )`,
             { count: "exact" },

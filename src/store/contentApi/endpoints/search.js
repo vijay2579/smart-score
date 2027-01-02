@@ -538,6 +538,19 @@ export function buildSearchEndpoints(builder) {
       },
     }),
 
+    submitCreditUpiRequest: builder.mutation({
+      async queryFn({ packId, upiReference = "", studentNote = "" }) {
+        const { data, error } = await supabase.rpc("submit_credit_upi_request", {
+          p_pack_id: packId,
+          p_upi_reference: upiReference?.trim() || null,
+          p_student_note: studentNote?.trim() || null,
+        });
+        if (error) return { error };
+        return { data };
+      },
+      invalidatesTags: [{ type: "AdminCreditPayments", id: "LIST" }],
+    }),
+
     verifyCreditPayment: builder.mutation({
       async queryFn(payload) {
         const { data, error } = await supabase.functions.invoke("verify-credit-payment", {
