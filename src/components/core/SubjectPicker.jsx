@@ -139,6 +139,7 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   const [subjectFocusSignal, setSubjectFocusSignal] = useState(0);
   const manualChangeRef = useRef(false);
   const hydratedUrlKeyRef = useRef("");
+  const hydratedBranchRef = useRef("");
   const autoDefaultedKeyRef = useRef("");
   const isGuest = !user;
 
@@ -172,8 +173,16 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
     if (!selectionReady || !branchOptions.length) return;
     if (!programId && isGuest) setProgramId(PUBLIC_VTU_PROGRAM_ID);
     if (!universityId && isGuest) setUniversityId(PUBLIC_VTU_UNIVERSITY_ID);
-    if (urlBranchId && branchOptions.some((branch) => String(branch.id) === urlBranchId)) {
-      if (String(branchId) !== urlBranchId) setBranchId(urlBranchId);
+    // Apply a deep-linked ?branch= exactly once. Re-applying it on every render
+    // raced with a branch the user just picked (the URL is updated in the same
+    // tick), flipping the selection back and forth in an infinite loop.
+    if (urlBranchId && hydratedBranchRef.current !== urlBranchId) {
+      hydratedBranchRef.current = urlBranchId;
+      if (branchOptions.some((branch) => String(branch.id) === urlBranchId)) {
+        if (String(branchId) !== urlBranchId) setBranchId(urlBranchId);
+        return;
+      }
+    } else if (urlBranchId && manualChangeRef.current) {
       return;
     }
     if (!branchOptions.some((branch) => String(branch.id) === String(branchId))) {
@@ -386,7 +395,10 @@ export default function SubjectPicker({ onChange, className = "", compact = fals
   );
 
   function applyBranchChange(nextBranchId) {
-    manualChangeRef.current = true;
+    // Let the default semester + featured subject auto-select for the new
+    // branch, exactly like a cold visit. The one-time URL branch hydration is
+    // pinned to the previous value, so it no longer overrides this choice.
+    manualChangeRef.current = false;
     setBranchId(nextBranchId);
     if (isGuest) {
       setProgramId(PUBLIC_VTU_PROGRAM_ID);
